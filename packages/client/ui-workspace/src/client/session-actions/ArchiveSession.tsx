@@ -125,7 +125,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
       onClose={close}
       closeLabel={t('close')}
       title={t('archive.confirm.title')}
-      description={t('archive.confirm.desc', { title: request.displayTitle })}
+      description={t('archive.confirm.desc', { title: request.displayTitle || t('session.untitled') })}
       footer={(
         <>
           <Button variant="outline" disabled={archiving} onClick={close}>{t('cancel')}</Button>

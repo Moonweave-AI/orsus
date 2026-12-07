@@ -58,6 +58,7 @@ export {
   EntityEmbedShell,
   EntityHoverFrame,
   EntityPillShell,
+  EntityRichText,
   EntitySkeletonPill,
   EntitySurfaceContext,
   entityIconKindOf,
@@ -69,6 +70,7 @@ export type {
   EntityEmbedShellProps,
   EntityHoverFrameProps,
   EntityPillShellProps,
+  EntityRichTextProps,
   EntityStatusTone,
   EntitySurfaceHost,
   EntitySurfaceRef,
@@ -83,6 +85,7 @@ export type { RiskConfirmationProps } from './RiskConfirmation.tsx'
 export { ConnectionIndicator } from './ConnectionIndicator.tsx'
 export type { ConnectionIndicatorState } from './ConnectionIndicator.tsx'
 export { OrsusMark } from './OrsusMark.tsx'
+export type { OrsusMarkProps } from './OrsusMark.tsx'
 export { BrandMark } from './lab/Bot.tsx'
 export type { BrandMarkProps } from './lab/Bot.tsx'
 export { BrandWordmark } from './BrandWordmark.tsx'

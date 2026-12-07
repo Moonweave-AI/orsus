@@ -8308,6 +8308,9 @@ importers:
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -10660,6 +10663,9 @@ importers:
       '@moonweaveai/orsus-client-store':
         specifier: workspace:*
         version: link:../../client/store
+      '@moonweaveai/orsus-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
       '@moonweaveai/orsus-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
@@ -12914,6 +12920,9 @@ importers:
       '@moonweaveai/orsus-experimental-agent-team':
         specifier: workspace:*
         version: link:../agent-team
+      '@moonweaveai/orsus-experimental-auto-review':
+        specifier: workspace:*
+        version: link:../auto-review
       '@moonweaveai/orsus-experimental-automations':
         specifier: workspace:*
         version: link:../automations
@@ -16080,6 +16089,9 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time

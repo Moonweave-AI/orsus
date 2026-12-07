@@ -485,4 +485,65 @@ describe('new-session default', () => {
     await configurations.get(ctx)!.update({ defaultPreset: 'workspace-write' })
     expect(ctx.permissionPresets.defaultPreset).toBe('workspace-write')
   })
+
+  it('distinguishes ask (read-only), auto (workspace-write), and full (danger-full-access) without aliasing and migrates legacy seeds', async () => {
+    const ctx = await mounted({
+      approvalDefault: 'auto',
+      config: {
+        defaultPreset: 'workspace-write',
+        presets: {
+          'read-only': { sandbox: 'workspace-write', approval: 'ask', name: 'Ask for approval' },
+          'workspace-write': { sandbox: 'workspace-write', approval: 'auto', name: 'Approve for me' },
+          'danger-full-access': { sandbox: 'danger-full-access', approval: 'never', name: 'Full access' },
+        },
+      },
+    })
+
+    // Fresh session pins workspace-write with approval: 'auto'.
+    const fresh = ctx.sessions.create(SessionId('three-mode-fresh'))
+    expect(ctx.permissionPresets.current(fresh)).toBe('workspace-write')
+    expect(fresh.snapshotEvents().map(e => [e.type, e.data])).toEqual([
+      ['permission/preset', { preset: 'workspace-write' }],
+      ['sandbox/mode', { mode: 'workspace-write' }],
+      ['approval/policy', { policy: 'auto' }],
+    ])
+
+    // Switching to read-only writes approval: 'ask' and never aliases back onto workspace-write.
+    ctx.permissionPresets.set(fresh, 'read-only')
+    expect(ctx.permissionPresets.current(fresh)).toBe('read-only')
+    expect(fresh.snapshotEvents().at(-1)).toMatchObject({ type: 'approval/policy', data: { policy: 'ask' } })
+
+    // Switching back to workspace-write writes approval: 'auto'.
+    ctx.permissionPresets.set(fresh, 'workspace-write')
+    expect(ctx.permissionPresets.current(fresh)).toBe('workspace-write')
+    expect(fresh.snapshotEvents().at(-1)).toMatchObject({ type: 'approval/policy', data: { policy: 'auto' } })
+
+    // Switching to danger-full-access writes sandbox: 'danger-full-access' and approval: 'never'.
+    ctx.permissionPresets.set(fresh, 'danger-full-access')
+    expect(ctx.permissionPresets.current(fresh)).toBe('danger-full-access')
+    expect(fresh.snapshotEvents().slice(-2).map(e => [e.type, e.data])).toEqual([
+      ['sandbox/mode', { mode: 'danger-full-access' }],
+      ['approval/policy', { policy: 'never' }],
+    ])
+
+    // Without a preset event, (workspace-write, ask) derives read-only and (workspace-write, auto) derives workspace-write.
+    const rawAsk = freshSession('raw-ask-knobs')
+    rawAsk.append('sandbox/mode', { mode: 'workspace-write' })
+    rawAsk.append('approval/policy', { policy: 'ask' })
+    expect(ctx.permissionPresets.current(rawAsk)).toBe('read-only')
+
+    const rawAuto = freshSession('raw-auto-knobs')
+    rawAuto.append('sandbox/mode', { mode: 'workspace-write' })
+    rawAuto.append('approval/policy', { policy: 'auto' })
+    expect(ctx.permissionPresets.current(rawAuto)).toBe('workspace-write')
+
+    // Legacy top-level workspace-write session seeded with old approval: 'ask' heals cleanly to 'auto'.
+    const legacyAuto = freshSession('legacy-workspace-write')
+    legacyAuto.append('permission/preset', { preset: 'workspace-write' })
+    legacyAuto.append('sandbox/mode', { mode: 'workspace-write' })
+    legacyAuto.append('approval/policy', { policy: 'ask' })
+    const restored = ctx.sessions.create(SessionId('restored-workspace-write'), { seed: legacyAuto.snapshotEvents() })
+    expect(ctx.permissionPresets.current(restored)).toBe('workspace-write')
+    expect(restored.snapshotEvents().at(-1)).toMatchObject({ type: 'approval/policy', data: { policy: 'auto' } })
+  })
 })

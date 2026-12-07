@@ -1,5 +1,6 @@
 /** The browser relay set over fake process handles: its cap, teardown, and WebSocket lifetime. */
-import { createServer, type Server } from 'node:net'
+import { createServer as createHttpServer, globalAgent } from 'node:http'
+import { createServer, type AddressInfo, type Server } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
@@ -76,5 +77,38 @@ describe('Relays', () => {
     await expect.poll(() => handles[0]?.terminated).toBe(1)
     handles[0]?.finish({ exitCode: 0, signal: null })
     await relays.close()
+  })
+
+  it('fetches JSON over directLoopback with Connection: close and without http.globalAgent keep-alive pooling', async () => {
+    const connectionHeaders: Array<string | undefined> = []
+    const httpServer = createHttpServer((req, res) => {
+      connectionHeaders.push(req.headers.connection)
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ Browser: 'TestChrome/1.0', webSocketDebuggerUrl: 'ws://127.0.0.1/devtools/browser/1' }))
+    })
+    await new Promise<void>(resolve => httpServer.listen(0, '127.0.0.1', resolve))
+    const port = (httpServer.address() as AddressInfo).port
+    const relays = new Relays({
+      runtime: runtimeOf([]),
+      relayCommand: 'node',
+      cwd: '/',
+      port,
+      graceMs: 20,
+      maxRelays: 2,
+      directLoopback: true,
+    })
+    try {
+      // Repeat beyond maxRelays to prove each request closes its direct socket cleanly and never leaks into globalAgent.
+      for (let i = 0; i < 4; i += 1) {
+        const doc = await relays.getJson('/json/version')
+        expect(doc).toMatchObject({ Browser: 'TestChrome/1.0' })
+      }
+      expect(connectionHeaders).toEqual(['close', 'close', 'close', 'close'])
+      expect(Object.keys(globalAgent.freeSockets)).not.toContain(`127.0.0.1:${port}:`)
+    } finally {
+      await relays.close()
+      httpServer.closeAllConnections()
+      await new Promise<void>((resolve) => { httpServer.close(() => { resolve() }) })
+    }
   })
 })

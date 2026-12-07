@@ -3,11 +3,12 @@
  * @module @moonweaveai/orsus-experimental-client-ui-people/client/entity-adapters
  */
 
-import type { EntityAdapter, EntityRegistryService, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import type { EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { createElement, type ReactNode } from 'react'
+import type { EntityAdapter, EntityRegistryService, EntityRenderProps, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { EntityPillShell, lab, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { PeopleT } from './locales.ts'
-import { ROLE_PEEK_PREFIX } from './Peek.tsx'
+import { ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
 /** Navigation and copy dependencies for the People entity adapters. */
@@ -170,6 +171,37 @@ function searchPeople(
   return out
 }
 
+function isPersonData(value: unknown): value is PersonEntity {
+  if (typeof value !== 'object' || value === null) return false
+  const rec = value as { readonly id?: unknown; readonly kind?: unknown; readonly name?: unknown }
+  return typeof rec.id === 'string' && (rec.kind === 'human' || rec.kind === 'agent') && typeof rec.name === 'string'
+}
+
+function renderPersonChip({ snapshot, open }: EntityRenderProps): ReactNode {
+  if (snapshot.status !== 'ready' || !isPersonData(snapshot.data)) return undefined
+  const person = snapshot.data
+  const displayName = person.name.trim() || snapshot.title
+  return createElement(EntityPillShell, {
+    kind: snapshot.icon ?? person.kind,
+    title: snapshot.title,
+    badge: snapshot.badge,
+    statusTone: snapshot.statusTone,
+    size: 'sm',
+    leading: createElement(lab.PersonAvatar, {
+      id: person.id,
+      name: displayName,
+      kind: person.kind,
+      ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+      size: 14,
+    }),
+    onClick: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
+    },
+  })
+}
+
 /**
  * Register polymorphic `person`, `agent`, `team`, and `role` entity adapters on `ctx.entityRegistry`.
  * @param registry - client entity surface registry.
@@ -196,6 +228,7 @@ export function registerPeopleEntityAdapters(
     subscribe: listener => store.subscribe(listener),
     search: (query, limit) => searchPeople(store, t, 'human', 'person', query, limit),
     open: (ref, mode) => { openPersonOrAgent(ref.id, mode) },
+    renderChip: renderPersonChip,
   }
 
   const agentAdapter: EntityAdapter = {
@@ -207,6 +240,7 @@ export function registerPeopleEntityAdapters(
     subscribe: listener => store.subscribe(listener),
     search: (query, limit) => searchPeople(store, t, 'agent', 'agent', query, limit),
     open: (ref, mode) => { openPersonOrAgent(ref.id, mode) },
+    renderChip: renderPersonChip,
   }
 
   const teamAdapter: EntityAdapter = {
@@ -234,7 +268,10 @@ export function registerPeopleEntityAdapters(
       }
       return out
     },
-    open: () => { openPanel() },
+    open: (ref) => {
+      openPanel()
+      openPeek(`${TEAM_PEEK_PREFIX}${ref.id}`)
+    },
   }
 
   const roleAdapter: EntityAdapter = {

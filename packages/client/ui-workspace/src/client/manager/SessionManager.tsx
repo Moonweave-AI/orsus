@@ -3,7 +3,6 @@ import { useMemo } from 'react'
 import clsx from 'clsx'
 import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import {
   Button, IconBranchOutlineRegular, IconCheckCircleOutlineRegular, IconNewChatOutlineRegular,
@@ -16,6 +15,8 @@ import type { SessionHierarchyState } from '../session-hierarchy.ts'
 import {
   filterSessionsForSpace,
   filterWorkspacesForSpace,
+  formatSessionDisplayLabel,
+  formatWorkspaceDisplayLabel,
   type WorkspaceSpaceScope,
 } from '../space-scope.ts'
 import css from './SessionManager.module.css'
@@ -55,6 +56,7 @@ function rowsOf(
   hierarchy: SessionHierarchyState,
   spaceScope: WorkspaceSpaceScope,
   defaultWorkspace: string,
+  untitledLabel: string,
 ) {
   const scopedList = filterSessionsForSpace(list, workspace.items, spaceScope)
   const scopedWorkspaces = filterWorkspacesForSpace(workspace.items, spaceScope)
@@ -72,8 +74,10 @@ function rowsOf(
     const workspaceTitle = group.get(id) ?? (item.cwd === undefined ? undefined : byPath.get(item.cwd))
     return [{
       id,
-      title: item.displayTitle,
-      workspace: workspaceTitle === undefined ? undefined : workspaceDisplayTitle(workspaceTitle, defaultWorkspace),
+      title: formatSessionDisplayLabel(item.displayTitle) || untitledLabel,
+      workspace: workspaceTitle === undefined
+        ? undefined
+        : formatWorkspaceDisplayLabel(workspaceTitle, defaultWorkspace, spaceScope.activeSpaceTitle),
       model: (values?.modelSelection?.next ?? values?.modelSelection?.lastUsed)?.model,
       updatedAt: item.updatedAt,
       pinned: pinned.has(id),
@@ -119,8 +123,9 @@ export function SessionManager(props: SessionManagerProps) {
   const spaceScope = useSpaceScope(state => state)
   const filter = useManagerFilter(state => state)
   const defaultWorkspace = t('workspace.defaultName')
-  const rows = useMemo(() => rowsOf(list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace),
-    [list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace])
+  const untitledLabel = t('session.untitled')
+  const rows = useMemo(() => rowsOf(list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace, untitledLabel),
+    [list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace, untitledLabel])
   const ready = list.phase === 'ready' && workspace.phase === 'ready' && !hierarchy.pending
     && hierarchy.error === null && workspace.state !== 'error'
   const active = rows.filter(row => !row.archived)

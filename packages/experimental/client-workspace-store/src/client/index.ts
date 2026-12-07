@@ -32,7 +32,7 @@ export const inject = ['remote']
 export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(workspaceRemote)
   ctx.inject(['remote.workspace', 'uiSpaceMemberAccess'], (scope) => {
-    const store = createWorkspaceStore(scope.remote, randomRequestId)
+    const store = createWorkspaceStore(scope.remote, randomRequestId, { preloadKinds: ['person'] })
     const access = scope.uiSpaceMemberAccess
     let lease: AbortSignal | undefined
     const follow = (): void => {

@@ -302,7 +302,7 @@ export function ChatView({
         </div>
       </div>
       {!scoped && !scroll.followingTail && (
-        <div className={css.toBottomSlot}>
+        <div className={css.toBottomSlot} data-chat-to-bottom="">
           <button
             type="button"
             className={css.toBottom}

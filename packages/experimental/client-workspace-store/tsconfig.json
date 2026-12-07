@@ -9,6 +9,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/store" },
+    { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-space" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },

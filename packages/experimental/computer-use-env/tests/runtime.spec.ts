@@ -239,13 +239,49 @@ describe('computer-use-env plugin', () => {
     expect(worlds).toHaveLength(0)
   })
 
-  it('refuses Agents without an environment and Agents bound to the Host', async () => {
+  it('refuses Agents without an environment and Agents bound to the Host when no Host provider is registered', async () => {
     await mount()
     await expect(execute(agentOf('loose', null), { method: 'listApps', params: {} })).rejects.toMatchObject({ code: 'COMPUTER_ENV_NOT_BOUND' })
     await expect(execute(agentOf('host', { environmentId: env('host'), isolation: 'same-world' }), { method: 'listApps', params: {} }))
-      .rejects.toMatchObject({ code: 'COMPUTER_ENV_UNSUPPORTED' })
+      .rejects.toMatchObject({
+        code: 'COMPUTER_ENV_UNSUPPORTED',
+        message: expect.stringContaining('build:native') as string,
+      })
     await expect(execute(undefined, { method: 'listApps', params: {} })).rejects.toThrow('agent-owned')
     expect(worlds).toHaveLength(0)
+  })
+
+  it('coexists with a Host CUA provider and delegates same-world Agent calls through ctx.computerUse.resolveFor', async () => {
+    await mount()
+    expect(ctx.computerUse.hasIsolatedProvider()).toBe(true)
+    expect(ctx.computerUse.hasHostProvider()).toBe(false)
+
+    const hostCalls: Array<{ args: Record<string, unknown>; agentId: string | undefined }> = []
+    const disposeHost = ctx.computerUse.register(ComputerUseProviderName('dsh-cua'), {
+      scope: 'host',
+      execute: async (args, execution) => {
+        const exec = execution as { agent?: Agent }
+        hostCalls.push({ args, agentId: exec.agent?.id })
+        return [{ pid: 99, name: 'Finder' }]
+      },
+    })
+    try {
+      expect(ctx.computerUse.hasHostProvider()).toBe(true)
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(true)
+
+      const hostAgent = agentOf('host-routed', { environmentId: env('host'), isolation: 'same-world' })
+      const hostResult = await execute(hostAgent, { method: 'listApps', params: {} })
+      expect(hostResult).toEqual([{ pid: 99, name: 'Finder' }])
+      expect(hostCalls).toEqual([{ args: { method: 'listApps', params: {} }, agentId: hostAgent.id }])
+      expect(worlds).toHaveLength(0)
+
+      // Container-bound Agent still routes to computer-use-env.
+      const containerAgent = agentOf('container-routed', { environmentId: env('env-a'), isolation: 'container' })
+      expect(await execute(containerAgent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
+      expect(worlds).toHaveLength(1)
+    } finally {
+      await disposeHost()
+    }
   })
 
   it('defaults to the system clock and the leased world opener', async () => {

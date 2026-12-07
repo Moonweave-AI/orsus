@@ -212,3 +212,21 @@
     opacity: 0.8;
   }
 }
+
+/* Compact message display density: inline compact turn identity & tighter pills. */
+:global(body[data-message-display='compact']) .container {
+  gap: 3px;
+}
+
+:global(body[data-message-display='compact']) .header {
+  gap: 6px;
+}
+
+:global(body[data-message-display='compact']) .pillWrap {
+  gap: 3px;
+}
+
+:global(body[data-message-display='compact']) .pill {
+  min-height: 24px;
+  padding: 2px 8px;
+}

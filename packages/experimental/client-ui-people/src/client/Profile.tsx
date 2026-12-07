@@ -1,6 +1,6 @@
-/** Agent profile: overview (appearance, name, about, persona, model, role), permission mode, duties, allowances, and activity. */
+/** Agent profile: transactional draft editor for overview, permission mode, duties, and activity. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import { PurgeDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
@@ -9,13 +9,53 @@ import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from
 import css from './Org.module.css'
 
 const {
-  AgentAvatar, AgentAvatarPicker, Button, IconButton, SelectMenu,
+  AgentAvatarPicker, Button, IconButton, PersonAvatar, SelectMenu,
   SettingCard, SettingItem, SettingRow, Switch, TextField,
 } = lab
 
 type Tab = 'overview' | 'permissions' | 'duties' | 'activity'
+type AutonomyMode = 'ask' | 'auto' | 'full'
 const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'duties', 'activity']
 const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
+
+interface AgentDraft {
+  readonly name: string
+  readonly avatar: string
+  readonly about: string
+  readonly prompt: string
+  readonly model: string
+  readonly roleId: string
+  readonly autonomy: AutonomyMode | null
+  readonly duties: readonly Duty[]
+}
+
+function cloneDuties(duties: readonly Duty[] | undefined): readonly Duty[] {
+  return (duties ?? []).map(duty => ({ ...duty }))
+}
+
+function dutiesEqual(left: readonly Duty[], right: readonly Duty[]): boolean {
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i]
+    const b = right[i]
+    if (a === undefined || b === undefined) return false
+    if (a.id !== b.id || a.text !== b.text || a.cadence !== b.cadence || a.on !== b.on) return false
+  }
+  return true
+}
+
+function snapshotFromAgent(agent: PersonEntity): AgentDraft {
+  return {
+    name: agent.name,
+    avatar: agent.avatar ?? '',
+    about: agent.about ?? '',
+    prompt: agent.prompt ?? '',
+    model: agent.model ?? '',
+    roleId: agent.roleId ?? '',
+    autonomy: agent.autonomy ?? null,
+    duties: cloneDuties(agent.duties),
+  }
+}
 
 /** Installed MCP connector entry; plugin and connector toggles live in Customize. */
 export interface ConnectorOption {
@@ -38,6 +78,8 @@ export interface AgentProfileProps {
   readonly modelOptions?: readonly ModelOption[]
   /** Workspace default model route (`provider/model`), when available. */
   readonly defaultModel?: string | undefined
+  /** Workspace Space default autonomy mode used when `agent.autonomy` is null. */
+  readonly defaultAutonomy?: AutonomyMode | undefined
   /** Live grantable plugin and connector catalog entries from the Host. */
   readonly plugins?: readonly OrgPluginOption[]
   /** Optional MCP connectors list (kept for caller compatibility; managed in Customize). */
@@ -56,41 +98,25 @@ export interface AgentProfileProps {
 }
 
 /**
- * Agent profile dialog. Synchronizes every editable field with the live store entity, commits text edits on blur or
- * via the explicit Save button without per-keystroke RPC races, and surfaces validation/Host errors inline.
+ * Agent profile dialog with a transactional controlled draft state across Overview, Permission mode, and Duties.
+ * All edits accumulate locally without blur/change auto-saves, and commit atomically on explicit Save.
  * @param props - copy, the agent, people/roles/teams/allowances, live model catalog, commands, and callbacks.
  * @returns the dialog.
  */
 export function AgentProfile({
-  t, agent, people, roles = [], teams = [], commands, modelOptions = [], defaultModel,
+  t, agent, people, roles = [], teams = [], commands, modelOptions = [], defaultModel, defaultAutonomy,
   locale, openInbox, onRetire, onRestore, onPurge, onClose, onDone,
 }: AgentProfileProps): ReactNode {
   const [tab, setTab] = useState<Tab>('overview')
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'restore' | 'purge' | null>(null)
-  const [name, setName] = useState(agent.name)
-  const [avatar, setAvatar] = useState(agent.avatar ?? '')
-  const [about, setAbout] = useState(agent.about ?? '')
-  const [prompt, setPrompt] = useState(agent.prompt ?? '')
-  const [model, setModel] = useState(agent.model ?? '')
-  const [roleId, setRoleId] = useState(agent.roleId ?? '')
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [baseline, setBaseline] = useState<AgentDraft>(() => snapshotFromAgent(agent))
+  const [draft, setDraft] = useState<AgentDraft>(() => snapshotFromAgent(agent))
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
-  const prevAgentRef = useRef<{
-    id: string
-    name: string
-    avatar: string
-    about: string
-    prompt: string
-    model: string
-    roleId: string
-  }>({
+  const prevServerRef = useRef<{ readonly id: string; readonly snapshot: AgentDraft }>({
     id: agent.id,
-    name: agent.name,
-    avatar: agent.avatar ?? '',
-    about: agent.about ?? '',
-    prompt: agent.prompt ?? '',
-    model: agent.model ?? '',
-    roleId: agent.roleId ?? '',
+    snapshot: snapshotFromAgent(agent),
   })
 
   // Refresh live Host model options whenever the dialog opens so newly configured models appear immediately.
@@ -100,33 +126,67 @@ export function AgentProfile({
     }
   }, [commands])
 
-  // Keep draft fields synced whenever the backing store entity updates (Undo, external edits, or switching agents)
-  // without clobbering a field the user is actively modifying.
+  // Synchronize external entity changes without overwriting locally edited draft fields.
   useEffect(() => {
-    const prev = prevAgentRef.current
-    const switched = prev.id !== agent.id
-    const nextAvatar = agent.avatar ?? ''
-    const nextAbout = agent.about ?? ''
-    const nextPrompt = agent.prompt ?? ''
-    const nextModel = agent.model ?? ''
-    const nextRoleId = agent.roleId ?? ''
-    if (switched || prev.name !== agent.name) setName(agent.name)
-    if (switched || prev.avatar !== nextAvatar) setAvatar(nextAvatar)
-    if (switched || prev.about !== nextAbout) setAbout(nextAbout)
-    if (switched || prev.prompt !== nextPrompt) setPrompt(nextPrompt)
-    if (switched || prev.model !== nextModel) setModel(nextModel)
-    if (switched || prev.roleId !== nextRoleId) setRoleId(nextRoleId)
-    if (switched) setErrorText(null)
-    prevAgentRef.current = {
-      id: agent.id,
-      name: agent.name,
-      avatar: nextAvatar,
-      about: nextAbout,
-      prompt: nextPrompt,
-      model: nextModel,
-      roleId: nextRoleId,
+    const prev = prevServerRef.current
+    const next = snapshotFromAgent(agent)
+    if (prev.id !== agent.id) {
+      setBaseline(next)
+      setDraft(next)
+      setErrorText(null)
+      setConfirmDiscard(false)
+      prevServerRef.current = { id: agent.id, snapshot: next }
+      return
     }
-  }, [agent.id, agent.name, agent.avatar, agent.about, agent.prompt, agent.model, agent.roleId])
+    const prevSnap = prev.snapshot
+    const nameChangedExternally = prevSnap.name !== next.name
+    const avatarChangedExternally = prevSnap.avatar !== next.avatar
+    const aboutChangedExternally = prevSnap.about !== next.about
+    const promptChangedExternally = prevSnap.prompt !== next.prompt
+    const modelChangedExternally = prevSnap.model !== next.model
+    const roleChangedExternally = prevSnap.roleId !== next.roleId
+    const autonomyChangedExternally = prevSnap.autonomy !== next.autonomy
+    const dutiesChangedExternally = !dutiesEqual(prevSnap.duties, next.duties)
+    if (
+      nameChangedExternally || avatarChangedExternally || aboutChangedExternally
+      || promptChangedExternally || modelChangedExternally || roleChangedExternally
+      || autonomyChangedExternally || dutiesChangedExternally
+    ) {
+      setBaseline(current => ({
+        name: nameChangedExternally ? next.name : current.name,
+        avatar: avatarChangedExternally ? next.avatar : current.avatar,
+        about: aboutChangedExternally ? next.about : current.about,
+        prompt: promptChangedExternally ? next.prompt : current.prompt,
+        model: modelChangedExternally ? next.model : current.model,
+        roleId: roleChangedExternally ? next.roleId : current.roleId,
+        autonomy: autonomyChangedExternally ? next.autonomy : current.autonomy,
+        duties: dutiesChangedExternally ? next.duties : current.duties,
+      }))
+      setDraft(current => ({
+        name: nameChangedExternally && current.name === prevSnap.name ? next.name : current.name,
+        avatar: avatarChangedExternally && current.avatar === prevSnap.avatar ? next.avatar : current.avatar,
+        about: aboutChangedExternally && current.about === prevSnap.about ? next.about : current.about,
+        prompt: promptChangedExternally && current.prompt === prevSnap.prompt ? next.prompt : current.prompt,
+        model: modelChangedExternally && current.model === prevSnap.model ? next.model : current.model,
+        roleId: roleChangedExternally && current.roleId === prevSnap.roleId ? next.roleId : current.roleId,
+        autonomy: autonomyChangedExternally && current.autonomy === prevSnap.autonomy ? next.autonomy : current.autonomy,
+        duties: dutiesChangedExternally && dutiesEqual(current.duties, prevSnap.duties) ? next.duties : current.duties,
+      }))
+      prevServerRef.current = { id: agent.id, snapshot: next }
+    }
+  }, [agent])
+
+  const trimmedName = draft.name.trim()
+  const nameChanged = trimmedName !== baseline.name
+  const avatarChanged = draft.avatar !== baseline.avatar
+  const aboutChanged = draft.about !== baseline.about
+  const promptChanged = draft.prompt !== baseline.prompt
+  const modelChanged = draft.model !== baseline.model
+  const roleChanged = draft.roleId !== baseline.roleId
+  const autonomyChanged = draft.autonomy !== baseline.autonomy
+  const dutiesChanged = !dutiesEqual(draft.duties, baseline.duties)
+  const isDirty = nameChanged || avatarChanged || aboutChanged || promptChanged
+    || modelChanged || roleChanged || autonomyChanged || dutiesChanged
 
   const finishOutcome = (outcome: Outcome, doneLabel: string): void => {
     if (outcome.ok) setErrorText(null)
@@ -134,79 +194,108 @@ export function AgentProfile({
     onDone(outcome, doneLabel)
   }
 
-  const runSave = async (op: () => Promise<Outcome>, doneLabel: string): Promise<Outcome> => {
+  const commitSave = async (): Promise<boolean> => {
+    if (!isDirty) return true
+    if (trimmedName === '') {
+      setErrorText(t('newagent.required'))
+      setTab('overview')
+      return false
+    }
     setSaving(true)
+    setErrorText(null)
+    let committed: AgentDraft = baseline
+    let lastOutcome: Outcome | undefined
     try {
-      const outcome = await op()
-      finishOutcome(outcome, doneLabel)
-      return outcome
+      if (nameChanged) {
+        const outcome = await commands.renameAgent(agent.id, trimmedName)
+        if (!outcome.ok) {
+          finishOutcome(outcome, t('profile.saved'))
+          return false
+        }
+        committed = { ...committed, name: trimmedName }
+        lastOutcome = outcome
+      }
+
+      const patch: {
+        avatar?: string
+        about?: string
+        prompt?: string
+        model?: string
+        roleId?: string | null
+        duties?: readonly Duty[]
+      } = {}
+      if (avatarChanged) patch.avatar = draft.avatar
+      if (aboutChanged) patch.about = draft.about
+      if (promptChanged) patch.prompt = draft.prompt
+      if (modelChanged) patch.model = draft.model
+      if (roleChanged) patch.roleId = draft.roleId === '' ? null : draft.roleId
+      if (dutiesChanged) patch.duties = cloneDuties(draft.duties)
+
+      if (Object.keys(patch).length > 0) {
+        const outcome = await commands.updateAgent(agent.id, patch)
+        if (!outcome.ok) {
+          setBaseline(committed)
+          finishOutcome(outcome, t('profile.saved'))
+          return false
+        }
+        if (avatarChanged) lab.setAgentLook(agent.id, draft.avatar)
+        committed = {
+          ...committed,
+          ...(avatarChanged ? { avatar: draft.avatar } : {}),
+          ...(aboutChanged ? { about: draft.about } : {}),
+          ...(promptChanged ? { prompt: draft.prompt } : {}),
+          ...(modelChanged ? { model: draft.model } : {}),
+          ...(roleChanged ? { roleId: draft.roleId } : {}),
+          ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
+        }
+        lastOutcome = outcome
+      }
+
+      if (autonomyChanged) {
+        const outcome = await commands.setAutonomy(agent.id, draft.autonomy)
+        if (!outcome.ok) {
+          setBaseline(committed)
+          finishOutcome(outcome, t('autonomy.saved'))
+          return false
+        }
+        committed = { ...committed, autonomy: draft.autonomy }
+        lastOutcome = outcome
+      }
+
+      setBaseline(committed)
+      setDraft(current => ({ ...current, name: trimmedName }))
+      if (lastOutcome !== undefined) finishOutcome(lastOutcome, t('profile.saved'))
+      return true
     } finally {
       setSaving(false)
     }
   }
 
-  const commitTitle = (): void => {
-    const trimmed = name.trim()
-    if (trimmed === '') {
-      setName(agent.name)
-      return
-    }
-    if (trimmed !== agent.name) {
-      void runSave(() => commands.renameAgent(agent.id, trimmed), t('profile.saved'))
-    }
-  }
-
-  const trimmedName = name.trim()
-  const nameDirty = trimmedName !== '' && trimmedName !== agent.name
-  const aboutDirty = about !== (agent.about ?? '')
-  const promptDirty = prompt !== (agent.prompt ?? '')
-  const isDirty = nameDirty || aboutDirty || promptDirty
-
-  const flushDirtyText = async (): Promise<boolean> => {
-    if (!isDirty) return true
-    const patch: { name?: string; about?: string; prompt?: string } = {}
-    if (nameDirty) patch.name = trimmedName
-    if (aboutDirty) patch.about = about
-    if (promptDirty) patch.prompt = prompt
-    const outcome = await runSave(() => commands.updateAgent(agent.id, patch), t('profile.saved'))
-    return outcome.ok
-  }
-
-  const resetDirty = (): void => {
-    setName(agent.name)
-    setAbout(agent.about ?? '')
-    setPrompt(agent.prompt ?? '')
+  const discardDraft = (): void => {
+    setDraft(baseline)
     setErrorText(null)
   }
 
   const handleClose = (): void => {
     if (isDirty) {
-      void flushDirtyText().then((ok) => {
-        if (ok) onClose()
-      })
+      setConfirmDiscard(true)
       return
     }
     onClose()
   }
 
   const handleTabChange = (nextTabId: string): void => {
-    if (isDirty) void flushDirtyText()
     setTab(nextTabId as Tab)
   }
 
-  const duties = agent.duties ?? []
-  const saveDuties = (next: readonly Duty[]): void => {
-    void runSave(() => commands.updateAgent(agent.id, { duties: next }), t('duties.saved'))
-  }
-
   const catalogOptions = modelOptions.map(option => ({ id: option.id, label: option.label }))
-  const effectiveModel = model !== '' ? model : (defaultModel ?? '')
+  const effectiveModel = draft.model !== '' ? draft.model : (defaultModel ?? '')
   const selectModelOptions = effectiveModel !== '' && !catalogOptions.some(option => option.id === effectiveModel)
     ? [{ id: effectiveModel, label: effectiveModel }, ...catalogOptions]
     : catalogOptions
 
   const teamNameOf = (teamId: string): string | undefined => teams.find(team => team.id === teamId)?.name
-  const assignableRoles = roles.filter(role => role.holder === undefined || role.holder === agent.id || role.id === roleId)
+  const assignableRoles = roles.filter(role => role.holder === undefined || role.holder === agent.id || role.id === draft.roleId)
   const roleOptions = [
     { id: '', label: t('role.none') },
     ...assignableRoles.map((role) => {
@@ -235,43 +324,30 @@ export function AgentProfile({
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
         <AgentAvatarPicker
-          name={name || agent.name}
+          name={draft.name || agent.name}
           agentId={agent.id}
-          value={avatar}
+          value={draft.avatar}
           onChange={(nextAvatar) => {
-            setAvatar(nextAvatar)
-            lab.setAgentLook(agent.id, nextAvatar)
-            if (nextAvatar !== (agent.avatar ?? '')) {
-              void runSave(() => commands.updateAgent(agent.id, { avatar: nextAvatar }), t('profile.avatar.saved'))
-            }
+            setDraft(prev => ({ ...prev, avatar: nextAvatar }))
+            setErrorText(null)
           }}
         />
         <TextField
           label={t('newagent.about')}
-          value={about}
-          onChange={setAbout}
+          value={draft.about}
+          onChange={(about) => { setDraft(prev => ({ ...prev, about })); setErrorText(null) }}
           multiline
           rows={2}
           optional
-          onBlur={() => {
-            if (about !== (agent.about ?? '')) {
-              void runSave(() => commands.updateAgent(agent.id, { about }), t('profile.saved'))
-            }
-          }}
         />
         <TextField
           label={t('profile.persona')}
           placeholder={t('profile.persona.ph')}
-          value={prompt}
-          onChange={setPrompt}
+          value={draft.prompt}
+          onChange={(prompt) => { setDraft(prev => ({ ...prev, prompt })); setErrorText(null) }}
           multiline
           rows={4}
           optional
-          onBlur={() => {
-            if (prompt !== (agent.prompt ?? '')) {
-              void runSave(() => commands.updateAgent(agent.id, { prompt }), t('profile.saved'))
-            }
-          }}
         />
         <SettingCard>
           <SettingItem
@@ -281,12 +357,7 @@ export function AgentProfile({
                 value={effectiveModel}
                 ariaLabel={t('peek.model')}
                 options={selectModelOptions}
-                onChange={(next) => {
-                  setModel(next)
-                  if (next !== agent.model) {
-                    void runSave(() => commands.updateAgent(agent.id, { model: next }), t('profile.saved'))
-                  }
-                }}
+                onChange={(model) => { setDraft(prev => ({ ...prev, model })); setErrorText(null) }}
               />
             )}
           />
@@ -295,16 +366,10 @@ export function AgentProfile({
               label={t('peek.role')}
               control={(
                 <SelectMenu<string>
-                  value={roleId}
+                  value={draft.roleId}
                   ariaLabel={t('peek.role')}
                   options={roleOptions}
-                  onChange={(next) => {
-                    setRoleId(next)
-                    const currentRole = agent.roleId ?? ''
-                    if (next !== currentRole) {
-                      void runSave(() => commands.updateAgent(agent.id, { roleId: next === '' ? null : next }), t('assigned'))
-                    }
-                  }}
+                  onChange={(roleId) => { setDraft(prev => ({ ...prev, roleId })); setErrorText(null) }}
                 />
               )}
             />
@@ -336,7 +401,8 @@ export function AgentProfile({
       </div>
     )
   } else if (tab === 'permissions') {
-    const activeAutonomy = agent.autonomy ?? 'auto'
+    const inheritedAutonomy: AutonomyMode = defaultAutonomy ?? 'auto'
+    const activeAutonomy: AutonomyMode = draft.autonomy ?? inheritedAutonomy
     body = (
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
@@ -351,10 +417,21 @@ export function AgentProfile({
               label={label}
               desc={hint}
               selected={activeAutonomy === id}
-              onClick={() => { void runSave(() => commands.setAutonomy(agent.id, id), t('autonomy.saved')) }}
+              onClick={() => { setDraft(prev => ({ ...prev, autonomy: id })); setErrorText(null) }}
             />
           ))}
         </SettingCard>
+        <div className={css.line}>
+          {draft.autonomy === null ? (
+            <span className={css.caption}>
+              {t('profile.autonomy.inherit', { mode: t(`autonomy.${inheritedAutonomy}`) })}
+            </span>
+          ) : (
+            <Button size="xs" v="ghost" onClick={() => { setDraft(prev => ({ ...prev, autonomy: null })); setErrorText(null) }}>
+              {t('profile.autonomy.resetDefault')}
+            </Button>
+          )}
+        </div>
         <p className={css.note}>{t('permissions.customizeHint')}</p>
       </div>
     )
@@ -362,22 +439,43 @@ export function AgentProfile({
     body = (
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
-        {duties.length === 0
+        {draft.duties.length === 0
           ? <p className={css.note}>{t('duties.none')}</p>
           : (
             <SettingCard>
-              {duties.map(duty => (
+              {draft.duties.map(duty => (
                 <div key={duty.id} className={css.duty}>
-                  <Switch checked={duty.on} label={t('duty.on')} onChange={(on) => { saveDuties(duties.map(row => row.id === duty.id ? { ...row, on } : row)) }} />
+                  <Switch
+                    checked={duty.on}
+                    label={t('duty.on')}
+                    onChange={(on) => {
+                      setDraft(prev => ({ ...prev, duties: prev.duties.map(row => row.id === duty.id ? { ...row, on } : row) }))
+                      setErrorText(null)
+                    }}
+                  />
                   <span className={`${css.sub} ${css.grow}`}>{duty.text}</span>
                   <span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span>
-                  <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('duty.remove')} onClick={() => { saveDuties(duties.filter(row => row.id !== duty.id)) }} />
+                  <IconButton
+                    icon={IconTrashOutlineRegular}
+                    size="xs"
+                    label={t('duty.remove')}
+                    onClick={() => {
+                      setDraft(prev => ({ ...prev, duties: prev.duties.filter(row => row.id !== duty.id) }))
+                      setErrorText(null)
+                    }}
+                  />
                 </div>
               ))}
             </SettingCard>
           )}
         <SettingCard>
-          <NewDuty t={t} onAdd={(text, cadence) => { saveDuties([...duties, { id: `d${Date.now().toString(36)}`, text, cadence, on: true }]) }} />
+          <NewDuty
+            t={t}
+            onAdd={(text, cadence) => {
+              setDraft(prev => ({ ...prev, duties: [...prev.duties, { id: `d${Date.now().toString(36)}`, text, cadence, on: true }] }))
+              setErrorText(null)
+            }}
+          />
         </SettingCard>
       </div>
     )
@@ -396,14 +494,21 @@ export function AgentProfile({
     )
   }
 
-  const footer = tab === 'overview' ? (
+  const showFooter = tab !== 'activity' || isDirty
+  const footer = showFooter ? (
     <div className={css.profileFoot}>
       <span className={css.caption}>
         {saving ? t('profile.saving') : isDirty ? t('profile.unsaved') : t('profile.allSaved')}
       </span>
       <span className={css.profileFootBtns}>
-        {isDirty && <Button size="sm" v="ghost" disabled={saving} onClick={resetDirty}>{t('profile.reset')}</Button>}
-        <Button size="sm" v="primary" disabled={!isDirty || saving} onClick={() => { void flushDirtyText() }}>{t('profile.save')}</Button>
+        {isDirty && (
+          <Button size="sm" v="ghost" disabled={saving} onClick={discardDraft}>
+            {t('profile.reset')}
+          </Button>
+        )}
+        <Button size="sm" v="primary" disabled={!isDirty || saving} onClick={() => { void commitSave() }}>
+          {t('profile.save')}
+        </Button>
       </span>
     </div>
   ) : undefined
@@ -411,11 +516,10 @@ export function AgentProfile({
   return (
     <>
       <SettingsDialog
-        title={name}
+        title={draft.name}
         nameLabel={t('profile.rename')}
-        onTitle={setName}
-        onTitleBlur={commitTitle}
-        leading={<AgentAvatar live agentId={agent.id} name={name || agent.name} avatar={avatar === '' ? undefined : avatar} size={32} />}
+        onTitle={(nextName) => { setDraft(prev => ({ ...prev, name: nextName })); setErrorText(null) }}
+        leading={<PersonAvatar id={agent.id} kind="agent" name={draft.name || agent.name} avatar={draft.avatar === '' ? undefined : draft.avatar} size={32} live />}
         closeLabel={t('close')}
         onClose={handleClose}
         footer={footer}
@@ -423,6 +527,36 @@ export function AgentProfile({
       >
         {body}
       </SettingsDialog>
+      {confirmDiscard && (
+        <Dialog
+          title={t('profile.discard.title')}
+          size="sm"
+          closeLabel={t('close')}
+          onClose={() => { setConfirmDiscard(false) }}
+          footer={(
+            <>
+              <Button v="ghost" disabled={saving} onClick={() => { setConfirmDiscard(false) }}>
+                {t('profile.discard.cancel')}
+              </Button>
+              <Button v="danger" disabled={saving} onClick={() => {
+                setConfirmDiscard(false)
+                discardDraft()
+                onClose()
+              }}>
+                {t('profile.discard.confirm')}
+              </Button>
+              <Button v="primary" disabled={saving} onClick={() => {
+                setConfirmDiscard(false)
+                void commitSave().then((ok) => { if (ok) onClose() })
+              }}>
+                {t('profile.discard.save')}
+              </Button>
+            </>
+          )}
+        >
+          <p className={css.sub}>{t('profile.discard.body')}</p>
+        </Dialog>
+      )}
       {lifecycleDialog === 'retire' && (
         <RetireDialog
           t={t}
@@ -440,6 +574,7 @@ export function AgentProfile({
         <RestoreDialog
           t={t}
           agent={agent}
+          defaultAutonomy={defaultAutonomy}
           commands={commands}
           onClose={() => { setLifecycleDialog(null) }}
           onDone={(outcome, agentName) => {

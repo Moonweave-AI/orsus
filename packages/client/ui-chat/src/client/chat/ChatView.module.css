@@ -258,21 +258,25 @@
   z-index: 8;
   height: 0;
   display: flex;
-  justify-content: flex-end;
-  padding-right: max(
-    calc(var(--dsh-composer-side-clearance) + 16px),
-    calc((100% - var(--dsh-chat-content-width)) / 2)
-  );
+  justify-content: center;
+  padding-right: 0;
   pointer-events: none;
 }
 
 :global([data-conversation-scroll]) .toBottomSlot {
   position: sticky;
-  /* Clears the sticky composer stack (docks + input card + stats): the live
-     height rides --dsh-composer-height (ConversationRoot's seat observer) so
-     the control follows a growing textarea; the fallback covers the first
-     paint before the observer fires. */
-  bottom: calc(var(--dsh-composer-height, 152px) + 16px);
+  /* Clears the sticky composer stack (approval box + docks + input card + stats):
+     the live height rides --dsh-composer-height (ConversationRoot's seat observer)
+     so the control follows a growing textarea or mounted approval panel; the
+     fallback covers the first paint before the observer fires. */
+  bottom: calc(var(--dsh-composer-height, 152px) + 12px);
+  transition: bottom var(--dsw-dur-move-fast, 140ms) var(--dsw-ease-out, ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-conversation-scroll]) .toBottomSlot {
+    transition: none;
+  }
 }
 
 .toBottom {
@@ -301,4 +305,30 @@
 /* Host open-path refusal: same dialog family as the workspace folder error. */
 .modalAction {
   min-width: 72px;
+}
+
+/* Compact message display density (Settings > Appearance > Message display). */
+:global(body[data-message-display='compact']) .scroll {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+:global(body[data-message-display='compact']) .column {
+  --dsh-chat-flow-gap: var(--dsh-message-flow-gap, 3px);
+}
+
+:global(body[data-message-display='compact']) .column:has([data-chat-turn-header]:not(:empty)) {
+  --dsh-agent-indent: 0px;
+}
+
+:global(body[data-message-display='compact']) .flowItem[data-chat-group-part="response"],
+:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-group-part="response"]:not([hidden]):not(:empty)
+  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
+  --dsh-chat-flow-gap: var(--dsh-message-response-gap, 6px);
+}
+
+:global(body[data-message-display='compact']) .flowItem[data-chat-flow-kind="turn-process"],
+:global(body[data-message-display='compact']) .flowItem[data-turn-process-answer],
+:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
+  --dsh-chat-flow-gap: var(--dsh-message-turn-gap, 8px);
 }

@@ -42,7 +42,7 @@ export function SessionHeaderTitle({ sessionId, displayTitle, renameSession, t }
       {draft === undefined ? (
         <button type="button" className={headerCss.title} title={t('rename')} disabled={saving}
           onClick={() => { cancelled.current = false; setError(undefined); setDraft(displayTitle) }}>
-          {displayTitle}
+          {displayTitle || t('session.untitled')}
         </button>
       ) : (
         <input className={headerCss.input} aria-label={t('field.sessionName')} autoFocus value={draft}

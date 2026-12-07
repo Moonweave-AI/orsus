@@ -156,6 +156,66 @@ interface OwnerLookupHost {
   get(key: 'organizationPagesSpace'): string | undefined
   get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly principalId: string } | undefined) | undefined
   get(key: 'org'): { isOwner(principal: string): boolean } | undefined
+  get(key: 'workspaceDomain'): WorkspaceDomainTaskPort | undefined
+}
+
+interface WorkspaceDomainTaskPort {
+  listActions?(): readonly string[]
+  act?(
+    action: string,
+    input: Record<string, unknown>,
+    actor: { readonly kind: 'human' | 'agent'; readonly id: string; readonly spaceId: string },
+  ): Promise<{ readonly ok: boolean; readonly value?: unknown }>
+}
+
+function hostTaskStore(ctx: Context, fallback: ChatTaskStore | undefined): ChatTaskStore | undefined {
+  const host: OwnerLookupHost = ctx
+  const getDomain = (): WorkspaceDomainTaskPort | undefined => host.get('workspaceDomain')
+  const hasCreateTask = (domain: WorkspaceDomainTaskPort | undefined): boolean =>
+    domain !== undefined
+    && typeof domain.act === 'function'
+    && (typeof domain.listActions !== 'function' || domain.listActions().includes('createTask'))
+
+  if (fallback === undefined && !hasCreateTask(getDomain())) return undefined
+
+  return {
+    async createTask(input) {
+      const domain = getDomain()
+      if (hasCreateTask(domain) && domain?.act !== undefined) {
+        const actor = input.actor.kind === 'human'
+          ? { kind: 'human' as const, id: input.actor.principal, spaceId: input.spaceId }
+          : { kind: 'agent' as const, id: input.actor.resident, spaceId: input.spaceId }
+        const assignee = input.assignee === undefined
+          ? undefined
+          : input.assignee.kind === 'agent'
+            ? input.assignee.resident
+            : input.assignee.principal
+        const res = await domain.act('createTask', {
+          title: input.title,
+          desc: input.body,
+          ...(assignee === undefined ? {} : { assignee }),
+          ...(input.originChannelId === undefined ? {} : { originChannelId: input.originChannelId }),
+          ...(input.originMessageId === undefined ? {} : { originMessageId: input.originMessageId }),
+        }, actor)
+        if (res.ok && typeof res.value === 'string' && res.value !== '') {
+          return {
+            id: res.value,
+            ...(input.originChannelId === undefined ? {} : { originChannelId: input.originChannelId }),
+            ...(input.originMessageId === undefined ? {} : { originMessageId: input.originMessageId }),
+          }
+        }
+      }
+      if (fallback !== undefined) return await fallback.createTask(input)
+      throw new Error('task create unavailable')
+    },
+    async assignTask(taskId, owner, actor) {
+      if (fallback !== undefined) {
+        await fallback.assignTask(taskId, owner, actor)
+        return
+      }
+      throw new Error('task assign unavailable')
+    },
+  }
 }
 
 function isHostOwnerPrincipal(ctx: Context, principal: string, spaceId?: string): boolean {
@@ -200,10 +260,11 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
   const links = await ctx.storageDomain.open(chatLinkDomainSpec)
   ctx.effect(() => () => links.close(), 'space-chat.links')
   const space = ctx.get('spaceRegistry')
-  const taskStore = options.taskStore ?? (space === undefined ? undefined : spaceRegistryTaskStore({
+  const registryFallback = space === undefined ? undefined : spaceRegistryTaskStore({
     createPage: input => space.createPage(input),
     updatePage: (pageId, input) => space.updatePage(pageId, input),
-  }))
+  })
+  const taskStore = options.taskStore ?? hostTaskStore(ctx, registryFallback)
   const chat = new SpaceChat(
     channels,
     messages,

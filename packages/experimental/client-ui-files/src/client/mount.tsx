@@ -16,8 +16,8 @@ import { registerFilesEntityAdapters } from './entity-adapters.tsx'
 import { FilesPage } from './FilesPage.tsx'
 import { FilesSidebar } from './FilesSidebar.tsx'
 import { FilesToasts } from './FilesToasts.tsx'
-import { bindRuntime, type Translate } from './runtime.tsx'
-import { resetFsState } from './store.ts'
+import { bindRuntime, type MountedLocalFolder, type Translate } from './runtime.tsx'
+import { resetFsState, setFsState } from './store.ts'
 import './kinds.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
@@ -25,6 +25,38 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     /** Files page copy. */
     files: FilesKey
   }
+}
+
+interface DuckSpaceSnapshot {
+  readonly space?: { readonly mountWorkspaceId?: string | null }
+  readonly mounts?: readonly { readonly directoryWorkspaceId?: string; readonly status?: string }[]
+}
+
+interface DuckSpaceRemote {
+  readonly snapshot?: (
+    req: { readonly spaceId: string },
+  ) => Promise<{ readonly ok: true; readonly value: DuckSpaceSnapshot } | { readonly ok: false }>
+}
+
+interface DuckSessionRemote {
+  readonly openWorkspacePath?: (
+    req: { readonly path: string; readonly action?: 'open' | 'reveal' },
+  ) => Promise<{ readonly ok: boolean }>
+}
+
+interface DuckWorkspacesService {
+  readonly list?: {
+    getSnapshot(): { readonly items: readonly { readonly workspaceId: string; readonly path?: string }[] }
+  }
+}
+
+function joinMountedPath(rootPath: string, relativePath: string): string {
+  const cleanRel = relativePath.replace(/^[/\\]+/u, '')
+  if (cleanRel === '') return rootPath
+  const sep = rootPath.includes('\\') ? '\\' : '/'
+  const trimmedRoot = rootPath.replace(/[/\\]+$/u, '')
+  const normalizedRel = sep === '\\' ? cleanRel.replaceAll('/', '\\') : cleanRel
+  return `${trimmedRoot}${sep}${normalizedRel}`
 }
 
 /** Main panel id of the Files page; kept from the page it replaces so remembered places still resolve. */
@@ -40,6 +72,80 @@ export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceSto
 export function registerFiles(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-files: dictionaries')
   const t = ctx.locale.bind(NS) as Translate
+
+  const openFolderSettings = (): void => {
+    if (typeof ctx.get !== 'function') return
+    const navigateSetup = lab.optionalService(ctx, 'uiSpaceNavigateSetup') as (
+      (destination: 'home' | 'members' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
+    ) | undefined
+    if (navigateSetup !== undefined) {
+      navigateSetup('settings-folders')
+      return
+    }
+    const uiSpace = lab.optionalService(ctx, 'uiSpace') as {
+      readonly navigate?: (destination: 'settings-folders' | 'settings') => void
+    } | undefined
+    uiSpace?.navigate?.('settings-folders')
+  }
+
+  const resolveMountedRootPath = async (): Promise<string | undefined> => {
+    if (typeof ctx.get !== 'function') return undefined
+    const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
+    if (spaceId === null) return undefined
+    const spaceRemote = lab.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
+    if (spaceRemote?.snapshot === undefined) return undefined
+    const result = await spaceRemote.snapshot({ spaceId })
+    if (!result.ok) return undefined
+    const activeMount = result.value.mounts?.find(item => item.status === 'active' || item.status === undefined)
+    const workspaceId = result.value.space?.mountWorkspaceId ?? activeMount?.directoryWorkspaceId
+    if (workspaceId === undefined || workspaceId === null || workspaceId === '') return undefined
+    const workspaces = lab.optionalService(ctx, 'workspaces') as DuckWorkspacesService | undefined
+    const match = workspaces?.list?.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+    return match?.path
+  }
+
+  const openMountedPath = async (relativePath: string, action: 'open' | 'reveal'): Promise<boolean> => {
+    if (typeof ctx.get !== 'function') return false
+    const sessionRemote = (
+      (ctx.remote as { readonly session?: DuckSessionRemote } | undefined)?.session
+      ?? (lab.optionalService(ctx, 'remote.session') as DuckSessionRemote | undefined)
+    )
+    if (sessionRemote?.openWorkspacePath === undefined) return false
+    const rootPath = await resolveMountedRootPath()
+    if (rootPath === undefined || rootPath.trim() === '') return false
+    const absolutePath = joinMountedPath(rootPath, relativePath)
+    try {
+      const response = await sessionRemote.openWorkspacePath(
+        action === 'reveal' ? { path: absolutePath, action: 'reveal' } : { path: absolutePath },
+      )
+      return response.ok === true
+    } catch (_openFailed) {
+      return false
+    }
+  }
+
+  const mountLocalFolder = async (): Promise<MountedLocalFolder | null> => {
+    if (typeof ctx.get !== 'function') return null
+    const mountDirectory = lab.optionalService(ctx, 'uiSpaceMountDirectory') as (
+      () => Promise<MountedLocalFolder | null>
+    ) | undefined
+    if (mountDirectory === undefined) {
+      openFolderSettings()
+      return null
+    }
+    const mounted = await mountDirectory()
+    if (mounted !== null) {
+      setFsState({ noDirectory: false })
+      if (typeof ctx.workspaceStore.act === 'function') {
+        await ctx.workspaceStore.act('syncFiles', {}).catch(() => undefined)
+      }
+      if (typeof ctx.workspaceStore.load === 'function') {
+        await ctx.workspaceStore.load('file').catch(() => undefined)
+      }
+    }
+    return mounted
+  }
+
   ctx.effect(() => {
     const unbind = bindRuntime({
       ws: ctx.workspaceStore,
@@ -49,28 +155,15 @@ export function registerFiles(ctx: Context): void {
         return typeof body === 'string' ? body : undefined
       },
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
-      openFolderSettings: () => {
-        if (typeof ctx.get !== 'function') return
-        const uiSpace = lab.optionalService(ctx, 'uiSpace') as { readonly navigate?: (destination: 'mounts' | 'settings') => void } | undefined
-        if (uiSpace?.navigate !== undefined) {
-          uiSpace.navigate('mounts')
-          return
-        }
-        const navigateSetup = lab.optionalService(ctx, 'uiSpaceNavigateSetup') as ((destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void) | undefined
-        navigateSetup?.('settings')
-      },
+      openFolderSettings,
+      mountLocalFolder,
+      revealInSystem: relativePath => openMountedPath(relativePath, 'reveal'),
+      openWithSystemApp: relativePath => openMountedPath(relativePath, 'open'),
       hasMounts: async () => {
         if (typeof ctx.get !== 'function') return undefined
         const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
         if (spaceId === null) return undefined
-        const spaceRemote = lab.optionalService(ctx, 'remote.space') as {
-          readonly snapshot?: (
-            req: { readonly spaceId: string },
-          ) => Promise<
-            | { readonly ok: true; readonly value: { readonly mounts?: readonly unknown[] } }
-            | { readonly ok: false }
-          >
-        } | undefined
+        const spaceRemote = lab.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
         if (spaceRemote?.snapshot === undefined) return undefined
         const result = await spaceRemote.snapshot({ spaceId })
         if (!result.ok || !Array.isArray(result.value.mounts)) return undefined

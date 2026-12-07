@@ -4,6 +4,8 @@ import { cx } from '../cx.ts'
 import { hueOf, initials } from '../Avatar.tsx'
 import { botLook, useLabTheme, type LabTheme } from '../Bot.tsx'
 import { useLabT, type LabCopyKey } from './copy.ts'
+import { EntityChip, EntityRichText, useEntitySurface } from '../../EntitySurfaceContext.tsx'
+import { parseEntityUri, scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
 import css from '../lab.module.css'
 import { renderAvatarSvg } from 'open-bot-avatar'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
@@ -16,14 +18,54 @@ const plain = (): 'plaintext-only' | 'true' => { try { const d = document.create
 /**
  * Seamless inline text: typeset content with no border or background at rest, a caret where clicked, a placeholder only while focused and empty, and no focus ring, outline or fill on the text (the caret is the focus indicator).
  * Single-line by default: Enter calls `onCommit`, Esc restores the value from focus time and calls `onCancel`. `multiline` lets Enter insert a line break. Controlled via `value`/`onChange`.
+ * When unfocused and `richEntities !== false`, values containing `orsus://` entity references render via {@link EntityRichText} while clicking non-chip text enters editing.
+ * @param props - controlled value, commit/change callbacks, display tag, and entity rendering options.
+ * @returns inline editable text element.
  */
-export function InlineText({ value, onChange, onCommit, onCancel, placeholder, multiline, as: Tag = 'span', className, readOnly, autoFocus, selectAll, ariaLabel }: { value: string; onChange?: ((v: string) => void) | undefined; onCommit?: ((v: string) => void) | undefined; onCancel?: (() => void) | undefined; placeholder?: string | undefined; multiline?: boolean | undefined; as?: ElementType | undefined; className?: string | undefined; readOnly?: boolean | undefined; autoFocus?: boolean | undefined; selectAll?: boolean | undefined; ariaLabel?: string | undefined }) {
+export function InlineText({ value, onChange, onCommit, onCancel, placeholder, multiline, as: Tag = 'span', className, readOnly, autoFocus, selectAll, ariaLabel, richEntities = true }: { value: string; onChange?: ((v: string) => void) | undefined; onCommit?: ((v: string) => void) | undefined; onCancel?: (() => void) | undefined; placeholder?: string | undefined; multiline?: boolean | undefined; as?: ElementType | undefined; className?: string | undefined; readOnly?: boolean | undefined; autoFocus?: boolean | undefined; selectAll?: boolean | undefined; ariaLabel?: string | undefined; /** Render `orsus://` entity refs as inline chips while unfocused (default `true`). */ richEntities?: boolean | undefined }) {
   const ref = useRef<HTMLElement>(null); const initial = useRef(value)
-  useLayoutEffect(() => { const el = ref.current; if (el && el.textContent !== value) el.textContent = value }, [value])
-  useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); const r = document.createRange(); r.selectNodeContents(ref.current); if (!selectAll) r.collapse(false); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r) } }, [autoFocus, selectAll])
+  const [editing, setEditing] = useState(Boolean(autoFocus))
+  const pendingFocus = useRef(false)
+  const hasEntityRefs = richEntities !== false && value !== '' && scanEntityRefs(value, { includeShorthand: false }).length > 0
+  const showRich = !editing && hasEntityRefs
+  useLayoutEffect(() => { const el = ref.current; if (el && el.textContent !== value) el.textContent = value }, [value, showRich])
+  useEffect(() => {
+    if ((autoFocus || pendingFocus.current) && !showRich && ref.current) {
+      pendingFocus.current = false
+      ref.current.focus()
+      const r = document.createRange()
+      r.selectNodeContents(ref.current)
+      if (!selectAll) r.collapse(false)
+      const s = getSelection()
+      s?.removeAllRanges()
+      s?.addRange(r)
+    }
+  }, [autoFocus, selectAll, showRich])
+  if (showRich) {
+    return (
+      <Tag
+        className={cx(css.inl, className)}
+        role="textbox"
+        tabIndex={readOnly ? undefined : 0}
+        aria-label={ariaLabel ?? placeholder}
+        aria-multiline={multiline || undefined}
+        aria-readonly={readOnly || undefined}
+        data-ph={placeholder}
+        data-rich-display=""
+        onFocus={readOnly ? undefined : () => { pendingFocus.current = true; setEditing(true) }}
+        onClick={readOnly ? undefined : (e: React.MouseEvent<HTMLElement>) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-entity-chip]') !== null) return
+          pendingFocus.current = true
+          setEditing(true)
+        }}
+      >
+        <EntityRichText text={value} includeShorthand={false} />
+      </Tag>
+    )
+  }
   return (
     <Tag ref={ref} className={cx(css.inl, className)} contentEditable={readOnly ? false : plain()} suppressContentEditableWarning spellCheck={false} role="textbox" aria-label={ariaLabel ?? placeholder} aria-multiline={multiline || undefined} data-ph={placeholder} data-empty={value === '' || undefined}
-      onFocus={() => { initial.current = value }} onBlur={(e: React.FocusEvent<HTMLElement>) => { onCommit?.(e.currentTarget.textContent) }}
+      onFocus={() => { initial.current = value }} onBlur={(e: React.FocusEvent<HTMLElement>) => { onCommit?.(e.currentTarget.textContent); if (hasEntityRefs) setEditing(false) }}
       onInput={(e: React.FormEvent<HTMLElement>) => onChange?.(e.currentTarget.textContent)}
       onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -47,13 +89,21 @@ export interface WikilinkCandidate { readonly id: string; readonly title: string
 /** Candidate offered by `@` mention autocomplete when no categorized `objects` list is provided. */
 export interface MentionCandidate { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent' }
 /** Kind of atomic inline reference chip rendered inside an editable prose block. */
-export type InlineRefKind = 'mention' | 'page' | 'file' | 'task' | 'date' | 'wiki' | 'link'
+export type InlineRefKind = 'mention' | 'page' | 'file' | 'task' | 'date' | 'wiki' | 'link' | 'entity'
 /** Parsed inline reference token inside a prose block. */
 export interface InlineRefToken {
   readonly kind: InlineRefKind
   readonly raw: string
   readonly label: string
   readonly target: string
+  /** Canonical Orsus entity kind when parsed from an `orsus://` URI. */
+  readonly entityKind?: string | undefined
+  /** Canonical Orsus entity id when parsed from an `orsus://` URI. */
+  readonly entityId?: string | undefined
+  /** Optional explicit Space identifier from an `orsus://` URI. */
+  readonly spaceId?: string | undefined
+  /** Optional intra-entity anchor from an `orsus://` URI. */
+  readonly anchor?: string | undefined
 }
 /** Visual descriptor for one atomic inline chip inside an editable block. */
 export interface InlineChipSpec {
@@ -163,7 +213,37 @@ const SLASH_TRIGGER_RE = /(?:^|[\s\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-
 const MENTION_TRIGGER_RE = /(?:^|[\s\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF])@([^\s@]{0,30})$/
 const INLINE_REF_RE = /\[([^\]]*)\]\(([^)\s]+)\)|\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g
 const INLINE_FMT_RE = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|~~[^~\n]+~~|`[^`\n]+`)/g
+const BARE_ENTITY_URI_RE = /(?:orsus|cantilune|dsh):\/\/[^\s)\]}"'`,;]+/gu
 const BARE_TASK_RE = /\b[A-Z]{2,8}-\d+\b/g
+
+function inlineKindForEntity(entityKind: string): InlineRefKind {
+  switch (entityKind) {
+    case 'person':
+    case 'agent':
+      return 'mention'
+    case 'doc':
+    case 'db':
+      return 'page'
+    case 'task':
+      return 'task'
+    case 'file':
+      return 'file'
+    default:
+      return 'entity'
+  }
+}
+
+function trimEntityUriPunctuation(raw: string): string {
+  const schemeEnd = raw.indexOf('://')
+  const minLen = schemeEnd >= 0 ? schemeEnd + 3 : 0
+  let end = raw.length
+  while (end > minLen) {
+    const ch = raw[end - 1]
+    if (ch === '.' || ch === '!' || ch === '?' || ch === ':') { end -= 1; continue }
+    break
+  }
+  return raw.slice(0, end)
+}
 const OBJECT_KIND_ORDER: readonly EditorObjectKind[] = ['person', 'page', 'task', 'file', 'date']
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
@@ -253,12 +333,41 @@ function pushPlainWithTasks(segments: InlineSegment[], chunk: string, baseOffset
   if (last < chunk.length) pushPlainWithFormat(segments, chunk.slice(last), baseOffset + last)
 }
 
+function pushPlainWithEntitiesAndTasks(segments: InlineSegment[], chunk: string, baseOffset: number): void {
+  let last = 0
+  for (const match of chunk.matchAll(BARE_ENTITY_URI_RE)) {
+    const idx = match.index
+    const candidate = trimEntityUriPunctuation(match[0])
+    const parsed = parseEntityUri(candidate)
+    if (parsed === undefined) continue
+    if (idx > last) pushPlainWithTasks(segments, chunk.slice(last, idx), baseOffset + last)
+    const label = `${parsed.kind}:${parsed.id.slice(0, 8)}`
+    segments.push({
+      start: baseOffset + idx,
+      end: baseOffset + idx + candidate.length,
+      text: candidate,
+      token: {
+        kind: inlineKindForEntity(parsed.kind),
+        raw: candidate,
+        label,
+        target: parsed.id,
+        entityKind: parsed.kind,
+        entityId: parsed.id,
+        spaceId: parsed.spaceId,
+        anchor: parsed.anchor,
+      },
+    })
+    last = idx + candidate.length
+  }
+  if (last < chunk.length) pushPlainWithTasks(segments, chunk.slice(last), baseOffset + last)
+}
+
 function parseInlineSegments(text: string): InlineSegment[] {
   const segments: InlineSegment[] = []
   let last = 0
   for (const match of text.matchAll(INLINE_REF_RE)) {
     const idx = match.index
-    if (idx > last) pushPlainWithTasks(segments, text.slice(last, idx), last)
+    if (idx > last) pushPlainWithEntitiesAndTasks(segments, text.slice(last, idx), last)
     const raw = match[0]
     if (match[3] !== undefined) {
       const target = match[3].trim()
@@ -267,19 +376,39 @@ function parseInlineSegments(text: string): InlineSegment[] {
     } else {
       const rawLabel = match[1] ?? ''
       const rawTarget = match[2] ?? ''
-      let kind: InlineRefKind = 'link'
-      let target = rawTarget
-      if (rawTarget.startsWith('mention:')) { kind = 'mention'; target = rawTarget.slice('mention:'.length) }
-      else if (rawTarget.startsWith('page:')) { kind = 'page'; target = rawTarget.slice('page:'.length) }
-      else if (rawTarget.startsWith('dsh-file:')) { kind = 'file'; target = rawTarget.slice('dsh-file:'.length) }
-      else if (rawTarget.startsWith('task:')) { kind = 'task'; target = rawTarget.slice('task:'.length) }
-      else if (rawTarget.startsWith('date:')) { kind = 'date'; target = rawTarget.slice('date:'.length) }
-      const cleanedLabel = kind === 'mention' ? (rawLabel.replace(/^@/, '') || target) : (rawLabel || target)
-      segments.push({ start: idx, end: idx + raw.length, text: raw, token: { kind, raw, label: cleanedLabel, target } })
+      const parsedEntity = parseEntityUri(rawTarget)
+      if (parsedEntity !== undefined) {
+        const cleanedLabel = rawLabel.trim() || `${parsedEntity.kind}:${parsedEntity.id.slice(0, 8)}`
+        segments.push({
+          start: idx,
+          end: idx + raw.length,
+          text: raw,
+          token: {
+            kind: inlineKindForEntity(parsedEntity.kind),
+            raw,
+            label: cleanedLabel,
+            target: parsedEntity.id,
+            entityKind: parsedEntity.kind,
+            entityId: parsedEntity.id,
+            spaceId: parsedEntity.spaceId,
+            anchor: parsedEntity.anchor,
+          },
+        })
+      } else {
+        let kind: InlineRefKind = 'link'
+        let target = rawTarget
+        if (rawTarget.startsWith('mention:')) { kind = 'mention'; target = rawTarget.slice('mention:'.length) }
+        else if (rawTarget.startsWith('page:')) { kind = 'page'; target = rawTarget.slice('page:'.length) }
+        else if (rawTarget.startsWith('dsh-file:')) { kind = 'file'; target = rawTarget.slice('dsh-file:'.length) }
+        else if (rawTarget.startsWith('task:')) { kind = 'task'; target = rawTarget.slice('task:'.length) }
+        else if (rawTarget.startsWith('date:')) { kind = 'date'; target = rawTarget.slice('date:'.length) }
+        const cleanedLabel = kind === 'mention' ? (rawLabel.replace(/^@/, '') || target) : (rawLabel || target)
+        segments.push({ start: idx, end: idx + raw.length, text: raw, token: { kind, raw, label: cleanedLabel, target } })
+      }
     }
     last = idx + raw.length
   }
-  if (last < text.length) pushPlainWithTasks(segments, text.slice(last), last)
+  if (last < text.length) pushPlainWithEntitiesAndTasks(segments, text.slice(last), last)
   return segments
 }
 
@@ -362,6 +491,7 @@ function makeChipSvg(kind: InlineRefKind, color?: string  ): SVGSVGElement {
       add('line', { x1: '3', y1: '10', x2: '21', y2: '10' })
       break
     case 'link':
+    case 'entity':
       add('path', { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' })
       add('path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' })
       break
@@ -522,15 +652,61 @@ function chipSignature(segments: readonly InlineSegment[], theme: LabTheme, rend
   return parts.join('|')
 }
 
-function syncRichDom(el: HTMLElement, segments: readonly InlineSegment[], theme: LabTheme, renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec)  ): void {
+interface EntityPortalMount {
+  readonly key: string
+  readonly container: HTMLSpanElement
+  readonly token: InlineRefToken
+}
+
+function createEntityMountElement(token: InlineRefToken): HTMLSpanElement {
+  const el = document.createElement('span')
+  el.contentEditable = 'false'
+  el.setAttribute('contenteditable', 'false')
+  el.dataset.inlineChip = ''
+  el.dataset.inlineRaw = token.raw
+  el.dataset.inlineKind = token.kind
+  el.dataset.inlineTarget = token.target
+  el.dataset.inlineLabel = token.label
+  if (token.entityKind !== undefined) el.dataset.entityKind = token.entityKind
+  if (token.entityId !== undefined) el.dataset.entityId = token.entityId
+  if (token.spaceId !== undefined) el.dataset.entitySpaceId = token.spaceId
+  if (token.anchor !== undefined) el.dataset.entityAnchor = token.anchor
+  el.style.display = 'inline-flex'
+  el.style.alignItems = 'center'
+  el.style.userSelect = 'none'
+  return el
+}
+
+function syncRichDom(
+  el: HTMLElement,
+  segments: readonly InlineSegment[],
+  theme: LabTheme,
+  renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec),
+): EntityPortalMount[] {
   const frag = document.createDocumentFragment()
+  const mounts: EntityPortalMount[] = []
   if (segments.length > 0 && segments[0]!.token !== null) {
     frag.appendChild(document.createTextNode('\u200B'))
   }
-  for (const seg of segments) {
-    if (seg.token) frag.appendChild(createChipElement(seg.token, theme, renderInlineChip))
-    else if (seg.format) frag.appendChild(createFormatElement(seg.format))
-    else frag.appendChild(document.createTextNode(seg.text))
+  for (let idx = 0; idx < segments.length; idx += 1) {
+    const seg = segments[idx]!
+    if (seg.token) {
+      if (seg.token.entityKind !== undefined && seg.token.entityId !== undefined) {
+        const container = createEntityMountElement(seg.token)
+        frag.appendChild(container)
+        mounts.push({
+          key: `ent-${idx}-${seg.token.entityKind}-${seg.token.entityId}`,
+          container,
+          token: seg.token,
+        })
+      } else {
+        frag.appendChild(createChipElement(seg.token, theme, renderInlineChip))
+      }
+    } else if (seg.format) {
+      frag.appendChild(createFormatElement(seg.format))
+    } else {
+      frag.appendChild(document.createTextNode(seg.text))
+    }
   }
   if (segments.length > 0 && segments[segments.length - 1]!.token !== null) {
     frag.appendChild(document.createTextNode('\u200B'))
@@ -539,6 +715,37 @@ function syncRichDom(el: HTMLElement, segments: readonly InlineSegment[], theme:
   el.appendChild(frag)
   el.dataset.chipSig = chipSignature(segments, theme, renderInlineChip)
   el.dataset.synced = '1'
+  return mounts
+}
+
+/**
+ * Scroll only the trigger popup container so its active `[data-active="true"]` option stays visible.
+ * Uses direct `container.scrollTop` math instead of `Element.scrollIntoView` to never scroll outer ancestors.
+ */
+function scrollActiveOptionIntoView(container: HTMLElement | null): void {
+  if (container === null) return
+  const active = container.querySelector<HTMLElement>('[data-active="true"]')
+  if (active === null) return
+  const pad = 4
+  const cRect = container.getBoundingClientRect()
+  const aRect = active.getBoundingClientRect()
+  if (cRect.height > 0 && aRect.height > 0) {
+    const relTop = aRect.top - cRect.top + container.scrollTop
+    const relBottom = aRect.bottom - cRect.top + container.scrollTop
+    if (relTop < container.scrollTop + pad) {
+      container.scrollTop = Math.max(0, relTop - pad)
+    } else if (relBottom > container.scrollTop + container.clientHeight - pad) {
+      container.scrollTop = relBottom - container.clientHeight + pad
+    }
+    return
+  }
+  const top = active.offsetTop
+  const bottom = top + active.offsetHeight
+  if (top < container.scrollTop + pad) {
+    container.scrollTop = Math.max(0, top - pad)
+  } else if (bottom > container.scrollTop + container.clientHeight - pad) {
+    container.scrollTop = bottom - container.clientHeight + pad
+  }
 }
 
 function nodeMarkdownLength(node: Node): number {
@@ -711,7 +918,27 @@ function objectCategoryLabel(kind: EditorObjectKind, labels?: ObjectPickerLabels
 export function BlockEditor({ value, onChange, readOnly, placeholder, special, extraItems, slashItems, slashSectionLabels, initialSlashOpen, marks, onMarkClick, onRange, renderInlineChip, onClickRef, objects, objectLabels, wikilinkItems, mentionItems, onCommentSelection, formatLabels }: { /** Inline comment marks drawn with the CSS Custom Highlight API `dx-comment` (no DOM changes); detached marks are skipped. */ marks?: EditorMark[] | undefined; onMarkClick?: ((id: string) => void) | undefined; /** Reports the current non-collapsed text selection inside one block (or null), so a comment can anchor to it. */ onRange?: ((r: { block: string; from: number; to: number; quote: string } | null) => void) | undefined; /** Opens the slash menu once on mount (deep link for screenshots and flows): appends an empty paragraph containing "/" and focuses it, exactly the state typing "/" produces. */ initialSlashOpen?: boolean | undefined; value: Block[]; onChange: (b: Block[]) => void; readOnly?: boolean | undefined; placeholder?: string | undefined; /** Renders non-text blocks (table, database view, intro). Output is non-editable. */ special?: ((b: Block) => ReactNode) | undefined; /** Extra slash-menu entries that create special blocks or open the object picker. */ extraItems?: SlashItem[] | undefined; /** Complete custom slash-menu item list with optional sections, descriptions, and multi-word aliases. */ slashItems?: SlashItem[] | undefined; /** Localized headings for the 4 Notion slash-menu sections. */ slashSectionLabels?: SlashSectionLabels | undefined; /** Optional customizer for atomic inline reference chips inside editable prose blocks. */ renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec) | undefined; /** Called when clicking an atomic inline reference chip inside a prose block. */ onClickRef?: ((token: InlineRefToken) => void) | undefined; /** Categorized workspace objects offered by `@` and object slash commands (`/mention`, `/page`, `/task`, `/file`, `/date`). */ objects?: readonly EditorObjectItem[] | undefined; /** Localized category headings for the categorized object picker. */ objectLabels?: ObjectPickerLabels | undefined; /** Docs/databases offered by `[[` wikilink autocomplete. */ wikilinkItems?: readonly WikilinkCandidate[] | undefined; /** People/agents offered by `@` mention autocomplete when `objects` is omitted. */ mentionItems?: readonly MentionCandidate[] | undefined; /** Triggered from the floating selection toolbar's Comment button. */ onCommentSelection?: ((r: { block: string; from: number; to: number; quote: string }) => void) | undefined; /** Localized aria labels for the floating selection formatting toolbar. */ formatLabels?: FormatToolbarLabels | undefined }) {
   const t = useLabT()
   const theme = useLabTheme()
+  const entitySurface = useEntitySurface()
   const root = useRef<HTMLDivElement>(null)
+  const slashListRef = useRef<HTMLDivElement>(null)
+  const wikiListRef = useRef<HTMLDivElement>(null)
+  const mentionListRef = useRef<HTMLDivElement>(null)
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null)
+  const hoverLockRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 })
+  const lockHoverForKeyboard = useCallback(() => {
+    const pt = lastPointerRef.current
+    hoverLockRef.current = { active: true, x: pt?.x ?? 0, y: pt?.y ?? 0 }
+  }, [])
+  const acceptPointerHover = useCallback((e: React.MouseEvent): boolean => {
+    const x = e.clientX
+    const y = e.clientY
+    lastPointerRef.current = { x, y }
+    const lock = hoverLockRef.current
+    if (!lock.active) return true
+    if (x === lock.x && y === lock.y) return false
+    lock.active = false
+    return true
+  }, [])
   const req = useRef<{ id: string; offset: number; slash?: boolean | undefined; picker?: EditorObjectKind | 'all' | undefined; pickerStart?: number | undefined; injectedAt?: boolean | undefined } | null>(null)
   const composingRef = useRef(false)
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -725,9 +952,9 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   const popRef = useRef({ slash, wikiPop, mentionPop, selBar }); popRef.current = { slash, wikiPop, mentionPop, selBar }
 
   useLayoutEffect(() => {
-    const cssHl = CSS as typeof CSS & { highlights?: Map<string, unknown> | undefined }
+    const cssHl = typeof CSS === 'undefined' ? undefined : CSS as typeof CSS & { highlights?: Map<string, unknown> | undefined }
     const Hl = (window as Window & { Highlight?: new (...r: Range[]) => unknown }).Highlight
-    if (!cssHl.highlights || !Hl || !root.current) return
+    if (!cssHl?.highlights || !Hl || !root.current) return
     const ranges = (marks ?? []).filter(m => !m.detached).map(m => rangeIn(root.current!, m.block, m.from, m.to)).filter((r): r is Range => !!r)
     cssHl.highlights.set('dx-comment', new Hl(...ranges))
     return () => { cssHl.highlights?.delete('dx-comment') }
@@ -923,6 +1150,18 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   const wikiIdx = wikiMatches.length > 0 ? Math.min(wikiPop?.i ?? 0, wikiMatches.length - 1) : 0
   const mentionCount = hasObjects ? flatObjectMatches.length : mentionMatches.length
   const mentionIdx = mentionCount > 0 ? Math.min(mentionPop?.i ?? 0, mentionCount - 1) : 0
+
+  useLayoutEffect(() => {
+    if (slash !== null) scrollActiveOptionIntoView(slashListRef.current)
+  }, [slash?.id, slashIdx, slash?.q])
+
+  useLayoutEffect(() => {
+    if (wikiPop !== null) scrollActiveOptionIntoView(wikiListRef.current)
+  }, [wikiPop?.id, wikiIdx, wikiPop?.q])
+
+  useLayoutEffect(() => {
+    if (mentionPop !== null) scrollActiveOptionIntoView(mentionListRef.current)
+  }, [mentionPop?.id, mentionIdx, mentionPop?.q])
 
   const choose = (item: SlashItem) => {
     if (!slash) return
@@ -1226,8 +1465,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     if (slash) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlash(null); return }
       if (items.length) {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setSlash({ ...slash, i: (slashIdx + 1) % items.length }) }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setSlash({ ...slash, i: (slashIdx - 1 + items.length) % items.length }) }
+        if (e.key === 'ArrowDown') { e.preventDefault(); lockHoverForKeyboard(); setSlash({ ...slash, i: (slashIdx + 1) % items.length }) }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); lockHoverForKeyboard(); setSlash({ ...slash, i: (slashIdx - 1 + items.length) % items.length }) }
         else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(items[slashIdx]!) }
         return
       }
@@ -1235,8 +1474,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     if (wikiPop) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setWikiPop(null); return }
       if (wikiMatches.length) {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setWikiPop({ ...wikiPop, i: (wikiIdx + 1) % wikiMatches.length }) }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setWikiPop({ ...wikiPop, i: (wikiIdx - 1 + wikiMatches.length) % wikiMatches.length }) }
+        if (e.key === 'ArrowDown') { e.preventDefault(); lockHoverForKeyboard(); setWikiPop({ ...wikiPop, i: (wikiIdx + 1) % wikiMatches.length }) }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); lockHoverForKeyboard(); setWikiPop({ ...wikiPop, i: (wikiIdx - 1 + wikiMatches.length) % wikiMatches.length }) }
         else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); chooseWiki(wikiMatches[wikiIdx]!) }
         return
       }
@@ -1244,8 +1483,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     if (mentionPop) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismissMentionPop(); return }
       if (mentionCount > 0) {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setMentionPop({ ...mentionPop, i: (mentionIdx + 1) % mentionCount }) }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setMentionPop({ ...mentionPop, i: (mentionIdx - 1 + mentionCount) % mentionCount }) }
+        if (e.key === 'ArrowDown') { e.preventDefault(); lockHoverForKeyboard(); setMentionPop({ ...mentionPop, i: (mentionIdx + 1) % mentionCount }) }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); lockHoverForKeyboard(); setMentionPop({ ...mentionPop, i: (mentionIdx - 1 + mentionCount) % mentionCount }) }
         else if (e.key === 'Enter' || e.key === 'Tab') {
           e.preventDefault()
           if (hasObjects) chooseObject(flatObjectMatches[mentionIdx]!)
@@ -1368,10 +1607,18 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
           const raw = chip.dataset.inlineRaw ?? ''
           const target = chip.dataset.inlineTarget ?? ''
           const label = chip.dataset.inlineLabel ?? chip.textContent ?? target
+          const entityKind = chip.dataset.entityKind
+          const entityId = chip.dataset.entityId
+          const spaceId = chip.dataset.entitySpaceId
+          const anchor = chip.dataset.entityAnchor
           if (kind !== 'link') {
             e.preventDefault()
             e.stopPropagation()
-            onClickRef?.({ kind, raw, label, target })
+            if (onClickRef !== undefined) {
+              onClickRef({ kind, raw, label, target, ...(entityKind === undefined ? {} : { entityKind }), ...(entityId === undefined ? {} : { entityId }), ...(spaceId === undefined ? {} : { spaceId }), ...(anchor === undefined ? {} : { anchor }) })
+            } else if (entityKind !== undefined && entityId !== undefined && entitySurface?.open !== undefined) {
+              entitySurface.open({ kind: entityKind, id: entityId, spaceId, anchor, label }, e.metaKey || e.ctrlKey ? 'main' : 'peek')
+            }
           }
           return
         }
@@ -1436,7 +1683,15 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         />
       )}
       {portalRoot && slash && items.length > 0 && createPortal(
-        <div className={cx(css.pop, css.beSlash)} data-popover-portal="" role="listbox" contentEditable={false} style={{ position: 'fixed', left: Math.max(8, Math.min(slash.x, innerWidth - 296)), top: slash.y + 360 > innerHeight ? Math.max(8, slash.y - 370) : slash.y, maxHeight: 360, overflowY: 'auto', zIndex: 1100, width: hasSlashSections ? 284 : 236 }}>
+        <div
+          ref={slashListRef}
+          className={cx(css.pop, css.beSlash)}
+          data-popover-portal=""
+          role="listbox"
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(slash.x, innerWidth - 328)), top: slash.y + 360 > innerHeight ? Math.max(8, slash.y - 370) : slash.y, maxHeight: 360, overflowY: 'auto', zIndex: 1100, width: hasSlashSections ? 304 : 260 }}
+        >
           {hasSlashSections ? (() => {
             let slashFlat = 0
             return slashGroups.map(group => (
@@ -1445,10 +1700,10 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                 {group.items.map((s) => {
                   const k = slashFlat++
                   return (
-                    <button key={s.type} type="button" role="option" aria-selected={k === slashIdx} className={css.menuItem} data-active={k === slashIdx} style={s.description ? { height: 'auto', paddingTop: 5, paddingBottom: 5, alignItems: 'flex-start' } : undefined} onMouseDown={(e) => { e.preventDefault(); choose(s) }} onMouseEnter={() => { setSlash({ ...slash, i: k }) }}>
+                    <button key={s.type} type="button" role="option" aria-selected={k === slashIdx} className={css.menuItem} data-active={k === slashIdx} style={s.description ? { height: 'auto', paddingTop: 5, paddingBottom: 5, alignItems: 'flex-start' } : undefined} onMouseDown={(e) => { e.preventDefault(); choose(s) }} onMouseMove={(e) => { if (acceptPointerHover(e) && slashIdx !== k) setSlash({ ...slash, i: k }) }}>
                       <span style={{ marginTop: s.description ? 2 : 0, display: 'inline-flex', flex: 'none' }}><I icon={s.icon} size={14} /></span>
                       <span className={css.grow} style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, textAlign: 'left' }}>
-                        <span>{slashLabel(s)}</span>
+                        <span className={css.trunc}>{slashLabel(s)}</span>
                         {s.description && <span style={{ fontSize: 11, lineHeight: '14px', color: 'var(--dsw-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.description}</span>}
                       </span>
                       {s.md && <span className={cx(css.sc, css.c3)}>{s.md}</span>}
@@ -1460,20 +1715,36 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
           })() : (
             <>
               <div className={css.menuLabel}>{t('basicBlocks')}</div>
-              {items.map((s, k) => <button key={s.type} type="button" role="option" aria-selected={k === slashIdx} className={css.menuItem} data-active={k === slashIdx} onMouseDown={(e) => { e.preventDefault(); choose(s) }} onMouseEnter={() => { setSlash({ ...slash, i: k }) }}><I icon={s.icon} size={14} /><span className={css.grow}>{slashLabel(s)}</span><span className={cx(css.sc, css.c3)}>{s.md}</span></button>)}
+              {items.map((s, k) => <button key={s.type} type="button" role="option" aria-selected={k === slashIdx} className={css.menuItem} data-active={k === slashIdx} onMouseDown={(e) => { e.preventDefault(); choose(s) }} onMouseMove={(e) => { if (acceptPointerHover(e) && slashIdx !== k) setSlash({ ...slash, i: k }) }}><I icon={s.icon} size={14} /><span className={css.grow}>{slashLabel(s)}</span><span className={cx(css.sc, css.c3)}>{s.md}</span></button>)}
             </>
           )}
         </div>,
         portalRoot,
       )}
       {portalRoot && wikiPop && wikiMatches.length > 0 && createPortal(
-        <div className={cx(css.pop, css.beSlash)} data-popover-portal="" role="listbox" contentEditable={false} style={{ position: 'fixed', left: Math.max(8, Math.min(wikiPop.x, innerWidth - 260)), top: wikiPop.y + 240 > innerHeight ? Math.max(8, wikiPop.y - 260) : wikiPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 248 }}>
-          {wikiMatches.map((w, k) => <button key={w.id} type="button" role="option" aria-selected={k === wikiIdx} className={css.menuItem} data-active={k === wikiIdx} onMouseDown={(e) => { e.preventDefault(); chooseWiki(w) }} onMouseEnter={() => { setWikiPop({ ...wikiPop, i: k }) }}><I icon={w.kind === 'db' ? Table2 : FileText} size={14} /><span className={css.grow}>{w.title}</span></button>)}
+        <div
+          ref={wikiListRef}
+          className={cx(css.pop, css.beSlash)}
+          data-popover-portal=""
+          role="listbox"
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(wikiPop.x, innerWidth - 316)), top: wikiPop.y + 240 > innerHeight ? Math.max(8, wikiPop.y - 260) : wikiPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 300 }}
+        >
+          {wikiMatches.map((w, k) => <button key={w.id} type="button" role="option" aria-selected={k === wikiIdx} className={css.menuItem} data-active={k === wikiIdx} onMouseDown={(e) => { e.preventDefault(); chooseWiki(w) }} onMouseMove={(e) => { if (acceptPointerHover(e) && wikiIdx !== k) setWikiPop({ ...wikiPop, i: k }) }}><I icon={w.kind === 'db' ? Table2 : FileText} size={14} /><span className={css.grow}>{w.title}</span></button>)}
         </div>,
         portalRoot,
       )}
       {portalRoot && mentionPop && hasObjects && createPortal(
-        <div className={cx(css.pop, css.beSlash)} data-popover-portal="" role="listbox" contentEditable={false} style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 280)), top: mentionPop.y + 300 > innerHeight ? Math.max(8, mentionPop.y - 310) : mentionPop.y, maxHeight: 300, overflowY: 'auto', zIndex: 1100, width: 268 }}>
+        <div
+          ref={mentionListRef}
+          className={cx(css.pop, css.beSlash)}
+          data-popover-portal=""
+          role="listbox"
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 328)), top: mentionPop.y + 300 > innerHeight ? Math.max(8, mentionPop.y - 310) : mentionPop.y, maxHeight: 300, overflowY: 'auto', zIndex: 1100, width: 312 }}
+        >
           {objectGroups.length === 0 ? (
             <div className={css.menuLabel}>{objectLabels?.empty ?? t('noMatches')}</div>
           ) : objectGroups.map((group) => {
@@ -1484,7 +1755,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                 {group.items.map((item) => {
                   const k = flatIdx++
                   return (
-                    <button key={`${item.kind}:${item.id}`} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseObject(item) }} onMouseEnter={() => { setMentionPop({ ...mentionPop, i: k }) }}>
+                    <button key={`${item.kind}:${item.id}`} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseObject(item) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}>
                       {item.icon ?? <I icon={defaultObjectIcon(item.kind)} size={14} />}
                       <span className={css.grow}>{item.label}</span>
                       {item.subtitle && <span className={cx(css.sc, css.c3)}>{item.subtitle}</span>}
@@ -1498,8 +1769,16 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         portalRoot,
       )}
       {portalRoot && mentionPop && !hasObjects && mentionMatches.length > 0 && createPortal(
-        <div className={cx(css.pop, css.beSlash)} data-popover-portal="" role="listbox" contentEditable={false} style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 240)), top: mentionPop.y + 240 > innerHeight ? Math.max(8, mentionPop.y - 260) : mentionPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 224 }}>
-          {mentionMatches.map((m, k) => <button key={m.id} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseMention(m) }} onMouseEnter={() => { setMentionPop({ ...mentionPop, i: k }) }}><I icon={User} size={14} /><span className={css.grow}>{m.name}</span></button>)}
+        <div
+          ref={mentionListRef}
+          className={cx(css.pop, css.beSlash)}
+          data-popover-portal=""
+          role="listbox"
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 280)), top: mentionPop.y + 240 > innerHeight ? Math.max(8, mentionPop.y - 260) : mentionPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 268 }}
+        >
+          {mentionMatches.map((m, k) => <button key={m.id} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseMention(m) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}><I icon={User} size={14} /><span className={css.grow}>{m.name}</span></button>)}
         </div>,
         portalRoot,
       )}
@@ -1555,6 +1834,7 @@ export interface EditorMark { id: string; block: string; from: number; to: numbe
 /** Block text node: syncs plain text, formatted inline runs, and atomic `data-inline-raw` chips only when Markdown or chip metadata diverges from DOM, so typing never resets the caret. */
 function BlockText({ id, text, ph, done, readOnly, isCode, theme, renderInlineChip }: { id: string; text: string; ph: string; done?: boolean | undefined; readOnly?: boolean | undefined; isCode?: boolean | undefined; theme: LabTheme; renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec) | undefined }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [entityMounts, setEntityMounts] = useState<EntityPortalMount[]>([])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -1566,13 +1846,31 @@ function BlockText({ id, text, ph, done, readOnly, isCode, theme, renderInlineCh
         delete el.dataset.chipSig
       }
       el.dataset.synced = '1'
+      setEntityMounts(prev => (prev.length === 0 ? prev : []))
       return
     }
     const sig = chipSignature(segments, theme, renderInlineChip)
     if (el.dataset.synced === '1' && readBlockMarkdown(el) === text && el.dataset.chipSig === sig) return
-    syncRichDom(el, segments, theme, renderInlineChip)
+    const mounts = syncRichDom(el, segments, theme, renderInlineChip)
+    setEntityMounts(mounts)
   }, [text, isCode, theme, renderInlineChip])
-  return <div ref={ref} data-be-text="" className={css.beText} contentEditable={readOnly ? false : true} suppressContentEditableWarning spellCheck={false} data-ph={ph} data-done={done || undefined} data-bid={id} />
+  return (
+    <>
+      <div ref={ref} data-be-text="" className={css.beText} contentEditable={readOnly ? false : true} suppressContentEditableWarning spellCheck={false} data-ph={ph} data-done={done || undefined} data-bid={id} />
+      {entityMounts.map(mount => createPortal(
+        <EntityChip
+          kind={mount.token.entityKind ?? 'entity'}
+          id={mount.token.entityId ?? mount.token.target}
+          spaceId={mount.token.spaceId}
+          anchor={mount.token.anchor}
+          label={mount.token.label}
+          size="sm"
+        />,
+        mount.container,
+        mount.key,
+      ))}
+    </>
+  )
 }
 /** Alias for a React node rendered by {@link BlockEditor}. */
 export type { ReactNode as EditorNode }

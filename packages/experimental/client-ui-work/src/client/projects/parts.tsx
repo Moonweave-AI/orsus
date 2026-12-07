@@ -77,8 +77,17 @@ export function PrioIcon({ prio, size = 16 }: { prio: Prio; size?: number }) {
 export function Who({ id, size = 20, unassigned = '', live }: { id: string | null; size?: number; unassigned?: string; live?: boolean }) {
   const person = usePersonOf()(id)
   if (person === undefined) return <span className={css['pj-unassigned']} style={{ width: size, height: size }} aria-label={unassigned} />
-  if (person.kind === 'agent') return <lab.AgentAvatar agentId={person.id} name={person.name[1]} size={size} {...(live === undefined ? {} : { live })} />
-  return <lab.Avatar kind={person.kind} name={person.name[1]} size={size} state="none" />
+  return (
+    <lab.PersonAvatar
+      id={person.id}
+      name={person.name[1]}
+      kind={person.kind}
+      {...(person.avatar === undefined ? {} : { avatar: person.avatar })}
+      {...(person.online === true ? { online: true } : {})}
+      size={size}
+      {...(live === undefined ? {} : { live })}
+    />
+  )
 }
 
 /** Label color dot. */

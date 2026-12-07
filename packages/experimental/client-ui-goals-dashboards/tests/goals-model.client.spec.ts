@@ -1,8 +1,8 @@
 /** Pure view model of the Goals page. */
 import { describe, expect, it } from 'vitest'
 import {
-  agoText, daysLeft, fmtNumber, fmtShortDate, goalFraction, goalHealth, isLive, isoDateOf, keyResultFraction,
-  reasonKey,
+  agoText, daysLeft, fmtNumber, fmtShortDate, formatKeyResultMetric, goalFraction, goalHealth, goalProgress, isLive,
+  isoDateOf, keyResultFraction, normalizeKeyResultDisplay, reasonKey,
 } from '../src/goals/model.ts'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en } from '../src/goals/locales.ts'
@@ -23,6 +23,29 @@ describe('goal progress', () => {
     expect(goalFraction({ krs, state: 'active' })).toBe(0.5)
     expect(goalFraction({ krs: [], state: 'active' })).toBe(0)
     expect(goalFraction({ krs: [], state: 'achieved' })).toBe(1)
+  })
+
+  it('normalizes 0..1 percentage KRs to 0..100% display and avoids 0.75 / 1% output', () => {
+    expect(normalizeKeyResultDisplay({ start: 0, current: 0.75, target: 1, unit: '%' })).toEqual({
+      start: 0, current: 75, target: 100, unit: '%', isPercentScale: true,
+    })
+    expect(formatKeyResultMetric({ start: 0, current: 0.75, target: 1, unit: '%' })).toBe('75%')
+    expect(formatKeyResultMetric({ start: 0, current: 5, target: 10, unit: '' })).toBe('5 / 10')
+  })
+
+  it('rolls up live linked-project task progress honestly when no KRs exist or alongside KRs', () => {
+    const projects = new Map([
+      ['p1', { done: 6, total: 6 }],
+      ['p2', { done: 2, total: 4 }],
+    ])
+    expect(goalProgress({ krs: [], state: 'active', projects: ['p1'] }, projects)).toEqual({
+      fraction: 1, source: 'projects', krCount: 0, doneTasks: 6, totalTasks: 6,
+    })
+    expect(goalFraction({ krs: [], state: 'active', projects: ['p1', 'p2'] }, projects)).toBe(0.8)
+    const manualKrs = [{ ...kr(0, 5, 10), id: 'k1', name: 'K1', unit: '', updatedAt: 0 }]
+    expect(goalProgress({ krs: manualKrs, state: 'active', projects: ['p1'] }, projects)).toEqual({
+      fraction: 0.75, source: 'combined', krCount: 1, doneTasks: 6, totalTasks: 6,
+    })
   })
 })
 

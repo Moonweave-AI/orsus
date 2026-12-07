@@ -1,5 +1,7 @@
 /** Engine behavior: every result path, authority path, approval replay, undo, activity, and the change stream. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
 import { EntityId, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown, type ActResult } from '../src/index.ts'
 import { registerNotes, setup, type Host } from './harness.ts'
 
@@ -553,5 +555,62 @@ describe('activity that cannot be recorded', () => {
     expect(notes.notes.has('a')).toBe(false)
     expect(followup).toHaveBeenCalledTimes(1)
     expect(order).toEqual(['wake'])
+  })
+
+  it('distinguishes ask, auto, and full charter vectors for reversible writes, destructive deletes, and workforce actions', async () => {
+    const { domain, owner, human, agent, residents, space, inbox } = await fixture()
+    residents.set('vec-ask', { state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { ...AUTONOMY_VECTORS.ask } } })
+    residents.set('vec-auto', { state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { ...AUTONOMY_VECTORS.auto } } })
+    residents.set('vec-full', { state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { ...AUTONOMY_VECTORS.full } } })
+
+    const disposeCustom = [
+      domain.registerAction('note.reorganize', {
+        authority: 'sensitive',
+        actionClass: 'write-domain',
+        input: z.object({ id: z.string() }),
+        plan: input => ({
+          target: { kind: 'note', id: EntityId(input.id) },
+          text: { key: 'note.reorganized' },
+          apply: () => Promise.resolve({ value: input.id, patches: [] }),
+          inverse: () => ({ action: 'note.touch', input: { id: input.id } }),
+        }),
+      }),
+      domain.registerAction('team.hire', {
+        authority: 'sensitive',
+        actionClass: 'workforce',
+        input: z.object({ name: z.string() }),
+        plan: input => ({
+          target: { kind: 'note', id: EntityId(input.name) },
+          text: { key: 'team.hired' },
+          apply: () => Promise.resolve({ value: input.name, patches: [] }),
+        }),
+      }),
+    ]
+    try {
+      ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+
+      // 1. Reversible non-destructive sensitive write: ask pends, auto and full apply directly.
+      expect(await domain.act('note.reorganize', { id: 'a' }, agent('vec-ask'))).toMatchObject({ ok: false, status: 'pending' })
+      expect((await domain.act('note.reorganize', { id: 'a' }, agent('vec-auto'))).ok).toBe(true)
+      expect((await domain.act('note.reorganize', { id: 'a' }, agent('vec-full'))).ok).toBe(true)
+
+      // 2. Destructive delete (`note.drop`): BOTH ask and auto escalate; full applies directly.
+      expect(await domain.act('note.drop', { id: 'a' }, agent('vec-ask'))).toMatchObject({ ok: false, status: 'pending' })
+      expect(await domain.act('note.drop', { id: 'a' }, agent('vec-auto'))).toMatchObject({ ok: false, status: 'pending' })
+      expect(await domain.inspectApproval?.('note.drop', { id: 'a' }, agent('vec-auto'))).toBeDefined()
+      expect(await domain.inspectApproval?.('note.drop', { id: 'a' }, agent('vec-full'))).toBeUndefined()
+
+      // 3. Workforce mutation (`team.hire`): BOTH ask and auto escalate; full applies directly.
+      expect(await domain.act('team.hire', { name: 'bob' }, agent('vec-ask'))).toMatchObject({ ok: false, status: 'pending' })
+      expect(await domain.act('team.hire', { name: 'bob' }, agent('vec-auto'))).toMatchObject({ ok: false, status: 'pending' })
+      expect((await domain.act('team.hire', { name: 'bob' }, agent('vec-full'))).ok).toBe(true)
+
+      // 4. Full applies destructive delete cleanly without posting another inbox item.
+      const beforeInbox = inbox.items.length
+      expect((await domain.act('note.drop', { id: 'a' }, agent('vec-full'))).ok).toBe(true)
+      expect(inbox.items.length).toBe(beforeInbox)
+    } finally {
+      for (const d of disposeCustom) d()
+    }
   })
 })

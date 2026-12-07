@@ -328,18 +328,24 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
     expect(screen.getByTestId('theme').textContent).toBe('light')
   })
 
-  it('renders BrandMark from both root and lab exports as an offline inline SVG', () => {
+  it('renders BrandMark from both root and lab exports as the canonical OrsusMark inline SVG', () => {
     const { container } = render(<><BrandMark /><lab.BrandMark size={32} className="custom-mark" label="Custom" /></>)
     const svgs = container.querySelectorAll('svg')
     expect(svgs).toHaveLength(2)
     expect(svgs[0]?.getAttribute('width')).toBe('20')
+    expect(svgs[0]?.getAttribute('height')).toBe('20')
+    expect(svgs[0]?.getAttribute('viewBox')).toBe('0 0 1024 1024')
     expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true')
     expect(svgs[0]?.getAttribute('aria-label')).toBeNull()
-    expect(svgs[0]?.style.borderRadius).toBe('5px')
+    expect(svgs[0]?.querySelectorAll('path')).toHaveLength(1)
+    expect(svgs[0]?.querySelector('circle')).toBeNull()
     expect(svgs[1]?.getAttribute('width')).toBe('32')
+    expect(svgs[1]?.getAttribute('height')).toBe('32')
+    expect(svgs[1]?.getAttribute('viewBox')).toBe('0 0 1024 1024')
+    expect(svgs[1]?.getAttribute('role')).toBe('img')
     expect(svgs[1]?.getAttribute('aria-label')).toBe('Custom')
-    expect(svgs[1]?.style.borderRadius).toBe('8px')
-    expect(svgs[1]?.querySelector('rect')?.getAttribute('fill')).toBe('#000416')
+    expect(svgs[1]?.classList.contains('custom-mark')).toBe(true)
+    expect(svgs[1]?.querySelector('rect')).toBeNull()
   })
 
   it('exposes data-sel-search on SelectMenu and Picker search wrappers so Popover focuses the input', () => {

@@ -1,10 +1,22 @@
 /** Starting, probing, calling, and stopping one environment browser. */
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { BrowserEnvironmentError } from '../src/errors.ts'
-import { EnvironmentBrowser } from '../src/chromium.ts'
+import {
+  chromiumArgv,
+  cleanStaleSingletonLocks,
+  EnvironmentBrowser,
+  hostChromiumCandidates,
+  isHeadlessShellExecutable,
+  resolveChromiumCommand,
+  resolvePathChromium,
+  resolvePlaywrightChromium,
+  type BrowserWorld,
+} from '../src/chromium.ts'
 import { PROFILE_POLICY } from '../src/policy.ts'
 import { createRig, startBrowser, type Rig } from './support/harness.ts'
 
@@ -276,5 +288,266 @@ describe('EnvironmentBrowser', () => {
     expect(browser.alive).toBe(false)
     await browser.stop()
     expect(rig.world.closed).toBe(1)
+  })
+})
+
+describe('Chromium cross-platform discovery, headless-shell flags, and SingletonLock isolation', () => {
+  it('sorts full Playwright chromium-* directories ahead of chromium_headless_shell-* and prefers newer revisions', () => {
+    const root = '/cache/ms-playwright'
+    const existing = new Set([
+      root,
+      `${root}/chromium_headless_shell-1300/chrome-headless-shell-mac-arm64/chrome-headless-shell`,
+      `${root}/chromium-999/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
+      `${root}/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
+    ])
+    const resolved = resolvePlaywrightChromium({
+      platform: 'darwin',
+      env: { PLAYWRIGHT_BROWSERS_PATH: root },
+      homeDir: '/Users/tester',
+      existsSync: path => existing.has(path),
+      readdirSync: () => ['chromium_headless_shell-1300', 'chromium-999', 'chromium-1228', 'ffmpeg-1011'],
+    })
+    expect(resolved).toBe(`${root}/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`)
+
+    // Falls back cleanly to chrome-headless-shell when only chromium_headless_shell-* is installed.
+    const headlessOnly = new Set([
+      root,
+      `${root}/chromium_headless_shell-1228/chrome-headless-shell-mac-arm64/chrome-headless-shell`,
+    ])
+    expect(resolvePlaywrightChromium({
+      platform: 'darwin',
+      env: { PLAYWRIGHT_BROWSERS_PATH: root },
+      homeDir: '/Users/tester',
+      existsSync: path => headlessOnly.has(path),
+      readdirSync: () => ['chromium_headless_shell-1228'],
+    })).toBe(`${root}/chromium_headless_shell-1228/chrome-headless-shell-mac-arm64/chrome-headless-shell`)
+  })
+
+  it('discovers macOS, Windows, Linux system browsers and PATH binaries with full browsers ahead of headless-shell', () => {
+    const macCandidates = hostChromiumCandidates({ platform: 'darwin', homeDir: '/Users/alice', env: {} })
+    expect(macCandidates).toContain('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+    expect(macCandidates).toContain('/Applications/Arc.app/Contents/MacOS/Arc')
+    expect(macCandidates).toContain('/Users/alice/Applications/Brave Browser.app/Contents/MacOS/Brave Browser')
+
+    const winCandidates = hostChromiumCandidates({
+      platform: 'win32',
+      homeDir: 'C:\\Users\\alice',
+      env: {
+        PROGRAMFILES: 'C:\\Program Files',
+        'PROGRAMFILES(X86)': 'C:\\Program Files (x86)',
+        LOCALAPPDATA: 'C:\\Users\\alice\\AppData\\Local',
+      },
+    })
+    expect(winCandidates).toContain('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')
+    expect(winCandidates).toContain('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe')
+    expect(winCandidates).toContain('C:\\Users\\alice\\AppData\\Local\\Chromium\\Application\\chrome.exe')
+
+    const linuxCandidates = hostChromiumCandidates({ platform: 'linux', homeDir: '/home/alice', env: {} })
+    expect(linuxCandidates).toEqual(expect.arrayContaining([
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/google-chrome',
+      '/snap/bin/chromium',
+    ]))
+
+    const pathFiles = new Set(['/first/chrome-headless-shell', '/second/chromium'])
+    expect(resolvePathChromium({
+      platform: 'linux',
+      env: { PATH: '/first:/second' },
+      existsSync: path => pathFiles.has(path),
+    })).toBe('/second/chromium')
+
+    const winFiles = new Set(['C:\\Tools\\msedge.exe'])
+    expect(resolveChromiumCommand(
+      { chromiumCommand: 'chromium' },
+      true,
+      {
+        platform: 'win32',
+        homeDir: 'C:\\Users\\alice',
+        env: { PATH: '"C:\\Tools";C:\\Other' },
+        existsSync: path => winFiles.has(path),
+        readdirSync: () => [],
+      },
+    )).toBe('C:\\Tools\\msedge.exe')
+  })
+
+  it('builds compatible CDP argv without --headless=new or GUI-only flags for chrome-headless-shell', () => {
+    expect(isHeadlessShellExecutable('/cache/chrome-headless-shell-mac-arm64/chrome-headless-shell')).toBe(true)
+    expect(isHeadlessShellExecutable('C:\\pw\\chrome-headless-shell-win64\\chrome-headless-shell.exe')).toBe(true)
+    expect(isHeadlessShellExecutable('/cache/chrome-linux/headless_shell')).toBe(true)
+    expect(isHeadlessShellExecutable('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')).toBe(false)
+
+    const shellArgv = chromiumArgv(
+      { chromiumCommand: 'chromium', display: undefined, chromiumSandbox: false },
+      '/tmp/profile',
+      9333,
+      true,
+      '/cache/chrome-headless-shell',
+    )
+    expect(shellArgv).toEqual([
+      '/cache/chrome-headless-shell',
+      '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=9333',
+      '--user-data-dir=/tmp/profile',
+      '--no-first-run',
+      '--disable-gpu',
+      '--window-size=1280,900',
+      '--no-sandbox',
+      'about:blank',
+    ])
+    expect(shellArgv).not.toContain('--headless=new')
+    expect(shellArgv).not.toContain('--disable-save-password-bubble')
+    expect(shellArgv).not.toContain('--no-default-browser-check')
+  })
+
+  it('removes stale SingletonLock artifacts from dead PIDs and preserves locks owned by live PIDs', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-singleton-lock-'))
+    try {
+      const deadDir = join(dir, 'dead')
+      await mkdir(deadDir, { recursive: true })
+      await symlink('macbook.local-999999', join(deadDir, 'SingletonLock'))
+      await writeFile(join(deadDir, 'SingletonSocket'), 'stale')
+      await writeFile(join(deadDir, 'SingletonCookie'), 'stale')
+
+      expect(cleanStaleSingletonLocks(deadDir, () => false)).toBe(true)
+      await expect(lstat(join(deadDir, 'SingletonLock'))).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(lstat(join(deadDir, 'SingletonSocket'))).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(lstat(join(deadDir, 'SingletonCookie'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+      const liveDir = join(dir, 'live')
+      await mkdir(liveDir, { recursive: true })
+      await symlink(`macbook.local-${process.pid}`, join(liveDir, 'SingletonLock'))
+      expect(cleanStaleSingletonLocks(liveDir, pid => pid === process.pid)).toBe(false)
+      expect((await lstat(join(liveDir, 'SingletonLock'))).isSymbolicLink()).toBe(true)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('isolates Host profile dirs when SingletonLock is held by a live PID and retries transient Host bind/lock exits', async () => {
+    const rig = await createRig()
+    const tempDir = await mkdtemp(join(tmpdir(), 'orsus-host-profile-'))
+    try {
+      const lockedProfile = join(tempDir, 'locked-profile')
+      await mkdir(lockedProfile, { recursive: true })
+      await symlink(`localhost-${process.pid}`, join(lockedProfile, 'SingletonLock'))
+
+      const hostWorld = { ...rig.world.world, hostWorld: true }
+      const browser = await EnvironmentBrowser.start(
+        hostWorld,
+        rig.config,
+        (await import('@moonweaveai/orsus-util-time')).systemClock,
+        new AbortController().signal,
+        { profileDir: lockedProfile, cdpPort: rig.browser.port },
+      )
+      expect(browser.profileDir).not.toBe(lockedProfile)
+      expect(browser.profileDir).toContain(`${lockedProfile}-session-`)
+      const ephemeralDir = browser.profileDir
+      await browser.stop()
+      await expect(lstat(ephemeralDir)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect((await lstat(join(lockedProfile, 'SingletonLock'))).isSymbolicLink()).toBe(true)
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
+      await rig.dispose()
+    }
+  })
+
+  it('retries Host startup with a fresh ephemeral port and isolated profile when Chromium exits with code 21 or EADDRINUSE', async () => {
+    const { PassThrough } = await import('node:stream')
+    const { createServer: createHttp } = await import('node:http')
+    const { systemClock } = await import('@moonweaveai/orsus-util-time')
+    const tempDir = await mkdtemp(join(tmpdir(), 'orsus-host-retry-'))
+    const servers: Array<ReturnType<typeof createHttp>> = []
+    const spawnedPorts: number[] = []
+    const spawnedProfiles: string[] = []
+    let attempt = 0
+
+    try {
+      const closeWorld = vi.fn(async () => {})
+      const world: BrowserWorld = {
+        workspace: tempDir,
+        hostWorld: true,
+        close: closeWorld,
+        subprocess: {
+          spawn: (spec: SubprocessSpawnSpec): SubprocessHandle => {
+            attempt += 1
+            const portArg = spec.argv.find(arg => arg.startsWith('--remote-debugging-port=')) ?? ''
+            const port = Number.parseInt(portArg.split('=')[1] ?? '0', 10)
+            const profileArg = spec.argv.find(arg => arg.startsWith('--user-data-dir=')) ?? ''
+            const profile = profileArg.slice('--user-data-dir='.length)
+            spawnedPorts.push(port)
+            spawnedProfiles.push(profile)
+
+            const stderr = new PassThrough()
+            const stdout = new PassThrough()
+            const stdin = new PassThrough()
+            const done = Promise.withResolvers<{ exitCode: number | null; signal: NodeJS.Signals | null }>()
+            let exited = false
+            const finish = (exitCode: number): void => {
+              if (exited) return
+              exited = true
+              done.resolve({ exitCode, signal: null })
+            }
+
+            if (attempt === 1) {
+              queueMicrotask(() => {
+                stderr.write('Failed to create SingletonLock: exit 21\n')
+                finish(21)
+              })
+            } else {
+              const cdpServer = createHttp((_req, res) => {
+                res.writeHead(200, { 'content-type': 'application/json' })
+                res.end(JSON.stringify({
+                  Browser: 'RetryChrome/1.0',
+                  webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/retry`,
+                }))
+              })
+              servers.push(cdpServer)
+              cdpServer.listen(port, '127.0.0.1')
+            }
+
+            return {
+              stdin,
+              stdout,
+              stderr,
+              control: undefined,
+              collected: {},
+              done: done.promise,
+              terminate: () => { finish(0) },
+              waitForExit: async () => true,
+            }
+          },
+        } as BrowserWorld['subprocess'],
+      }
+      const config = (await import('../src/config.ts')).Config({
+        chromiumCommand: 'fake-chromium',
+        pollIntervalMs: 10,
+        startTimeoutMs: 2000,
+        stopGraceMs: 100,
+      })
+      const baseProfile = join(tempDir, 'base-profile')
+      const browser = await EnvironmentBrowser.start(
+        world,
+        config,
+        systemClock,
+        new AbortController().signal,
+        { profileDir: baseProfile },
+      )
+      expect(attempt).toBe(2)
+      expect(spawnedPorts).toHaveLength(2)
+      expect(spawnedPorts[0]).toBeGreaterThan(0)
+      expect(spawnedPorts[1]).toBeGreaterThan(0)
+      expect(spawnedProfiles[0]).toBe(baseProfile)
+      expect(spawnedProfiles[1]).toContain(`${baseProfile}-session-`)
+      expect(browser.version.Browser).toBe('RetryChrome/1.0')
+      await browser.stop()
+      expect(closeWorld).toHaveBeenCalledTimes(1)
+    } finally {
+      for (const srv of servers) {
+        srv.closeAllConnections()
+        await new Promise<void>((resolve) => { srv.close(() => { resolve() }) })
+      }
+      await rm(tempDir, { recursive: true, force: true })
+    }
   })
 })

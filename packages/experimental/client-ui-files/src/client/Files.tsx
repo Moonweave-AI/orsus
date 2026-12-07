@@ -5,12 +5,12 @@ import { Dialog } from './dialogs.tsx'
 import { reasonText, runtime, useT, useToasts } from './runtime.tsx'
 import { useViewportWidth } from './viewport.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { CornerDownLeft, FilePlus2, FolderOpen, Search, Trash2 } from 'lucide-react'
+import { CornerDownLeft, FilePlus2, FolderOpen, FolderPlus, LayoutList, Search, Trash2 } from 'lucide-react'
 
 import { fuzzy, langOf, pathStr, ancestors, type FNode } from './data.ts'
 import { EditorGroup, type Bench, type Phase } from './Group.tsx'
 import { FIcon, copyText } from './parts.tsx'
-import { ReviewDialog, SearchFiles, UploadDialog } from './Extra.tsx'
+import { CreateNodeDialog, ReviewDialog, SearchFiles, UploadDialog, useMountFolder } from './Extra.tsx'
 import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useSidebarOpen, useWb, type Group, type Tab, type WB } from './store.ts'
 
 const F = (id: string): Tab => tabOf('file', id)
@@ -32,9 +32,12 @@ export function Files() {
   const [closing, setClosing] = useState<{ gid: string; keys: string[]; files: string[] } | null>(null)
   const [quick, setQuick] = useState(false); const [compare, setCompare] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null); const [upload, setUpload] = useState<{ dir: string | null } | null>(null); const [reviewFile, setReviewFile] = useState<string | null>(null)
+  const [createKind, setCreateKind] = useState<'file' | 'folder' | null>(null)
   const [jump, setJump] = useState<{ file: string; line: number; seq: number } | null>(null)
   const [cursors, setCursors] = useState<Record<string, { ln: number; col: number } | undefined>>({})
   const [noMount, setNoMount] = useState(false)
+  const mountFolder = useMountFolder(() => { setNoMount(false) })
+  const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
   const wbRef = useRef<HTMLDivElement>(null); const mounted = useRef(false); const known = useRef(new Set<string>())
   const fsAll = fileView.items as FNode[]
   const tabView = useSyncExternalStore(l => rt.ws.subscribe(l), () => rt.ws.view('tab'))
@@ -232,11 +235,23 @@ export function Files() {
                   icon={FolderOpen}
                   title={t('file.no-directory')}
                   desc={t('noLinkedFolderDesc')}
-                  action={rt.openFolderSettings === undefined ? undefined : <Button v="primary" icon={FolderOpen} onClick={() => { rt.openFolderSettings?.() }}>{t('linkLocalFolder')}</Button>}
+                  action={canMountFolder ? <Button v="primary" icon={FolderOpen} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button> : undefined}
                 />
               </div>
             )
-            : <Watermark recent={(() => { const r = wb.recent.filter(id => s.fs.some(f => f.id === id)).slice(0, 5); return r.length > 0 ? r : s.fs.filter(f => f.kind !== 'folder').slice(0, 5).map(f => f.id) })()} s={s} b={b} onQuick={() => setQuick(true)} onSearch={() => setSearch('')} />
+            : (
+              <Watermark
+                recent={(() => { const r = wb.recent.filter(id => s.fs.some(f => f.id === id)).slice(0, 5); return r.length > 0 ? r : s.fs.filter(f => f.kind !== 'folder').slice(0, 5).map(f => f.id) })()}
+                s={s}
+                b={b}
+                canMountFolder={canMountFolder}
+                onMountFolder={() => { void mountFolder() }}
+                onNewFile={() => { setCreateKind('file') }}
+                onNewFolder={() => { setCreateKind('folder') }}
+                onQuick={() => setQuick(true)}
+                onSearch={() => setSearch('')}
+              />
+            )
           : groups.map((g, i) => (
             <Fragment key={g.id}>
               {i > 0 && <div className={k('fl-sash')} role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('resizeEditorGroups')} aria-valuenow={Math.round((groups[i - 1]!.w / (groups[i - 1]!.w + g.w)) * 100)} aria-valuemin={18} aria-valuemax={82}
@@ -257,6 +272,18 @@ export function Files() {
 
       {search !== null && <SearchFiles s={s} q0={search} onClose={() => setSearch(null)} onOpen={(id, line) => { setSearch(null); b.openFile(id, true); if (line !== undefined) setJump(prev => ({ file: id, line, seq: (prev?.seq ?? 0) + 1 })) }} />}
       {upload && <UploadDialog s={s} dir={upload.dir} onClose={() => setUpload(null)} />}
+      {createKind !== null && (
+        <CreateNodeDialog
+          s={s}
+          type={createKind}
+          dir={null}
+          onClose={() => { setCreateKind(null) }}
+          onCreated={(id, kind) => {
+            if (kind === 'file') b.openFile(id, true)
+            else b.openDir(id)
+          }}
+        />
+      )}
       {reviewFile && <ReviewDialog s={s} file={reviewFile} onClose={() => setReviewFile(null)} />}
       {quick && <QuickOpen s={s} recent={wb.recent} onClose={() => setQuick(false)} onPick={(id, pin) => { setQuick(false); b.openFile(id, pin) }} />}
       {closing && (
@@ -274,18 +301,21 @@ export function Files() {
   )
 }
 
-function Watermark({ recent, s, b, onQuick, onSearch }: { recent: string[]; s: ReturnType<typeof useFs>; b: Bench; onQuick: () => void; onSearch: () => void }) {
+function Watermark({ recent, s, b, canMountFolder, onMountFolder, onNewFile, onNewFolder, onQuick, onSearch }: { recent: string[]; s: ReturnType<typeof useFs>; b: Bench; canMountFolder: boolean; onMountFolder: () => void; onNewFile: () => void; onNewFolder: () => void; onQuick: () => void; onSearch: () => void }) {
   const t = useT()
-  const row = (icon: typeof Search, label: string, keys: string[] | null, on: () => void) => <button className={k('fl-wm-row')} onClick={on}><I icon={icon} size={16} /><span className={k('grow')}>{label}</span>{keys && <span className={k('row gap1')}>{keys.map(key => <kbd key={key} className={k('kbd')}>{key}</kbd>)}</span>}</button>
+  const ro = s.role === 'viewer'
+  const row = (icon: typeof Search, label: string, keys: string[] | null, on: () => void, disabled = false) => <button type="button" className={k('fl-wm-row')} disabled={disabled} onClick={on}><I icon={icon} size={16} /><span className={k('grow')}>{label}</span>{keys && <span className={k('row gap1')}>{keys.map(key => <kbd key={key} className={k('kbd')}>{key}</kbd>)}</span>}</button>
   return (
     <div className={k('fl-wm')} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-fl-file')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('application/x-fl-file'); if (id) { e.preventDefault(); b.openFile(id, true) } }}>
       <div className={k('fl-wm-in')}>
         <span className={k('fl-wm-mark')} aria-hidden><BrandMark size={72} /></span>
         <div className={k('fl-wm-list')}>
           {row(Search, t('openFile'), ['⌘', 'P'], onQuick)}
-          {row(FilePlus2, t('newFile'), null, () => setFsState({ edit: { kind: 'new', type: 'file', parent: null } }))}
+          {canMountFolder && row(FolderOpen, t('mountFolder'), null, onMountFolder, ro)}
+          {row(FolderPlus, t('newFolder'), null, onNewFolder, ro)}
+          {row(FilePlus2, t('newFile'), null, onNewFile, ro)}
           {row(Search, t('searchInFiles'), ['⇧', '⌘', 'F'], onSearch)}
-          {row(FolderOpen, t('openFolderView'), null, () => b.openDir(''))}
+          {row(LayoutList, t('openFolderView'), null, () => b.openDir(''))}
           {row(Trash2, t('recentlyDeleted'), null, () => setFsState({ dlg: { kind: 'trash', id: '' } }))}
         </div>
         {recent.length > 0 && (

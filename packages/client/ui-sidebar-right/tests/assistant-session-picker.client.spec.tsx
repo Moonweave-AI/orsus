@@ -50,3 +50,54 @@ it('shows a loading state and a searchable empty state without offering creation
   view.rerender(<AssistantSessionPicker {...props} pending={false} />)
   expect(screen.getByRole('status').textContent).toBe(en['assistant.noMatches'])
 })
+
+it('filters resident-*, subagents, non-current blanks, and foreign Space sessions, sanitizes opaque titles, and indents children', () => {
+  const residentId = 'resident-550e8400-e29b-41d4-a716-446655440000' as SessionId
+  const subagentId = 'sub-1' as SessionId
+  const blankOtherId = 'blank-other' as SessionId
+  const blankCurrentId = 'blank-current' as SessionId
+  const childId = 'child-a' as SessionId
+  const opaqueUuidId = '550e8400-e29b-41d4-a716-446655440000' as SessionId
+  const foreignId = 'foreign-space' as SessionId
+  const catalog = {
+    ids: [A, childId, residentId, subagentId, blankOtherId, blankCurrentId, opaqueUuidId, foreignId],
+    byId: {
+      [A]: { id: A, displayTitle: 'Parent plan', running: false, blank: false, retainedBy: {}, updatedAt: 10 },
+      [childId]: { id: childId, displayTitle: 'Forked branch', parentId: A, running: false, blank: false, retainedBy: {}, updatedAt: 9 },
+      [residentId]: { id: residentId, displayTitle: residentId, running: false, blank: false, retainedBy: {}, updatedAt: 8 },
+      [subagentId]: { id: subagentId, displayTitle: 'Worker', origin: 'subagent' as const, parentId: A, running: false, blank: false, retainedBy: {}, updatedAt: 7 },
+      [blankOtherId]: { id: blankOtherId, displayTitle: '', running: false, blank: true, retainedBy: {}, updatedAt: 6 },
+      [blankCurrentId]: { id: blankCurrentId, displayTitle: '', running: false, blank: true, retainedBy: {}, updatedAt: 5 },
+      [opaqueUuidId]: { id: opaqueUuidId, displayTitle: 'default-workspace', title: opaqueUuidId, running: false, blank: false, retainedBy: {}, updatedAt: 4 },
+      [foreignId]: { id: foreignId, displayTitle: 'Space B secret', running: false, blank: false, retainedBy: {}, updatedAt: 12 },
+    },
+  }
+  const hierarchy = { pending: false, error: null, hidden: new Set<SessionId>() }
+  const result = assistantSessionChoices(catalog, hierarchy, {
+    currentSessionId: blankCurrentId,
+    isAdmitted: id => id !== foreignId,
+  })
+  expect(result).toEqual([
+    { id: A, title: 'Parent plan' },
+    { id: childId, title: 'Forked branch', depth: 1 },
+    { id: blankCurrentId, title: '', blank: true },
+    { id: opaqueUuidId, title: '' },
+  ])
+
+  render(
+    <AssistantSessionPicker
+      sessionId={blankCurrentId}
+      choices={result}
+      pending={false}
+      failed={false}
+      onSelect={vi.fn(async () => {})}
+      t={t}
+    />,
+  )
+  expect(screen.getByRole('button', { name: en['assistant.choose'] }).textContent).toContain(en['assistant.new'])
+  fireEvent.click(screen.getByRole('button', { name: en['assistant.choose'] }))
+  expect(screen.getByRole('menuitem', { name: en['assistant.untitled'] })).toBeTruthy()
+  expect(screen.queryByText(/default-workspace|resident-|550e8400/)).toBeNull()
+  const childSpan = screen.getByText('Forked branch')
+  expect(childSpan.getAttribute('data-depth')).toBe('1')
+})

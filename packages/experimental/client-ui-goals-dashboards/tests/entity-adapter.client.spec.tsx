@@ -242,6 +242,47 @@ describe('client-ui-goals-dashboards entity adapter', () => {
     expect(registry.listKinds()).toEqual([])
   })
 
+  it('renders orsus:// links cleanly via EntityRichText in hover/embed cards and normalizes 0..1 percentage KRs', () => {
+    const goals: GoalRow[] = [
+      {
+        id: 'g-rich',
+        rev: 1,
+        title: 'Launch Milestone',
+        desc: 'Unblocks [Release](orsus://project/p1) launch',
+        owner: 'p1',
+        people: [],
+        startsAt: 0,
+        endsAt: Date.now() + 86_400_000,
+        state: 'active',
+        confidence: 'on',
+        projects: [],
+        krs: [
+          { id: 'kr-1', name: 'Ship [Core](orsus://project/p1)', start: 0, current: 0.75, target: 1, unit: '%', updatedAt: 1 },
+        ],
+        checkins: [],
+      },
+    ]
+    const { store } = makeStore(goals, [{ id: 'p1', name: 'Yuki Lin' }])
+    const registry = createTestRegistry()
+    const dispose = registerGoalEntityAdapter(registry as never, { store, t, openGoalsPanel: vi.fn() })
+    try {
+      const snap = registry.readSnapshot({ kind: 'goal', id: 'g-rich' })
+      expect(snap.badge).toBe('75%')
+      const adapter = registry.getAdapter('goal')!
+      const hoverView = render(adapter.renderHover!({ ref: { kind: 'goal', id: 'g-rich' }, snapshot: snap, open: vi.fn() }))
+      expect(hoverView.container.textContent).not.toContain('orsus://project/p1')
+      expect(hoverView.container.textContent).toContain('Release')
+      cleanup()
+
+      const embedView = render(adapter.renderEmbed!({ ref: { kind: 'goal', id: 'g-rich' }, snapshot: snap, open: vi.fn() }))
+      expect(embedView.container.textContent).not.toContain('orsus://project/p1')
+      expect(embedView.getByText('75/100%')).toBeTruthy()
+      cleanup()
+    } finally {
+      dispose()
+    }
+  })
+
   it('registers the goal adapter from registerPages when entityRegistry is mounted', async () => {
     const ctx = new Context()
     const locale = new LocaleRuntime(ctx)

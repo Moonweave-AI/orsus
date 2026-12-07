@@ -29,6 +29,7 @@
     "client": {
       "inject": [
         "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-client-ui-primitives",
         "@moonweaveai/orsus-client-ui-space"
       ],
       "platform": "web"
@@ -47,6 +48,7 @@
     "@moonweaveai/orsus-api-remotes": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",

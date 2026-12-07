@@ -338,4 +338,78 @@ describe('create dialog and peek actions', () => {
       }))
     })
   })
+
+  it('places the Goal drawer ⋯ menu in PeekFrame top header bar (no Pin/Fullscreen), renders orsus:// links via EntityRichText, and handles in-use force delete', async () => {
+    const richGoal = goal({
+      id: 'g-rich',
+      title: 'Unified Goals',
+      desc: 'Tracks [Orsus 2.0](orsus://project/launch) delivery',
+      owner: 'atlas',
+      people: ['atlas', 'sam'],
+      projects: ['launch'],
+      krs: [
+        { id: 'kr-rate', name: 'Launch task rate', unit: '%', start: 0, current: 0.75, target: 1, auto: true, updatedAt: NOW },
+      ],
+      checkins: [
+        { id: 'c-rich', who: 'atlas', health: 'on', text: 'Synced [Orsus 2.0](orsus://project/launch) today', at: NOW - 1000 },
+      ],
+    })
+    const auxWithAvatar: GoalsAux = {
+      ...defaultAux,
+      people: [
+        { id: 'yuki', name: 'Yuki Lin', kind: 'human' },
+        { id: 'sam', name: 'Sam Park', kind: 'human' },
+        { id: 'atlas', name: 'Atlas', kind: 'agent', avatar: 'crown:coral' },
+      ],
+    }
+    const run = vi.fn()
+      .mockResolvedValueOnce({ ok: false, key: 'reason.in-use', bindings: ['Orsus 2.0'] })
+      .mockResolvedValueOnce({ ok: true })
+    const loadActivity = vi.fn(async () => [
+      { id: 'act-1', actorId: 'atlas', text: 'Linked [Orsus 2.0](orsus://project/launch)', at: NOW - 500, pending: false },
+    ])
+    setup(ready(richGoal), { ok: true }, { run, useAux: sel => sel(auxWithAvatar), loadActivity })
+
+    // Task-rate KR formats cleanly as 75% (never 0.75 / 1%)
+    expect(screen.getAllByText('75%').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/0\.75\s*\/\s*1%/)).toBeNull()
+    // Footer last check-in renders EntityRichText without raw orsus:// syntax
+    expect(document.body.textContent).not.toContain('orsus://project/launch')
+
+    fireEvent.click(screen.getByRole('option', { name: /Unified Goals/ }))
+    const peek = await screen.findByRole('complementary', { name: en['peek.label'] })
+    await waitFor(() => { expect(loadActivity).toHaveBeenCalled() })
+
+    // ⋯ More actions lives in the PeekFrame top header (sibling of Close), NOT inside the <h3> row
+    const moreBtn = within(peek).getByRole('button', { name: en.moreActions })
+    const closeBtn = within(peek).getByRole('button', { name: en.close })
+    expect(moreBtn.closest('header')).toBe(closeBtn.closest('header'))
+    expect(moreBtn.closest('h3')).toBeNull()
+    expect(within(peek).queryByRole('button', { name: /Pin|Fullscreen/i })).toBeNull()
+
+    // Check-in, description, and activity render via EntityRichText without raw markdown orsus:// URLs
+    expect(peek.textContent).not.toContain('orsus://project/launch')
+    expect(peek.textContent).toContain('Orsus 2.0')
+
+    // Delete goal hitting in-use shows bindings and retries with { force: true }
+    fireEvent.click(moreBtn)
+    fireEvent.click(await screen.findByRole('menuitem', { name: en.deleteEllipsis }))
+    fireEvent.click(await screen.findByRole('button', { name: en.delete }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteGoal', { id: 'g-rich' }) })
+    expect(await screen.findByText(t('delete.inUseTitle', { title: 'Unified Goals' }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['delete.forceConfirm'] }))
+    await waitFor(() => { expect(run).toHaveBeenLastCalledWith('deleteGoal', { id: 'g-rich' }, { force: true }) })
+  })
+
+  it('shows honest linked-project task progress rollup when a goal has projects and no manual KRs', () => {
+    const projectOnlyGoal = goal({
+      id: 'g-proj-only',
+      title: 'Project backed goal',
+      projects: ['launch', 'onboard'],
+      krs: [],
+    })
+    setup(ready(projectOnlyGoal))
+    // launch: 3/5, onboard: 2/2 -> total 5/7 = 71%
+    expect(screen.getByText('71%')).toBeTruthy()
+  })
 })

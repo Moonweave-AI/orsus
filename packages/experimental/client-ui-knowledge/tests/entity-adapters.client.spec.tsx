@@ -9,7 +9,7 @@ import type {
   EntitySearchCandidate,
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import type { EntitySurfaceRef } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntitySurfaceContext, type EntitySurfaceHost, type EntitySurfaceRef } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PaletteMode } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import type { KnowledgeAnswer } from '../src/types.ts'
 import { registerKnowledgeEntityAdapters } from '../src/client/entity-adapters.tsx'
@@ -236,5 +236,61 @@ describe('client-ui-knowledge entity adapters', () => {
 
     await fiber.dispose()
     expect(registry.listKinds()).toEqual([])
+  })
+
+  it('renders orsus:// entity refs non-interactively in memory and evidence hover cards', async () => {
+    const lease = new AbortController()
+    const linkedAnswer: KnowledgeAnswer = {
+      ...sampleAnswer,
+      answer: 'See [Expense policy](orsus://doc/page-fin) owned by [Ana](orsus://person/ana).',
+      citations: [
+        { kind: 'fact', factId: 'fact-ref', excerpt: 'Policy documented in [Expense policy](orsus://doc/page-fin).' },
+      ],
+    }
+    const thread = new QuestionThread(makePort(linkedAnswer), lease.signal, () => 'en')
+    const registry = createTestRegistry()
+    const dispose = registerKnowledgeEntityAdapters(registry as never, {
+      getThread: () => thread,
+      subscribe: listener => thread.subscribe(listener),
+      t,
+      openPalette: vi.fn(),
+    })
+
+    await thread.ask('Where is expense policy?')
+
+    const host: EntitySurfaceHost = {
+      renderChip: props => (
+        <span data-k-chip={`${props.kind}:${props.id}`} data-interactive={String(props.interactive !== false)}>
+          {props.label ?? props.id}
+        </span>
+      ),
+      renderEmbed: () => null,
+      open: vi.fn(),
+    }
+
+    const evSnap = registry.readSnapshot({ kind: 'evidence', id: 'thread-42' })
+    const evAdapter = registry.getAdapter('evidence')!
+    const { unmount } = render(
+      <EntitySurfaceContext.Provider value={host}>
+        {evAdapter.renderHover!({ ref: { kind: 'evidence', id: 'thread-42' }, snapshot: evSnap, open: vi.fn() })}
+      </EntitySurfaceContext.Provider>,
+    )
+    const evChip = document.querySelector('[data-k-chip="doc:page-fin"]')
+    expect(evChip).toBeTruthy()
+    expect(evChip?.getAttribute('data-interactive')).toBe('false')
+    unmount()
+
+    const memSnap = registry.readSnapshot({ kind: 'memory', id: 'fact-ref' })
+    const memAdapter = registry.getAdapter('memory')!
+    render(
+      <EntitySurfaceContext.Provider value={host}>
+        {memAdapter.renderHover!({ ref: { kind: 'memory', id: 'fact-ref' }, snapshot: memSnap, open: vi.fn() })}
+      </EntitySurfaceContext.Provider>,
+    )
+    const memChip = document.querySelector('[data-k-chip="doc:page-fin"]')
+    expect(memChip).toBeTruthy()
+    expect(memChip?.getAttribute('data-interactive')).toBe('false')
+
+    dispose()
   })
 })

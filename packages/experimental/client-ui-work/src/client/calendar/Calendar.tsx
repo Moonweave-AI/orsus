@@ -6,12 +6,12 @@ import { CalendarClock, CalendarRange, ChevronDown, Diamond, History, ListChecks
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityDialog, ApprovalBanners } from '../projects/Activity.tsx'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
-import { MilestonesDialog } from '../projects/Dialogs.tsx'
-import { NewTaskDialog } from '../projects/Flows.tsx'
+import { CancelTaskDialog, MilestonesDialog } from '../projects/Dialogs.tsx'
+import { DeleteTaskDialog, NewTaskDialog, taskDrawerMenuItems } from '../projects/Flows.tsx'
 import { ManageLabelsDialog } from '../projects/ManageLabels.tsx'
 import { Peek } from '../projects/Peek.tsx'
 import { projectIcon, Who } from '../projects/parts.tsx'
-import { useDo, useL, useName, useT, useWork, type Id, type Task } from '../projects/model.tsx'
+import { actions, useDo, useL, useName, usePersonOf, useT, useWork, type Id, type Task } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
 
@@ -26,7 +26,7 @@ const LAYERS: readonly Layer[] = ['due', 'milestone', 'own', 'run']
  * @returns the page element.
  */
 export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | 'error' | 'ready'; onRetry: () => void; openDoc?: ((ref: string) => void) | undefined }) {
-  const t = useT(); const l = useL(); const d = useDo(); const nm = useName(); const work = useWork()
+  const t = useT(); const l = useL(); const d = useDo(); const nm = useName(); const personOf = usePersonOf(); const work = useWork()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
   const projects = work.projects.filter(p => p.status === 'active')
   const [mode, setMode] = useState<CalMode>('month')
@@ -34,6 +34,8 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
   const [proj, setProj] = useState<Set<Id>>(() => new Set())
   const [who, setWho] = useState<Set<Id>>(() => new Set())
   const [peekId, setPeekId] = useState<string | null>(null)
+  const [del, setDel] = useState<string[] | null>(null)
+  const [cancel, setCancel] = useState<string[] | null>(null)
   const [more, setMore] = useState<null | 'ics' | 'task' | 'milestones' | 'activity' | 'labels'>(null)
   const [msProject, setMsProject] = useState<Id>('')
   const [newBlock, setNewBlock] = useState(0)
@@ -110,13 +112,27 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
         <lab.OverlayPanel open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
-              onPatch={(p) => { ops.patch(peeked.id, p) }} onClose={() => { setPeekId(null) }}
+              onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
               onNav={() => {}} onOpen={setPeekId}
+              menu={taskDrawerMenuItems(peeked, {
+                run: () => {
+                  const runTitle = `${peeked.id}: ${peeked.title[0]}`
+                  void d.act(() => actions.startRun({ agent: peeked.assignee ?? undefined, task: peeked.id, project: peeked.project, title: runTitle }), { ok: t('runStarted') })
+                  if (peeked.status === 'todo' || peeked.status === 'backlog') void d.patch(peeked.id, { status: 'progress' })
+                },
+                dup: () => { void d.create(t('p1Copy', { p1: peeked.title[0] }), { project: peeked.project, status: peeked.status, assignee: peeked.assignee, labels: peeked.labels, prio: peeked.prio, due: peeked.due, start: peeked.start }, { quiet: true }) },
+                cancel: () => { setCancel([peeked.id]) },
+                archive: () => { void d.act(() => actions.archiveTask({ id: peeked.id }), { ok: t('taskArchived') }) },
+                del: () => { setDel([peeked.id]) },
+              }, { t, personOf })}
               onManageLabels={() => { setMore('labels') }}
               onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
               openDoc={openDoc} />
           )}
         </lab.OverlayPanel>
+        {del !== null && <DeleteTaskDialog tasks={tasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
+          onConfirm={() => { void d.remove(del); setPeekId(p => (p !== null && del.includes(p) ? null : p)) }} />}
+        {cancel !== null && <CancelTaskDialog tasks={tasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }} />}
         {more === 'ics' && <IcsDialog onClose={() => { setMore(null) }} />}
         {more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
         {more === 'activity' && <ActivityDialog onClose={() => { setMore(null) }} onOpenTask={(id) => { setPeekId(id) }} />}

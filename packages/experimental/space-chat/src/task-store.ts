@@ -52,7 +52,11 @@ export function spaceRegistryTaskStore(registry: SpaceTaskHost): ChatTaskStore {
         text: input.body,
         assigneeAgentId: input.assignee?.kind === 'agent' ? input.assignee.resident : null,
       })
-      return { id: created.page.id }
+      return {
+        id: created.page.id,
+        ...(input.originChannelId === undefined ? {} : { originChannelId: input.originChannelId }),
+        ...(input.originMessageId === undefined ? {} : { originMessageId: input.originMessageId }),
+      }
     },
     async assignTask(taskId, owner, actor) {
       void actor

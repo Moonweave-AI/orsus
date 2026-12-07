@@ -1,6 +1,6 @@
 /** Saved calendar view: dated rows in a month or week grid, with an agenda list in narrow containers. */
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { formatDay } from '../gantt/model.ts'
@@ -19,8 +19,13 @@ export const CALENDAR_COMPACT_WIDTH = 520
 export type CalendarViewProps = SpaceViewOwnerProps & PropsLocale<typeof CALENDAR_NS> & {
   /** IANA time zone that places instants on days and decides today. Defaults to the viewer's zone. An unknown zone shows a notice. */
   readonly timeZone?: string | undefined
-  /** First column of the week as an ISO weekday, 1 for Monday to 7 for Sunday. Defaults to 1. Any other value shows a notice. */
+  /**
+   * First column of the week as an ISO weekday, 1 for Monday to 7 for Sunday.
+   * Defaults to the user's week-start preference, or 1. Any other value shows a notice.
+   */
   readonly weekStart?: number | undefined
+  /** Framework selector hook bound to the user's reactive `weekStartPreference` service when mounted. */
+  readonly usePreferredWeekStart?: (<T>(select: (day: 1 | 7 | undefined) => T) => T) | undefined
   /** Current instant in epoch milliseconds, for today. Defaults to the time the view was mounted. */
   readonly now?: number | undefined
   /** True while the host loads the rows. */
@@ -34,6 +39,36 @@ export type CalendarViewProps = SpaceViewOwnerProps & PropsLocale<typeof CALENDA
 type Translate = CalendarViewProps['t']
 
 const EMPTY_DAY: CalendarDay = { entries: [], rows: 0 }
+
+function readDocumentWeekStart(): 1 | 7 | undefined {
+  if (typeof document === 'undefined') return undefined
+  const raw = document.documentElement.dataset.weekStart
+  if (raw === 'sunday') return 7
+  if (raw === 'monday') return 1
+  return undefined
+}
+
+function useDocumentWeekStart(enabled: boolean): 1 | 7 | undefined {
+  const [day, setDay] = useState<1 | 7 | undefined>(() => (enabled ? readDocumentWeekStart() : undefined))
+
+  useEffect(() => {
+    if (!enabled || typeof document === 'undefined') {
+      setDay(undefined)
+      return
+    }
+    const sync = (): void => {
+      const next = readDocumentWeekStart()
+      setDay(prev => (prev === next ? prev : next))
+    }
+    sync()
+    if (typeof MutationObserver === 'undefined') return
+    const observer = new MutationObserver(sync)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-week-start'] })
+    return () => { observer.disconnect() }
+  }, [enabled])
+
+  return enabled ? day : undefined
+}
 
 /**
  * Draw a saved `calendar` view. Rows use the saved date property, or the saved start and end pair, and span every day
@@ -56,16 +91,19 @@ function problemText(model: CalendarModel, zone: string, t: Translate): string |
 }
 
 function CalendarBody({
-  view, properties, rows, values, onOpen, timeZone, weekStart = 1, now,
+  view, properties, rows, values, onOpen, timeZone, weekStart, usePreferredWeekStart, now,
   loading = false, error = false, onRetry, t,
 }: CalendarViewProps): ReactNode {
+  const preferredWeekStart = usePreferredWeekStart?.(value => value)
+  const documentWeekStart = useDocumentWeekStart(weekStart === undefined && preferredWeekStart === undefined)
+  const effectiveWeekStart = weekStart ?? preferredWeekStart ?? documentWeekStart ?? 1
   const settings = useMemo(() => calendarSettings(view), [view])
   const zoneName = timeZone ?? viewerZone()
   const [mountedAt] = useState(() => Date.now())
   const instant = now ?? mountedAt
   const model = useMemo(
-    () => buildCalendar({ settings, properties, rows, values, timeZone: zoneName, weekStart, now: instant }),
-    [settings, properties, rows, values, zoneName, weekStart, instant],
+    () => buildCalendar({ settings, properties, rows, values, timeZone: zoneName, weekStart: effectiveWeekStart, now: instant }),
+    [settings, properties, rows, values, zoneName, effectiveWeekStart, instant],
   )
   const [mode, setMode] = useState<CalendarMode>('month')
   const [focusDay, setFocusDay] = useState(() => clampDay(model.today))
@@ -107,7 +145,10 @@ function CalendarBody({
     setSelectedDay(null)
     for (const heading of root.querySelectorAll<HTMLElement>('[data-period-heading]')) heading.focus()
   }, [compact, selectedDay, root])
-  const grid = useMemo(() => buildGrid(focusDay, mode, weekStart >= 1 && weekStart <= 7 ? weekStart : 1), [focusDay, mode, weekStart])
+  const grid = useMemo(
+    () => buildGrid(focusDay, mode, effectiveWeekStart >= 1 && effectiveWeekStart <= 7 ? effectiveWeekStart : 1),
+    [focusDay, mode, effectiveWeekStart],
+  )
   const periodFirst = mode === 'month' ? grid.monthFirst : grid.first
   const periodLast = mode === 'month' ? grid.monthLast : grid.last
   const period = useMemo(
@@ -154,7 +195,7 @@ function CalendarBody({
   }
   const onDayKey = (event: KeyboardEvent<HTMLButtonElement>, day: number): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    const next = navigationTarget(event.key, day, mode, weekStart)
+    const next = navigationTarget(event.key, day, mode, effectiveWeekStart)
     if (next === null) return
     event.preventDefault()
     setFocusDay(next)

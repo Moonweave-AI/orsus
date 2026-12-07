@@ -36,6 +36,11 @@ export const THEME_SOURCE_ATTRIBUTE = 'data-ds-theme-source'
 /** Body variable carrying the user's content font size in px. */
 export const CONTENT_FONT_SIZE_VARIABLE = '--dsh-content-font-size'
 
+/** Root and body scale factor derived from `fontSizes.text / 14` so app typography scales live. */
+export const FONT_SCALE_VARIABLE = '--dsh-font-scale'
+
+const BASE_FONT_SIZE_PX = 14
+
 /** Body variables carrying the user's font sizes in px by role. */
 const FONT_SIZE_VARIABLES = {
   text: CONTENT_FONT_SIZE_VARIABLE,
@@ -93,6 +98,9 @@ export class ThemePresenter {
     for (const [role, name] of Object.entries(FONT_SIZE_VARIABLES)) {
       body.style.setProperty(name, `${snapshot.fontSizes[role as FontRole]}px`)
     }
+    const fontScale = String(Number((snapshot.fontSizes.text / BASE_FONT_SIZE_PX).toFixed(4)))
+    document.documentElement.style.setProperty(FONT_SCALE_VARIABLE, fontScale)
+    body.style.setProperty(FONT_SCALE_VARIABLE, fontScale)
     for (const [kind, name] of Object.entries(FONT_FAMILY_VARIABLES)) {
       const list = snapshot.fontFamilies[kind as FontRole]
       if (list === '') body.style.removeProperty(name)
@@ -114,11 +122,13 @@ export class ThemePresenter {
    */
   dispose(): void {
     document.documentElement.style.removeProperty('color-scheme')
+    document.documentElement.style.removeProperty(FONT_SCALE_VARIABLE)
     document.documentElement.removeAttribute(THEME_SOURCE_ATTRIBUTE)
     document.documentElement.removeAttribute(DENSITY_ATTRIBUTE)
     const body = document.body
     body.removeAttribute(DARK_ATTRIBUTE)
     body.removeAttribute(ACCENT_ATTRIBUTE)
+    body.style.removeProperty(FONT_SCALE_VARIABLE)
     for (const name of Object.values(FONT_SIZE_VARIABLES)) body.style.removeProperty(name)
     for (const name of Object.values(FONT_FAMILY_VARIABLES)) body.style.removeProperty(name)
     for (const name of this.appliedTokens) body.style.removeProperty(name)

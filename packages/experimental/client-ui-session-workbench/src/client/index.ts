@@ -269,8 +269,19 @@ export function apply(ctx: Context): void {
     children: { 'workbench.sidechat.conversation': { kind: 'single', scope: 'session' } },
     inject: (): SideChatInjected => ({
       openParallelSession: async (parentSessionId, signal) => {
-        const workspaceId = ctx.workspaces.list.getSnapshot().items
+        const allWorkspaces = ctx.workspaces.list.getSnapshot().items
+        const scope = ctx.uiWorkspace.spaceScope?.getSnapshot()
+        const parentWorkspaceId = allWorkspaces
           .find(workspace => workspace.sessionIds.includes(parentSessionId))?.workspaceId
+        const parentAdmitted = parentWorkspaceId !== undefined && (
+          scope === undefined
+          || scope.activeSpaceId === null
+          || (scope.allowedWorkspaceIds.has(parentWorkspaceId) && !scope.foreignWorkspaceIds.has(parentWorkspaceId))
+        )
+        const scopedFallback = scope !== undefined && scope.activeSpaceId !== null
+          ? (scope.defaultWorkspaceId ?? ctx.uiWorkspace.spaceScope?.filterWorkspaces?.(allWorkspaces)[0]?.workspaceId)
+          : undefined
+        const workspaceId = parentAdmitted ? parentWorkspaceId : scopedFallback
         const childId = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
         return ctx.sessions.retain(childId, { source: 'workbenchSideChat', signal })
       },

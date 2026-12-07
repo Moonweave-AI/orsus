@@ -247,6 +247,7 @@ export const zh = {
   'entity.messageFallback': '消息',
   'entity.messageAuthor': '{author} · {channel}',
   'entity.groupMembers': '{count} 位成员',
+  'scrollToLatest': '回到底部',
 } satisfies Record<string, string>
 
 /** Keys of the `comms-messages` namespace. */
@@ -496,4 +497,5 @@ export const en = {
   'entity.messageFallback': 'Message',
   'entity.messageAuthor': '{author} · {channel}',
   'entity.groupMembers': '{count} members',
+  'scrollToLatest': 'Scroll to latest',
 } satisfies Record<CommsMessagesKey, string>

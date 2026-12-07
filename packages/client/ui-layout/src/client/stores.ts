@@ -67,15 +67,22 @@ type LayoutActions = {
   closeRightbar: (draft: LayoutState) => void
 }
 
+/** Optional lifecycle hooks wired into {@link createLayoutStore}. */
+export interface LayoutStoreOptions {
+  /** Called when the active main panel changes, allowing the shell to dismiss stale side-peek drawers. */
+  readonly onSelectPanel?: ((panelId: MainPanelId | null) => void) | undefined
+}
+
 /**
  * Create the layout panel store handle. For the sidebar the preference IS the
  * width, so closing it forgets its drag width — reopening restores the contract
  * default. The right panel keeps an explicit drag preference across resizes
  * and close. Drag writes clamp to the current frame's range. Narrow sidebar
  * toggles change only the expansion override, which opening the right panel clears.
+ * @param options - optional panel-switch hook (used by `ui-layout` to dismiss `sidePeek`).
  * @returns the store handle (spec + type + identity + factory in one).
  */
-export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutActions>  {
+export function createLayoutStore(options?: LayoutStoreOptions): EngineStoreHandle<LayoutState, LayoutActions>  {
   const handle = defineStore({
     init: (): LayoutState => ({
       panelInfo: { activePanelId: null },
@@ -92,11 +99,14 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
     }),
     actions: {
       selectPanel: (d, panelId: MainPanelId | null) => {
+        if (d.panelInfo.activePanelId === panelId) return
         d.panelInfo.activePanelId = panelId
+        options?.onSelectPanel?.(panelId)
       },
       retainMainPanels: (d, panelIds: readonly string[]) => {
         if (d.panelInfo.activePanelId !== null && !panelIds.includes(d.panelInfo.activePanelId)) {
           d.panelInfo.activePanelId = null
+          options?.onSelectPanel?.(null)
         }
       },
       setSidebar: (d, px: number) => {

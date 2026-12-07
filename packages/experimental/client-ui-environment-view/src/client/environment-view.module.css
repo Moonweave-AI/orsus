@@ -3,7 +3,7 @@
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
 .surfaces { flex: 0 1 180px; min-width: 140px; }
 .control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-inline-end: auto; font-size: 13px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-ok-fg); flex: none; }
+.dot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-ok-fg); flex: none; }
 .control[data-state='human'] .dot { background: var(--dsw-warning-fg); }
 .toggle { flex: none; }
 .notice { margin: 0; padding: 6px 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }

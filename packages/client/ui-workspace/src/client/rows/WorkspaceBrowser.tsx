@@ -27,7 +27,6 @@ import type {
   SessionListState, SessionSearchResultItem,
 } from '@moonweaveai/orsus-api-session-controller/client'
 import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
@@ -39,7 +38,9 @@ import {
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { AnimatedRows } from './AnimatedRows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
-import { filterSessionsForSpace, filterWorkspacesForSpace, isSessionAdmittedInSpace } from '../space-scope.ts'
+import {
+  filterSessionsForSpace, filterWorkspacesForSpace, formatWorkspaceDisplayLabel, isSessionAdmittedInSpace,
+} from '../space-scope.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
 
@@ -1001,7 +1002,7 @@ export function WorkspaceBrowser({
   const workspaces = useMemo(
     () => scopedStoredWorkspaces.map(workspace => ({
       ...workspace,
-      title: workspaceDisplayTitle(workspace.title, defaultWorkspaceName),
+      title: formatWorkspaceDisplayLabel(workspace.title, defaultWorkspaceName, spaceScope.activeSpaceTitle),
       sessionIds: spaceScope.activeSpaceId === null
         ? workspace.sessionIds
         : workspace.sessionIds.filter(id => isSessionAdmittedInSpace(id, rawList, storedWorkspaces, spaceScope)),

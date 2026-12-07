@@ -94,67 +94,101 @@ export class BrowserPool {
     if (this.disposed) throw new BrowserEnvironmentError('The browser runtime is closed.', 'BROWSER_ENV_CLOSED')
     signal.throwIfAborted()
     const key = browserScopeKey(environmentId, owner)
-    let entry = this.entries.get(key)
-    if (entry === undefined) {
-      const abort = new AbortController()
-      entry = {
-        count: 0, abort,
-        start: this.worlds({ environmentId, workspace, signal: abort.signal })
-          .then(world => EnvironmentBrowser.start(world, this.config, this.clock, abort.signal, { owner })),
-        unregister: undefined,
-      }
-      this.entries.set(key, entry)
-      const started = entry
-      started.start.then(
-        (browser) => {
-          if (this.entries.get(key) === started && this.registerSupervisedBrowser !== undefined) {
-            started.unregister = this.registerSupervisedBrowser({
-              environmentId,
-              ...(owner === undefined ? {} : { owner }),
-              profileDir: browser.profileDir,
-              cdpPort: browser.cdpPort,
-              ...(browser.display === undefined ? {} : { display: browser.display }),
-              wsPath: browser.wsPath,
-              get alive(): boolean { return browser.alive },
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let entry = this.entries.get(key)
+      if (entry === undefined) {
+        const abort = new AbortController()
+        entry = {
+          count: 0, abort,
+          start: this.worlds({ environmentId, workspace, signal: abort.signal })
+            .then(world => EnvironmentBrowser.start(world, this.config, this.clock, abort.signal, { owner })),
+          unregister: undefined,
+        }
+        this.entries.set(key, entry)
+        const started = entry
+        started.start.then(
+          (browser) => {
+            if (this.entries.get(key) === started && this.registerSupervisedBrowser !== undefined) {
+              started.unregister = this.registerSupervisedBrowser({
+                environmentId,
+                ...(owner === undefined ? {} : { owner }),
+                profileDir: browser.profileDir,
+                cdpPort: browser.cdpPort,
+                ...(browser.display === undefined ? {} : { display: browser.display }),
+                wsPath: browser.wsPath,
+                get alive(): boolean { return browser.alive },
+              })
+            }
+            void browser.ended.then(() => {
+              started.unregister?.()
+              started.unregister = undefined
+              // A released or replaced entry already has its stop in flight.
+              if (this.entries.get(key) !== started) return
+              this.entries.delete(key)
+              this.track(browser.stop())
             })
-          }
-          void browser.ended.then(() => {
-            started.unregister?.()
-            started.unregister = undefined
-            // A released or replaced entry already has its stop in flight.
-            if (this.entries.get(key) !== started) return
+          },
+          () => { if (this.entries.get(key) === started) this.entries.delete(key) },
+        )
+      }
+      const held = entry
+      held.count += 1
+      let released = false
+      const release = (): void => {
+        if (released) return
+        released = true
+        held.count -= 1
+        if (held.count > 0) return
+        if (this.entries.get(key) === held) this.entries.delete(key)
+        held.unregister?.()
+        held.unregister = undefined
+        held.abort.abort()
+        this.track(held.start.then(browser => browser.stop(), neverStarted))
+      }
+      try {
+        const browser = await new Promise<EnvironmentBrowser>((resolve, reject) => {
+          const aborted = (): void => { reject(signal.reason as Error) }
+          signal.addEventListener('abort', aborted, { once: true })
+          held.start.then(resolve, reject).finally(() => { signal.removeEventListener('abort', aborted) })
+        })
+        if (!browser.alive && attempt === 0) {
+          if (this.entries.get(key) === held) {
             this.entries.delete(key)
+            held.unregister?.()
+            held.unregister = undefined
             this.track(browser.stop())
-          })
-        },
-        () => { if (this.entries.get(key) === started) this.entries.delete(key) },
-      )
+          }
+          release()
+          continue
+        }
+        return { browser, release }
+      } catch (error) {
+        release()
+        throw error
+      }
     }
-    const held = entry
-    held.count += 1
-    let released = false
-    const release = (): void => {
-      if (released) return
-      released = true
-      held.count -= 1
-      if (held.count > 0) return
-      if (this.entries.get(key) === held) this.entries.delete(key)
-      held.unregister?.()
-      held.unregister = undefined
-      held.abort.abort()
-      this.track(held.start.then(browser => browser.stop(), neverStarted))
-    }
-    try {
-      const browser = await new Promise<EnvironmentBrowser>((resolve, reject) => {
-        const aborted = (): void => { reject(signal.reason as Error) }
-        signal.addEventListener('abort', aborted, { once: true })
-        held.start.then(resolve, reject).finally(() => { signal.removeEventListener('abort', aborted) })
-      })
-      return { browser, release }
-    } catch (error) {
-      release()
-      throw error
-    }
+    /* v8 ignore next -- loop returns or throws within two attempts */
+    throw new BrowserEnvironmentError('The browser exited before becoming usable.', 'BROWSER_ENV_START')
+  }
+
+  /**
+   * Evict a known-dead or unresponsive browser entry from the pool so the next acquisition starts a fresh instance.
+   * @param environmentId - environment owning the browser.
+   * @param browser - dead browser instance to evict if still current.
+   * @param owner - optional owning principal scoping the pool key.
+   * @returns resolution once eviction and stop scheduling complete.
+   */
+  async invalidate(environmentId: EnvironmentId, browser: EnvironmentBrowser, owner?: EnvironmentOwner): Promise<void> {
+    const key = browserScopeKey(environmentId, owner)
+    const entry = this.entries.get(key)
+    if (entry === undefined) return
+    const current = await entry.start.catch(() => undefined)
+    if (current !== browser || this.entries.get(key) !== entry) return
+    this.entries.delete(key)
+    entry.unregister?.()
+    entry.unregister = undefined
+    entry.abort.abort()
+    this.track(browser.stop())
   }
 
   /**

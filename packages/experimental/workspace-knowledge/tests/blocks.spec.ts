@@ -1,0 +1,366 @@
+/** Tests for P1-23 & P1-26 backend features: orsus:// backlinks, Everything-is-a-Page, synced blocks, SSRF-guarded bookmark unfurl, binary doc assets, and per-view DB configs. */
+
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import {
+  DOC_ASSET_KIND,
+  SYNCED_BLOCK_KIND,
+  isPublicIpAddress,
+  unfurlWebUrl,
+  type UnfurlResult,
+} from '../src/blocks.ts'
+import type { DocAssetRecord, SyncedBlockRecord } from '../src/schema.ts'
+
+type SyncedBlockValue = SyncedBlockRecord
+type DocAssetValue = DocAssetRecord & { readonly dataBase64?: string; readonly dataUrl?: string }
+import { ok, setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const host of hosts.splice(0).reverse()) await host.cleanup()
+})
+
+async function fixture() {
+  const host = await setup()
+  hosts.push(host)
+  return host
+}
+
+describe('P1-23 & P1-26: Everything-is-a-Page & orsus:// backlinks', () => {
+  it('normalizes kind: folder to editable page and projects legacy organizationRole: folder pages as editable pages', async () => {
+    const { domain, registry, space, owner, human } = await fixture()
+    const actor = human(owner)
+
+    const compat = ok<{ id: string }>(await domain.act('createDoc', { title: 'Guide', kind: 'folder' }, actor))
+    const child = ok<{ id: string }>(await domain.act('createDoc', { title: 'Section 1', parent: compat.value.id }, actor))
+
+    const compatDoc = domain.get('doc', EntityId(compat.value.id), actor)
+    expect(compatDoc).toMatchObject({ id: compat.value.id, title: 'Guide', kind: 'page', body: '' })
+
+    // Normalized folder page supports standard prose body editing while still parenting child pages.
+    ok(await domain.act('writeDoc', { id: compat.value.id, body: '# Guide overview\nEditable content.' }, actor))
+    expect(domain.get('doc', EntityId(compat.value.id), actor)).toMatchObject({
+      kind: 'page',
+      body: '# Guide overview\nEditable content.',
+    })
+    expect(domain.get('doc', EntityId(child.value.id), actor)).toMatchObject({ parent: compat.value.id })
+
+    // Legacy page stored with organizationRole: 'folder' also projects as an editable page.
+    const { page: legacyFolder } = await registry.createPage({
+      spaceId: space.id,
+      title: 'Legacy Folder',
+      actorId: owner,
+      kind: 'organization',
+      organizationRole: 'folder',
+      bodyKind: 'prose',
+      mediaType: 'text/markdown',
+      text: 'Legacy folder body',
+    })
+    expect(domain.get('doc', EntityId(legacyFolder.id), actor)).toMatchObject({
+      id: legacyFolder.id,
+      kind: 'page',
+      body: 'Legacy folder body',
+    })
+  })
+
+  it('indexes orsus://doc, orsus://task, and orsus://file links into doc.mentions for Space backlinks', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+
+    const targetId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Design Spec' }, actor)).value.id
+    const sourceId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Implementation Plan' }, actor)).value.id
+    const fileId = ok<{ id: string }>(await domain.act('createFile', { path: 'src/app.ts', body: 'export const x = 1\n' }, actor)).value.id
+
+    const body = [
+      `Follow [Design Spec](orsus://doc/${targetId}) closely.`,
+      `Track work in orsus://task/TSK-42 and inspect orsus://file/${fileId}.`,
+    ].join('\n')
+    ok(await domain.act('writeDoc', { id: sourceId, body }, actor))
+
+    const source = domain.get('doc', EntityId(sourceId), actor)
+    const mentions = source?.['mentions'] as { docs: string[]; tasks: string[]; files: string[] }
+    expect(mentions.docs).toContain(targetId)
+    expect(mentions.tasks).toContain('TSK-42')
+    expect(mentions.files).toContain(fileId)
+  })
+})
+
+describe('P1-26: persisted cross-page synced blocks', () => {
+  it('creates, reads, updates, announces patches, undoes, and isolates synced blocks per Space', async () => {
+    const { domain, changes, owner, bareOwner, bare, human } = await fixture()
+    const actor = human(owner)
+    const otherActor = human(bareOwner, bare.id)
+
+    const originDocId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Origin Page' }, actor)).value.id
+    changes.length = 0
+    const created = ok<SyncedBlockValue>(await domain.act('upsertSyncedBlock', {
+      id: 'sync-banner',
+      content: 'Initial shared callout',
+      sourceDocId: originDocId,
+    }, actor))
+    expect(created.value).toMatchObject({
+      id: 'sync-banner',
+      content: 'Initial shared callout',
+      sourceDocId: originDocId,
+      rev: 1,
+      updatedBy: owner,
+    })
+    expect(changes.some(c => c.patches.some(p => p.kind === SYNCED_BLOCK_KIND && p.id === EntityId('sync-banner')))).toBe(true)
+
+    const fetched = ok<SyncedBlockValue | null>(await domain.act('getSyncedBlock', { id: 'sync-banner' }, actor))
+    expect(fetched.value?.content).toBe('Initial shared callout')
+    expect(domain.get(SYNCED_BLOCK_KIND, EntityId('sync-banner'), actor)).toMatchObject({
+      id: 'sync-banner',
+      content: 'Initial shared callout',
+      rev: 1,
+    })
+
+    // Tenant isolation: another Space cannot see or read this synced block.
+    expect(domain.get(SYNCED_BLOCK_KIND, EntityId('sync-banner'), otherActor)).toBeUndefined()
+    const foreignRead = ok<SyncedBlockValue | null>(await domain.act('getSyncedBlock', { id: 'sync-banner' }, otherActor))
+    expect(foreignRead.value).toBeNull()
+
+    // Updating bumps rev, preserves sourceDocId, and supports undo.
+    changes.length = 0
+    const updated = ok<SyncedBlockValue>(await domain.act('upsertSyncedBlock', {
+      id: 'sync-banner',
+      content: 'Updated shared callout',
+    }, actor))
+    expect(updated.value).toMatchObject({
+      id: 'sync-banner',
+      content: 'Updated shared callout',
+      sourceDocId: originDocId,
+      rev: 2,
+    })
+    expect(changes.some(c => c.patches.some(p => p.kind === SYNCED_BLOCK_KIND && p.rev === 2))).toBe(true)
+
+    ok(await domain.undo(updated.undo!.id, actor))
+    const restored = ok<SyncedBlockValue | null>(await domain.act('getSyncedBlock', { id: 'sync-banner' }, actor))
+    expect(restored.value?.content).toBe('Initial shared callout')
+  })
+})
+
+describe('P1-26: SSRF-guarded Web Bookmark unfurl', () => {
+  it('classifies public vs private/loopback/metadata/mapped IP addresses accurately', () => {
+    expect(isPublicIpAddress('93.184.216.34')).toBe(true)
+    expect(isPublicIpAddress('2606:2800:220:1:248:1893:25c8:1946')).toBe(true)
+    expect(isPublicIpAddress('127.0.0.1')).toBe(false)
+    expect(isPublicIpAddress('10.0.0.1')).toBe(false)
+    expect(isPublicIpAddress('172.16.0.1')).toBe(false)
+    expect(isPublicIpAddress('192.168.1.5')).toBe(false)
+    expect(isPublicIpAddress('169.254.169.254')).toBe(false)
+    expect(isPublicIpAddress('100.64.0.1')).toBe(false)
+    expect(isPublicIpAddress('::1')).toBe(false)
+    expect(isPublicIpAddress('fc00::1')).toBe(false)
+    expect(isPublicIpAddress('fe80::1')).toBe(false)
+    expect(isPublicIpAddress('::ffff:127.0.0.1')).toBe(false)
+    expect(isPublicIpAddress('::ffff:7f00:0001')).toBe(false)
+  })
+
+  it('extracts Open Graph title, description, image, siteName, and favicon for public URLs', async () => {
+    const html = [
+      '<!doctype html><html><head>',
+      '<title>Fallback Title</title>',
+      '<meta property="og:title" content="Cantilune &amp; Docs">',
+      '<meta name="description" content="Plain meta description">',
+      '<meta property="og:description" content="Rich OG &quot;preview&quot; text">',
+      '<meta property="og:image" content="/assets/hero.png">',
+      '<meta property="og:site_name" content="ExampleOrg">',
+      '<link rel="icon" href="/favicon.svg">',
+      '</head><body>Hello</body></html>',
+    ].join('')
+
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    )
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
+
+    const result = await unfurlWebUrl('https://example.com/guide', { fetchFn, lookupFn })
+    expect(result).toEqual({
+      url: 'https://example.com/guide',
+      title: 'Cantilune & Docs',
+      description: 'Rich OG "preview" text',
+      image: 'https://example.com/assets/hero.png',
+      favicon: 'https://example.com/favicon.svg',
+      siteName: 'ExampleOrg',
+      ok: true,
+    })
+  })
+
+  it('blocks loopback, metadata, non-HTTP schemes, private DNS targets, and redirects to private hosts', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+
+    for (const blockedUrl of [
+      'http://127.0.0.1:8080/secret',
+      'http://localhost/admin',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://10.0.0.5/internal',
+      'http://[::1]/local',
+      'file:///etc/passwd',
+    ]) {
+      const res = await domain.act('unfurlUrl', { url: blockedUrl }, actor)
+      expect(res).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.unfurl-blocked' } })
+    }
+
+    // DNS resolving to a private IP is rejected before fetch is called.
+    const fetchSpy = vi.fn<typeof fetch>()
+    const privateDns = vi.fn().mockResolvedValue([{ address: '10.1.2.3', family: 4 }])
+    await expect(unfurlWebUrl('https://internal.example.test', { fetchFn: fetchSpy, lookupFn: privateDns }))
+      .rejects.toThrow()
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // Redirect pointing to loopback is rejected.
+    const redirectFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/ssrf' } }),
+    )
+    const publicDns = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
+    await expect(unfurlWebUrl('https://example.com/bounce', { fetchFn: redirectFetch, lookupFn: publicDns }))
+      .rejects.toThrow()
+  })
+
+  it('falls back gracefully when a safe public fetch fails', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockRejectedValue(new Error('network down'))
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
+    const res: UnfurlResult = await unfurlWebUrl('https://example.com/offline', { fetchFn, lookupFn })
+    expect(res).toEqual({
+      url: 'https://example.com/offline',
+      title: 'example.com',
+      description: '',
+      favicon: 'https://example.com/favicon.ico',
+      siteName: 'example.com',
+      ok: false,
+    })
+  })
+})
+
+describe('P1-26: binary doc media asset storage', () => {
+  it('stores uploaded binaries on disk in mounted Spaces and in KV blobs in bare Spaces with strict tenant isolation', async () => {
+    const { domain, directory, owner, bareOwner, bare, human } = await fixture()
+    const actor = human(owner)
+    const bareActor = human(bareOwner, bare.id)
+
+    const docId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Media Page' }, actor)).value.id
+    const payload = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02])
+    const uploaded = ok<DocAssetValue>(await domain.act('uploadDocAsset', {
+      docId,
+      name: 'diagram.png',
+      mediaType: 'image/png',
+      dataBase64: payload.toString('base64'),
+    }, actor))
+
+    expect(uploaded.value).toMatchObject({
+      docId,
+      name: 'diagram.png',
+      mediaType: 'image/png',
+      size: payload.byteLength,
+      uri: `orsus://${DOC_ASSET_KIND}/${uploaded.value.id}`,
+    })
+
+    // Mounted Space wrote raw bytes under .orsus-assets/ outside Markdown JSON.
+    const onDisk = await readFile(join(directory, '.orsus-assets', `${uploaded.value.id}.png`))
+    expect(Buffer.compare(onDisk, payload)).toBe(0)
+
+    const fetched = ok<DocAssetValue | null>(await domain.act('getDocAsset', { id: uploaded.value.id }, actor))
+    expect(fetched.value?.dataBase64).toBe(payload.toString('base64'))
+    expect(fetched.value?.dataUrl).toBe(`data:image/png;base64,${payload.toString('base64')}`)
+
+    // Cross-Space read returns null.
+    const foreign = ok<DocAssetValue | null>(await domain.act('getDocAsset', { id: uploaded.value.id }, bareActor))
+    expect(foreign.value).toBeNull()
+
+    // Bare (unmounted) Space falls back cleanly to KV blob storage.
+    const bareBytes = Buffer.from('hello audio')
+    const bareUp = ok<DocAssetValue>(await domain.act('uploadDocAsset', {
+      name: 'clip.mp3',
+      mediaType: 'audio/mpeg',
+      dataBase64: bareBytes.toString('base64'),
+    }, bareActor))
+    const bareRead = ok<DocAssetValue | null>(await domain.act('getDocAsset', { id: bareUp.value.id }, bareActor))
+    expect(bareRead.value?.dataBase64).toBe(bareBytes.toString('base64'))
+
+    // Invalid base64 is rejected.
+    expect(await domain.act('uploadDocAsset', {
+      name: 'bad.bin',
+      mediaType: 'application/octet-stream',
+      dataBase64: 'not valid base64!!!',
+    }, actor)).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.asset-invalid-base64' } })
+  })
+})
+
+describe('P1-26: per-view database configuration persistence', () => {
+  it('persists filters, sorts, groupBy, hiddenProperties, and chartConfig on doc_db.views and restores them on undo', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', {
+      title: 'Metrics DB',
+      kind: 'db',
+    }, actor)).value.id
+    ok(await domain.act('saveDbSchema', {
+      docId: dbId,
+      schema: [
+        { id: 'status', name: 'Status', type: 'status', show: true, options: ['todo', 'done'] },
+        { id: 'points', name: 'Points', type: 'number', show: true },
+        { id: 'notes', name: 'Notes', type: 'text', show: true },
+      ],
+    }, actor))
+    ok(await domain.act('saveDbViews', {
+      docId: dbId,
+      views: [{ id: 'v-table', name: 'All', kind: 'table' }],
+    }, actor))
+
+    const configuredViews = [
+      {
+        id: 'v-table',
+        name: 'Active Table',
+        kind: 'table',
+        filters: [
+          { property: 'status', op: 'neq', value: 'done' },
+          { property: 'points', op: 'gte', value: 3 },
+        ],
+        sorts: [{ property: 'points', dir: 'desc' }],
+        groupBy: 'status',
+        hiddenProperties: ['notes'],
+      },
+      {
+        id: 'v-chart',
+        name: 'Velocity Chart',
+        kind: 'chart',
+        filters: [{ property: 'points', op: 'gt', value: 0 }],
+        chartConfig: {
+          type: 'bar',
+          xProperty: 'status',
+          yProperty: 'points',
+          aggregation: 'sum',
+          showLegend: true,
+        },
+      },
+      {
+        id: 'v-donut',
+        name: 'Share Donut',
+        kind: 'chart_pie',
+        chartConfig: {
+          type: 'donut',
+          xProperty: 'status',
+          aggregation: 'count',
+          showValues: true,
+        },
+      },
+    ]
+
+    const saved = ok(await domain.act('saveDbViews', { docId: dbId, views: configuredViews }, actor))
+
+    const projected = domain.get('doc', EntityId(dbId), actor) as { db?: { views: unknown[] } }
+    expect(projected.db?.views).toEqual(configuredViews)
+
+    // Undo restores the initial single view cleanly.
+    ok(await domain.undo(saved.undo!.id, actor))
+    const reverted = domain.get('doc', EntityId(dbId), actor) as { db?: { views: unknown[] } }
+    expect(reverted.db?.views).toEqual([{ id: 'v-table', name: 'All', kind: 'table' }])
+  })
+})

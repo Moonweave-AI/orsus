@@ -1,14 +1,14 @@
 /* oxlint-disable @stylistic/max-len -- inline renderers stay concise */
-/** Rich inline rendering for paragraphs and editable Markdown tables with chips, wikilinks, mentions, and formatting. */
+/** Rich inline rendering (canonical `orsus://` EntityChip, inline KaTeX `$...$`, wikilinks, mentions, formatting) and editable Markdown tables with header-row toggle. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
-import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
-import { parseInline, parseTable, serializeTable } from './markdown.ts'
+import { Columns3, X } from 'lucide-react'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab, renderTexToReact } from '@moonweaveai/orsus-client-ui-primitives'
+import { parseInline, parseTable, serializeTable, tableHasHeader } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { AgentAvatar, Avatar, Button, I } = lab
+const { Button, I, PersonAvatar } = lab
 
 /** Props of {@link RichParagraph}. */
 export interface RichParagraphProps {
@@ -32,12 +32,14 @@ export interface TableBlockProps {
   readonly onOpen?: (id: string) => void
   readonly onOpenFile?: (id: string) => void
   readonly onOpenTask?: (id: string) => void
-  /** Called with updated pipe-delimited Markdown when a cell, row, or column is edited. */
+  /** Called with updated pipe-delimited Markdown when a cell, row, column, or header toggle is edited. */
   readonly onChange?: (nextMarkdown: string) => void
   /** Localized label for the Add Row footer button. */
   readonly addRowLabel?: string
   /** Localized label for the Add Column footer button. */
   readonly addColLabel?: string
+  /** Localized label for toggling the header row style. */
+  readonly headerRowLabel?: string
   /** Localized accessible label for deleting a row. */
   readonly deleteRowLabel?: string
   /** Localized accessible label for deleting a column. */
@@ -67,7 +69,8 @@ function renderFormattedText(chunk: string, keyPrefix: string): ReactNode {
 }
 
 /**
- * Render inline Markdown segments (chips, wikilinks, mentions, tasks, external links, and bold/italic/strike/code).
+ * Render inline Markdown segments: canonical `orsus://` entity chips, inline KaTeX math (`$...$`),
+ * legacy file/doc/wikilink/mention/task/date chips, external links, and bold/italic/strike/code.
  * @param text - inline Markdown string.
  * @param people - Space members and agents.
  * @param docs - Space docs for resolving wikilinks and icons.
@@ -87,6 +90,22 @@ export function renderInline(
   return parseInline(text).map((part, index) => {
     switch (part.kind) {
       case 'text': return <Fragment key={index}>{renderFormattedText(part.text, `t${index}`)}</Fragment>
+      case 'math': return (
+        <span key={index} className={css.inlineMath} data-inline-math={part.tex}>
+          {renderTexToReact(part.tex, false)}
+        </span>
+      )
+      case 'entity': return (
+        <EntityChip
+          key={index}
+          kind={part.entityKind}
+          id={part.entityId}
+          spaceId={part.spaceId}
+          anchor={part.anchor}
+          label={part.label}
+          size="sm"
+        />
+      )
       case 'file': return onOpenFile === undefined
         ? <EntityChip key={index} kind="file" id={part.target} label={part.label} size="sm" />
         : (
@@ -97,12 +116,10 @@ export function renderInline(
       case 'mention': {
         const person = people.find(candidate => candidate.id === part.target)
         const name = part.label.replace(/^@/, '') || person?.name || part.target
-        const kind = person?.kind ?? 'agent'
+        const kind = person?.kind ?? (part.target.startsWith('agent') ? 'agent' : 'human')
         return (
           <span key={index} className={css.mention}>
-            {kind === 'agent'
-              ? <AgentAvatar agentId={part.target} name={name} size={14} presence={false} />
-              : <Avatar kind="human" name={name} size={14} />}
+            <PersonAvatar id={part.target} name={name} kind={kind} avatar={person?.avatar} size={14} />
             {name}
           </span>
         )
@@ -142,7 +159,73 @@ export function renderInline(
 }
 
 /**
- * Render a paragraph whose Markdown links and wikilinks become interactive chips.
+ * Render multi-line nested Markdown text (headings, bullets, numbered items, checkboxes, quotes, paragraphs)
+ * using {@link renderInline} for rich inline chips, `orsus://` links, and inline KaTeX math.
+ * @param props - markdown body, people, docs, and navigation callbacks.
+ * @returns rendered nested rich content nodes.
+ */
+export function RichMarkdownBody({
+  text,
+  people,
+  docs = [],
+  onOpen,
+  onOpenFile,
+  onOpenTask,
+}: RichParagraphProps): ReactNode {
+  const lines = text.replaceAll('\r\n', '\n').split('\n')
+  return (
+    <div className={css.richBody}>
+      {lines.map((rawLine, idx) => {
+        const line = rawLine
+        if (line.trim() === '') return <div key={idx} className={css.richGap} />
+        const todo = /^[-*] \[([ xX])\] ?(.*)$/.exec(line)
+        if (todo !== null) {
+          const checked = todo[1] !== ' '
+          return (
+            <div key={idx} className={css.richTodo} data-done={checked || undefined}>
+              <span className={css.richTodoBox} aria-hidden="true">{checked ? '✓' : ''}</span>
+              <span>{renderInline(todo[2] ?? '', people, docs, onOpen, onOpenFile, onOpenTask)}</span>
+            </div>
+          )
+        }
+        const bullet = /^[-*] (.*)$/.exec(line)
+        if (bullet !== null) {
+          return (
+            <div key={idx} className={css.richBullet}>
+              <span className={css.dim} aria-hidden="true">•</span>
+              <span>{renderInline(bullet[1] ?? '', people, docs, onOpen, onOpenFile, onOpenTask)}</span>
+            </div>
+          )
+        }
+        const heading = /^(#{1,3}) (.*)$/.exec(line)
+        if (heading !== null) {
+          const lvl = (heading[1] ?? '#').length
+          return (
+            <div key={idx} className={css.richHeading} data-level={lvl}>
+              {renderInline(heading[2] ?? '', people, docs, onOpen, onOpenFile, onOpenTask)}
+            </div>
+          )
+        }
+        const quote = /^> ?(.*)$/.exec(line)
+        if (quote !== null) {
+          return (
+            <blockquote key={idx} className={css.richQuote}>
+              {renderInline(quote[1] ?? '', people, docs, onOpen, onOpenFile, onOpenTask)}
+            </blockquote>
+          )
+        }
+        return (
+          <p key={idx} className={css.rich}>
+            {renderInline(line, people, docs, onOpen, onOpenFile, onOpenTask)}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Render a paragraph whose Markdown links, `orsus://` URIs, inline KaTeX, and wikilinks become interactive elements.
  * @param props - paragraph Markdown, people, docs, and link openers.
  * @returns the paragraph.
  */
@@ -156,15 +239,16 @@ export function RichParagraph({ text, people, docs = [], onOpen, onOpenFile, onO
 
 /**
  * Render a Markdown table that is editable in-place: click any cell to edit it, navigate with Tab/Shift+Tab/Enter,
- * and add or delete rows and columns.
+ * toggle header row styling, and add or delete rows and columns.
  * @param props - table Markdown, people, docs, link openers, labels, and optional onChange callback.
  * @returns the table.
  */
 export function TableBlock(props: TableBlockProps): ReactNode {
   const {
     text, people = [], docs = [], onOpen = () => undefined, onOpenFile, onOpenTask, onChange,
-    addRowLabel, addColLabel, deleteRowLabel, deleteColLabel, newColLabel,
+    addRowLabel, addColLabel, headerRowLabel, deleteRowLabel, deleteColLabel, newColLabel,
   } = props
+  const hasHeader = tableHasHeader(text)
   const rows = parseTable(text)
   const [head = [], ...body] = rows
   const colCount = Math.max(1, head.length)
@@ -182,7 +266,7 @@ export function TableBlock(props: TableBlockProps): ReactNode {
   const commitCell = (r: number, c: number, val: string): void => {
     setEditing(null)
     if (onChange === undefined) return
-    onChange(serializeTable(buildUpdatedRows(r, c, val)))
+    onChange(serializeTable(buildUpdatedRows(r, c, val), hasHeader))
   }
 
   const moveFromCell = (r: number, c: number, val: string, nextTarget: 'tab' | 'shiftTab' | 'enter'): void => {
@@ -190,23 +274,23 @@ export function TableBlock(props: TableBlockProps): ReactNode {
     const updated = buildUpdatedRows(r, c, val)
     if (nextTarget === 'tab') {
       if (c + 1 < colCount) {
-        onChange?.(serializeTable(updated))
+        onChange?.(serializeTable(updated, hasHeader))
         setEditing({ r, c: c + 1, val: updated[r]?.[c + 1] ?? '' })
       } else if (r + 1 < updated.length) {
-        onChange?.(serializeTable(updated))
+        onChange?.(serializeTable(updated, hasHeader))
         setEditing({ r: r + 1, c: 0, val: updated[r + 1]?.[0] ?? '' })
       } else {
         const appended = [...updated, Array.from({ length: colCount }, () => '')]
-        onChange?.(serializeTable(appended))
+        onChange?.(serializeTable(appended, hasHeader))
         setEditing({ r: r + 1, c: 0, val: '' })
       }
     } else if (nextTarget === 'shiftTab') {
-      onChange?.(serializeTable(updated))
+      onChange?.(serializeTable(updated, hasHeader))
       if (c > 0) setEditing({ r, c: c - 1, val: updated[r]?.[c - 1] ?? '' })
       else if (r > 0) setEditing({ r: r - 1, c: colCount - 1, val: updated[r - 1]?.[colCount - 1] ?? '' })
       else setEditing(null)
     } else {
-      onChange?.(serializeTable(updated))
+      onChange?.(serializeTable(updated, hasHeader))
       if (r + 1 < updated.length) setEditing({ r: r + 1, c, val: updated[r + 1]?.[c] ?? '' })
       else setEditing(null)
     }
@@ -216,7 +300,7 @@ export function TableBlock(props: TableBlockProps): ReactNode {
   const addRow = (): void => {
     if (onChange === undefined) return
     const next = [...rows.map(r => [...r]), Array.from({ length: colCount }, () => '')]
-    onChange(serializeTable(next))
+    onChange(serializeTable(next, hasHeader))
   }
 
   const addCol = (): void => {
@@ -224,19 +308,24 @@ export function TableBlock(props: TableBlockProps): ReactNode {
     const nextColIndex = colCount + 1
     const headerLabel = newColLabel ? newColLabel(nextColIndex) : String(nextColIndex)
     const next = rows.map((row, ri) => [...row, ri === 0 ? headerLabel : ''])
-    onChange(serializeTable(next))
+    onChange(serializeTable(next, hasHeader))
+  }
+
+  const toggleHeader = (): void => {
+    if (onChange === undefined) return
+    onChange(serializeTable(rows, !hasHeader))
   }
 
   const deleteRow = (rowIndex: number): void => {
     if (onChange === undefined || rows.length <= 1 || rowIndex === 0) return
     setEditing(null)
-    onChange(serializeTable(rows.filter((_, idx) => idx !== rowIndex)))
+    onChange(serializeTable(rows.filter((_, idx) => idx !== rowIndex), hasHeader))
   }
 
   const deleteCol = (colIndex: number): void => {
     if (onChange === undefined || colCount <= 1) return
     setEditing(null)
-    onChange(serializeTable(rows.map(row => row.filter((_, idx) => idx !== colIndex))))
+    onChange(serializeTable(rows.map(row => row.filter((_, idx) => idx !== colIndex)), hasHeader))
   }
 
   const renderCell = (r: number, c: number, cell: string): ReactNode => {
@@ -272,12 +361,12 @@ export function TableBlock(props: TableBlockProps): ReactNode {
   }
 
   return (
-    <div className={css.table} role="table" onKeyDown={(e) => { e.stopPropagation() }}>
-      <div role="row" className={`${css.tr} ${css.th}`} style={columns}>
+    <div className={css.table} role="table" data-has-header={hasHeader} onKeyDown={(e) => { e.stopPropagation() }}>
+      <div role="row" className={hasHeader ? `${css.tr} ${css.th}` : css.tr} style={columns}>
         {head.map((cell, ci) => (
           <span
             key={ci}
-            role="columnheader"
+            role={hasHeader ? 'columnheader' : 'cell'}
             className={css.tableCell}
             onClick={(e) => {
               if (onChange === undefined || (e.target as HTMLElement).closest('button, a, input')) return
@@ -332,6 +421,12 @@ export function TableBlock(props: TableBlockProps): ReactNode {
         <div className={css.tableFooter}>
           {addRowLabel !== undefined && <Button v="ghost" size="xs" onClick={addRow}>{addRowLabel}</Button>}
           {addColLabel !== undefined && <Button v="ghost" size="xs" onClick={addCol}>{addColLabel}</Button>}
+          <span className={css.grow} />
+          {headerRowLabel !== undefined && (
+            <Button v="ghost" size="xs" icon={Columns3} aria-pressed={hasHeader} onClick={toggleHeader}>
+              {headerRowLabel}
+            </Button>
+          )}
         </div>
       )}
     </div>

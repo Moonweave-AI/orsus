@@ -3,6 +3,9 @@
 import clsx from 'clsx'
 import { useRef } from 'react'
 import { StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  formatReadableSessionTitle, formatReadableWorkspaceName,
+} from '@moonweaveai/orsus-api-session-controller/readable-names'
 import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
@@ -46,10 +49,9 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
   return chain
 }
 
-/** Last path segment of a workspace root, or the whole path for a root directory. */
-function workspaceName(cwd: string): string {
-  const segments = cwd.split(/[\\/]/u).filter(segment => segment !== '')
-  return segments.at(-1) ?? cwd
+/** Human-readable workspace name for the session header, never exposing raw UUIDs or `default-workspace`. */
+function workspaceName(cwd: string, defaultName: string): string {
+  return formatReadableWorkspaceName(cwd, { fallback: defaultName })
 }
 
 function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrumb[]): boolean {
@@ -91,7 +93,12 @@ export function ConversationSessionHeader({
                   <nav className={css.crumbs} aria-label={t('session.hierarchy')}>
                     {ancestry.map((item, index) => {
                       const last = index === ancestry.length - 1
-                      const label = last && (isBlank || item.displayTitle === '') ? t('session.newSession') : item.displayTitle
+                      const label = last && isBlank
+                        ? t('session.newSession')
+                        : formatReadableSessionTitle(
+                          item.displayTitle,
+                          last ? t('session.newSession') : t('session.untitled'),
+                        )
                       const title = last
                         ? (
                           <span className={clsx(css.crumb, item.subagent && css.crumbSubagent, css.crumbCurrent)}>
@@ -139,7 +146,11 @@ export function ConversationSessionHeader({
                         </span>
                       )
                     })}
-                    {ancestry.length === 0 && <span className={css.crumbCurrent}>{isBlank ? t('session.newSession') : sessionId}</span>}
+                    {ancestry.length === 0 && (
+                      <span className={css.crumbCurrent}>
+                        {isBlank ? t('session.newSession') : t('session.untitled')}
+                      </span>
+                    )}
                   </nav>
                   {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
                     && status?.pendingInteraction !== undefined ? (
@@ -171,7 +182,7 @@ export function ConversationSessionHeader({
                         <span className={css.metaSep} aria-hidden="true" />
                         <span className={css.metaWs} data-session-workspace="">
                           <FolderGitIcon size={13} style={{ flexShrink: 0 }} />
-                          <span className={css.workspaceLabel} title={cwd}>{workspaceName(cwd)}</span>
+                          <span className={css.workspaceLabel} title={cwd}>{workspaceName(cwd, t('workspace.defaultName'))}</span>
                         </span>
                       </>
                     )}

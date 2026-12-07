@@ -19,26 +19,26 @@ export type AutonomyVectorName = (typeof AUTONOMY_VECTOR_NAMES)[number]
 
 const AUTO_MATRIX: Readonly<Record<ActionClass, AutonomyLevel>> = {
   'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-  'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 4,
+  'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 2,
 }
 
 /**
  * Autonomy matrices of the named vectors. Each level is at or below {@link AUTONOMY_CAPS}, so every vector is a
  * valid charter matrix, and no vector drops to L0/L1.
  *
- * - `ask` (Ask for approval): internal workspace reads/edits and routine domain actions run directly; editing
- *   external files, using the internet, and risky actions ask in-flight (`workforce: 3` keeps the vector distinct
- *   from `auto` for lossless round-tripping in {@link autonomyVectorOf}).
- * - `auto` / `ask-for-sensitive` (Approve for me): routine reads, internal workspace edits, web/feed/scholar reads,
- *   normal local commands, and routine domain actions run automatically; only detected risky actions ask in-flight.
+ * - `ask` (Ask for approval): local reads run directly (L4); workspace/domain writes, tasks, human messaging,
+ *   workforce changes, external sends, merges/deploys, and spend require in-flight confirmation (L2).
+ * - `auto` / `ask-for-sensitive` (Approve for me): routine reads, non-protected workspace edits, tasks, and
+ *   messaging run automatically (L4); external sends, merges/deploys, spend, workforce mutations, and destructive
+ *   operations pause for human confirmation (L2).
  * - `full` (Full access): unrestricted non-blocking execution without approval prompts across reads, workspace edits,
  *   messaging, external sends, merges, and workforce changes (L4); `spend` stays at the charter cap L2 while Full
  *   access enforcement bypasses approval prompts.
  */
 export const AUTONOMY_VECTORS: Readonly<Record<AutonomyVectorName, Readonly<Record<ActionClass, AutonomyLevel>>>> = {
   'ask': {
-    'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-    'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 3,
+    'read': 4, 'write-domain': 2, 'task': 2, 'message-agent': 3, 'message-human': 2,
+    'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 2,
   },
   'auto': AUTO_MATRIX,
   'ask-for-sensitive': AUTO_MATRIX,

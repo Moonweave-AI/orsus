@@ -32,6 +32,8 @@ export interface CdpSink {
 export interface CdpScreencastOptions {
   /** HTTP debugging URL of the Agent's browser endpoint. */
   readonly endpoint: string
+  /** Optional per-instance bearer secret sent as `Authorization: Bearer <secret>` on HTTP and WebSocket requests. */
+  readonly bearerSecret?: string | undefined
   /** JPEG quality, 1 to 100. */
   readonly quality: number
   /** Largest frame width in pixels. */
@@ -150,15 +152,21 @@ export class CdpScreencast {
    * @throws EnvironmentViewError `VIEW_CONNECT` when the endpoint does not answer.
    */
   static async open(options: CdpScreencastOptions, signal: AbortSignal): Promise<CdpScreencast> {
+    const headers: Record<string, string> = options.bearerSecret === undefined
+      ? {}
+      : { authorization: `Bearer ${options.bearerSecret}` }
     let url: string
     try {
-      const response = await fetch(`${options.endpoint}/json/version`, { signal })
-      if (!response.ok) throw new Error(`The browser answered ${response.status}.`)
+      const response = await fetch(`${options.endpoint}/json/version`, { headers, signal })
+      if (!response.ok) {
+        const body = (await response.text().catch(() => '')).trim().slice(0, 300)
+        throw new Error(body === '' ? `The browser answered ${response.status}.` : `The browser answered ${response.status}: ${body}`)
+      }
       url = version.parse(await response.json()).webSocketDebuggerUrl
     } catch (error) {
       throw new EnvironmentViewError('The environment browser did not answer.', 'VIEW_CONNECT', { cause: error })
     }
-    const socket = new WebSocket(url, { maxPayload: options.maxMessageBytes, perMessageDeflate: false })
+    const socket = new WebSocket(url, { headers, maxPayload: options.maxMessageBytes, perMessageDeflate: false })
     const client = new CdpScreencast(socket, options)
     signal.addEventListener('abort', () => { void client.close() }, { once: true })
     try {

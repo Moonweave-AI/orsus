@@ -363,4 +363,26 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Milestones/ }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
   }, 15_000)
+
+  it('isolates task row more-menu trigger and item clicks so they never open the task drawer', () => {
+    const model = makeModel()
+    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), askDelete: vi.fn(), add: vi.fn(), open: vi.fn(), askCancel: vi.fn() }
+    render(
+      <WorkProvider model={model}>
+        <ListView tasks={model.tasks} by="status" ops={ops} peekId={null} sel={new Set()} setSel={vi.fn()} composing={null} setComposing={vi.fn()} total={3} />
+      </WorkProvider>,
+    )
+    const row = document.querySelector('[data-row="CAN-1"]') as HTMLElement
+    const moreBtn = within(row).getByRole('button', { name: 'Task actions' })
+    fireEvent.click(moreBtn)
+    expect(ops.open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
+    expect(ops.add).toHaveBeenCalledTimes(1)
+    expect(ops.open).not.toHaveBeenCalled()
+
+    fireEvent.click(moreBtn)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    expect(ops.askDelete).toHaveBeenCalledWith(['CAN-1'])
+    expect(ops.open).not.toHaveBeenCalled()
+  })
 })

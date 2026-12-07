@@ -215,6 +215,11 @@ export const en = {
   avatarColorCoral: 'Coral',
   avatarColorRose: 'Rose',
   avatarColorIndigo: 'Indigo',
+  agentBadge: 'Agent',
+  personGroupHumans: 'People',
+  personGroupAgents: 'Agents',
+  unassigned: 'Unassigned',
+  searchPeople: 'Search people…',
 } as const
 
 /** Dictionary key. */
@@ -433,6 +438,11 @@ export const zh: LabCopy = {
   avatarColorCoral: '珊瑚橙',
   avatarColorRose: '玫瑰粉',
   avatarColorIndigo: '靛青',
+  agentBadge: '智能体',
+  personGroupHumans: '成员',
+  personGroupAgents: '智能体',
+  unassigned: '未分配',
+  searchPeople: '搜索成员或智能体…',
 }
 
 /** Supplies the active locale's dictionary to the lab kit. */

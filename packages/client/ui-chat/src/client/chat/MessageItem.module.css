@@ -374,3 +374,20 @@
   font-size: 12px;
   line-height: 15px;
 }
+
+/* Compact message display density (Settings > Appearance > Message display). */
+:global(body[data-message-display='compact']) .userRow {
+  gap: 2px;
+}
+
+:global(body[data-message-display='compact']) .userStack {
+  gap: 4px;
+}
+
+:global(body[data-message-display='compact']) .bubble {
+  padding: var(--dsh-message-bubble-pad-y, 6px) var(--dsh-message-bubble-pad-x, 12px);
+}
+
+:global(body[data-message-display='compact']) .compactionRow {
+  padding: 0;
+}

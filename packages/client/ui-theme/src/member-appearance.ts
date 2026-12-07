@@ -155,6 +155,9 @@ export function appearancePresentation(prefs: AppearancePrefs, systemReducesMoti
     tokens['--dsw-radius-12'] = `${r12}px`
   }
   tokens['--dsh-content-font-size'] = `${prefs.typography.baseSize}px`
+  if (prefs.typography.baseSize !== DEFAULT_APPEARANCE.typography.baseSize) {
+    tokens['--dsh-font-scale'] = String(Number((prefs.typography.baseSize / DEFAULT_APPEARANCE.typography.baseSize).toFixed(4)))
+  }
   const stack = UI_FONT_STACKS[prefs.typography.uiFont]
   if (stack !== '') tokens['--dsh-font-family-text'] = stack
   const code = prefs.typography.codeFont.trim()

@@ -1934,3 +1934,164 @@
     width: 100%;
   }
 }
+
+/* ── Global Full-Lifecycle Swarm Timeline Scrubber ── */
+
+.timelineCard {
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+.timelineHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timelineStatusGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.timelineControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.timelinePresets {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-tray);
+}
+
+.timelinePresetBtn {
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 3px 7px;
+  border-radius: var(--dsw-radius-6, 6px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.timelinePresetBtn:hover {
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.timelinePresetBtnActive {
+  background: var(--aui-surface);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  box-shadow: 0 0 0 1px var(--aui-border);
+  font-weight: 500;
+}
+
+.timelineTrack {
+  position: relative;
+  width: 100%;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+  box-shadow: inset 0 0 0 1px var(--aui-border);
+  overflow: hidden;
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.timelineTrackDragging {
+  cursor: grabbing;
+}
+
+.timelineCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.timelineSelection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid var(--aui-blue);
+  border-right: 1.5px solid var(--aui-blue);
+  background: color-mix(in srgb, var(--aui-blue) 10%, transparent);
+  cursor: grab;
+  box-sizing: border-box;
+}
+
+.timelineHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+.timelineHandle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  background: var(--aui-blue);
+}
+
+.timelineHandleStart {
+  left: -5px;
+}
+
+.timelineHandleEnd {
+  right: -5px;
+}
+
+.timelinePlayhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--aui-amber);
+  pointer-events: none;
+}
+
+.virtualScrollBox {
+  width: 100%;
+  min-width: 0;
+}
+
+.laneClusterBlock {
+  position: absolute;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  border: 1px dashed var(--aui-border-strong);
+  background: color-mix(in srgb, var(--aui-blue) 12%, var(--aui-surface));
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  box-sizing: border-box;
+}

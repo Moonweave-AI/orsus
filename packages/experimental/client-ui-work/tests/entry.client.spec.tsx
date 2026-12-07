@@ -2,6 +2,7 @@
 /** The plugin registers its dictionary, two main panels bound to the store, and two sidebar entries. */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { render } from '@testing-library/react'
 import { apply as hostApply } from '../src/index.ts'
 import { apply, CALENDAR_PANEL, inject, PROJECTS_PANEL } from '../src/client/index.ts'
@@ -12,6 +13,7 @@ interface Injected {
   hooks: {
     snapshot: { getSnapshot(): unknown; subscribe(listener: () => void): () => void }
     resetEpoch: { getSnapshot(): number; subscribe(listener: () => void): () => void }
+    weekStartsOnSunday: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
   }
   load(kind: string): void
   act(name: string, input: unknown, options?: { readonly force?: boolean }): Promise<unknown>
@@ -30,6 +32,9 @@ interface Injected {
     readonly runId?: string
     readonly blockId?: string
     readonly sessionId?: string
+    readonly originChannelId?: string
+    readonly originMessageId?: string
+    readonly createIfMissing?: boolean
   }): Promise<void>
   locale: string
   now(): number
@@ -274,15 +279,125 @@ describe('work client entry', () => {
     expect(setDraft).not.toHaveBeenCalled()
     expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-1', session: 'ses-prod-1' })
 
-    // 3. Stale sessionId absent from ready sessions.list refreshes, then recreates a visible session.
+    // 3. Opening an existing linked sessionId NEVER silently creates a new session or overwrites run.session (P1-11).
     create.mockClear()
     prompt.mockClear()
     refresh.mockClear()
+    store.act.mockClear()
+    openSession.mockClear()
     await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', runId: 'run-stale', sessionId: 'ses-hidden-thread-gone' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(create).not.toHaveBeenCalled()
+    expect(prompt).not.toHaveBeenCalled()
+    expect(store.act).not.toHaveBeenCalledWith('updateRun', expect.anything())
+    expect(openSession).toHaveBeenCalledWith('ses-hidden-thread-gone')
+
+    // 4. Explicit Start Run (`createIfMissing: true`) refreshes and creates a visible session when absent.
+    create.mockClear()
+    prompt.mockClear()
+    refresh.mockClear()
+    store.act.mockClear()
+    await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', runId: 'run-stale', sessionId: 'ses-hidden-thread-gone', createIfMissing: true })
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-main' })
     expect(prompt).toHaveBeenCalledTimes(1)
     expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-stale', session: 'ses-prod-1' })
+  })
+
+  it('routes openTaskSession to Comms origin channel/message, resolves workspace-comms session IDs, and dismisses sidePeek (P1-11)', async () => {
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({
+      task: {
+        status: 'ready',
+        items: [
+          { id: 'CAN-10', title: 'From chat', project: 'p1', originChannelId: 'ch-ops', originMessageId: 'msg-77' },
+        ],
+      },
+      project: { status: 'ready', items: [{ id: 'p1', name: 'Core' }] },
+      session: {
+        status: 'ready',
+        items: [{ id: 'ws-ses-entity-1', title: 'Agent session', sessionId: 'prod-ses-real-9' }],
+      },
+    } as never)
+    const store = {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+    }
+    const selectPanel = vi.fn()
+    const openSession = vi.fn()
+    const openChannel = vi.fn()
+    const closeSidePeek = vi.fn()
+    ctx.provide('layout', { selectPanel })
+    ctx.provide('uiWorkspace', { openSession })
+    ctx.provide('uiCommsOpenChannel', openChannel)
+    ctx.provide('sidePeek', { close: closeSidePeek, register: () => () => {}, open: () => true } as never)
+    ctx.provide('workspaceStore', store)
+    await ctx.plugin({ inject, apply }).await()
+
+    const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+
+    // 1. Task with originChannelId/originMessageId routes to uiCommsOpenChannel and dismisses sidePeek without creating a session.
+    await injected?.openTaskSession({ task: 'CAN-10', project: 'p1', title: 'From chat', createIfMissing: false })
+    expect(closeSidePeek).toHaveBeenCalledTimes(1)
+    expect(openChannel).toHaveBeenCalledWith('ch-ops', { messageId: 'msg-77' })
+    expect(openSession).not.toHaveBeenCalled()
+    expect(store.act).not.toHaveBeenCalled()
+
+    // 2. chat:-prefixed sessionId routes to Comms channel.
+    openChannel.mockClear()
+    await injected?.openTaskSession({ task: 'CAN-10', project: 'p1', title: 'From chat', sessionId: 'chat:ch-design', originMessageId: 'msg-88' })
+    expect(openChannel).toHaveBeenCalledWith('ch-design', { messageId: 'msg-88' })
+
+    // 3. workspace-comms work session entity id resolves to real productSessionId before calling uiWorkspace.openSession.
+    openSession.mockClear()
+    await injected?.openTaskSession({ task: 'CAN-10', project: 'p1', title: 'From chat', sessionId: 'ws-ses-entity-1', createIfMissing: false })
+    expect(openSession).toHaveBeenCalledWith('prod-ses-real-9')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+    expect(store.act).not.toHaveBeenCalledWith('createSession', expect.anything())
+  })
+
+  it('tracks ctx.weekStartPreference reactively via hooks.weekStartsOnSunday (P1-36)', async () => {
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({})
+    ctx.provide('workspaceStore', {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+    })
+    const prefStore = createSnapshotStore<'monday' | 'sunday'>('monday')
+    ctx.provide('weekStartPreference' as never, {
+      value: prefStore,
+      startsOnSunday: () => prefStore.getSnapshot() === 'sunday',
+      isoWeekday: () => (prefStore.getSnapshot() === 'sunday' ? 7 : 1),
+    } as never)
+    await ctx.plugin({ inject, apply }).await()
+
+    const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+    expect(injected?.hooks.weekStartsOnSunday.getSnapshot()).toBe(false)
+    const listener = vi.fn()
+    const stop = injected?.hooks.weekStartsOnSunday.subscribe(listener)
+    prefStore.set('sunday')
+    expect(injected?.hooks.weekStartsOnSunday.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+    prefStore.set('monday')
+    expect(injected?.hooks.weekStartsOnSunday.getSnapshot()).toBe(false)
+    stop?.()
+    await ctx.fiber.dispose()
   })
 
   describe('openTaskSession through the Host store', () => {

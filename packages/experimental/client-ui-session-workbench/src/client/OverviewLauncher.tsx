@@ -21,7 +21,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
-import type { SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import { formatReadableSessionTitle, type SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
@@ -98,15 +98,17 @@ function OverviewGlyph(): ReactNode {
 function collectSubagents(
   byId: Readonly<Record<string, SessionSummary>>,
   activeSessionId: SessionId | undefined,
+  fallbackLabel: string,
 ): readonly OverviewSubagentEntry[] {
   const entries: OverviewSubagentEntry[] = []
   for (const summary of Object.values(byId)) {
+    if (summary.id.startsWith('resident-')) continue
     if (summary.origin !== 'subagent' || summary.parentId === undefined) continue
     if (activeSessionId !== undefined && summary.parentId !== activeSessionId) continue
     entries.push({
       id: summary.id,
       parentSessionId: summary.parentId,
-      label: summary.displayTitle || summary.id,
+      label: formatReadableSessionTitle(summary.displayTitle, fallbackLabel),
       mode: 'unknown',
     })
   }
@@ -168,7 +170,7 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
     : allOpenTabs.filter(entry => entry.sessionId === activeSessionId)
   const sideChatTabs = sessionTabs.filter(entry => entry.kind === 'side-chat')
   const terminalTabs = sessionTabs.filter(entry => entry.kind === 'terminal')
-  const subagents = collectSubagents(byId, activeSessionId)
+  const subagents = collectSubagents(byId, activeSessionId, t('overview.subagentFallback'))
   const backgroundTaskCount = terminalTabs.length + jobRows.length
 
   useLayoutEffect(() => {

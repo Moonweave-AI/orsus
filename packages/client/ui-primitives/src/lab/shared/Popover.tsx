@@ -120,6 +120,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
       <div
         ref={ref} className={cx(css.pop, css.popoverPortal)} data-popover-portal="" data-nk={numberKeys === true ? true : undefined} role={role}
         aria-label={label} onKeyDown={onKeyDown}
+        onClick={(event) => { event.stopPropagation() }}
         style={{ position: 'fixed', zIndex: 1100, top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w, transformOrigin: pos?.origin, visibility: pos === null ? 'hidden' : 'visible' }}>
         {children}
       </div>

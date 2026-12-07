@@ -132,6 +132,32 @@ describe('More menu dialogs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review' }))
   })
 
+  it('renders orsus:// links in activity log entries via EntityRichText (P1-09)', async () => {
+    const props = mount()
+    props.activity.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        items: [
+          {
+            id: 'e-rich',
+            at: Date.now() - 1_000,
+            actor: { kind: 'agent', id: 'atlas' },
+            target: { kind: 'task', id: 'CAN-1' },
+            action: 'updateTask',
+            result: 'applied',
+            undoable: false,
+            text: { key: 'task.created', params: { title: 'See [Release Spec](orsus://doc/doc-1)' } },
+          },
+        ],
+        nextCursor: null,
+      },
+    })
+    more(/Activity/)
+    const dialog = await screen.findByRole('dialog', { name: 'Activity' })
+    await waitFor(() => { expect(within(dialog).getByText('Release Spec')).toBeTruthy() })
+    expect(dialog.textContent).not.toContain('orsus://doc/')
+  })
+
   it('edits project settings, archives, and deletes with a destination for its tasks', async () => {
     const props = mount()
     fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
@@ -154,7 +180,7 @@ describe('More menu dialogs', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit project…' }))
     fireEvent.click(screen.getByText('Delete…'))
     fireEvent.click(screen.getByRole('button', { name: 'Delete project', hidden: false }))
-    await waitFor(() => { expect(called(props, 'deleteProject')[0]).toEqual({ id: 'launch', force: false }) })
+    await waitFor(() => { expect(called(props, 'deleteProject')[0]).toEqual({ id: 'launch' }) })
   })
 
   it('moves tasks to another project before deleting the project', async () => {

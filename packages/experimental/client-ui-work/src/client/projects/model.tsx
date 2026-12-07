@@ -20,7 +20,7 @@ export type Status = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canc
 export type Prio = 0 | 1 | 2 | 3 | 4
 
 /** A member or an agent, derived from ids until the people area serves its own kind. */
-export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited'; model?: string; autonomy?: 'ask' | 'full' | null }
+export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited'; model?: string; autonomy?: 'ask' | 'full' | null; avatar?: string; online?: boolean; self?: boolean }
 export interface Task {
   id: Id
   title: Bi
@@ -47,8 +47,17 @@ export interface Task {
   rev?: number
   canceledReason?: string
   sessionId?: Id
+  originChannelId?: Id
+  originMessageId?: Id
 }
-export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; description?: string | undefined; goal?: Bi; kr?: Bi }
+/** Minimal workspace goal summary projected for bi-directional Project <-> Goal linking. */
+export interface GoalSummary {
+  readonly id: Id
+  readonly title: string
+  readonly projects: readonly Id[]
+  readonly archived?: boolean
+}
+export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; description?: string | undefined; goalId?: Id | null; goal?: Bi; kr?: Bi; taskCount?: number; doneTaskCount?: number }
 export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
@@ -96,6 +105,10 @@ export interface OpenTaskSessionRequest {
   readonly runId?: Id | undefined
   readonly blockId?: Id | undefined
   readonly sessionId?: Id | undefined
+  readonly originChannelId?: Id | undefined
+  readonly originMessageId?: Id | undefined
+  /** True only for explicit "Start run" actions that may mint a new session when none exists. */
+  readonly createIfMissing?: boolean | undefined
 }
 
 /** Everything the pages read. */
@@ -103,6 +116,7 @@ export interface WorkModel {
   readonly today: number
   readonly tasks: readonly Task[]
   readonly projects: readonly Project[]
+  readonly goals: readonly GoalSummary[]
   readonly labels: readonly Label[]
   readonly milestones: readonly Milestone[]
   readonly views: readonly SavedView[]
@@ -114,6 +128,8 @@ export interface WorkModel {
   readonly approvals: readonly InboxApproval[]
   readonly docs: readonly DocShare[]
   readonly actor: Id
+  /** True when the workspace calendar week starts on Sunday instead of Monday. */
+  readonly weekStartsOnSunday?: boolean
   /** Read one page of the activity log. */
   readonly activity: (filter: ActivityFilter) => Promise<ReadResult<ActivityPage>>
   /** Undo one applied activity entry. */
@@ -221,7 +237,7 @@ export function displayBlockTitle(block: Pick<Block, 'title' | 'kind' | 'session
  * @param ledger - activity log reader and undo.
  * @returns the lab-shaped model.
  */
-export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openTaskSession'>): WorkModel {
+export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openTaskSession' | 'weekStartsOnSunday'>): WorkModel {
   const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
   const tasks = (state.kinds.task?.items ?? []).map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
     ...x, prio: x.prio as Prio, title: pair(x.title), due: rel(x.due), start: rel(x.start), created: x.created - today, labels:
@@ -231,8 +247,33 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
     ...(subs === undefined ? {} : { subs: subs.map(sub => ({ done: sub.done, title: pair(sub.title) })) }),
   }))
   const tasksById = new Map<Id, Task>(tasks.map(task => [task.id, task]))
-  const projects =
-    (state.kinds.project?.items ?? []).map((x): Project => ({ ...x, name: pair(x.name), members: [...x.members], due: x.due - today }))
+  const kindsRecord = state.kinds as Readonly<Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>>
+  const goals: GoalSummary[] = []
+  for (const row of kindsRecord['goal']?.items ?? []) {
+    const { id, title, projects: goalProjects, archived, trashedAt } = row
+    if (typeof id !== 'string' || typeof title !== 'string' || typeof trashedAt === 'number') continue
+    const linked = Array.isArray(goalProjects) ? goalProjects.filter((item): item is string => typeof item === 'string') : []
+    goals.push({ id, title, projects: linked, ...(archived === true ? { archived: true } : {}) })
+  }
+  const goalsById = new Map<Id, GoalSummary>(goals.map(goal => [goal.id, goal]))
+  const projects = (state.kinds.project?.items ?? []).map((x): Project => {
+    const { goal: entityGoal, kr: entityKr, ...restProject } = x
+    const directGoalId = typeof restProject.goalId === 'string' && restProject.goalId.trim() !== '' ? restProject.goalId.trim() : null
+    const reverseGoal = directGoalId === null ? goals.find(goal => goal.projects.includes(restProject.id)) : undefined
+    const resolvedGoalId = directGoalId ?? reverseGoal?.id ?? null
+    const liveGoalTitle = resolvedGoalId === null ? undefined : goalsById.get(resolvedGoalId)?.title
+    const rawGoal = liveGoalTitle ?? (typeof entityGoal === 'string' && entityGoal.trim() !== '' ? entityGoal.trim() : undefined)
+    const rawKr = typeof entityKr === 'string' && entityKr.trim() !== '' ? entityKr.trim() : undefined
+    return {
+      ...restProject,
+      name: pair(restProject.name),
+      members: [...restProject.members],
+      due: restProject.due - today,
+      goalId: resolvedGoalId,
+      ...(rawGoal === undefined ? {} : { goal: pair(rawGoal) }),
+      ...(rawKr === undefined ? {} : { kr: pair(rawKr) }),
+    }
+  })
   const labels = (state.kinds.label?.items ?? []).map((x): Label => ({ id: x.id, name: pair(x.name), hue: x.color ?? 'var(--dsw-text-3)' }))
   const milestones =
     (state.kinds.milestone?.items ?? []).filter(x => x.trashed !== true).map((x):
@@ -247,20 +288,23 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const attachments = (state.kinds.attachment?.items ?? []).map((x): Attachment => ({
     id: x.id, on: x.on, name: x.name, size: x.size, by: x.by, at: x.at,
   }))
-  const kindsRecord = state.kinds as Readonly<Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>>
   const rawPeople = kindsRecord['person']?.items ?? []
   const peopleById = new Map<Id, Person>()
   let selfActor: Id | undefined
   for (const row of rawPeople) {
-    const { id, kind, name, status, self, model, autonomy } = row
+    const { id, kind, name, status, self, model, autonomy, avatar, online } = row
     if (typeof id !== 'string' || typeof name !== 'string') continue
     const personKind: Person['kind'] = kind === 'agent' ? 'agent' : 'human'
     const personStatus: Person['status'] = status === 'retired' || status === 'removed' || status === 'invited' ? status : 'active'
     const personAutonomy: Person['autonomy'] = autonomy === 'ask' || autonomy === 'full' ? autonomy : autonomy === null ? null : undefined
+    const cleanAvatar = typeof avatar === 'string' && avatar.trim() !== '' ? avatar.trim() : undefined
     peopleById.set(id, {
       id, kind: personKind, name: pair(name), status: personStatus,
       ...(typeof model === 'string' ? { model } : {}),
       ...(personAutonomy !== undefined ? { autonomy: personAutonomy } : {}),
+      ...(cleanAvatar === undefined ? {} : { avatar: cleanAvatar }),
+      ...(online === true ? { online: true } : {}),
+      ...(self === true ? { self: true } : {}),
     })
     if (self === true) selfActor = id
   }
@@ -368,13 +412,15 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   for (const task of tasks) {
     if (task.assignee !== null) ids.add(task.assignee)
     if (task.by !== undefined) ids.add(task.by)
+    if (task.lastBy !== undefined) ids.add(task.lastBy)
   }
   for (const project of projects) { if (project.lead !== null) ids.add(project.lead); project.members.forEach(member => ids.add(member)) }
   for (const id of ids) if (!peopleById.has(id)) peopleById.set(id, personFromId(id))
   const people = [...peopleById.values()]
   const actor = selfActor ?? people.find(person => person.kind === 'human')?.id ?? 'you'
   return {
-    today, tasks, projects, labels, milestones, views, blocks, people, comments, attachments, runs, approvals, docs, actor, run, t, locale,
+    today, tasks, projects, goals, labels, milestones, views, blocks, people,
+    comments, attachments, runs, approvals, docs, actor, run, t, locale,
     ...ledger,
   }
 }
@@ -426,6 +472,7 @@ export type Result = StoreResult
 /** Options of {@link UseDo.act}. */
 export interface ActOptions
 { ok?: string | undefined
+  force?: boolean | undefined
   onOk?: (result: Extract<StoreResult, { ok: true }>) => void
   onForced?:
   (result: Extract<StoreResult, { ok: true }>) => void }
@@ -502,7 +549,7 @@ export function useDo(): UseDo {
   const [inUse, setInUse] = useState<{ bindings: readonly { label?: string; why: string }[]; again: () => void } | null>(null)
   const { t, run, today } = work
   const act = useCallback<UseDo['act']>(async (call, options = {}) => {
-    const go = async (force: boolean): Promise<StoreResult> => {
+    const go = async (force: boolean, retried: boolean): Promise<StoreResult> => {
       const { action, input } = call(force)
       const result = await run({ action, input: toHostInput(input, today) as Record<string, unknown> }, force)
       if (result.ok) {
@@ -511,18 +558,18 @@ export function useDo(): UseDo {
           push({ v: 'success', title: options.ok, ...(undo === undefined ? {} : { action: t('undo'), onAction: () => { void undo.undo() } }) })
         }
         options.onOk?.(result)
-        if (force) options.onForced?.(result)
-      } else if (result.status === 'in-use') setInUse({ bindings: result.bindings, again: () => { void go(true) } })
+        if (retried) options.onForced?.(result)
+      } else if (result.status === 'in-use') setInUse({ bindings: result.bindings, again: () => { void go(true, true) } })
       else if (result.status === 'pending') push({ v: 'info', title: t('sentToTheInbox') })
       else push({ v: 'error', title: storeResultError(result, t) })
       return result
     }
-    return go(false)
+    return go(options.force === true, false)
   }, [run, today, push, t])
   const patch = useCallback((id: Id, changes: Partial<Task>) => {
     const { project, ...rest } = changes
     if (project !== undefined) return act(() => actions.moveTask({ id, project }))
-    if (rest.status === 'canceled') return act(force => actions.cancelTask({ id, force }))
+    if (rest.status === 'canceled') return act(() => actions.cancelTask({ id }))
     return act(() => actions.updateTask({ id, patch: rest }))
   }, [act])
   const create = useCallback<UseDo['create']>((title, def, options = {}) => {
@@ -530,15 +577,20 @@ export function useDo(): UseDo {
     const project = requested !== undefined && requested !== ''
       ? requested
       : work.projects.find(item => item.status === 'active')?.id
-    const { project: _ignored, ...rest } = def
+    const { project: _ignored, milestone, ...rest } = def
     return act(
-      () => actions.createTask({ title, ...rest, ...(project === undefined ? {} : { project }) }),
+      () => actions.createTask({
+        title,
+        ...rest,
+        ...(milestone == null || milestone.trim() === '' ? {} : { milestone }),
+        ...(project === undefined ? {} : { project }),
+      }),
       { ok: options.quiet === true ? undefined : t('createdTheTask'), onOk: (result) => { if (typeof result.value === 'string') options.onId?.(result.value) } },
     )
   }, [act, work.projects, t])
   const remove = useCallback(async (ids: Id[], force = false) => {
     const forced = (result: Extract<StoreResult, { ok: true }>): void => { push({ v: 'success', title: t('deletedP1Tasks', { p1: 1 }), action: t('undo'), onAction: () => { void result.undo?.undo() } }) }
-    const results = await Promise.all(ids.map(id => act(f => actions.deleteTask({ id, force: force || f }), { onForced: forced })))
+    const results = await Promise.all(ids.map(id => act(() => actions.deleteTask({ id }), { force, onForced: forced })))
     const done = results.filter(result => result.ok)
     if (done.length > 0) push({ v: 'success', title: t('deletedP1Tasks', { p1: done.length }), action: t('undo'), onAction: () => { for (const result of done) void result.undo?.undo() } })
     return done.length

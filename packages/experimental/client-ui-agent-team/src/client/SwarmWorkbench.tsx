@@ -45,6 +45,8 @@ import {
   AgentQueueView,
   MemoryGraphView,
 } from './views/ContextControlViews.tsx'
+import { SwarmTimelineBar } from './SwarmTimelineBar.tsx'
+import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import css from './SwarmWorkbench.module.css'
 
 /** Window custom event dispatched when opening an Org-managed agent's permissions & profile in `组织与智能体`. */
@@ -113,6 +115,10 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   readonly onSelectEntry?: (entryId: string) => void
   /** Optional callback to exit simulated wave preview when `model.isPreview` is true. */
   readonly onExitPreview?: () => void
+  /** Optional durable full-lifecycle timeline snapshot for the global scrubber bar. */
+  readonly timeline?: SwarmTimelineState
+  /** Optional interactive controls for the global timeline scrubber bar. */
+  readonly timelineActions?: SwarmTimelineActions
   /** Compact spacing for the docked Session Split-Pane drawer. */
   readonly compact?: boolean
 }
@@ -161,10 +167,12 @@ function renderView(
   onAdoptAgent?: (agent: SwarmAgentNode) => Promise<void> | void,
   onNavigateSource?: (sourceKind: SwarmSourceKind, sourceId: string) => void,
   onConfirmHumanGate?: (waveId: string, stepId: string) => Promise<void> | void,
+  isHistorical = false,
 ) {
   const props = {
     model,
     t,
+    isHistorical,
     ...onOpenAgent === undefined ? {} : { onOpenAgent },
     ...onDecideApproval === undefined ? {} : { onDecideApproval },
     ...onConfigureAgent === undefined ? {} : { onConfigureAgent },
@@ -214,6 +222,8 @@ export function SwarmWorkbench({
   onNavigateSource,
   onConfirmHumanGate,
   onExitPreview,
+  timeline,
+  timelineActions,
   compact = false,
 }: SwarmWorkbenchProps) {
   const entries = model.isPreview ? [] : (crossSurfaceEntries ?? model.crossSurfaceEntries ?? [])
@@ -269,11 +279,16 @@ export function SwarmWorkbench({
     }
   }, [entries])
 
+  const isHistoricalWindow = timeline !== undefined && (timeline.preset !== 'live' || timeline.playheadMs !== null)
   const selectedEntryId = controlledEntryId ?? internalEntryId
-  const selectedEntry = selectedEntryId === null
+  const selectedEntry = selectedEntryId === null || isHistoricalWindow
     ? undefined
     : entries.find(entry => entry.id === selectedEntryId)
   const activeModel = selectedEntry?.model ?? model
+  const showTimelineBar = !activeModel.isPreview
+    && timeline !== undefined
+    && timelineActions !== undefined
+    && (timeline.connected || timeline.earliestMs !== null || timeline.totalSpans > 0 || timeline.totalWaves > 0)
   const highlightedEntryId = selectedEntry?.id
     ?? entries.find(entry =>
       activeModel.sourceKind !== undefined
@@ -503,6 +518,15 @@ export function SwarmWorkbench({
         </div>
       </nav>
 
+      {showTimelineBar && (
+        <SwarmTimelineBar
+          state={timeline}
+          actions={timelineActions}
+          t={t}
+          compact={compact}
+        />
+      )}
+
       <section className={css.canvasShell}>
         {renderView(
           activeView,
@@ -514,6 +538,7 @@ export function SwarmWorkbench({
           handleAdoptAgent,
           handleNavigateSource,
           handleConfirmHumanGate,
+          isHistoricalWindow,
         )}
       </section>
     </div>

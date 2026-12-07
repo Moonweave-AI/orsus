@@ -5,12 +5,13 @@ import { Bookmark, CalendarDays, Diamond, Download, History, Search, Tags, Trash
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
-import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskMenuItems } from './Flows.tsx'
+import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskDrawerMenuItems, taskRowMenuItems } from './Flows.tsx'
 import { ActivityDialog, ApprovalBanners } from './Activity.tsx'
 import { CancelTaskDialog, ManageViewsDialog, MergeTasksDialog, MilestonesDialog, ProjectDialog, SaveViewDialog, TrashDialog } from './Dialogs.tsx'
 import { ExportDialog, ImportDialog } from './ImportExport.tsx'
 import { ManageLabelsDialog } from './ManageLabels.tsx'
 import { Peek } from './Peek.tsx'
+import { ProjectPeek } from './ProjectPeek.tsx'
 import { ListView, type GroupBy, type Ops } from './ListView.tsx'
 import { ProjectCards } from './ProjectCards.tsx'
 import { TimelineView } from './TimelineView.tsx'
@@ -57,6 +58,7 @@ export function ProjectsPage({
   const [q, setQ] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [peekId, setPeekId] = useState<string | null>(null)
+  const [peekProjectId, setPeekProjectId] = useState<string | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [composing, setComposing] = useState<string | null>(null)
   const [dlg, setDlg] = useState<'task' | 'project' | 'saveview' | null>(null)
@@ -71,11 +73,11 @@ export function ProjectsPage({
   const visible = useMemo(() => applyFilters(tasks, filters, q), [tasks, filters, q])
 
   useEffect(() => onCreateRequest?.((kind) => { setDlg(kind) }), [onCreateRequest])
-  useEffect(() => onFocusTask?.((taskId) => { setTab('tasks'); setPeekId(taskId) }), [onFocusTask])
+  useEffect(() => onFocusTask?.((taskId) => { setTab('tasks'); setPeekProjectId(null); setPeekId(taskId) }), [onFocusTask])
   useEffect(() => onFocusProject?.((projectId) => {
-    setTab('tasks')
-    setFilters({ ...emptyFilters(), project: new Set([projectId]) })
+    setTab('projects')
     setPeekId(null)
+    setPeekProjectId(projectId)
   }), [onFocusProject])
 
   useEffect(() => {
@@ -121,23 +123,46 @@ export function ProjectsPage({
   const current = work.views.find(v => v.id === activeView)
   const modified = current !== undefined && JSON.stringify(layoutOf(current)) !== JSON.stringify(cur)
   const menuCtx = { t, fmt, people: work.people, projects: work.projects.filter(p => p.status === 'active'), name, labels: work.labels, personOf }
-  const taskMenu = (x: Task): lab.MenuEntry[] => taskMenuItems(x, {
+  const taskRowMenu = (x: Task): lab.MenuEntry[] => taskRowMenuItems(x, {
     patch: (p) => { ops.patch(x.id, p) }, open: () => { setPeekId(x.id) }, run: () => { setPeekId(x.id) }, del: () => { setDel([x.id]) },
     dup: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) },
     cancel: () => { setCancel([x.id]) },
     archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
     manageLabels: () => { setMore('labels') },
   }, menuCtx)
+  const taskDrawerMenu = (x: Task): lab.MenuEntry[] => taskDrawerMenuItems(x, {
+    run: () => {
+      const runTitle = `${x.id}: ${x.title[0]}`
+      void d.act(() => actions.startRun({ agent: x.assignee ?? undefined, task: x.id, project: x.project, title: runTitle }), { ok: t('runStarted') })
+      if (x.status === 'todo' || x.status === 'backlog') void d.patch(x.id, { status: 'progress' })
+    },
+    dup: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) },
+    cancel: () => { setCancel([x.id]) },
+    archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
+    del: () => { setDel([x.id]) },
+  }, { t, personOf })
   const peeked = tasks.find(x => x.id === peekId)
+  const peekedProject = projects.find(p => p.id === peekProjectId)
   const order = visible.map(x => x.id)
   const nav = (dir: 1 | -1): void => {
     setPeekId(order[(order.indexOf(peekId as string) + dir + order.length) % order.length] as string)
+  }
+  const navProject = (dir: 1 | -1): void => {
+    const projectOrder = projects.map(p => p.id)
+    if (projectOrder.length === 0) return
+    const nextIndex = (projectOrder.indexOf(peekProjectId as string) + dir + projectOrder.length) % projectOrder.length
+    setPeekProjectId(projectOrder[nextIndex] as string)
+  }
+  const viewProjectTasks = (p: Project): void => {
+    setPeekProjectId(null)
+    setTab('tasks')
+    setFilters({ ...emptyFilters(), project: new Set([p.id]) })
   }
   const rowMenu = (target: HTMLElement): lab.MenuEntry[] => {
     const id = target.closest('[data-row]')?.getAttribute('data-row')
     const x = id === null || id === undefined ? undefined : tasks.find(y => y.id === id)
     if (x === undefined) return [{ id: 'new', label: t('newTask'), icon: G.plus, shortcut: 'C', onSelect: () => { setDlg('task') } }]
-    return taskMenu(x)
+    return taskRowMenu(x)
   }
   const layouts = [
     { id: 'list' as const, label: t('list'), icon: G.list }, { id: 'board' as const, label: t('board'), icon: G.columns }, { id: 'timeline' as const, label: t('timeline'), icon: G.gantt },
@@ -212,7 +237,7 @@ export function ProjectsPage({
           )}
           <lab.ContextMenu width={240} items={rowMenu}>
             <div className={css['pj-body']}>
-              {tab === 'projects' ? <div className={css['pj-scroll']}><ProjectCards tasks={tasks} onEdit={setEditProj} onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }} onOpen={(p) => { setTab('tasks'); setFilters({ ...emptyFilters(), project: new Set([p.id]) }) }} /></div>
+              {tab === 'projects' ? <div className={css['pj-scroll']}><ProjectCards tasks={tasks} onEdit={setEditProj} onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }} onOpen={(p) => { setPeekProjectId(p.id) }} onViewTasks={viewProjectTasks} /></div>
                 : phase === 'loading' ? <SkeletonRows />
                   : phase === 'error' ? (
                     <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('tasksDidNotLoadThe')}<span className={css['grow']} /><lab.Button size="xs" v="ghost" icon={G.refresh} onClick={onRetry}>{t('retry')}</lab.Button></div></div>
@@ -243,11 +268,26 @@ export function ProjectsPage({
         <lab.OverlayPanel open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
-              onPatch={(p) => { ops.patch(peeked.id, p) }} onClose={() => { setPeekId(null) }}
+              onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
               onNav={nav}
-              onOpen={setPeekId} menu={taskMenu(peeked)} onManageLabels={() => { setMore('labels') }}
+              onOpen={setPeekId} menu={taskDrawerMenu(peeked)} onManageLabels={() => { setMore('labels') }}
               onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
               openDoc={openDoc} />
+          )}
+        </lab.OverlayPanel>
+        <lab.OverlayPanel open={peekedProject !== undefined && tab === 'projects'} onClose={() => { setPeekProjectId(null) }} dockKey="peek.project" label={t('projectDetails')}>
+          {peekedProject !== undefined && (
+            <ProjectPeek
+              key={peekedProject.id}
+              project={peekedProject}
+              tasks={tasks}
+              onClose={() => { setPeekProjectId(null) }}
+              onNav={navProject}
+              onViewTasks={viewProjectTasks}
+              onOpenTask={(taskId) => { setPeekProjectId(null); setTab('tasks'); setPeekId(taskId) }}
+              onEdit={setEditProj}
+              onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }}
+            />
           )}
         </lab.OverlayPanel>
         {dlg === 'task' && <NewTaskDialog onClose={() => { setDlg(null) }} onCreate={(title, def) => { void d.create(title, def, { onId: setPeekId }) }} />}

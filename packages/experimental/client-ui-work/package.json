@@ -64,6 +64,7 @@
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-work": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",

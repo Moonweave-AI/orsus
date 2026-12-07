@@ -13,6 +13,19 @@ import type {
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
+import { isOpaqueWorkspaceOrSessionLabel } from './space-scope.ts'
+
+const OPAQUE_STORED_TITLE_RE = new RegExp(
+  '^(?:'
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}'
+  + '|(?:resident|local-owner|account)-.+'
+  + '|chat:.+'
+  + '|default-workspace'
+  + '|(?:session|ses|sess)-(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8,})'
+  + ')$',
+  'iu',
+)
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
@@ -133,7 +146,8 @@ interface Group {
 export function workspaceLabel(cwd: string | undefined): string {
   if (cwd === undefined || cwd === '') return ''
   const base = workspaceTitleOf(cwd)
-  return base !== '' ? base : cwd
+  const candidate = base !== '' ? base : cwd
+  return isOpaqueWorkspaceOrSessionLabel(candidate) ? '' : candidate
 }
 
 /**
@@ -299,7 +313,9 @@ function sectionMembers(
  * empty title for localization and does not match a directory-name title search.
  */
 function sessionTitle(session: SessionSummary): string {
-  return session.blank ? '' : (session.title?.trim() ?? '')
+  if (session.blank) return ''
+  const trimmed = session.title?.trim() ?? ''
+  return trimmed === '' || OPAQUE_STORED_TITLE_RE.test(trimmed) ? '' : trimmed
 }
 
 /** Build one group without projecting session lineage into presentation. */

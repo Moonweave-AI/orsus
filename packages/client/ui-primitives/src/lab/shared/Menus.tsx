@@ -23,13 +23,13 @@ function MenuList({ items, onDone }: { items: MenuEntry[]; onDone: () => void })
     if (m.type === 'submenu') {
       return (
         <div key={m.id} className={css.menuSub} onMouseEnter={() =>{  setSub(m.id) }} onMouseLeave={() =>{  setSub(null) }} onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setSub(m.id); requestAnimationFrame(() => (e.currentTarget.querySelector<HTMLElement>('[data-menu-subpop] [role="menuitem"]'))?.focus()) } else if (e.key === 'ArrowLeft' && sub === m.id) { e.preventDefault(); e.stopPropagation(); setSub(null); (e.currentTarget.firstElementChild as HTMLElement | null)?.focus() } }}>
-          <button type="button" role="menuitem" tabIndex={-1} aria-haspopup="menu" aria-expanded={sub === m.id} data-s={m.disabled ? 'disabled' : undefined} className={css.menuItem} onClick={() =>{  setSub(m.id) }}>{m.icon && <I icon={m.icon} size={14} />}<span className={css.grow}>{m.label}</span><ChevronRight size={14} /></button>
+          <button type="button" role="menuitem" tabIndex={-1} aria-haspopup="menu" aria-expanded={sub === m.id} data-s={m.disabled ? 'disabled' : undefined} className={css.menuItem} onClick={(e) => { e.stopPropagation(); setSub(m.id) }}>{m.icon && <I icon={m.icon} size={14} />}<span className={css.grow}>{m.label}</span><ChevronRight size={14} /></button>
           {sub === m.id && <div data-menu-subpop="" className={cx(css.pop, css.menuSubpop)} role="menu"><MenuList items={m.items} onDone={onDone} /></div>}
         </div>
       )
     }
     return (
-      <button key={m.id} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} data-danger={m.danger || undefined} data-s={m.disabled ? 'disabled' : undefined} onClick={() => { m.onSelect?.(); onDone() }}>
+      <button key={m.id} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} data-danger={m.danger || undefined} data-s={m.disabled ? 'disabled' : undefined} onClick={(e) => { e.stopPropagation(); m.onSelect?.(); onDone() }}>
         {m.icon ? <I icon={m.icon} size={14} /> : m.checked != null ? <span style={{ width: 14 }}>{m.checked && <Check size={14} />}</span> : null}<span className={cx(css.grow, css.trunc)}>{m.label}</span>{m.shortcut && <span className={css.sc}><kbd className={css.kbd}>{m.shortcut}</kbd></span>}
       </button>
     )
@@ -124,7 +124,7 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
           last = o.group
           const sub = o.disabled && o.disabledReason ? o.disabledReason : o.sub
           return <div key={o.id} style={{ display: 'contents' }}>{head}
-            <button type="button" role="option" aria-selected={on} aria-disabled={o.disabled || undefined} data-s={o.disabled ? 'disabled' : undefined} tabIndex={-1} title={o.disabledReason} className={cx(css.menuItem, css.selOpt)} data-two={sub ? true : undefined} onClick={() =>{  toggle(o) }}>
+            <button type="button" role="option" aria-selected={on} aria-disabled={o.disabled || undefined} data-s={o.disabled ? 'disabled' : undefined} tabIndex={-1} title={o.disabledReason} className={cx(css.menuItem, css.selOpt)} data-two={sub ? true : undefined} onClick={(e) => { e.stopPropagation(); toggle(o) }}>
               {multiple && <span className={css.check} data-on={on}>{on && <Check size={12} strokeWidth={2.5} />}</span>}
               {o.art ?? (o.icon && <I icon={o.icon} size={14} />)}
               <span className={cx(css.grow, css.col)} style={{ minWidth: 0 }}><span className={cx(css.trunc, o.mono === true && css.mono)}>{o.label}</span>{sub && <span className={cx(css.tCaption, css.c3, css.trunc)}>{sub}</span>}</span>
@@ -134,7 +134,7 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
         })}
       </div>
       {createSlot && q.trim() && <div className={css.selCreate}>{createSlot(q.trim(), close)}</div>}
-      {(footer || (multiple && value.length > 0)) && <div className={css.selFoot}>{multiple && value.length > 0 && <button type="button" className={cx(css.selClear, css.tCaption, css.c2)} onClick={() =>{  onChange([]) }}>{clearLabel ?? t('clear')} ({value.length})</button>}<span className={css.grow} />{footer}</div>}
+      {(footer || (multiple && value.length > 0)) && <div className={css.selFoot}>{multiple && value.length > 0 && <button type="button" className={cx(css.selClear, css.tCaption, css.c2)} onClick={(e) => { e.stopPropagation(); onChange([]) }}>{clearLabel ?? t('clear')} ({value.length})</button>}<span className={css.grow} />{footer}</div>}
     </Popover>
   </>
 }

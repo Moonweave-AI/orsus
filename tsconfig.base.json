@@ -151,6 +151,7 @@
       "@moonweaveai/orsus-api-session-controller/client": ["./packages/api/session-controller/src/client/index.ts"],
       "@moonweaveai/orsus-api-session-controller/types": ["./packages/api/session-controller/src/types.ts"],
       "@moonweaveai/orsus-api-session-controller/remote-events": ["./packages/api/session-controller/src/remote-events.ts"],
+      "@moonweaveai/orsus-api-session-controller/readable-names": ["./packages/api/session-controller/src/readable-names.ts"],
       "@moonweaveai/orsus-api-settings-controller": ["./packages/api/settings-controller/src/index.ts"],
       "@moonweaveai/orsus-api-settings-controller/types": ["./packages/api/settings-controller/src/types.ts"],
       "@moonweaveai/orsus-api-remote-access": ["./packages/api/remote-access/src/index.ts"],

@@ -13,6 +13,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../util/brand" },
+    { "path": "../../context/entity-ref" },
     { "path": "../../util/time" },
     { "path": "../../util/values" },
     { "path": "../../storage/storage-domain" },

@@ -1,7 +1,8 @@
-/** Agent face from open-bot-avatar, with a deterministic look per agent name, plus the Moonweave BrandMark. */
+/** Agent face from open-bot-avatar, with a deterministic look per agent name, plus the canonical Orsus BrandMark. */
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { examples, renderAvatarSvg, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
+import { OrsusMark } from '../OrsusMark.tsx'
 import css from './lab.module.css'
 
 /** Agent states the avatar library animates; `online` and `none` render as idle. */
@@ -256,39 +257,12 @@ export interface BrandMarkProps {
 }
 
 /**
- * Render the Moonweave 3-ring trefoil knot brand mark as an inline SVG on a `#000416` rounded square.
+ * Render the canonical Orsus lunar crescent brand mark as an inline SVG.
  * Works offline in both Web and Desktop without external image paths.
  * @param props - pixel size, optional class name and optional accessible label.
  * @returns the brand mark SVG element.
  */
 export function BrandMark(props: BrandMarkProps) {
   const { size = 20, className, label } = props
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      role={label === undefined ? undefined : 'img'}
-      aria-label={label}
-      aria-hidden={label === undefined ? true : undefined}
-      style={{ borderRadius: Math.round(size * 0.24), display: 'block', flex: 'none' }}
-    >
-      <rect width="64" height="64" fill="#000416" />
-      <g stroke="#ffffff" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="32" cy="22.5" r="11" />
-        <circle cx="22.8" cy="38.5" r="11" />
-        <circle cx="41.2" cy="38.5" r="11" />
-      </g>
-      <g fill="none" strokeLinecap="round">
-        <path d="M 22.8 27.5 A 11 11 0 0 1 32 33.5" stroke="#000416" strokeWidth="6.8" />
-        <path d="M 22.8 27.5 A 11 11 0 0 1 32 33.5" stroke="#ffffff" strokeWidth="4.2" />
-        <path d="M 32 33.5 A 11 11 0 0 1 41.2 27.5" stroke="#000416" strokeWidth="6.8" />
-        <path d="M 32 33.5 A 11 11 0 0 1 41.2 27.5" stroke="#ffffff" strokeWidth="4.2" />
-        <path d="M 32 44.5 A 11 11 0 0 1 32 33.5" stroke="#000416" strokeWidth="6.8" />
-        <path d="M 32 44.5 A 11 11 0 0 1 32 33.5" stroke="#ffffff" strokeWidth="4.2" />
-      </g>
-    </svg>
-  )
+  return <OrsusMark size={size} className={className} label={label} />
 }

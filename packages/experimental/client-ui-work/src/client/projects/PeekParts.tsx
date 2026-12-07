@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { entryText, useAgo } from './Activity.tsx'
 import { statusLabel } from './cells.tsx'
@@ -197,8 +197,9 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     return () => { window.clearInterval(timer) }
   }, [active])
   const hasAgent = assignee?.kind === 'agent' || active !== undefined || latestRun !== undefined
-  if (!hasAgent && resolvedSessionId === undefined) return null
-  if (active === undefined && task.status === 'canceled' && latestRun === undefined && resolvedSessionId === undefined) return null
+  const hasCommsOrigin = task.originChannelId !== undefined && task.originChannelId.trim() !== ''
+  if (!hasAgent && resolvedSessionId === undefined && !hasCommsOrigin) return null
+  if (active === undefined && task.status === 'canceled' && latestRun === undefined && resolvedSessionId === undefined && !hasCommsOrigin) return null
   const agentId = active?.agent ?? latestRun?.agent ?? task.assignee
   const agent = personOf(agentId)
   const agentName = name(agent)
@@ -211,7 +212,11 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
   const pages: RunPageEntry[] = narrowed ? docPages.map(page => ({ ...page, access: 'read' })) : docPages
   const readable = pages.filter(page => page.access === 'read')
   const editable = pages.filter(page => page.access === 'edit')
-  const openSession = (overrides?: { readonly runId?: string | undefined; readonly sessionId?: string | undefined }): void => {
+  const openSession = (overrides?: {
+    readonly runId?: string | undefined
+    readonly sessionId?: string | undefined
+    readonly createIfMissing?: boolean | undefined
+  }): void => {
     const sessionId = overrides?.sessionId ?? resolvedSessionId
     const runId = overrides?.runId ?? active?.id ?? latestRun?.id
     void work.openTaskSession?.({
@@ -221,9 +226,12 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
       title: task.title[0],
       ...(runId === undefined ? {} : { runId }),
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(task.originChannelId === undefined ? {} : { originChannelId: task.originChannelId }),
+      ...(task.originMessageId === undefined ? {} : { originMessageId: task.originMessageId }),
+      ...(overrides?.createIfMissing === undefined ? {} : { createIfMissing: overrides.createIfMissing }),
     })
   }
-  const canOpenSession = resolvedSessionId !== undefined || agentId !== null
+  const canOpenSession = resolvedSessionId !== undefined || hasCommsOrigin || agentId !== null
   const start = (): void => {
     const runTitle = `${task.id}: ${task.title[0]}`
     const runInput = { agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle }
@@ -237,10 +245,23 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
         const runId = value !== null && typeof value === 'object' && 'id' in value && typeof (value as { id?: unknown }).id === 'string'
           ? (value as { id: string }).id
           : undefined
-        openSession({ ...(runId === undefined ? {} : { runId }), ...(sessionId === undefined ? {} : { sessionId }) })
+        openSession({ ...(runId === undefined ? {} : { runId }), ...(sessionId === undefined ? {} : { sessionId }), createIfMissing: true })
       },
     })
     if (task.status === 'todo' || task.status === 'backlog') onPatch?.({ status: 'progress' })
+  }
+  if (!hasAgent && (resolvedSessionId !== undefined || hasCommsOrigin)) {
+    return (
+      <section className={css['pj-run']} data-state="linked" aria-label={t('openSession')}>
+        <div className={css['pj-run-h']}>
+          <Who id={task.by ?? task.assignee} size={24} />
+          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+            <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('openSession')}</span>
+          </div>
+          <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+        </div>
+      </section>
+    )
   }
   const narrow = (): void => {
     const editableDocs = docPages.filter((page): page is RunPageEntry & { readonly docId: string } => page.access === 'edit' && page.docId !== undefined)
@@ -272,7 +293,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           <lab.Button size="sm" v="secondary" icon={RotateCcw} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</lab.Button>
           <lab.Button size="sm" v="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</lab.Button>
           {canOpenSession && (
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
           )}
         </div>
       </section>
@@ -291,7 +312,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
         </div>
         {canOpenSession && (
           <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
           </div>
         )}
       </section>
@@ -333,7 +354,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           <div className={css['pj-run-f']}>
             <lab.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</lab.Button>
             {canOpenSession && (
-              <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+              <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
             )}
             {editable.length > 0 && <lab.Button size="sm" v="ghost" onClick={narrow}>{t('narrowAccess')}</lab.Button>}
           </div>
@@ -342,7 +363,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
         <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
           <lab.Button size="sm" v="secondary" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</lab.Button>
           {canOpenSession && (
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
           )}
         </div>
       )}
@@ -360,26 +381,42 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
 export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number; onSeen: () => void }) {
   const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
   const [entry, setEntry] = useState<ActivityEntry | null>(null)
+  const dismissedIdRef = useRef<string | null>(null)
   const rev = task.rev ?? 0
+  const foreignEdit = rev > seen && task.lastBy !== undefined && task.lastBy !== work.actor
   useEffect(() => {
-    if (rev <= seen) { setEntry(null); return }
+    if (!foreignEdit) { setEntry(null); return }
     let live = true
     void work.activity({ entityId: task.id as EntityId, limit: 10 }).then((res) => {
       if (!live || !res.ok) return
-      const match = res.value.items.find(item => item.actor.id !== work.actor && item.result === 'applied')
-      setEntry(match ?? null)
+      const newestApplied = res.value.items.find(item => item.result === 'applied')
+      if (
+        newestApplied === undefined
+        || newestApplied.actor.id === work.actor
+        || newestApplied.actor.id !== task.lastBy
+        || newestApplied.id === dismissedIdRef.current
+      ) {
+        setEntry(null)
+        return
+      }
+      setEntry(newestApplied)
     })
     return () => { live = false }
-  }, [rev, seen, task.id, work])
-  if (entry === null || rev <= seen) return null
+  }, [foreignEdit, rev, seen, task.id, task.lastBy, work])
+  if (entry === null || !foreignEdit) return null
   const who = name(personOf(entry.actor.id)) || entry.actor.id
+  const acknowledge = (): void => {
+    dismissedIdRef.current = entry.id
+    setEntry(null)
+    onSeen()
+  }
   return (
     <div className={css['pj-notice']} role="status">
       <Who id={entry.actor.id} size={16} />
-      <span>{t('changeNoticeText', { who, what: entryText(t, entry) })}</span>
+      <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
       <span className={css['grow']} />
-      {entry.undoable && <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); onSeen() }}>{t('undoChange')}</lab.Button>}
-      <lab.Button size="xs" v="ghost" onClick={onSeen}>{t('dismiss')}</lab.Button>
+      {entry.undoable && <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</lab.Button>}
+      <lab.Button size="xs" v="ghost" onClick={acknowledge}>{t('dismiss')}</lab.Button>
     </div>
   )
 }
@@ -423,20 +460,25 @@ export function TaskComments({ task }: { task: Task }) {
                   <span className={cx(css['c3'], css['tnum'])}> · {ago(mins)}{comment.edited === true ? ` · ${t('edited')}` : ''}</span>
                   {comment.resolved === true && <> <lab.Badge>{t('resolved')}</lab.Badge></>}
                 </span>
-                <lab.InlineText
-                  as="p"
-                  multiline
-                  className={cx(css['pj-cmt'], css['t-ui-reg'], css['c1'])}
-                  value={comment.text}
-                  readOnly={!mine}
-                  autoFocus={editing === comment.id}
-                  ariaLabel={t('commentBy', { p1: authorName })}
-                  onCommit={(value) => {
-                    setEditing(null)
-                    const clean = value.trim()
-                    if (clean !== '' && clean !== comment.text) void d.act(() => actions.editComment({ id: comment.id, text: clean }))
-                  }}
-                />
+                {mine ? (
+                  <lab.InlineText
+                    as="p"
+                    multiline
+                    className={cx(css['pj-cmt'], css['t-ui-reg'], css['c1'])}
+                    value={comment.text}
+                    autoFocus={editing === comment.id}
+                    ariaLabel={t('commentBy', { p1: authorName })}
+                    onCommit={(value) => {
+                      setEditing(null)
+                      const clean = value.trim()
+                      if (clean !== '' && clean !== comment.text) void d.act(() => actions.editComment({ id: comment.id, text: clean }))
+                    }}
+                  />
+                ) : (
+                  <p className={cx(css['pj-cmt'], css['t-ui-reg'], css['c1'])} aria-label={t('commentBy', { p1: authorName })}>
+                    <EntityRichText text={comment.text} />
+                  </p>
+                )}
               </div>
               <lab.Menu align="end" label={t('commentActions')}
                 trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} />}

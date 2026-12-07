@@ -22,6 +22,11 @@
   max-width: none;
 }
 
+:global(body[data-layout-full-width='true']) .content,
+:global(body[data-layout-full-width='true']) .wide {
+  max-width: none;
+}
+
 .body {
   display: flex;
   flex-direction: column;

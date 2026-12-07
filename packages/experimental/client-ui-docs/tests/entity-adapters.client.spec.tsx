@@ -193,4 +193,55 @@ describe('Docs entity adapters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CAN-42' }))
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', id: 'CAN-42', label: 'CAN-42' }), 'peek')
   })
+
+  it('preserves orsus:// refs in doc/db-row excerpts and renders them non-interactively in hover cards', async () => {
+    const host: EntitySurfaceHost = {
+      renderChip: props => (
+        <span data-test-chip={`${props.kind}:${props.id}`} data-interactive={String(props.interactive !== false)}>
+          {props.label ?? props.id}
+        </span>
+      ),
+      renderEmbed: () => null,
+      open: vi.fn(),
+    }
+    const dbDoc = makeDbDoc()
+    const rowWithRef: DocEntity = {
+      ...dbDoc,
+      db: {
+        ...dbDoc.db!,
+        rows: dbDoc.db!.rows.map((r, i) => i === 0 ? { ...r, note: 'Depends on [Spec](orsus://doc/brief)' } : r),
+      },
+    }
+    const { registry, handle } = await mountWithEntities([
+      doc('brief', { title: 'Launch Brief', body: 'Tracked by [CAN-42](orsus://task/CAN-42) and [Ana](orsus://person/ana).' }),
+      rowWithRef,
+    ])
+
+    const docSnap = registry.readSnapshot({ kind: 'doc', id: 'brief' })
+    expect(docSnap.excerpt).toContain('orsus://task/CAN-42')
+
+    const docAdapter = registry.getAdapter('doc')!
+    const { unmount } = render(
+      <EntitySurfaceContext.Provider value={host}>
+        {docAdapter.renderHover!({ ref: { kind: 'doc', id: 'brief' }, snapshot: docSnap, open: vi.fn() })}
+      </EntitySurfaceContext.Provider>,
+    )
+    const taskChip = document.querySelector('[data-test-chip="task:CAN-42"]')
+    expect(taskChip).toBeTruthy()
+    expect(taskChip?.getAttribute('data-interactive')).toBe('false')
+    unmount()
+
+    const rowSnap = registry.readSnapshot({ kind: 'db-row', id: 'r1' })
+    const rowAdapter = registry.getAdapter('db-row')!
+    render(
+      <EntitySurfaceContext.Provider value={host}>
+        {rowAdapter.renderHover!({ ref: { kind: 'db-row', id: 'r1' }, snapshot: rowSnap, open: vi.fn() })}
+      </EntitySurfaceContext.Provider>,
+    )
+    const docChip = document.querySelector('[data-test-chip="doc:brief"]')
+    expect(docChip).toBeTruthy()
+    expect(docChip?.getAttribute('data-interactive')).toBe('false')
+
+    await handle.dispose()
+  })
 })

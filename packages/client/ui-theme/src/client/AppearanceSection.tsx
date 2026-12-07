@@ -4,7 +4,7 @@
  * typography, density, shape, motion, and reset. Every change applies at once
  * and syncs through the member's preferences.
  */
-import { useId, useState, useSyncExternalStore, type JSX } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type JSX } from 'react'
 import {
   Button, ConfirmDialog, Switch, SegmentedControl, lab,
   IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
@@ -66,6 +66,13 @@ interface Entry {
 export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
   const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
   const [defaultFullWidth, setDefaultFullWidth] = lab.useDefaultFullWidth()
+  useEffect(() => {
+    document.body.setAttribute('data-layout-full-width', defaultFullWidth ? 'true' : 'false')
+  }, [defaultFullWidth])
+  const handleDefaultFullWidth = (next: boolean): void => {
+    setDefaultFullWidth(next)
+    document.body.setAttribute('data-layout-full-width', next ? 'true' : 'false')
+  }
   const labT = lab.useLabT()
   const docScheme = lab.useLabTheme()
   const id = useId()
@@ -232,7 +239,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           {choice('message', a.messageDisplay, MESSAGE_DISPLAYS, m => t(`member.message.${m}`), (messageDisplay) => { change({ messageDisplay }) })}</div>
         <div className={css.row}>
           <span>{labT('fullWidth')}</span>
-          <Switch checked={defaultFullWidth} label={labT('fullWidth')} onChange={setDefaultFullWidth} />
+          <Switch checked={defaultFullWidth} label={labT('fullWidth')} onChange={handleDefaultFullWidth} />
         </div>
       </section>
       <section className={css.group} aria-label={t('member.shape')}>

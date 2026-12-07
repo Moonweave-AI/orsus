@@ -1,24 +1,26 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Org & agents page: the chart, role table, and roster over the person, team, and role kinds. */
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Layers, Pencil, Plus } from 'lucide-react'
 import {
-  IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular, IconListPenOutlineRegular, IconNetworkOutlineRegular,
-  IconPlusOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, lab,
+  IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
+  IconListPenOutlineRegular, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
+  IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
 import { outcomeErrorText, type OrgApproval, type OrgController, type OrgModel, type Outcome } from './controller.ts'
-import { InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, RetireDialog, RoleDialog, TeamsDialog } from './Dialogs.tsx'
+import { InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, RetireDialog, RoleDialog, TeamEditDialog } from './Dialogs.tsx'
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
-import { PeopleOutcomeToast, ROLE_PEEK_PREFIX } from './Peek.tsx'
+import { PeopleOutcomeToast, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
 import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AgentAvatar, ApprovalBanner, Avatar, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, Segmented, Skeleton } = lab
+const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, Skeleton } = lab
 const PencilIcon: lab.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
+const TeamsIcon: lab.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
 
 /** Event source that triggers opening the Invite dialog from another surface (such as SpaceSwitcher). */
 export interface InviteTrigger {
@@ -48,7 +50,7 @@ export interface OrgProps extends OrgInjected {
   readonly useModel: SnapshotSelectorHook<OrgModel>
 }
 
-type View = 'chart' | 'graph' | 'roles' | 'roster' | 'activity'
+type View = 'chart' | 'graph' | 'teams' | 'roles' | 'roster' | 'activity'
 interface Filters { readonly team: string; readonly kind: string; readonly q: string }
 type Presence = 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'
 
@@ -58,8 +60,26 @@ const presence = (person: PersonEntity): Presence => {
   if ((person.waiting?.length ?? 0) > 0) return 'waiting'
   return person.state ?? 'idle'
 }
-const avatarState = (state: Presence): 'online' | 'idle' | 'waiting' | 'working' | 'thinking' | 'blocked' | 'none' => state
+const agentActivityOf = (state: Presence, person: PersonEntity): lab.Activity => {
+  if (person.paused === true) return 'paused'
+  if (state === 'working') return 'tool'
+  if (state === 'thinking') return 'thinking'
+  if (state === 'waiting') return 'approval'
+  if (state === 'blocked') return 'blocked'
+  return 'idle'
+}
 const stateLabel = (t: PeopleT, state: Presence, person: PersonEntity): string => (person.paused === true ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
+
+function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
+  return people.map(person => ({
+    id: person.id,
+    name: person.name,
+    kind: person.kind,
+    ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+    online: person.status === 'active' && person.state !== 'none',
+    ...(person.title === undefined ? {} : { subtitle: person.title }),
+  }))
+}
 
 /** One open Inbox item an agent waits on, with the person who answers it. */
 interface Escalation { readonly id: string; readonly from: PersonEntity; readonly to: PersonEntity | undefined; readonly title: string; readonly at: number }
@@ -105,6 +125,8 @@ interface ListProps {
   readonly onAssign: (role: string, holder: string) => void
   readonly onOpen: (id: string) => void
   readonly onAddRole: (teamId: string) => void
+  readonly onCreateTeam: () => void
+  readonly onEditTeam: (team: TeamEntity) => void
   readonly onEditRole: (role: RoleEntity) => void
   readonly onPauseAgents: (ids: readonly string[]) => void
   readonly onRetireAgent: (agent: PersonEntity) => void
@@ -112,18 +134,36 @@ interface ListProps {
   readonly onPurgeAgent: (agent: PersonEntity) => void
 }
 
-function AssignMenu({ t, options, onPick }: { readonly t: PeopleT; readonly options: readonly { readonly id: string; readonly person: PersonEntity | null; readonly text: string }[]; readonly onPick: (id: string) => void }): ReactNode {
+function AssignRoleMenu({ t, options, onPick }: { readonly t: PeopleT; readonly options: readonly { readonly id: string; readonly text: string }[]; readonly onPick: (id: string) => void }): ReactNode {
   return (
     <Dropdown width={220} label={t('assign')} trigger={p => <Button size="xs" v="secondary" icon={IconUserOutlineRegular} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('assign')}</Button>}>
       {close => (<>
         <div className={css.menuLabel}>{t('choose')}</div>
         {options.length > 0 ? options.map(option => (
           <button key={option.id} type="button" className={css.menuItem} role="menuitem" onClick={() => { onPick(option.id); close() }}>
-            {option.person === null ? null : <Avatar kind={option.person.kind} name={option.text} size={20} />}<span className={css.grow}>{option.text}</span>
+            <span className={css.grow}>{option.text}</span>
           </button>
         )) : <div className={css.caption} style={{ padding: '8px 8px 10px' }}>{t('assign.none')}</div>}
       </>)}
     </Dropdown>
+  )
+}
+
+function AssignPersonPicker({ t, candidates, onPick }: { readonly t: PeopleT; readonly candidates: readonly PersonEntity[]; readonly onPick: (id: string) => void }): ReactNode {
+  return (
+    <PersonPicker
+      people={toPickerItems(candidates)}
+      value={null}
+      ariaLabel={t('assign')}
+      emptyLabel={t('assign.none')}
+      agentBadgeLabel={t('agent')}
+      onChange={(picked) => { if (picked !== null) onPick(picked) }}
+      trigger={({ ref, onClick, open }) => (
+        <Button size="xs" v="secondary" icon={IconUserOutlineRegular} ref={ref} onClick={onClick} aria-haspopup="listbox" aria-expanded={open}>
+          {t('assign')}
+        </Button>
+      )}
+    />
   )
 }
 
@@ -165,7 +205,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
     <div className={css.chart} onKeyDown={onKey}>
       {topApproval !== undefined && (
         <ApprovalBanner
-          actor={{ name: approvalActor?.name ?? topApproval.agent, avatar: <AgentAvatar live agentId={topApproval.agent} name={approvalActor?.name ?? topApproval.agent} size={20} /> }}
+          actor={{ name: approvalActor?.name ?? topApproval.agent, avatar: <PersonAvatar id={topApproval.agent} kind="agent" name={approvalActor?.name ?? topApproval.agent} avatar={approvalActor?.avatar} live size={20} /> }}
           text={topApproval.title}
           itemId={topApproval.id}
         />
@@ -179,7 +219,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
               const waitingCount = escalations.filter(item => item.to?.id === owner.id).length
               return (
                 <button key={owner.id} type="button" className={css.onode} data-nav="1" onClick={() => { onOpen(owner.id) }}>
-                  <Avatar kind="human" name={owner.name} size={32} state="online" />
+                  <PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} online size={32} />
                   <span className={css.col}><span className={css.name}>{owner.name}</span><span className={`${css.caption} ${css.trunc}`}>{owned}</span></span>
                   {waitingCount > 0 && <Badge v="warning">{t('owner.waiting', { n: waitingCount })}</Badge>}
                 </button>
@@ -194,7 +234,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
               <div className={css.col} style={{ gap: 2 }}>
                 {escalations.map(item => (
                   <button key={item.id} type="button" className={css.escRow} data-nav="1" onClick={() => { onOpen(item.from.id) }}>
-                    {item.from.kind === 'agent' ? <AgentAvatar live agentId={item.from.id} name={item.from.name} size={20} /> : <Avatar kind="human" name={item.from.name} size={20} />}
+                    <PersonAvatar id={item.from.id} kind={item.from.kind} name={item.from.name} avatar={item.from.avatar} live={item.from.kind === 'agent'} size={20} />
                     <span className={`${css.sub} ${css.grow} ${css.trunc}`}>{item.to === undefined ? t('esc.row.solo', { from: item.from.name, title: item.title }) : t('esc.row', { from: item.from.name, to: item.to.name, title: item.title })}</span>
                     <span className={`${css.caption} ${css.tnum}`}>{ago(t, item.at)}</span><I icon={IconChevronRightOutlineRegular} size={12} />
                   </button>
@@ -215,9 +255,14 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
           return (
             <section key={team.id} className={css.colTeam} aria-label={team.name}>
               <header className={css.colHead}>
-                <span className={css.tdot} data-cat={teamColor(teams, team.id)} /><h3 className={`${css.name} ${css.grow} ${css.trunc}`}>{team.name}</h3><span className={`${css.caption} ${css.tnum}`}>{rows.length}</span>
+                <span className={css.tdot} data-cat={teamColor(teams, team.id)} />
+                <button type="button" className={`${css.linkBtn} ${css.grow} ${css.trunc}`} onClick={() => { onOpen(`${TEAM_PEEK_PREFIX}${team.id}`) }}>
+                  <h3 className={`${css.name} ${css.trunc}`}>{team.name}</h3>
+                </button>
+                {team.isDefault === true && <Badge v="outline">{t('team.default.badge')}</Badge>}
+                <span className={`${css.caption} ${css.tnum}`}>{rows.length}</span>
               </header>
-              {owner !== undefined && <div className={`${css.caption} ${css.coord}`}><Avatar kind="human" name={owner.name} size={16} />{t('coordinator')} · {owner.name}</div>}
+              {owner !== undefined && <div className={`${css.caption} ${css.coord}`}><PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} size={16} />{t('coordinator')} · {owner.name}</div>}
               {rows.map((role) => {
                 const holder = person(role.holder)
                 if (holder === undefined) {
@@ -227,7 +272,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                         <span className={`${css.caption} ${css.trunc}`}>{role.name}</span>
                         <span className={css.line}><span className={css.vacAv}><I icon={IconUserOutlineRegular} size={14} /></span><span className={`${css.name} ${css.dim} ${css.grow}`}>{t('vacant')}</span></span>
                       </button>
-                      <span className={css.ocardAct}><AssignMenu t={t} options={free.map(item => ({ id: item.id, person: item, text: item.name }))} onPick={(id) => { onAssign(role.id, id) }} /></span>
+                      <span className={css.ocardAct}><AssignPersonPicker t={t} candidates={free} onPick={(id) => { onAssign(role.id, id) }} /></span>
                     </div>
                   )
                 }
@@ -237,7 +282,16 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                     <button type="button" className={css.ocardMain} data-nav="1" aria-label={`${holder.name}, ${role.name}`} onClick={() => { onOpen(holder.id) }}>
                       <span className={`${css.caption} ${css.trunc}`}>{role.name}</span>
                       <span className={css.line}>
-                        {holder.kind === 'agent' ? <AgentAvatar live agentId={holder.id} name={holder.name} size={28} /> : <Avatar kind="human" name={holder.name} size={28} state={avatarState(holderState)} />}
+                        <PersonAvatar
+                          id={holder.id}
+                          kind={holder.kind}
+                          name={holder.name}
+                          avatar={holder.avatar}
+                          online={holder.kind === 'human' && holderState === 'online'}
+                          activity={holder.kind === 'agent' ? agentActivityOf(holderState, holder) : undefined}
+                          live={holder.kind === 'agent'}
+                          size={28}
+                        />
                         <span className={`${css.name} ${css.grow} ${css.trunc}`}>{holder.name}</span>
                         <span className={`${css.caption} ${css.trunc} ${css.st}`}>{holder.kind === 'agent' ? stateLabel(t, holderState, holder) : ''}</span>
                       </span>
@@ -250,30 +304,168 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
             </section>
           )
         })}
-        {filters.team === 'all' && (
-          <section className={css.colTeam} data-un aria-label={t('unassigned')}>
-            <header className={css.colHead}><span className={css.tdot} data-un /><h3 className={`${css.name} ${css.dim} ${css.grow}`}>{t('unassigned')}</h3><span className={`${css.caption} ${css.tnum}`}>{free.length}</span></header>
-            <div className={css.caption} style={{ marginTop: -4, marginBottom: 2 }}>{t('unassigned.hint')}</div>
-            {free.map((item) => {
-              const itemState = presence(item)
-              return (
-                <div key={item.id} className={css.ocard} data-un>
-                  <button type="button" className={css.ocardMain} data-nav="1" aria-label={item.name} onClick={() => { onOpen(item.id) }}>
-                    <span className={`${css.caption} ${css.trunc}`}>{item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')}</span>
-                    <span className={css.line}>
-                      {item.kind === 'agent' ? <AgentAvatar live agentId={item.id} name={item.name} size={28} /> : <Avatar kind="human" name={item.name} size={28} state={avatarState(itemState)} />}
-                      <span className={`${css.name} ${css.grow} ${css.trunc}`}>{item.name}</span>
-                      <span className={css.caption}>{item.kind === 'agent' ? stateLabel(t, itemState, item) : ''}</span>
-                    </span>
-                  </button>
-                  {vacant.length > 0 && <span className={css.ocardAct}><AssignMenu t={t} options={vacant.map(role => ({ id: role.id, person: null, text: `${role.name} · ${teams.find(team => team.id === role.team)?.name ?? ''}` }))} onPick={(roleId) => { onAssign(roleId, item.id) }} /></span>}
-                </div>
-              )
-            })}
-            {free.length === 0 && <div className={css.caption} style={{ padding: '4px 2px' }}>{t('unassigned.empty')}</div>}
-          </section>
-        )}
+        {filters.team === 'all' && (() => {
+          const fallbackAsDefault = teams.length === 0
+          const fallbackHeading = fallbackAsDefault ? t('team.default') : t('unassigned')
+          const fallbackHint = fallbackAsDefault ? t('team.default.hint') : t('unassigned.hint')
+          return (
+            <section className={css.colTeam} data-un aria-label={fallbackHeading}>
+              <header className={css.colHead}><span className={css.tdot} data-un /><h3 className={`${css.name} ${css.dim} ${css.grow}`}>{fallbackHeading}</h3><span className={`${css.caption} ${css.tnum}`}>{free.length}</span></header>
+              <div className={css.caption} style={{ marginTop: -4, marginBottom: 2 }}>{fallbackHint}</div>
+              {free.map((item) => {
+                const itemState = presence(item)
+                return (
+                  <div key={item.id} className={css.ocard} data-un>
+                    <button type="button" className={css.ocardMain} data-nav="1" aria-label={item.name} onClick={() => { onOpen(item.id) }}>
+                      <span className={`${css.caption} ${css.trunc}`}>{item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')}</span>
+                      <span className={css.line}>
+                        <PersonAvatar
+                          id={item.id}
+                          kind={item.kind}
+                          name={item.name}
+                          avatar={item.avatar}
+                          online={item.kind === 'human' && itemState === 'online'}
+                          activity={item.kind === 'agent' ? agentActivityOf(itemState, item) : undefined}
+                          live={item.kind === 'agent'}
+                          size={28}
+                        />
+                        <span className={`${css.name} ${css.grow} ${css.trunc}`}>{item.name}</span>
+                        <span className={css.caption}>{item.kind === 'agent' ? stateLabel(t, itemState, item) : ''}</span>
+                      </span>
+                    </button>
+                    {vacant.length > 0 && <span className={css.ocardAct}><AssignRoleMenu t={t} options={vacant.map(role => ({ id: role.id, text: `${role.name} · ${teams.find(team => team.id === role.team)?.name ?? ''}` }))} onPick={(roleId) => { onAssign(roleId, item.id) }} /></span>}
+                  </div>
+                )
+              })}
+              {free.length === 0 && <div className={css.caption} style={{ padding: '4px 2px' }}>{t('unassigned.empty')}</div>}
+              {fallbackAsDefault && <button type="button" className={css.addRoleBtn} onClick={() => { onAddRole('') }}><Plus size={12} />{t('add.role')}</button>}
+            </section>
+          )
+        })()}
       </div>
+    </div>
+  )
+}
+
+function TeamsView({
+  t, people, teams, roles, filters, selectedId, onOpen, onAddRole, onCreateTeam, onEditTeam,
+}: ListProps): ReactNode {
+  const query = filters.q.trim().toLowerCase()
+  const rows = teams
+    .filter(team => filters.team === 'all' || team.id === filters.team)
+    .map((team) => {
+      const owner = people.find(item => item.id === team.owner)
+      const parent = team.parent === undefined ? undefined : teams.find(item => item.id === team.parent)
+      const teamRoles = roles.filter(role => role.team === team.id)
+      const vacantCount = teamRoles.filter(role => role.holder === undefined).length
+      const memberIds = new Set<string>()
+      if (owner !== undefined) memberIds.add(owner.id)
+      for (const role of teamRoles) {
+        if (role.holder !== undefined) memberIds.add(role.holder)
+      }
+      const members = [...memberIds]
+        .map(id => people.find(item => item.id === id))
+        .filter((item): item is PersonEntity => item !== undefined && item.status !== 'retired')
+      return { team, owner, parent, teamRoles, vacantCount, members }
+    })
+    .filter(({ owner, members }) => filters.kind === 'all'
+      || owner?.kind === filters.kind
+      || members.some(member => member.kind === filters.kind))
+    .filter(({ team, owner, parent, teamRoles }) => matches(
+      query,
+      team.name,
+      team.purpose,
+      owner?.name ?? '',
+      parent?.name ?? '',
+      ...teamRoles.map(role => role.name),
+    ))
+
+  if (teams.length === 0) {
+    return (
+      <EmptyState
+        icon={TeamsIcon}
+        title={t('teams.empty')}
+        desc={t('teams.empty.desc')}
+        action={<Button v="primary" icon={IconPlusOutlineRegular} onClick={onCreateTeam}>{t('quick.team.create')}</Button>}
+      />
+    )
+  }
+
+  return (
+    <div className={css.tblWrap}>
+      <table className={css.tbl}>
+        <thead>
+          <tr>
+            <th style={{ paddingLeft: 12 }}>{t('team')}</th>
+            <th>{t('coordinator')}</th>
+            <th>{t('view.roles')}</th>
+            <th>{t('teams.members')}</th>
+            <th style={{ width: 128 }} />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ team, owner, parent, teamRoles, vacantCount, members }) => {
+            const target = `${TEAM_PEEK_PREFIX}${team.id}`
+            return (
+              <tr key={team.id} className={css.trow} data-sel={selectedId === target || undefined} onClick={() => { onOpen(target) }}>
+                <td style={{ paddingLeft: 12 }}>
+                  <div className={css.line}>
+                    <span className={css.tdot} data-cat={teamColor(teams, team.id)} />
+                    <button type="button" className={css.linkBtn} onClick={(e) => { e.stopPropagation(); onOpen(target) }}>
+                      <span className={css.name}>{team.name}</span>
+                    </button>
+                    {team.isDefault === true && <Badge v="outline">{t('team.default.badge')}</Badge>}
+                    {parent !== undefined && <span className={css.caption}>· {parent.name}</span>}
+                  </div>
+                </td>
+                <td>
+                  {owner === undefined
+                    ? <span className={css.dim}>—</span>
+                    : (
+                      <span className={css.line}>
+                        <PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} online={owner.status === 'active'} size={20} />
+                        <span className={css.name}>{owner.name}</span>
+                      </span>
+                    )}
+                </td>
+                <td>
+                  <span className={css.line}>
+                    <span className={css.tnum}>{t('graph.roles', { count: teamRoles.length })}</span>
+                    {vacantCount > 0 && <Badge v="outline">{t('teams.vacantCount', { count: vacantCount })}</Badge>}
+                  </span>
+                </td>
+                <td>
+                  {members.length === 0
+                    ? <span className={css.dim}>—</span>
+                    : (
+                      <span className={css.line}>
+                        <AvatarStack
+                          people={members.map(member => ({
+                            id: member.id,
+                            name: member.name,
+                            kind: member.kind,
+                            ...(member.avatar === undefined ? {} : { avatar: member.avatar }),
+                          }))}
+                          size={20}
+                          max={4}
+                        />
+                        <span className={`${css.caption} ${css.tnum}`}>{members.length}</span>
+                      </span>
+                    )}
+                </td>
+                <td style={{ textAlign: 'right' }} onClick={(e) => { e.stopPropagation() }}>
+                  <span className={css.rowAct}>
+                    <IconButton icon={IconPlusOutlineRegular} size="xs" label={t('add.role')} onClick={() => { onAddRole(team.id) }} />
+                    <IconButton icon={PencilIcon} size="xs" label={t('teams.edit')} onClick={() => { onEditTeam(team) }} />
+                    <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('teams.delete')} onClick={() => { onEditTeam(team) }} />
+                  </span>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {rows.length === 0 && <div className={`${css.caption} ${css.emptyRow}`}>{t('teams.none')}</div>}
     </div>
   )
 }
@@ -297,12 +489,12 @@ function Roles({ t, people, teams, roles, filters, selectedId, onAssign, onOpen,
               <tr key={role.id} className={css.trow} data-sel={selectedId === rowTarget || undefined} onClick={() => { onOpen(rowTarget) }}>
                 <td style={{ paddingLeft: 12 }}><button type="button" className={css.linkBtn} onClick={(e) => { e.stopPropagation(); onOpen(rowTarget) }}><span className={css.name}>{role.name}</span></button></td>
                 <td><span className={css.line}><span className={css.tdot} data-cat={teamColor(teams, role.team)} />{team?.name}</span></td>
-                <td>{holder === undefined ? <span className={css.dim}>—</span> : <span className={css.line}>{holder.kind === 'agent' ? <AgentAvatar agentId={holder.id} name={holder.name} size={20} /> : <Avatar kind="human" name={holder.name} size={20} state={avatarState(holderState)} />}<span className={css.name}>{holder.name}</span>{holder.kind === 'agent' && holder.model !== undefined && <Badge v="outline">{holder.model}</Badge>}</span>}</td>
+                <td>{holder === undefined ? <span className={css.dim}>—</span> : <span className={css.line}><PersonAvatar id={holder.id} kind={holder.kind} name={holder.name} avatar={holder.avatar} online={holder.kind === 'human' && holderState === 'online'} activity={holder.kind === 'agent' ? agentActivityOf(holderState, holder) : undefined} size={20} /><span className={css.name}>{holder.name}</span>{holder.kind === 'agent' && holder.model !== undefined && <Badge v="outline">{holder.model}</Badge>}</span>}</td>
                 <td>{holder === undefined ? <Badge v="outline">{t('vacant')}</Badge> : <Badge dot={holder.kind === 'human' ? 'success' : holderState === 'waiting' || holderState === 'blocked' ? 'warning' : 'neutral'} v={holder.kind === 'human' ? 'success' : holderState === 'waiting' || holderState === 'blocked' ? 'warning' : undefined}>{stateLabel(t, holderState, holder) || t('state.online')}</Badge>}</td>
-                <td>{owner === undefined ? null : <span className={css.line}><Avatar kind="human" name={owner.name} size={20} />{owner.name}</span>}</td>
+                <td>{owner === undefined ? null : <span className={css.line}><PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} size={20} />{owner.name}</span>}</td>
                 <td style={{ textAlign: 'right' }} onClick={(e) => { e.stopPropagation() }}>
                   <span className={css.rowAct}>
-                    {holder === undefined && <AssignMenu t={t} options={people.filter(item => item.status !== 'retired' && item.roleId === undefined && item.title === undefined).map(item => ({ id: item.id, person: item, text: item.name }))} onPick={(id) => { onAssign(role.id, id) }} />}
+                    {holder === undefined && <AssignPersonPicker t={t} candidates={people.filter(item => item.status !== 'retired' && item.roleId === undefined && item.title === undefined)} onPick={(id) => { onAssign(role.id, id) }} />}
                     <IconButton icon={PencilIcon} size="xs" label={t('role.edit')} onClick={() => { onEditRole(role) }} />
                   </span>
                 </td>
@@ -352,7 +544,15 @@ function Roster({ t, people, teams, roles, filters, onOpen, onPauseAgents, onRet
                     <input type="checkbox" aria-label={t('roster.select', { name: item.name })} checked={selected.has(item.id)} onChange={() => { toggleAgent(item.id) }} />
                   )}
                   <button type="button" className={`${css.line} ${css.grow}`} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit', font: 'inherit' }} onClick={() => { onOpen(item.id) }}>
-                    {item.kind === 'agent' ? <AgentAvatar agentId={item.id} name={item.name} size={28} /> : <Avatar kind="human" name={item.name} size={28} state={avatarState(itemState)} />}
+                    <PersonAvatar
+                      id={item.id}
+                      kind={item.kind}
+                      name={item.name}
+                      avatar={item.avatar}
+                      online={item.kind === 'human' && itemState === 'online'}
+                      activity={item.kind === 'agent' ? agentActivityOf(itemState, item) : undefined}
+                      size={28}
+                    />
                     <span className={`${css.name} ${css.trunc}`} style={{ width: 150 }}>{item.name}</span>
                     <span className={`${css.sub} ${css.grow} ${css.trunc}`}>{item.title ?? (role === undefined ? <span className={css.dim}>{item.status === 'invited' ? t('invited.roster') : t('role.none')}</span> : `${role.name} · ${team?.name ?? ''}`)}</span>
                     {item.kind === 'agent' && item.model !== undefined && <Badge v="outline">{item.model}</Badge>}
@@ -371,7 +571,7 @@ function Roster({ t, people, teams, roles, filters, onOpen, onPauseAgents, onRet
             {retired.map(item => (
               <div key={item.id} className={css.lrow} style={{ opacity: 0.85 }}>
                 <button type="button" className={`${css.line} ${css.grow}`} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit', font: 'inherit' }} onClick={() => { onOpen(item.id) }}>
-                  {item.kind === 'agent' ? <AgentAvatar agentId={item.id} name={item.name} size={28} /> : <Avatar kind="human" name={item.name} size={28} />}
+                  <PersonAvatar id={item.id} kind={item.kind} name={item.name} avatar={item.avatar} size={28} />
                   <span className={`${css.name} ${css.trunc}`} style={{ width: 150 }}>{item.name}</span>
                   <span className={`${css.dim} ${css.grow}`}>{t('retired.note')}</span>
                 </button>
@@ -404,8 +604,9 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   const model = useModel(state => state)
   const [view, setView] = useState<View>('chart')
   const [filters, setFilters] = useState<Filters>({ team: 'all', kind: 'all', q: '' })
-  const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | 'teams' | null>(null)
+  const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | null>(null)
   const [roleDefaultTeam, setRoleDefaultTeam] = useState<string | undefined>()
+  const [editTeam, setEditTeam] = useState<TeamEntity | null>(null)
   const [editRole, setEditRole] = useState<RoleEntity | null>(null)
   const [retireTarget, setRetireTarget] = useState<PersonEntity | null>(null)
   const [restoreTarget, setRestoreTarget] = useState<PersonEntity | null>(null)
@@ -450,6 +651,8 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
     onAssign: assign,
     onOpen: handleOpen,
     onAddRole: (teamId) => { setRoleDefaultTeam(teamId); setCreating('role') },
+    onCreateTeam: () => { setCreating('team') },
+    onEditTeam: setEditTeam,
     onEditRole: setEditRole,
     onPauseAgents: pauseAgents,
     onRetireAgent: setRetireTarget,
@@ -459,6 +662,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   const items = [
     { id: 'chart' as const, label: t('view.chart'), icon: IconNetworkOutlineRegular },
     { id: 'graph' as const, label: t('view.graph'), icon: IconBranchOutlineRegular },
+    { id: 'teams' as const, label: t('view.teams'), icon: TeamsIcon },
     { id: 'roles' as const, label: t('view.roles'), icon: IconListPenOutlineRegular },
     { id: 'roster' as const, label: t('view.roster'), icon: IconUsersOutlineRegular },
     { id: 'activity' as const, label: t('view.activity'), icon: IconClockOutlineRegular },
@@ -481,6 +685,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   else if (view === 'activity') body = <Activity t={t} commands={commands} people={people} locale={locale} openInbox={openInbox} onNotice={report} />
   else if (none) body = <EmptyState icon={IconSearchOutlineRegular} title={t('nomatch.title')} desc={t('nomatch.desc')} action={<Button onClick={clear}>{t('clear.filters')}</Button>} />
   else if (view === 'graph') body = <GraphView t={t} workspace={t('graph.space')} people={active} roles={roles} teams={teams} selected={peekId} onOpen={handleOpen} dim={dimGraphNode} />
+  else if (view === 'teams') body = <TeamsView {...lists} />
   else body = view === 'chart' ? <Chart {...lists} /> : view === 'roles' ? <Roles {...lists} /> : <Roster {...lists} />
   const dispatchOrgSwarm = (): void => {
     const detail = {
@@ -499,10 +704,11 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
     <div className={css.headActions}>
       <Button v="secondary" icon={IconNetworkOutlineRegular} onClick={dispatchOrgSwarm}>{t('swarm.launch')}</Button>
       <Dropdown align="end" width={208} label={t('new')} trigger={p => <Button v="primary" icon={IconPlusOutlineRegular} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('new')}<I icon={IconChevronDownOutlineRegular} size={12} /></Button>}>
-        {close => (<>
-          {(['agent', 'role', 'team', 'invite'] as const).map(entry => <button key={entry} type="button" className={css.menuItem} role="menuitem" onClick={() => { setRoleDefaultTeam(undefined); setCreating(entry); close() }}>{t(`new.${entry}`)}</button>)}
-          <button type="button" className={css.menuItem} role="menuitem" onClick={() => { setCreating('teams'); close() }}>{t('manage.teams')}</button>
-        </>)}
+        {close => (
+          <>
+            {(['agent', 'role', 'team', 'invite'] as const).map(entry => <button key={entry} type="button" className={css.menuItem} role="menuitem" onClick={() => { setRoleDefaultTeam(undefined); setCreating(entry); close() }}>{t(`new.${entry}`)}</button>)}
+          </>
+        )}
       </Dropdown>
     </div>
   )
@@ -558,10 +764,10 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
         onDone={(outcome, name) => { report(outcome, t(`${creating}.created`, { name })) }} />}
       {creating === 'invite' && <InviteDialog t={t} known={new Set(people.flatMap(item => item.email === undefined ? [] : [item.email.toLowerCase()]))} commands={commands} onClose={() => { setCreating(null) }}
         onDone={(outcome) => { report(outcome, t('invite.created')) }} />}
-      {creating === 'teams' && <TeamsDialog t={t} teams={teams} people={active} commands={commands} onClose={() => { setCreating(null) }} onDone={report} />}
+      {editTeam !== null && <TeamEditDialog t={t} team={editTeam} teams={teams} roles={roles} people={active} commands={commands} onClose={() => { setEditTeam(null) }} onDone={report} />}
       {editRole !== null && <RoleDialog t={t} role={editRole} teams={teams} roles={roles} commands={commands} onClose={() => { setEditRole(null) }} onDone={report} />}
       {retireTarget !== null && <RetireDialog t={t} agent={retireTarget} receivers={people.filter(row => row.status === 'active' && row.id !== retireTarget.id)} commands={commands} onClose={() => { setRetireTarget(null) }} onDone={(outcome, name) => { report(outcome, t('retired.done', { name })) }} />}
-      {restoreTarget !== null && <RestoreDialog t={t} agent={restoreTarget} commands={commands} onClose={() => { setRestoreTarget(null) }} onDone={(outcome, name) => { report(outcome, t('restored.done', { name })) }} />}
+      {restoreTarget !== null && <RestoreDialog t={t} agent={restoreTarget} defaultAutonomy={model.defaultAutonomy} commands={commands} onClose={() => { setRestoreTarget(null) }} onDone={(outcome, name) => { report(outcome, t('restored.done', { name })) }} />}
       {purgeTarget !== null && <PurgeDialog t={t} agent={purgeTarget} commands={commands} onClose={() => { setPurgeTarget(null) }} onDone={(outcome, name) => { report(outcome, t('forever.done', { name })) }} />}
       <PeopleOutcomeToast notice={notice} t={t} onReport={report} onDone={() => { setNotice(null) }} />
     </PageFrame>

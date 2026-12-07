@@ -1,10 +1,11 @@
 /** Topology & Crew Affect-UI views: Agent Crew, Agent Fleet, Agent Graph, Agent Org Chart, and Agent Tree. */
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
-import type { SwarmAgentNode, SwarmViewModel } from '../swarm-data.ts'
+import type { SwarmAgentNode } from '../swarm-data.ts'
+import { useVirtualWindow } from '../virtual-window.ts'
 import { formatCubicBezier, formatHumanDuration, type SwarmViewProps } from './LiveFlowViews.tsx'
 import css from '../SwarmWorkbench.module.css'
 
@@ -162,23 +163,6 @@ function statusDotClass(agent: SwarmAgentNode): string {
   }
 }
 
-function lastHandoffFor(model: SwarmViewModel, agent: SwarmAgentNode): string | undefined {
-  for (let i = model.handoffs.length - 1; i >= 0; i -= 1) {
-    const ho = model.handoffs[i]
-    if (
-      ho !== undefined && (
-        ho.toAgent === agent.name
-        || ho.toAgent === agent.displayName
-        || ho.fromAgent === agent.name
-        || ho.fromAgent === agent.displayName
-      )
-    ) {
-      return ho.packet.objective
-    }
-  }
-  return undefined
-}
-
 /**
  * View 3: Agent Crew — top-down live card tree (Lead Org Agent centered on top, Org teammates
  * side-by-side below joined by 1.25px orthogonal SVG pipes with traveling pulse dots),
@@ -189,10 +173,18 @@ function lastHandoffFor(model: SwarmViewModel, agent: SwarmAgentNode): string | 
 export function AgentCrewView({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
   const lead = model.agents.find(a => a.role === 'lead') ?? model.agents[0]
   const teammates = lead === undefined ? [] : model.agents.filter(a => a.id !== lead.id)
+  const lastHandoffByName = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const ho of model.handoffs) {
+      map.set(ho.toAgent, ho.packet.objective)
+      map.set(ho.fromAgent, ho.packet.objective)
+    }
+    return map
+  }, [model.handoffs])
 
   const renderCrewCard = (agent: SwarmAgentNode) => {
     const fillPct = Math.round(agent.contextFillRatio * 100)
-    const handoffText = lastHandoffFor(model, agent)
+    const handoffText = lastHandoffByName.get(agent.name) ?? lastHandoffByName.get(agent.displayName)
     const activityText = agent.assignedTasks[0]?.subject
       ?? agent.waitingHumanGate?.humanPrompt
       ?? agent.waitingItems[0]?.title
@@ -363,10 +355,21 @@ export function AgentFleetView({ model, t, onOpenAgent, onConfigureAgent, onAdop
   const visible = focusActive ? model.agents.filter(a => a.status === 'running') : model.agents
   const selected = model.agents.find(a => a.id === selectedId) ?? visible[0] ?? model.agents[0]
 
-  const selectedSpans = selected === undefined
-    ? []
-    : model.spans.filter(span =>
-      span.agentId === selected.id || span.agentName === selected.name || span.agentName === selected.displayName)
+  const selectedSpans = useMemo(
+    () => selected === undefined
+      ? []
+      : model.spans.filter(span =>
+        span.agentId === selected.id || span.agentName === selected.name || span.agentName === selected.displayName),
+    [selected, model.spans],
+  )
+  const spansVirtual = useVirtualWindow({
+    count: selectedSpans.length,
+    itemHeight: 42,
+    overscan: 8,
+    maxViewportHeight: 360,
+    threshold: 50,
+  })
+  const visibleSelectedSpans = selectedSpans.slice(spansVirtual.startIndex, spansVirtual.endIndex)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-swarm-view="fleet">
@@ -490,14 +493,23 @@ export function AgentFleetView({ model, t, onOpenAgent, onConfigureAgent, onAdop
                     </div>
                   )
                 })}
-                {selectedSpans.map(span => (
-                  <div key={span.id} className={css.queueTaskCard}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                      <span className={css.mono}>{span.label}</span>
-                      <span className={css.mono}>{formatHumanDuration(span.durationMs ?? 0, t)}</span>
+                <div
+                  ref={spansVirtual.containerRef}
+                  onScroll={spansVirtual.onScroll}
+                  style={spansVirtual.containerStyle}
+                  className={spansVirtual.virtualized ? css.virtualScrollBox : undefined}
+                >
+                  {spansVirtual.topSpacerHeight > 0 && <div style={{ height: `${spansVirtual.topSpacerHeight}px` }} aria-hidden="true" />}
+                  {visibleSelectedSpans.map(span => (
+                    <div key={span.id} className={css.queueTaskCard}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                        <span className={css.mono}>{span.label}</span>
+                        <span className={css.mono}>{formatHumanDuration(span.durationMs ?? 0, t)}</span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                  {spansVirtual.bottomSpacerHeight > 0 && <div style={{ height: `${spansVirtual.bottomSpacerHeight}px` }} aria-hidden="true" />}
+                </div>
                 {selected.assignedTasks.length === 0 && selectedSpans.length === 0 && (
                   <span className={css.muted}>{t('empty')}</span>
                 )}
@@ -571,10 +583,27 @@ function sameGraphLayout(prev: MeasuredGraphLayout | null, next: MeasuredGraphLa
  */
 export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
+  const nodeRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const toolRefs = useRef<Map<string, HTMLElement>>(new Map())
   const [layout, setLayout] = useState<MeasuredGraphLayout | null>(null)
-  const lead = model.agents.find(a => a.role === 'lead') ?? model.agents[0]
-  const others = lead === undefined ? [] : model.agents.filter(a => a.id !== lead.id)
-  const toolLabels = [...new Set(model.agents.flatMap(a => a.tools.map(tool => tool.label)))].slice(0, 6)
+  const lead = useMemo(() => model.agents.find(a => a.role === 'lead') ?? model.agents[0], [model.agents])
+  const others = useMemo(
+    () => lead === undefined ? [] : model.agents.filter(a => a.id !== lead.id),
+    [lead, model.agents],
+  )
+  const toolLabels = useMemo(
+    () => [...new Set(model.agents.flatMap(a => a.tools.map(tool => tool.label)))].slice(0, 6),
+    [model.agents],
+  )
+
+  const bindNodeRef = useCallback((key: string) => (el: HTMLElement | null) => {
+    if (el === null) nodeRefs.current.delete(key)
+    else nodeRefs.current.set(key, el)
+  }, [])
+  const bindToolRef = useCallback((label: string) => (el: HTMLElement | null) => {
+    if (el === null) toolRefs.current.delete(label)
+    else toolRefs.current.set(label, el)
+  }, [])
 
   const layoutKey = [
     model.owners.map(o => o.id).join(','),
@@ -594,7 +623,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
         return
       }
 
-      const relRect = (el: Element) => {
+      const relRect = (el: HTMLElement) => {
         const r = el.getBoundingClientRect()
         return {
           left: r.left - stageRect.left,
@@ -606,23 +635,37 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
         }
       }
 
-      const nodeEls = [...stage.querySelectorAll('[data-graph-node]')]
-      const toolEls = [...stage.querySelectorAll('[data-graph-tool]')]
-      const allRects = [...nodeEls, ...toolEls].map(relRect)
-      if (allRects.length === 0) {
-        setLayout(prev => (prev === null ? prev : null))
-        return
-      }
-
+      // Single batched read pass from ref maps — zero querySelectorAll scans and each element measured once.
+      const byNode = new Map<string, ReturnType<typeof relRect>>()
+      const byTool = new Map<string, ReturnType<typeof relRect>>()
       let minX = Number.POSITIVE_INFINITY
       let maxX = Number.NEGATIVE_INFINITY
       let minY = Number.POSITIVE_INFINITY
       let maxY = Number.NEGATIVE_INFINITY
-      for (const r of allRects) {
+      let rectCount = 0
+
+      const trackBounds = (r: ReturnType<typeof relRect>): void => {
+        rectCount += 1
         if (r.left < minX) minX = r.left
         if (r.right > maxX) maxX = r.right
         if (r.top < minY) minY = r.top
         if (r.bottom > maxY) maxY = r.bottom
+      }
+
+      for (const [key, el] of nodeRefs.current) {
+        const r = relRect(el)
+        byNode.set(key, r)
+        trackBounds(r)
+      }
+      for (const [label, el] of toolRefs.current) {
+        const r = relRect(el)
+        byTool.set(label, r)
+        trackBounds(r)
+      }
+
+      if (rectCount === 0) {
+        setLayout(prev => (prev === null ? prev : null))
+        return
       }
 
       const cx = (minX + maxX) / 2
@@ -631,17 +674,6 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
       const ryOuter = Math.max(44, (maxY - minY) / 2 + 16)
       const rxInner = Math.max(36, rxOuter * 0.62)
       const ryInner = Math.max(26, ryOuter * 0.62)
-
-      const byNode = new Map<string, ReturnType<typeof relRect>>()
-      for (const el of nodeEls) {
-        const key = el.getAttribute('data-graph-node')
-        if (key !== null) byNode.set(key, relRect(el))
-      }
-      const byTool = new Map<string, ReturnType<typeof relRect>>()
-      for (const el of toolEls) {
-        const key = el.getAttribute('data-graph-tool')
-        if (key !== null) byTool.set(key, relRect(el))
-      }
 
       const edges: MeasuredGraphEdge[] = []
       const leadRect = lead === undefined ? undefined : byNode.get(`agent:${lead.id}`)
@@ -704,9 +736,24 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
 
     measure()
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
+    let rafId: number | null = null
+    const scheduleMeasure = (): void => {
+      if (rafId !== null) return
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(() => {
+          rafId = null
+          measure()
+        })
+      } else {
+        measure()
+      }
+    }
+    const observer = new ResizeObserver(scheduleMeasure)
     observer.observe(stage)
-    return () => { observer.disconnect() }
+    return () => {
+      observer.disconnect()
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
+    }
   }, [layoutKey])
 
   return (
@@ -757,7 +804,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
           {model.owners.length > 0 && (
             <div className={css.orbitRow}>
               {model.owners.map(owner => (
-                <div key={owner.id} data-graph-node={`owner:${owner.id}`} className={css.graphPillNode}>
+                <div key={owner.id} ref={bindNodeRef(`owner:${owner.id}`)} data-graph-node={`owner:${owner.id}`} className={css.graphPillNode}>
                   <lab.Avatar kind="human" name={owner.name} size={22} state="online" />
                   <span>{owner.name}</span>
                   {owner.title !== undefined && <span className={css.muted}>· {owner.title}</span>}
@@ -770,6 +817,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
             <div className={css.orbitRow}>
               <button
                 type="button"
+                ref={bindNodeRef(`agent:${lead.id}`)}
                 data-graph-node={`agent:${lead.id}`}
                 className={lead.waitingItems.length > 0 || lead.waitingHumanGate !== undefined ? `${css.graphPillNode} ${css.graphPillWaiting}` : css.graphPillNode}
                 onClick={() => { if (onOpenAgent !== undefined && !model.isPreview) onOpenAgent(lead) }}
@@ -789,6 +837,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
                 <button
                   key={agent.id}
                   type="button"
+                  ref={bindNodeRef(`agent:${agent.id}`)}
                   data-graph-node={`agent:${agent.id}`}
                   className={agent.waitingItems.length > 0 || agent.waitingHumanGate !== undefined ? `${css.graphPillNode} ${css.graphPillWaiting}` : css.graphPillNode}
                   onClick={() => { if (onOpenAgent !== undefined && !model.isPreview) onOpenAgent(agent) }}
@@ -810,7 +859,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
           {toolLabels.length > 0 && (
             <div className={css.orbitRow}>
               {toolLabels.map(label => (
-                <span key={label} data-graph-tool={label} className={`${css.pill} ${css.pillTeal}`}>
+                <span key={label} ref={bindToolRef(label)} data-graph-tool={label} className={`${css.pill} ${css.pillTeal}`}>
                   <span className={`${css.statusDot} ${css.statusDotTeal}`} />
                   <span className={css.mono}>{label}</span>
                 </span>

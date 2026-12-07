@@ -122,7 +122,21 @@ async function compileNative(spec: NativeBuildSpec, signal: AbortSignal, executa
 export async function prepareNativeExecutable(spec: NativeBuildSpec): Promise<string> {
   if (await isSourcePackage(spec.packageRoot)) return buildNativeExecutable(spec)
   const executable = nativeExecutablePath(spec.packageRoot, spec.architecture)
-  await access(executable, constants.X_OK)
+  try {
+    await access(executable, constants.X_OK)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'EACCES') {
+      throw Object.assign(
+        new Error(
+          `Computer Use macOS native helper is missing or not executable at ${executable}. Build it with "pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native" on macOS or configure helperPath.`,
+          { cause: error },
+        ),
+        { code },
+      )
+    }
+    throw error
+  }
   spec.signal.throwIfAborted()
   return executable
 }

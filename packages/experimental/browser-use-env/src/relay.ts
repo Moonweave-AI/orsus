@@ -115,18 +115,34 @@ export class Relays {
     return new Promise((resolve, reject) => {
       const socket = this.open(signal)
       const fail = (error: Error): void => { socket.destroy(); reject(error) }
-      const request = httpRequest({ createConnection: () => socket, host: LOOPBACK_HOST, port: this.port, path, method: 'GET', signal }, (response) => {
+      // Keep `agent: undefined` with `createConnection` and `connection: close`: Node's ClientRequest bypasses
+      // `http.globalAgent` only when `agent` is unset (whereas `agent: false` instantiates a fresh `Agent` that
+      // ignores `options.createConnection` and skips the relay socket).
+      const request = httpRequest({
+        agent: undefined,
+        createConnection: () => socket,
+        host: LOOPBACK_HOST,
+        port: this.port,
+        path,
+        method: 'GET',
+        headers: { connection: 'close' },
+        signal,
+      }, (response) => {
         const chunks: Buffer[] = []
         response.on('error', fail)
         response.on('data', (chunk: Buffer) => { chunks.push(chunk) })
         response.on('end', () => {
           socket.destroy()
+          const bodyText = Buffer.concat(chunks).toString('utf8')
           if (response.statusCode !== 200) {
-            reject(new Error(`browser answered HTTP ${String(response.statusCode)} for ${path}`))
+            const snippet = bodyText.trim().slice(0, 300)
+            reject(new Error(snippet === ''
+              ? `browser answered HTTP ${String(response.statusCode)} for ${path}`
+              : `browser answered HTTP ${String(response.statusCode)} for ${path}: ${snippet}`))
             return
           }
           try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+            resolve(JSON.parse(bodyText))
           } catch (error) {
             reject(new Error(`browser answered ${path} with invalid JSON`, { cause: error }))
           }

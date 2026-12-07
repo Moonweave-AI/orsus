@@ -14,7 +14,11 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
   const effects: unknown[] = []
   const registered: { slot: string; key?: unknown; id?: unknown; label?: (() => string) | undefined; component: unknown; inject?: (() => unknown) | undefined }[] = []
   const peeks = new Map<string, { crumbs: (id: string) => { getSnapshot: () => readonly { label: string }[]; set: (value: readonly { label: string }[]) => void }; expand: () => void }>()
-  const views: Record<string, { byId: Map<string, { name: string }> }> = { role: { byId: new Map([['r1', { name: 'Designer' }]]) }, person: { byId: new Map([['p1', { name: 'Ming' }]]) } }
+  const views: Record<string, { byId: Map<string, { name: string }> }> = {
+    role: { byId: new Map([['r1', { name: 'Designer' }]]) },
+    person: { byId: new Map([['p1', { name: 'Ming' }]]) },
+    team: { byId: new Map([['t1', { name: 'Product' }]]) },
+  }
   const snapshot = { revision: 1, signal: signal ?? undefined }
   const access = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
   const store = { load: vi.fn(async () => undefined), view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined }
@@ -41,7 +45,7 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
     locale: { register: vi.fn(() => () => undefined), bind: () => (key: string) => key, subscribe: (fn: () => void) => { labels.push('s'); fn(); return () => undefined } },
     workspaceStore: store,
     uiSpaceMemberAccess: access,
-    sidePeek: { open: vi.fn(), register: (kind: unknown, spec: never) => { peeks.set(String(kind), spec); return () => undefined } },
+    sidePeek: { open: vi.fn(), close: vi.fn(), register: (kind: unknown, spec: never) => { peeks.set(String(kind), spec); return () => undefined } },
     breadcrumbs: { register: vi.fn(() => () => undefined) },
     slots: {
       inject: (_slot: string, fn: () => unknown) => { fn() },
@@ -80,12 +84,25 @@ describe('client entry', () => {
     expect(first.getSnapshot().map(crumb => crumb.label)).toEqual(['title', 'Ming'])
     expect(peek.crumbs('p1')).toBe(first)
     expect(peek.crumbs('role:r1').getSnapshot()[1]!.label).toBe('Designer')
+    expect(peek.crumbs('team:t1').getSnapshot()[1]!.label).toBe('Product')
     expect(peek.crumbs('missing').getSnapshot()[1]!.label).toBe('missing')
     peek.expand()
     const Icon = registered[2]!.component as (props: { size: number }) => ReactNode
     render(<Icon size={16} />)
     for (const dispose of effects) if (typeof dispose === 'function') (dispose as () => void)()
     applyHost()
+  })
+
+  it('delegates openMessages(personId) to uiCommsOpenDm when available and closes sidePeek', () => {
+    const base = fakeContext()
+    const openDm = vi.fn()
+    const withDm = { ...base.ctx, get: (service: string) => service === 'uiCommsOpenDm' ? openDm : base.ctx.get(service) }
+    apply(withDm as never)
+    const injected = base.registered[1]!.inject!() as { openMessages: (personId?: string) => void }
+    injected.openMessages('scout')
+    expect(base.ctx.sidePeek.close).toHaveBeenCalledOnce()
+    expect(openDm).toHaveBeenCalledWith('scout')
+    expect(base.selectPanel).not.toHaveBeenCalledWith('comms-messages')
   })
 
   it('opens model settings through the settings navigation, or the settings panel without it', () => {

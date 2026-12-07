@@ -27,6 +27,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-entity-ref": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",

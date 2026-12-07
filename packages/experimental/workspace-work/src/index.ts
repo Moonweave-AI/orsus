@@ -15,7 +15,7 @@ import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweav
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
-import { registerProjects } from './projects.ts'
+import { registerProjects, syncProjectsFromObjectiveChange, type ObjectiveSyncChange, type ObjectivesSyncPort } from './projects.ts'
 import {
   buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
   registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
@@ -26,8 +26,14 @@ import { registerTasks, syncTaskSubtasksFromWave } from './tasks.ts'
 import { dayOf } from './ids.ts'
 
 export * from './schema.ts'
-export { PROJECT_KIND, registerProjects } from './projects.ts'
-export { TASK_KIND, mergeWaveCompletedSteps, registerTasks, syncTaskSubtasksFromWave, type TaskSubtask } from './tasks.ts'
+export {
+  PROJECT_KIND, projectTaskCounts, registerProjects, syncProjectsFromObjectiveChange,
+  type ObjectiveSyncChange, type ObjectiveSyncRecord, type ObjectivesSyncPort, type ProjectTaskCounts,
+} from './projects.ts'
+export {
+  TASK_KIND, isActiveWorkTask, mergeWaveCompletedSteps, registerTasks, syncTaskSubtasksFromWave,
+  type TaskSubtask, type WorkTaskActivityFields,
+} from './tasks.ts'
 export { MILESTONE_KIND, VIEW_KIND, BLOCK_ENTITY_KIND, registerMilestones, registerViews, registerBlocks } from './planning.ts'
 export {
   RUN_KIND, buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
@@ -617,13 +623,22 @@ export async function apply(ctx: Context): Promise<void> {
       ctx.logger.warn(`workspace-work: wave subtask sync failed for session ${sessionId}: ${String(error)}`)
     })
   }
+  const enqueueObjectiveProjectSync = (change: ObjectiveSyncChange, objectives: ObjectivesSyncPort): void => {
+    if (closed) return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      await syncProjectsFromObjectiveChange(ctx.workspaceDomain, domain, change, objectives)
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: objective project sync failed: ${String(error)}`)
+    })
+  }
   const bus = ctx as Context & WorkSessionEventBus
   ctx.effect(function* () {
     yield () => {
       closed = true
       return settleQueue.then(() => domain.close())
     }
-    yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()))
+    yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()), () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'))
     yield registerTasks(ctx.workspaceDomain, domain, now)
     yield registerMilestones(ctx.workspaceDomain, domain)
     yield registerViews(ctx.workspaceDomain, domain)
@@ -665,6 +680,14 @@ export async function apply(ctx: Context): Promise<void> {
       enqueueSettle(session.id, 'stopped')
     })
   }, 'workspace-work')
+  ctx.inject(['objectives'], (scope) => {
+    const objectives = readOptionalObject<ObjectivesSyncPort>(scope, 'objectives')
+    if (objectives === undefined || typeof objectives.onChange !== 'function') return
+    const onChange = objectives.onChange
+    scope.effect(() => onChange.call(objectives, (change) => {
+      enqueueObjectiveProjectSync(change, objectives)
+    }), 'workspace-work: objective-project-sync')
+  })
   ctx.inject(['collabCoordinator'], (scope) => {
     const coordinator = readOptionalObject<Partial<CollabCoordinatorService>>(scope, 'collabCoordinator')
     if (coordinator === undefined || typeof coordinator.onWaveChange !== 'function') return

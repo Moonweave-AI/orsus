@@ -1,7 +1,7 @@
 /** Lab avatars: hue-derived human initials, agent faces, presence dots and stacks. */
 import type { CSSProperties } from 'react'
 import { Bot } from './Bot.tsx'
-import { useAgentLook } from './shared/Agent.tsx'
+import { AgentAvatar, useAgentLook, type Activity } from './shared/Agent.tsx'
 import { cx } from './cx.ts'
 import css from './lab.module.css'
 
@@ -79,18 +79,116 @@ export function Avatar({ kind = 'human', agentId, avatar, name, size = 24, state
   )
 }
 
+/** Props of {@link PersonAvatar}. */
+export interface PersonAvatarProps {
+  /** Optional person or agent id; agents resolve persisted looks from `lookStore` via `useAgentLook(id)`. */
+  readonly id?: string | undefined
+  /** Display name (used for human initials/hue and agent fallback look). */
+  readonly name: string
+  /** Entity kind: `'agent'` delegates to {@link AgentAvatar}, `'human'` renders an initials avatar (default `'human'`). */
+  readonly kind?: 'human' | 'agent' | undefined
+  /** Optional persisted agent avatar specification (`"<shape>:<color>"`); honored before `lookStore`. */
+  readonly avatar?: string | undefined
+  /** Edge length in px (default `24`). */
+  readonly size?: number | undefined
+  /** Whether to show an online presence dot (default `false`). */
+  readonly online?: boolean | undefined
+  /** Optional explicit agent activity state forwarded to {@link AgentAvatar}. */
+  readonly activity?: Activity | undefined
+  /** Mount the animated agent renderer when active (default `false` for dense lists). */
+  readonly live?: boolean | undefined
+  /** Color of the ring that separates the presence dot from the surface behind. */
+  readonly ring?: string | undefined
+  /** Caller-localized word for the human presence state, appended to the accessible name. */
+  readonly stateLabel?: string | undefined
+}
+
 /**
- * Render overlapping avatars with a "+N" overflow badge.
+ * Canonical avatar primitive for humans and agents across every product surface.
+ * When `kind === 'agent'`, delegates to {@link AgentAvatar}, honoring explicit `avatar` first and then `lookStore` via `useAgentLook(id)`.
+ * @param props - person id, display name, kind, explicit avatar override, size, and online/activity flags.
+ * @returns the rendered human or agent avatar.
+ */
+export function PersonAvatar({
+  id,
+  name,
+  kind = 'human',
+  avatar,
+  size = 24,
+  online = false,
+  activity,
+  live = false,
+  ring,
+  stateLabel,
+}: PersonAvatarProps) {
+  if (kind === 'agent') {
+    return (
+      <AgentAvatar
+        agentId={id ?? ''}
+        name={name}
+        {...(avatar === undefined ? {} : { avatar })}
+        size={size}
+        live={live}
+        presence={online || activity !== undefined}
+        {...(online ? { online: true } : {})}
+        {...(activity === undefined ? {} : { activity })}
+      />
+    )
+  }
+  return (
+    <Avatar
+      kind="human"
+      name={name}
+      size={size}
+      state={online ? 'online' : 'none'}
+      {...(ring === undefined ? {} : { ring })}
+      {...(stateLabel === undefined ? {} : { stateLabel })}
+    />
+  )
+}
+
+/** One person item rendered inside {@link AvatarStack}. */
+export interface AvatarStackPerson {
+  /** Optional stable person or agent identifier. */
+  readonly id?: string | undefined
+  /** Display name. */
+  readonly name: string
+  /** Person kind (`'human'` or `'agent'`). */
+  readonly kind?: 'human' | 'agent' | undefined
+  /** Optional persisted agent avatar specification (`"<shape>:<color>"`). */
+  readonly avatar?: string | undefined
+  /** Optional online presence indicator. */
+  readonly online?: boolean | undefined
+}
+
+/**
+ * Render overlapping human and agent avatars with a "+N" overflow badge.
  * @param props.people - people to show, in order.
  * @param props.max - how many avatars show before the overflow badge.
  * @param props.size - avatar edge in px.
  * @returns the stack element.
  */
-export function AvatarStack({ people, max = 3, size = 20 }: { people: readonly { name: string; kind?: 'human' | 'agent' | undefined }[]; max?: number | undefined; size?: number | undefined }) {
+export function AvatarStack({
+  people,
+  max = 3,
+  size = 20,
+}: {
+  people: readonly AvatarStackPerson[]
+  max?: number | undefined
+  size?: number | undefined
+}) {
   return (
     <span className={css.avStack}>
-      {people.slice(0, max).map(person => (
-        <Avatar key={person.name} name={person.name} size={size} {...(person.kind === undefined ? {} : { kind: person.kind })} />
+      {people.slice(0, max).map((person, index) => (
+        <PersonAvatar
+          key={person.id ?? `${person.name}-${index}`}
+          id={person.id}
+          name={person.name}
+          size={size}
+          {...(person.kind === undefined ? {} : { kind: person.kind })}
+          {...(person.avatar === undefined ? {} : { avatar: person.avatar })}
+          {...(person.online === undefined ? {} : { online: person.online })}
+        />
       ))}
       {people.length > max && <span className={cx(css.badge)} style={{ marginLeft: 4 }}>+{people.length - max}</span>}
     </span>

@@ -6,7 +6,7 @@ import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   ConversationNode, ConversationSnapshot, RunningToolCall, ToolResultNode,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
-import type { SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import { formatReadableSessionTitle, type SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
@@ -246,10 +246,11 @@ function deriveLineageBranches(
       matches.push(summary)
     }
   }
+  const safeFallback = formatReadableSessionTitle(fallbackTitle, fallbackTitle)
   if (!matches.some(item => item.id === sessionId)) {
     return [{
       id: sessionId,
-      title: fallbackTitle,
+      title: safeFallback,
       isCurrent: true,
       isMain: true,
       updatedAt: 0,
@@ -262,7 +263,7 @@ function deriveLineageBranches(
   })
   return matches.map(item => ({
     id: item.id,
-    title: item.displayTitle || item.id,
+    title: formatReadableSessionTitle(item.displayTitle, safeFallback),
     isCurrent: item.id === sessionId,
     isMain: item.id === rootId,
     updatedAt: item.updatedAt,
@@ -444,7 +445,11 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   const latestOutput = useMemo(() => deriveLatestOutput(chatLegacy), [chatLegacy])
   const permissionPreset = readPermissionPreset(permissionsRaw)
   const branches = useMemo(
-    () => deriveLineageBranches(sessionsById, sessionId, workSession?.title ?? t('current')),
+    () => deriveLineageBranches(
+      sessionsById,
+      sessionId,
+      formatReadableSessionTitle(workSession?.title, t('unnamedBranch')),
+    ),
     [sessionsById, sessionId, workSession?.title, t],
   )
   const branchCount = Math.max(1, branches.length)

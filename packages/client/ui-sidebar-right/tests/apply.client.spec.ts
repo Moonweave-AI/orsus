@@ -11,6 +11,9 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { WorkspaceSpaceScopeRegistry, type WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/src/client/space-scope.ts'
 import type { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { Shortcuts, ShortcutCommand } from '@moonweaveai/orsus-client-shortcuts/client'
@@ -510,5 +513,100 @@ describe('ui-sidebar-right apply', () => {
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
     expect(registered).toHaveLength(8)
+  })
+
+  it('isolates assistant sessions per Space, resets views on Space switch, uses Space defaultWorkspaceId, and reuses blanks', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const wsA = 'ws-space-a' as WorkspaceId
+    const wsB = 'ws-space-b' as WorkspaceId
+    const sessA = 'sess-space-a' as SessionId
+    const blankB = 'blank-space-b' as SessionId
+    const createdB = 'created-space-b' as SessionId
+    const workspacesList = createSnapshotStore<{ items: WorkspaceView[]; archivedSessionIds: SessionId[] }>({
+      items: [
+        { workspaceId: wsA, path: '/spaces/a', title: 'Space A', sessionIds: [sessA], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+        { workspaceId: wsB, path: '/spaces/b', title: 'Space B', sessionIds: [blankB], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+      ],
+      archivedSessionIds: [],
+    })
+    const sessionsList = createSnapshotStore<SessionListState>({
+      ids: [sessA, blankB],
+      byId: {
+        [sessA]: { id: sessA, title: 'Alpha thread', displayTitle: 'Alpha thread', cwd: '/spaces/a', running: false, blank: false, retainedBy: {}, updatedAt: 20 },
+        [blankB]: { id: blankB, displayTitle: '', cwd: '/spaces/b', running: false, blank: true, retainedBy: {}, updatedAt: 10 },
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+    const createSession = vi.fn(async () => createdB)
+    Object.assign(h.ctx.workspaces, { list: workspacesList })
+    Object.assign(h.ctx.sessions, { list: sessionsList, create: createSession })
+
+    const scopeRegistry = new WorkspaceSpaceScopeRegistry()
+    const spaceA: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-a',
+      primarySpaceId: 'space-a',
+      allowedWorkspaceIds: new Set([wsA]),
+      foreignWorkspaceIds: new Set([wsB]),
+      boundSessionIds: new Set([sessA]),
+      foreignSessionIds: new Set([blankB]),
+      defaultWorkspaceId: wsA,
+    }
+    const spaceB: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-b',
+      primarySpaceId: 'space-a',
+      allowedWorkspaceIds: new Set([wsB]),
+      foreignWorkspaceIds: new Set([wsA]),
+      boundSessionIds: new Set([blankB]),
+      foreignSessionIds: new Set([sessA]),
+      defaultWorkspaceId: wsB,
+    }
+    const scopeStore = createSnapshotStore<WorkspaceSpaceScope>(spaceA)
+    const unregisterScope = scopeRegistry.register('test', scopeStore)
+    onTestFinished(() => { unregisterScope() })
+    await h.fiber.dispose()
+    h.registered.length = 0
+    Object.assign(h.ctx.uiWorkspace, { spaceScope: scopeRegistry })
+    const reloaded = h.ctx.plugin({ inject: [...inject], apply })
+    await reloaded.await()
+    onTestFinished(async () => { await reloaded.dispose() })
+
+    const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
+    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+
+    // Open Space A's session in the assistant.
+    h.current.set({ key: sessA })
+    await h.ctx.sidebarRight.openAssistant(sessA)
+    expect(selected()).toBe(sessA)
+    expect(root.hooks.assistant.getSnapshot()).toEqual({ open: true, sessionId: sessA })
+
+    // Switching to Space B atomically clears Space A's assistant session and view selection.
+    scopeStore.set(spaceB)
+    expect(root.hooks.assistant.getSnapshot()).toEqual({ open: false })
+    expect(selected()).toBeUndefined()
+
+    // Foreign Space A session cannot be opened in Space B.
+    await h.ctx.sidebarRight.openAssistant(sessA)
+    expect(selected()).toBeUndefined()
+
+    // Opening assistant in Space B reuses Space B's existing blank without minting a duplicate.
+    await h.ctx.sidebarRight.openAssistant()
+    expect(selected()).toBe(blankB)
+    expect(createSession).not.toHaveBeenCalled()
+
+    // Removing the blank and resolving creates in Space B's defaultWorkspaceId (wsB), never wsA.
+    sessionsList.set({ ids: [sessA], byId: { [sessA]: sessionsList.getSnapshot().byId[sessA]! }, phase: 'ready', projectionsBySession: {} })
+    workspacesList.set({
+      items: [workspacesList.getSnapshot().items[0]!, { ...workspacesList.getSnapshot().items[1]!, sessionIds: [] }],
+      archivedSessionIds: [],
+    })
+    await expect(h.ctx.sidebarRight.resolveOrCreateSession()).resolves.toBe(createdB)
+    expect(createSession).toHaveBeenCalledExactlyOnceWith({ workspaceId: wsB })
+
+    // Switching back to Space A restores Space A's remembered assistant session cleanly.
+    scopeStore.set(spaceA)
+    expect(root.hooks.assistant.getSnapshot()).toMatchObject({ sessionId: sessA })
+    expect(selected()).toBe(sessA)
   })
 })

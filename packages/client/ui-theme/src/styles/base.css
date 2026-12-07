@@ -46,6 +46,7 @@
   --dsx-track-kpi: 0;
   --dsx-features: 'cv11', 'ss03';
   --dsx-features-num: 'cv11', 'ss03', 'tnum';
+  --dsh-font-scale: 1;
   --dsx-body-lh: var(--dsw-leading-14);
 
   /* Density: html[data-density] re-derives these. */
@@ -122,6 +123,31 @@ html[data-density='comfortable'],
 body {
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
+  /* Live root font-scale derivation: scaling --dsh-font-scale scales every type step and role across the app. */
+  --dsw-font-size-12: calc(12px * var(--dsh-font-scale, 1));
+  --dsw-font-size-13: calc(13px * var(--dsh-font-scale, 1));
+  --dsw-font-size-14: calc(14px * var(--dsh-font-scale, 1));
+  --dsw-font-size-16: calc(16px * var(--dsh-font-scale, 1));
+  --dsw-font-size-20: calc(20px * var(--dsh-font-scale, 1));
+  --dsw-font-size-24: calc(24px * var(--dsh-font-scale, 1));
+  --dsw-font-size-32: calc(32px * var(--dsh-font-scale, 1));
+  --dsw-leading-12: calc(16px * var(--dsh-font-scale, 1));
+  --dsw-leading-13: calc(20px * var(--dsh-font-scale, 1));
+  --dsw-leading-14: calc(22px * var(--dsh-font-scale, 1));
+  --dsw-leading-16: calc(24px * var(--dsh-font-scale, 1));
+  --dsw-leading-20: calc(28px * var(--dsh-font-scale, 1));
+  --dsw-leading-24: calc(32px * var(--dsh-font-scale, 1));
+  --dsw-leading-32: calc(40px * var(--dsh-font-scale, 1));
+  --dsx-body-lh: var(--dsw-leading-14);
+  /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
+  --dsh-message-flow-gap: 6px;
+  --dsh-message-response-gap: 12px;
+  --dsh-message-turn-gap: 16px;
+  --dsh-message-bubble-pad-y: 10px;
+  --dsh-message-bubble-pad-x: 16px;
+  --dsh-message-block-gap: 16px;
+  --dsh-message-actions-gap: 16px;
+  --dsh-message-avatar-size: 32px;
   /* Type roles: weight size/line-height family. Weights are 400/500/600 only. */
   --dsw-type-caption: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
   --dsw-type-caption-strong: var(--dsw-font-weight-semibold) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
@@ -132,7 +158,7 @@ body {
   --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
   --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-32)/var(--dsw-leading-32) var(--dsw-font-family);
-  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/18px var(--dsw-font-family-code);
+  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsh-font-scale, 1)) var(--dsw-font-family-code);
 
   /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
   --dsx-type-display: var(--dsw-type-display);
@@ -145,11 +171,13 @@ body {
   --dsx-type-meta: var(--dsw-type-caption);
   --dsx-type-meta-strong: var(--dsw-type-caption-strong);
   --dsx-type-micro: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
-  --dsx-type-kpi: var(--dsw-font-weight-semibold) 30px/36px var(--dsw-font-family);
-  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) 40px/44px var(--dsw-font-family);
+  --dsx-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsh-font-scale, 1))/calc(36px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
+  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) calc(40px * var(--dsh-font-scale, 1))/calc(44px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
   --dsx-type-mono: var(--dsw-type-mono);
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   font-feature-settings: var(--dsx-features);
   font-synthesis: none;
   text-autospace: normal;
@@ -157,11 +185,22 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+body[data-message-display='compact'] {
+  --dsh-message-flow-gap: 3px;
+  --dsh-message-response-gap: 6px;
+  --dsh-message-turn-gap: 8px;
+  --dsh-message-bubble-pad-y: 6px;
+  --dsh-message-bubble-pad-x: 12px;
+  --dsh-message-block-gap: 10px;
+  --dsh-message-actions-gap: 8px;
+  --dsh-message-avatar-size: 20px;
+}
+
 body:lang(zh) {
-  --dsw-leading-14: 24px;
-  --dsw-leading-20: 30px;
-  --dsw-leading-24: 34px;
-  --dsw-leading-32: 44px;
+  --dsw-leading-14: calc(24px * var(--dsh-font-scale, 1));
+  --dsw-leading-20: calc(30px * var(--dsh-font-scale, 1));
+  --dsw-leading-24: calc(34px * var(--dsh-font-scale, 1));
+  --dsw-leading-32: calc(44px * var(--dsh-font-scale, 1));
   --dsx-body-lh: var(--dsw-leading-14);
 }
 
@@ -180,21 +219,21 @@ body:lang(zh) {
 
 /* Lab typography utilities. */
 .t-doc-title {
-  font-size: 28px;
-  line-height: 36px;
+  font-size: calc(28px * var(--dsh-font-scale, 1));
+  line-height: calc(36px * var(--dsh-font-scale, 1));
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .t-prose {
-  font-size: 15px;
-  line-height: 26px;
+  font-size: calc(15px * var(--dsh-font-scale, 1));
+  line-height: calc(26px * var(--dsh-font-scale, 1));
   font-weight: 400;
 }
 
 .t-overline {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: calc(11px * var(--dsh-font-scale, 1));
+  line-height: calc(16px * var(--dsh-font-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -203,7 +242,7 @@ body:lang(zh) {
 :lang(zh) .t-overline {
   letter-spacing: 0.02em;
   text-transform: none;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 /* Product icons ship a 1px stroke attribute; v4/v5 draws every outline icon at 1.5px. */

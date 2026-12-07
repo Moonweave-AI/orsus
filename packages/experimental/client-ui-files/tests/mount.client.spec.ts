@@ -10,9 +10,11 @@ async function mounted(get: (request: unknown) => unknown, provide?: (ctx: Conte
   const ctx = new Context()
   const selectPanel = vi.fn()
   const registered: string[] = []
+  const wsAct = vi.fn(async () => ({ ok: true }))
+  const wsLoad = vi.fn(async () => undefined)
   ctx.provide('layout', { selectPanel } as never)
   ctx.provide('breadcrumbs', { register: (id: string) => { registered.push(id); return () => {} } } as never)
-  ctx.provide('workspaceStore', { view: () => ({ items: [] }) } as never)
+  ctx.provide('workspaceStore', { view: () => ({ items: [] }), act: wsAct, load: wsLoad } as never)
   ctx.provide('remote', { workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
   ctx.provide('remote.workspace', {} as never)
   provide?.(ctx)
@@ -31,7 +33,7 @@ async function mounted(get: (request: unknown) => unknown, provide?: (ctx: Conte
   }) as never)
   const fork = ctx.plugin({ inject: [...inject], apply })
   await fork.await()
-  return { ctx, fork, locale, selectPanel, registered, seats, registeredProps }
+  return { ctx, fork, locale, selectPanel, registered, seats, registeredProps, wsAct, wsLoad }
 }
 
 describe('Files registration', () => {
@@ -64,22 +66,57 @@ describe('Files registration', () => {
     await fork.dispose()
   })
 
-  it('opens folder settings through the space navigator, the setup navigator, or nothing', async () => {
+  it('opens folder settings through the space navigator, the setup navigator, or nothing without looping back to Files', async () => {
     const navigate = vi.fn()
     const first = await mounted(() => ({ ok: false }), (ctx) => { ctx.provide('uiSpace', { navigate } as never) })
     runtime().openFolderSettings?.()
-    expect(navigate).toHaveBeenCalledWith('mounts')
+    expect(navigate).toHaveBeenCalledWith('settings-folders')
     await first.fork.dispose()
 
     const navigateSetup = vi.fn()
     const second = await mounted(() => ({ ok: false }), (ctx) => { ctx.provide('uiSpaceNavigateSetup', navigateSetup as never) })
     runtime().openFolderSettings?.()
-    expect(navigateSetup).toHaveBeenCalledWith('settings')
+    expect(navigateSetup).toHaveBeenCalledWith('settings-folders')
     await second.fork.dispose()
 
     const third = await mounted(() => ({ ok: false }))
     expect(() => { runtime().openFolderSettings?.() }).not.toThrow()
     await third.fork.dispose()
+  })
+
+  it('mounts a local folder through uiSpaceMountDirectory and syncs files', async () => {
+    const mountDirectory = vi.fn(async () => ({ id: 'ws1', title: 'Docs', path: '/work/docs' }))
+    const { fork, wsAct, wsLoad } = await mounted(() => ({ ok: false }), (ctx) => {
+      ctx.provide('uiSpaceMountDirectory', mountDirectory as never)
+    })
+    const mountedFolder = await runtime().mountLocalFolder?.()
+    expect(mountedFolder).toEqual({ id: 'ws1', title: 'Docs', path: '/work/docs' })
+    expect(mountDirectory).toHaveBeenCalledOnce()
+    expect(wsAct).toHaveBeenCalledWith('syncFiles', {})
+    expect(wsLoad).toHaveBeenCalledWith('file')
+    await fork.dispose()
+  })
+
+  it('reveals and opens files in the system app through remote.session.openWorkspacePath', async () => {
+    const openWorkspacePath = vi.fn(async () => ({ ok: true as const, value: {} }))
+    const { fork } = await mounted(() => ({ ok: false }), (ctx) => {
+      ctx.provide('uiSpaceMembers', { getSnapshot: () => ({ spaceId: 'sp1' }) } as never)
+      ctx.provide('remote.space', {
+        snapshot: async () => ({ ok: true as const, value: { mounts: [{ status: 'active', directoryWorkspaceId: 'ws1' }] } }),
+      } as never)
+      ctx.provide('workspaces', { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws1', path: '/work/repo' }] }) } } as never)
+      ctx.provide('remote.session', { openWorkspacePath } as never)
+    })
+    expect(await runtime().revealInSystem?.('src/index.ts')).toBe(true)
+    expect(openWorkspacePath).toHaveBeenLastCalledWith({ path: '/work/repo/src/index.ts', action: 'reveal' })
+    expect(await runtime().openWithSystemApp?.('README.md')).toBe(true)
+    expect(openWorkspacePath).toHaveBeenLastCalledWith({ path: '/work/repo/README.md' })
+    await fork.dispose()
+
+    const noRemote = await mounted(() => ({ ok: false }))
+    expect(await runtime().revealInSystem?.('README.md')).toBe(false)
+    expect(await runtime().openWithSystemApp?.('README.md')).toBe(false)
+    await noRemote.fork.dispose()
   })
 
   it('reports whether the space has mounts, and nothing while it cannot tell', async () => {

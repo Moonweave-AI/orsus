@@ -1,10 +1,10 @@
 /** One Chromium process inside an environment and the CDP calls the runtime makes on it. @module */
 
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import type { EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { Clock } from '@moonweaveai/orsus-util-time'
@@ -67,9 +67,28 @@ export interface BrowserVersion {
   readonly webSocketDebuggerUrl: string
 }
 
-const MAX_DIAGNOSTIC_CHARS = 200
+const MAX_DIAGNOSTIC_CHARS = 2048
+const HOST_START_MAX_ATTEMPTS = 3
+
+/** Host-mode profile directories currently owned by live in-process browsers. */
+const activeHostProfileDirs = new Set<string>()
+let hostProfileSequence = 0
 
 type CdpCall = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
+
+/** Injectable environment overrides used by cross-platform Chromium discovery helpers. */
+export interface ChromiumDiscoveryEnv {
+  /** Target platform; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform | undefined
+  /** Process environment map; defaults to `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  /** User home directory; defaults to `os.homedir()`. */
+  readonly homeDir?: string | undefined
+  /** Existence predicate; defaults to `fs.existsSync`. */
+  readonly existsSync?: ((path: string) => boolean) | undefined
+  /** Directory reader; defaults to `fs.readdirSync`. */
+  readonly readdirSync?: ((path: string) => string[]) | undefined
+}
 
 /**
  * Wait on a clock.
@@ -98,55 +117,289 @@ async function stopProcess(handle: SubprocessHandle, clock: Clock, graceMs: numb
   }
 }
 
-const HOST_CHROMIUM_CANDIDATES: readonly string[] = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
+const MACOS_APP_CANDIDATES: readonly string[] = [
+  'Google Chrome.app/Contents/MacOS/Google Chrome',
+  'Chromium.app/Contents/MacOS/Chromium',
+  'Brave Browser.app/Contents/MacOS/Brave Browser',
+  'Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  'Arc.app/Contents/MacOS/Arc',
 ]
 
-const PLAYWRIGHT_CHROMIUM_SUBPATHS: readonly string[] = [
+const WINDOWS_RELATIVE_CANDIDATES: readonly string[] = [
+  'Google\\Chrome\\Application\\chrome.exe',
+  'Microsoft\\Edge\\Application\\msedge.exe',
+  'Chromium\\Application\\chrome.exe',
+  'BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+]
+
+const LINUX_CHROMIUM_CANDIDATES: readonly string[] = [
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/snap/bin/chromium',
+  '/usr/bin/brave-browser',
+  '/usr/bin/microsoft-edge',
+]
+
+const PATH_BINARIES_POSIX: readonly string[] = [
+  'google-chrome',
+  'google-chrome-stable',
+  'chromium',
+  'chromium-browser',
+  'chrome',
+  'microsoft-edge',
+  'brave-browser',
+  'chrome-headless-shell',
+]
+
+const PATH_BINARIES_WIN32: readonly string[] = [
+  'chrome.exe',
+  'msedge.exe',
+  'chromium.exe',
+  'brave.exe',
+  'chrome-headless-shell.exe',
+]
+
+const PLAYWRIGHT_FULL_SUBPATHS_POSIX: readonly string[] = [
   'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+  'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+  'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
   'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+  'chrome-linux64/chrome',
   'chrome-linux/chrome',
+]
+
+const PLAYWRIGHT_FULL_SUBPATHS_WIN32: readonly string[] = [
+  'chrome-win64\\chrome.exe',
+  'chrome-win\\chrome.exe',
+]
+
+const PLAYWRIGHT_HEADLESS_SUBPATHS_POSIX: readonly string[] = [
   'chrome-headless-shell-mac-arm64/chrome-headless-shell',
   'chrome-headless-shell-mac-x64/chrome-headless-shell',
   'chrome-headless-shell-linux64/chrome-headless-shell',
+  'chrome-headless-shell-linux-arm64/chrome-headless-shell',
   'chrome-linux/headless_shell',
 ]
 
-function resolvePlaywrightChromium(): string | undefined {
-  const roots = [
-    process.env['PLAYWRIGHT_BROWSERS_PATH'],
-    join(homedir(), 'Library', 'Caches', 'ms-playwright'),
-    join(homedir(), '.cache', 'ms-playwright'),
-  ].filter((root): root is string => typeof root === 'string' && root.length > 0 && existsSync(root))
+const PLAYWRIGHT_HEADLESS_SUBPATHS_WIN32: readonly string[] = [
+  'chrome-headless-shell-win64\\chrome-headless-shell.exe',
+  'chrome-headless-shell-win32\\chrome-headless-shell.exe',
+]
+
+function dedupeStrings(values: readonly (string | undefined)[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const value of values) {
+    if (typeof value !== 'string' || value.length === 0 || seen.has(value)) continue
+    seen.add(value)
+    result.push(value)
+  }
+  return result
+}
+
+/**
+ * Return platform-ordered system Chromium executable candidates for Host-mode discovery.
+ * @param options - optional platform, environment, and home directory overrides.
+ * @returns ordered candidate executable paths.
+ */
+export function hostChromiumCandidates(options: ChromiumDiscoveryEnv = {}): readonly string[] {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const home = options.homeDir ?? homedir()
+  if (platform === 'darwin') {
+    const systemApps = MACOS_APP_CANDIDATES.map(rel => posix.join('/Applications', rel))
+    const userApps = MACOS_APP_CANDIDATES.map(rel => posix.join(home, 'Applications', rel))
+    return dedupeStrings([...systemApps, ...userApps])
+  }
+  if (platform === 'win32') {
+    const roots = dedupeStrings([
+      env['PROGRAMFILES'] ?? 'C:\\Program Files',
+      env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)',
+      env['LOCALAPPDATA'] ?? win32.join(home, 'AppData', 'Local'),
+    ])
+    const candidates: string[] = []
+    for (const rel of WINDOWS_RELATIVE_CANDIDATES) {
+      for (const root of roots) candidates.push(win32.join(root, rel))
+    }
+    return dedupeStrings(candidates)
+  }
+  return LINUX_CHROMIUM_CANDIDATES
+}
+
+/**
+ * Locate a Chromium-family executable along `PATH`, preferring full browsers ahead of `chrome-headless-shell`.
+ * @param options - optional platform, environment, and filesystem overrides.
+ * @returns resolved executable path, or `undefined` when none is found on `PATH`.
+ */
+export function resolvePathChromium(options: ChromiumDiscoveryEnv = {}): string | undefined {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const checkExists = options.existsSync ?? existsSync
+  const pathValue = env['PATH'] ?? (platform === 'win32' ? env['Path'] : undefined)
+  if (typeof pathValue !== 'string' || pathValue.trim() === '') return undefined
+  const delimiter = platform === 'win32' ? ';' : ':'
+  const pathApi = platform === 'win32' ? win32 : posix
+  const dirs = dedupeStrings(
+    pathValue.split(delimiter).map(segment => segment.trim().replace(/^"(.*)"$/u, '$1')),
+  )
+  const binaries = platform === 'win32' ? PATH_BINARIES_WIN32 : PATH_BINARIES_POSIX
+  for (const binary of binaries) {
+    for (const dir of dirs) {
+      const candidate = pathApi.join(dir, binary)
+      if (checkExists(candidate)) return candidate
+    }
+  }
+  return undefined
+}
+
+function playwrightRevision(dirName: string): number {
+  const match = /-(\d+)$/u.exec(dirName)
+  return match?.[1] === undefined ? -1 : Number.parseInt(match[1], 10)
+}
+
+function comparePlaywrightDirs(a: string, b: string): number {
+  const revDiff = playwrightRevision(b) - playwrightRevision(a)
+  return revDiff !== 0 ? revDiff : b.localeCompare(a)
+}
+
+/**
+ * Locate a Playwright-managed Chromium executable, always sorting full `chromium-*` installs ahead of
+ * `chromium_headless_shell-*` installs and newer revisions ahead of older revisions.
+ * @param options - optional platform, environment, home directory, and filesystem overrides.
+ * @returns resolved Playwright executable path, or `undefined` when no install is found.
+ */
+export function resolvePlaywrightChromium(options: ChromiumDiscoveryEnv = {}): string | undefined {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const home = options.homeDir ?? homedir()
+  const checkExists = options.existsSync ?? existsSync
+  const readDir = options.readdirSync ?? ((dir: string) => readdirSync(dir))
+  const pathApi = platform === 'win32' ? win32 : posix
+  const rawRoots = platform === 'win32'
+    ? [
+      env['PLAYWRIGHT_BROWSERS_PATH'],
+      env['LOCALAPPDATA'] === undefined ? undefined : win32.join(env['LOCALAPPDATA'], 'ms-playwright'),
+      win32.join(home, 'AppData', 'Local', 'ms-playwright'),
+    ]
+    : [
+      env['PLAYWRIGHT_BROWSERS_PATH'],
+      posix.join(home, 'Library', 'Caches', 'ms-playwright'),
+      posix.join(home, '.cache', 'ms-playwright'),
+    ]
+  const roots = dedupeStrings(rawRoots).filter(root => checkExists(root))
+  const fullSubpaths = platform === 'win32' ? PLAYWRIGHT_FULL_SUBPATHS_WIN32 : PLAYWRIGHT_FULL_SUBPATHS_POSIX
+  const headlessSubpaths = platform === 'win32' ? PLAYWRIGHT_HEADLESS_SUBPATHS_WIN32 : PLAYWRIGHT_HEADLESS_SUBPATHS_POSIX
+
   for (const root of roots) {
-    let dirs: string[]
+    let entries: string[]
     try {
-      dirs = readdirSync(root).filter(name => /^chromium(?:-|_headless_shell-)/u.test(name)).sort().reverse()
-    } catch {
+      entries = readDir(root)
+    } catch (_unreadableRoot) {
+      // Unreadable cache root is skipped in favor of remaining Playwright cache roots.
       continue
     }
-    for (const dir of dirs) {
-      for (const subpath of PLAYWRIGHT_CHROMIUM_SUBPATHS) {
-        const candidate = join(root, dir, subpath)
-        if (existsSync(candidate)) return candidate
+    const fullDirs = entries.filter(name => /^chromium-/u.test(name)).sort(comparePlaywrightDirs)
+    const headlessDirs = entries.filter(name => /^chromium_headless_shell-/u.test(name)).sort(comparePlaywrightDirs)
+    for (const dir of fullDirs) {
+      for (const subpath of [...fullSubpaths, ...headlessSubpaths]) {
+        const candidate = pathApi.join(root, dir, subpath)
+        if (checkExists(candidate)) return candidate
+      }
+    }
+    for (const dir of headlessDirs) {
+      for (const subpath of headlessSubpaths) {
+        const candidate = pathApi.join(root, dir, subpath)
+        if (checkExists(candidate)) return candidate
       }
     }
   }
   return undefined
 }
 
-function resolveChromiumCommand(config: Readonly<Config>, hostWorld: boolean): string {
+/**
+ * Resolve the Chromium executable to spawn for this runtime configuration.
+ * In Host mode with default `'chromium'`, checks platform applications, `PATH`, and Playwright cache in order.
+ * @param config - resolved browser environment settings.
+ * @param hostWorld - `true` when launching directly on the local Host instead of inside a container.
+ * @param options - optional platform, environment, and filesystem overrides.
+ * @returns executable path or command name to spawn.
+ */
+export function resolveChromiumCommand(
+  config: Readonly<Pick<Config, 'chromiumCommand'>>,
+  hostWorld: boolean,
+  options: ChromiumDiscoveryEnv = {},
+): string {
   if (!hostWorld || config.chromiumCommand !== 'chromium') return config.chromiumCommand
-  for (const candidate of HOST_CHROMIUM_CANDIDATES) {
-    if (existsSync(candidate)) return candidate
+  const checkExists = options.existsSync ?? existsSync
+  for (const candidate of hostChromiumCandidates(options)) {
+    if (checkExists(candidate)) return candidate
   }
-  return resolvePlaywrightChromium() ?? config.chromiumCommand
+  return resolvePathChromium(options) ?? resolvePlaywrightChromium(options) ?? config.chromiumCommand
+}
+
+/**
+ * Detect whether a Chromium executable path points to `chrome-headless-shell` (`headless_shell`),
+ * which is already headless and rejects `--headless=new` and GUI-only browser flags.
+ * @param executablePath - path or command name of the browser binary.
+ * @returns `true` when the executable basename denotes `chrome-headless-shell` or `headless_shell`.
+ */
+export function isHeadlessShellExecutable(executablePath: string): boolean {
+  const name = executablePath.split(/[\\/]/u).at(-1)?.toLowerCase() ?? ''
+  return name.includes('headless-shell') || name.includes('headless_shell')
+}
+
+function defaultIsPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+const SINGLETON_FILES: readonly string[] = ['SingletonLock', 'SingletonSocket', 'SingletonCookie']
+
+/**
+ * Inspect a Host Chromium profile directory and remove stale `SingletonLock`, `SingletonSocket`, and
+ * `SingletonCookie` entries when no live process owns them.
+ * @param profileDir - local Host profile directory.
+ * @param isPidAlive - optional process liveness predicate; defaults to `process.kill(pid, 0)`.
+ * @returns `true` when the profile directory is free to use; `false` when a live PID still holds `SingletonLock`.
+ */
+export function cleanStaleSingletonLocks(
+  profileDir: string,
+  isPidAlive: (pid: number) => boolean = defaultIsPidAlive,
+): boolean {
+  const lockPath = join(profileDir, 'SingletonLock')
+  let lockStat: ReturnType<typeof lstatSync> | undefined
+  try {
+    lockStat = lstatSync(lockPath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false
+  }
+  if (lockStat !== undefined && lockStat.isSymbolicLink()) {
+    try {
+      const target = readlinkSync(lockPath)
+      const pidMatch = /-(\d+)$/u.exec(target)
+      if (pidMatch?.[1] !== undefined) {
+        const pid = Number.parseInt(pidMatch[1], 10)
+        if (isPidAlive(pid)) return false
+      }
+    } catch (_unreadableLink) {
+      // Unreadable lock symlink is treated as stale and removed below.
+    }
+  }
+  for (const name of SINGLETON_FILES) {
+    try {
+      rmSync(join(profileDir, name), { force: true })
+    } catch (_removeFailed) {
+      // Missing or already-removed singleton artifact does not block launch.
+    }
+  }
+  return true
 }
 
 function allocateLoopbackPort(): Promise<number> {
@@ -178,9 +431,74 @@ function prepareHostProfile(profileDir: string): void {
   }
 }
 
-function chromiumArgv(config: Readonly<Config>, profileDir: string, cdpPort: number, hostWorld = false): string[] {
+interface ClaimedHostProfile {
+  readonly profileDir: string
+  readonly ephemeral: boolean
+  readonly release: () => void
+}
+
+function claimHostProfileDir(desiredProfileDir: string, forceIsolated: boolean): ClaimedHostProfile {
+  const canReuseDesired = !forceIsolated
+    && !activeHostProfileDirs.has(desiredProfileDir)
+    && cleanStaleSingletonLocks(desiredProfileDir)
+  const profileDir = canReuseDesired
+    ? desiredProfileDir
+    : `${desiredProfileDir}-session-${process.pid}-${++hostProfileSequence}-${randomBytes(4).toString('hex')}`
+  const ephemeral = !canReuseDesired
+  activeHostProfileDirs.add(profileDir)
+  prepareHostProfile(profileDir)
+  let released = false
+  return {
+    profileDir,
+    ephemeral,
+    release: () => {
+      if (released) return
+      released = true
+      activeHostProfileDirs.delete(profileDir)
+      if (ephemeral) {
+        try {
+          rmSync(profileDir, { recursive: true, force: true })
+        } catch (_cleanupFailed) {
+          // Best-effort cleanup of ephemeral per-session profile directory.
+        }
+      }
+    },
+  }
+}
+
+/**
+ * Build the Chromium launch argv for a profile directory and CDP debugging port.
+ * Uses compatible flags for `chrome-headless-shell` (omitting `--headless=new` and GUI-only flags).
+ * @param config - resolved browser environment settings.
+ * @param profileDir - Chromium `--user-data-dir` path.
+ * @param cdpPort - loopback remote-debugging port.
+ * @param hostWorld - `true` when running directly on the Host.
+ * @param resolvedCommand - optional pre-resolved executable path to avoid repeated filesystem lookups.
+ * @returns command argv array suitable for `SubprocessRuntime.spawn`.
+ */
+export function chromiumArgv(
+  config: Readonly<Pick<Config, 'chromiumCommand' | 'display' | 'chromiumSandbox'>>,
+  profileDir: string,
+  cdpPort: number,
+  hostWorld = false,
+  resolvedCommand?: string,
+): string[] {
+  const command = resolvedCommand ?? resolveChromiumCommand(config, hostWorld)
+  if (isHeadlessShellExecutable(command)) {
+    return [
+      command,
+      '--remote-debugging-address=127.0.0.1',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--disable-gpu',
+      '--window-size=1280,900',
+      ...config.chromiumSandbox ? [] : ['--no-sandbox'],
+      'about:blank',
+    ]
+  }
   return [
-    resolveChromiumCommand(config, hostWorld),
+    command,
     '--remote-debugging-address=127.0.0.1',
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${profileDir}`,
@@ -191,6 +509,25 @@ function chromiumArgv(config: Readonly<Config>, profileDir: string, cdpPort: num
     ...config.chromiumSandbox ? [] : ['--no-sandbox'],
     'about:blank',
   ]
+}
+
+function isRetryableHostLaunchFailure(error: unknown): { readonly retry: boolean; readonly isolateProfile: boolean } {
+  if (!(error instanceof BrowserEnvironmentError) || error.code !== 'BROWSER_ENV_START') {
+    return { retry: false, isolateProfile: false }
+  }
+  const message = error.message
+  const causeText = error.cause instanceof Error ? error.cause.message : typeof error.cause === 'string' ? error.cause : ''
+  const combined = `${message} ${causeText}`
+  if (/no answer within \d+ ms/iu.test(combined) || /ENOENT|EACCES/u.test(combined)) {
+    return { retry: false, isolateProfile: false }
+  }
+  if (/exit code (?:0|21)\b/u.test(message) || /SingletonLock|process_singleton/iu.test(combined)) {
+    return { retry: true, isolateProfile: true }
+  }
+  if (/address already in use|EADDRINUSE|cannot bind|failed to bind|listen.*failed/iu.test(combined)) {
+    return { retry: true, isolateProfile: false }
+  }
+  return { retry: false, isolateProfile: false }
 }
 
 /**
@@ -231,6 +568,7 @@ export class EnvironmentBrowser {
     readonly cdpPort: number,
     /** Owning principal scoping this browser instance, when present. */
     readonly owner: EnvironmentOwner | undefined,
+    private readonly releaseHostProfile?: () => void,
   ) {
     void handle.done.then(() => { this.exited = true }, () => { this.exited = true })
   }
@@ -269,37 +607,66 @@ export class EnvironmentBrowser {
   ): Promise<EnvironmentBrowser> {
     const hostWorld = world.hostWorld === true
     const baseProfileDir = hostWorld ? join(tmpdir(), 'orsus-browser-env') : config.profileDir
-    const profileDir = options.profileDir ?? residentProfileDir(baseProfileDir, options.owner)
-    const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : config.cdpPort)
-    const relays = new Relays({
-      runtime: world.subprocess, relayCommand: config.relayCommand, cwd: world.workspace,
-      port: cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
-      directLoopback: hostWorld,
-    })
-    let handle: SubprocessHandle | undefined
+    const desiredProfileDir = options.profileDir ?? residentProfileDir(baseProfileDir, options.owner)
+    const maxAttempts = hostWorld && options.cdpPort === undefined ? HOST_START_MAX_ATTEMPTS : 1
+    let forceIsolatedProfile = false
     try {
-      if (hostWorld) {
-        prepareHostProfile(profileDir)
-      } else {
+      if (!hostWorld) {
         await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
       }
-      signal.throwIfAborted()
-      handle = world.subprocess.spawn({
-        argv: chromiumArgv(config, profileDir, cdpPort, hostWorld), cwd: world.workspace, graceMs: config.stopGraceMs,
-        env: hostWorld ? undefined : chromiumEnv(config, profileDir),
-        stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
-      })
-      let diagnostic = ''
-      handle.stderr?.on('data', (chunk: Buffer) => { diagnostic = (diagnostic + chunk.toString('utf8')).slice(-MAX_DIAGNOSTIC_CHARS) })
-      handle.stdout?.resume()
-      const version = await EnvironmentBrowser.awaitReady(relays, handle, config, clock, signal, () => diagnostic)
-      return new EnvironmentBrowser(
-        world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version,
-        profileDir, cdpPort, options.owner,
-      )
+      const command = resolveChromiumCommand(config, hostWorld)
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        signal.throwIfAborted()
+        const claimed = hostWorld ? claimHostProfileDir(desiredProfileDir, forceIsolatedProfile) : undefined
+        const profileDir = claimed?.profileDir ?? desiredProfileDir
+        const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : config.cdpPort)
+        const relays = new Relays({
+          runtime: world.subprocess, relayCommand: config.relayCommand, cwd: world.workspace,
+          port: cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
+          directLoopback: hostWorld,
+        })
+        let handle: SubprocessHandle | undefined
+        try {
+          signal.throwIfAborted()
+          const argv = chromiumArgv(config, profileDir, cdpPort, hostWorld, command)
+          try {
+            handle = world.subprocess.spawn({
+              argv, cwd: world.workspace, graceMs: config.stopGraceMs,
+              env: hostWorld ? undefined : chromiumEnv(config, profileDir),
+              stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
+            })
+          } catch (spawnError) {
+            throw new BrowserEnvironmentError(
+              `Chromium failed to spawn (${command}): ${spawnError instanceof Error ? spawnError.message : String(spawnError)}`,
+              'BROWSER_ENV_START',
+              { cause: spawnError },
+            )
+          }
+          let diagnostic = ''
+          handle.stderr?.on('data', (chunk: Buffer) => { diagnostic = (diagnostic + chunk.toString('utf8')).slice(-MAX_DIAGNOSTIC_CHARS) })
+          handle.stdout?.resume()
+          const version = await EnvironmentBrowser.awaitReady(relays, handle, config, clock, signal, () => diagnostic)
+          return new EnvironmentBrowser(
+            world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version,
+            profileDir, cdpPort, options.owner, claimed?.release,
+          )
+        } catch (error) {
+          // Cleanup failures must not hide why the start failed.
+          await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, config.stopGraceMs), relays.close()])
+          claimed?.release()
+          const decision = attempt < maxAttempts && !signal.aborted
+            ? isRetryableHostLaunchFailure(error)
+            : { retry: false, isolateProfile: false }
+          if (decision.retry) {
+            if (decision.isolateProfile) forceIsolatedProfile = true
+            continue
+          }
+          throw error
+        }
+      }
+      /* v8 ignore next -- loop returns or throws within maxAttempts */
+      throw new BrowserEnvironmentError('Chromium did not become ready inside the environment.', 'BROWSER_ENV_START')
     } catch (error) {
-      // Cleanup failures must not hide why the start failed.
-      await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, config.stopGraceMs), relays.close()])
       await Promise.allSettled([world.close()])
       throw error
     }
@@ -462,7 +829,11 @@ export class EnvironmentBrowser {
         try {
           await this.relays.close()
         } finally {
-          await this.world.close()
+          try {
+            await this.world.close()
+          } finally {
+            this.releaseHostProfile?.()
+          }
         }
       }
     })()

@@ -147,6 +147,22 @@ class GoalRevisions {
   }
 }
 
+type ObjectiveChangeEvent =
+  | { readonly type: 'created'; readonly objective: Objective }
+  | { readonly type: 'updated'; readonly before: Objective; readonly after: Objective }
+  | { readonly type: 'removed'; readonly objective: Objective }
+
+interface ObjectivesChangePort {
+  readonly objective: Context['objectives']['objective']
+  readonly onChange?: (listener: (change: ObjectiveChangeEvent) => void) => () => void
+}
+
+function sameProjects(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  const left = a ?? []
+  const right = b ?? []
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
 /**
  * The `goal` kind owner. Mount one per bound Space. It registers the kind, its actions, and the shared-task-rate
  * resolver as effects of the plugin fiber.
@@ -154,6 +170,7 @@ class GoalRevisions {
 export class GoalsDomain {
   static readonly inject = goalsDomainInject
   private readonly revisions = new GoalRevisions()
+  private readonly inFlightObjectives = new Set<string>()
 
   /**
    * @param ctx - Host context with the services in {@link goalsDomainInject}.
@@ -164,7 +181,26 @@ export class GoalsDomain {
   }
 
   private register(): () => void {
+    const objectivesWithChange: ObjectivesChangePort = this.ctx.objectives
+    const onObjectiveChange = typeof objectivesWithChange.onChange === 'function'
+      ? objectivesWithChange.onChange((change) => {
+        if (change.type !== 'updated' || sameProjects(change.before.projects, change.after.projects)) return
+        const objective = change.after
+        if (this.inFlightObjectives.has(objective.id)) return
+        if (objective.spaceId === undefined) return
+        const space = this.ctx.spaceRegistry.getSpace(objective.spaceId)
+        if (space === undefined || space.archived) return
+        const projected = this.entity(objective)
+        this.ctx.workspaceDomain.announce(objective.spaceId, [{
+          kind: GOAL_KIND,
+          id: projected.id,
+          rev: projected.rev,
+          op: 'put',
+        }])
+      })
+      : () => undefined
     const disposers = [
+      onObjectiveChange,
       this.ctx.objectives.registerResolver('task-rate', {
         // oxlint-disable-next-line typescript/require-await -- async turns synchronous failures into rejections
         resolve: async (binding, { signal }) => {
@@ -262,6 +298,31 @@ export class GoalsDomain {
     return space !== undefined && !space.archived
   }
 
+  private projectedProjects(row: Objective): string[] {
+    const stored = row.projects ?? []
+    if (stored.length === 0) return []
+    const trashedIds = new Set<string>()
+    const spaceId = row.spaceId
+    if (spaceId !== undefined) {
+      const workProjects = this.optionalKind(
+        () => this.ctx.workspaceDomain.query('project', {}, { kind: 'human', id: '', spaceId }).items,
+      )
+      if (workProjects !== undefined) {
+        for (const project of workProjects) {
+          if (project['status'] === 'trashed' || project['trashed'] === true) trashedIds.add(project.id)
+        }
+      }
+    }
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const id of stored) {
+      if (trashedIds.has(id) || seen.has(id)) continue
+      seen.add(id)
+      out.push(id)
+    }
+    return out
+  }
+
   private entity(row: Objective): WorkspaceEntity {
     const { objectives } = this.ctx
     const krs = objectives.keyResults(row.id).map(keyResultOf)
@@ -273,7 +334,7 @@ export class GoalsDomain {
       startsAt: row.period.startsAt,
       endsAt: row.period.endsAt,
       state: row.state,
-      projects: [...row.projects ?? []],
+      projects: this.projectedProjects(row),
       krs,
       checkins,
       ...(row.description === undefined ? {} : { desc: row.description }),
@@ -380,7 +441,7 @@ export class GoalsDomain {
     let completed = 0
     for (const task of items) {
       signal.throwIfAborted()
-      if (task['trashed'] === true || task['status'] === 'canceled') continue
+      if (!isActiveTaskRecord(task)) continue
       total++
       if (task['status'] === 'done') completed++
     }
@@ -561,7 +622,12 @@ export class GoalsDomain {
     })
 
     const mutate = async (run: () => Promise<unknown>, goal: string, actor: WorkspaceActor): Promise<Outcome<{ readonly id: string }>> => {
-      await this.guard(run)
+      this.inFlightObjectives.add(goal)
+      try {
+        await this.guard(run)
+      } finally {
+        this.inFlightObjectives.delete(goal)
+      }
       return this.patch(goal, actor)
     }
     return [
@@ -687,11 +753,16 @@ export class GoalsDomain {
           ask: this.text('goal.purge-ask', row),
           consequence: { key: 'goal.purge-consequence' },
           apply: async () => {
-            await this.guard(async () => {
-              if (objectives.objectives().some(other => other.parent === row.id)) throw new ObjectivesInvalid('the goal still has sub-goals')
-              for (const result of objectives.keyResults(row.id)) await objectives.removeKeyResult(result.id, result.setBy)
-              await objectives.removeObjective(row.id)
-            })
+            this.inFlightObjectives.add(row.id)
+            try {
+              await this.guard(async () => {
+                if (objectives.objectives().some(other => other.parent === row.id)) throw new ObjectivesInvalid('the goal still has sub-goals')
+                for (const result of objectives.keyResults(row.id)) await objectives.removeKeyResult(result.id, result.setBy)
+                await objectives.removeObjective(row.id)
+              })
+            } finally {
+              this.inFlightObjectives.delete(row.id)
+            }
             return { value: { id: row.id }, patches: [{ kind: GOAL_KIND, id: EntityId(row.id), rev: this.revisions.drop(row.id), op: 'drop' }] }
           },
         }
@@ -876,12 +947,24 @@ export class GoalsDomain {
 
 }
 
+function isActiveTaskRecord(task: Readonly<Record<string, unknown>>): boolean {
+  if (task['trashed'] === true || task['archived'] === true) return false
+  const status = task['status']
+  return status !== 'canceled' && status !== 'cancelled'
+}
+
 function keyResultOf(result: KeyResultView): GoalKeyResultEntity {
   const { target } = result
-  const range = target.kind === 'number' || target.kind === 'currency' ? { start: target.start, target: target.goal } : { start: 0, target: 1 }
-  const unit = target.kind === 'number' ? target.unit ?? '' : target.kind === 'currency' ? target.currency : target.kind === 'task-rate' ? '%' : ''
+  const isTaskRate = target.kind === 'task-rate'
+  const range = target.kind === 'number' || target.kind === 'currency'
+    ? { start: target.start, target: target.goal }
+    : isTaskRate
+      ? { start: 0, target: 100 }
+      : { start: 0, target: 1 }
+  const current = isTaskRate ? Math.round(result.current * 1000) / 10 : result.current
+  const unit = target.kind === 'number' ? target.unit ?? '' : target.kind === 'currency' ? target.currency : isTaskRate ? '%' : ''
   return {
-    id: result.id, name: result.title, unit, start: range.start, current: result.current, target: range.target,
+    id: result.id, name: result.title, unit, start: range.start, current, target: range.target,
     ...result.binding.kind === 'manual' ? {} : { auto: true as const },
     updatedAt: result.lastChange.at,
     ...result.lastChange.by === 'binding' ? {} : { updatedBy: personOf(result.lastChange.by) },

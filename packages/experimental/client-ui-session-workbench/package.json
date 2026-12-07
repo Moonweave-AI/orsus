@@ -46,6 +46,9 @@
         "@moonweaveai/orsus-client-ui-sidebar-right",
         "@moonweaveai/orsus-client-ui-workspace"
       ],
+      "external": [
+        "@moonweaveai/orsus-api-session-controller/client"
+      ],
       "platform": "web"
     }
   },

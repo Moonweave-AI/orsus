@@ -313,4 +313,15 @@ describe('AppearanceSection', () => {
     fireEvent.click(tab('member.mode.dark'))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('member.saveFailed {"message":"bad value"}') })
   })
+
+  it('syncs the Full width switch live to document.body[data-layout-full-width]', async () => {
+    const { load } = setup()
+    await load()
+    const toggle = screen.getByRole('switch', { name: 'Full width' })
+    expect(document.body.getAttribute('data-layout-full-width')).toBe('false')
+    fireEvent.click(toggle)
+    expect(document.body.getAttribute('data-layout-full-width')).toBe('true')
+    fireEvent.click(toggle)
+    expect(document.body.getAttribute('data-layout-full-width')).toBe('false')
+  })
 })

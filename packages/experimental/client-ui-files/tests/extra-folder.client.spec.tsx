@@ -42,8 +42,18 @@ describe('Extra components', () => {
       </FilesProvider>,
     )
     expect(screen.getByText(t('isTooLargeToEdit', { name: 'big.bin' }))).toBeTruthy()
+    const createObjectURL = vi.fn(() => 'blob:test')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }))
+    b.bodies.set('big', undefined)
     fireEvent.click(screen.getByRole('button', { name: t('download') }))
-    expect(screen.getByText(t('downloadStarted'))).toBeTruthy()
+    await settle()
+    expect(screen.getByText(t('downloadUnavailable'))).toBeTruthy()
+    b.bodies.set('big', 'large text content')
+    fireEvent.click(screen.getByRole('button', { name: t('download') }))
+    await settle()
+    expect(screen.getByText(t('downloadedFiles', { length: 1 }))).toBeTruthy()
+    expect(createObjectURL).toHaveBeenCalled()
 
     // AgentReviewBar with missing base (undo returns early)
     rerender(
@@ -291,14 +301,35 @@ describe('FolderView', () => {
     fireEvent.click(screen.getByRole('button', { name: t('retry') }))
     expect(onRetry).toHaveBeenCalledOnce()
 
-    // Empty folder phase
+    const mountLocalFolder = vi.fn(async () => ({ id: 'ws1', title: 'Mounted', path: '/work/mounted' }))
+    Object.assign(b.runtime, { mountLocalFolder })
+    const createObjectURL = vi.fn(() => 'blob:folder')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }))
+    b.bodies.set('a', '# Alpha')
+    b.bodies.set('c', '# Inside')
+
+    // Empty folder phase: distinct New file, New folder, and Mount folder buttons
     rerender(
       <FilesProvider t={t}>
         <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
       </FilesProvider>,
     )
-    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    expect(screen.getAllByRole('button', { name: t('newFile') }).length).toBe(2)
+    expect(screen.getAllByRole('button', { name: t('newFolder') }).length).toBe(2)
+    expect(screen.getAllByRole('button', { name: t('mountFolder') }).length).toBe(2)
+    fireEvent.click(screen.getAllByRole('button', { name: t('mountFolder') })[0]!)
     await settle()
+    expect(mountLocalFolder).toHaveBeenCalledOnce()
+
+    // Create a new folder cleanly through CreateNodeDialog
+    fireEvent.click(screen.getAllByRole('button', { name: t('newFolder') })[0]!)
+    const folderNameInput = screen.getByLabelText(t('folderName'))
+    fireEvent.change(folderNameInput, { target: { value: 'specs' } })
+    fireEvent.keyDown(folderNameInput, { key: 'Enter' })
+    await settle()
+    expect(b.calls.some(c => c.name === 'createFile' && c.input['name'] === 'specs' && c.input['folder'] === true)).toBe(true)
 
     // Normal populated list view
     rerender(
@@ -320,14 +351,18 @@ describe('FolderView', () => {
     fireEvent.click(screen.getByRole('button', { name: t('sort') }))
     fireEvent.click(screen.getByRole('option', { name: t('sortSize') }))
 
-    // Toolbar buttons: trash, upload, new (increments untitled 2.md)
+    // Toolbar buttons: trash, upload, distinct New file (opens CreateNodeDialog)
     fireEvent.click(screen.getByRole('button', { name: t('recentlyDeleted') }))
     expect(getFs().dlg).toEqual({ kind: 'trash', id: '' })
     fireEvent.click(screen.getByRole('button', { name: t('upload2') }))
     expect(onUpload).toHaveBeenCalledOnce()
-    b.ws.act.mockResolvedValueOnce(applied({ id: 'new-file' }))
-    fireEvent.click(screen.getByRole('button', { name: t('new') }))
+    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    const fileNameInput = screen.getByLabelText(t('fileName'))
+    fireEvent.change(fileNameInput, { target: { value: 'fresh-note.md' } })
+    fireEvent.keyDown(fileNameInput, { key: 'Enter' })
     await settle()
+    expect(b.calls.some(c => c.name === 'createFile' && c.input['name'] === 'fresh-note.md' && c.input['folder'] === false)).toBe(true)
+    expect(onOpenFile).toHaveBeenCalled()
 
     // Row click, double click, Enter key, non-Enter key
     const items = screen.getAllByRole('listitem')

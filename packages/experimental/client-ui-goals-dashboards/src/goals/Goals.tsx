@@ -1,9 +1,10 @@
 /** Goals page: Design Lab v7 flat rows, indented KRs, linked-project footer, side peek, and create dialog. */
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  ConfirmDialog, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDownloadOutlineRegular,
+  ConfirmDialog, EntityRichText, IconArchiveOutlineRegular, IconChevronDownOutlineRegular,
+  IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
-  IconWarningTriangleOutlineRegular, Toast, lab,
+  IconTrashOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -15,7 +16,7 @@ import {
 } from './GoalPeek.tsx'
 import type { GoalsKey } from './locales.ts'
 import {
-  agoText, fmtNumber, fmtShortDate, goalFraction, goalHealth, isLive, isoDateOf, keyResultFraction,
+  agoText, fmtShortDate, formatKeyResultMetric, goalFraction, goalHealth, isLive, isoDateOf, keyResultFraction,
   type GoalCardHealth, type GoalsTranslate,
 } from './model.ts'
 import { NewGoalDialog, type GoalPersonOption, type NewGoalDraft } from './NewGoalDialog.tsx'
@@ -41,7 +42,12 @@ export interface GoalsAux {
 /** Result of running a Goals action through the workspace store. */
 export type GoalOutcome =
   | { readonly ok: true; readonly value?: unknown; readonly undo?: () => Promise<GoalOutcome> }
-  | { readonly ok: false; readonly key: GoalsKey }
+  | { readonly ok: false; readonly key: GoalsKey; readonly bindings?: readonly string[] | undefined }
+
+/** Options forwarded to workspace store actions (for example `force` on `deleteGoal`). */
+export interface GoalActionOptions {
+  readonly force?: boolean | undefined
+}
 
 /** Request to open or create a Conversation Session bound to a goal's agent. */
 export interface OpenGoalSessionRequest {
@@ -56,7 +62,7 @@ export interface OpenGoalSessionRequest {
 
 /** Services injected by {@link registerGoals}. */
 export interface GoalsInjected {
-  readonly run: (action: string, input: JsonValue) => Promise<GoalOutcome>
+  readonly run: (action: string, input: JsonValue, options?: GoalActionOptions) => Promise<GoalOutcome>
   readonly reload: () => void
   readonly nameOf: (person: string) => string
   readonly now: () => number
@@ -102,7 +108,7 @@ function KrLine({ kr, health }: { readonly kr: GoalKeyResultEntity; readonly hea
     <div className={css.krLine}>
       <span className={`${css.uiReg} ${css.c2} ${css.grow} ${css.trunc}`}>{kr.name}</span>
       <span className={css.bar} data-kr={health === 'off' ? 'off' : 'n'}><i style={{ width: pct(fraction) }} /></span>
-      <span className={`${css.caption} ${css.c3} ${css.tnum} ${css.krVal}`}>{fmtNumber(kr.current)} / {fmtNumber(kr.target)}{kr.unit}</span>
+      <span className={`${css.caption} ${css.c3} ${css.tnum} ${css.krVal}`}>{formatKeyResultMetric(kr)}</span>
       <span className={`${css.caption} ${css.c2} ${css.tnum} ${css.krPct}`}>{pct(fraction)}</span>
     </div>
   )
@@ -136,6 +142,7 @@ export function Goals({
   const [doneOpen, setDoneOpen] = useState(false)
   const [archOpen, setArchOpen] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleteBindings, setDeleteBindings] = useState<readonly string[] | undefined>(undefined)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [activity, setActivity] = useState<readonly GoalActivityItem[]>([])
   const [goalSessions, setGoalSessions] = useState<Readonly<Record<string, string>>>({})
@@ -189,11 +196,11 @@ export function Goals({
       return true
     })
     return filtered.toSorted((left, right) => {
-      if (sort === 'progress') return goalFraction(left) - goalFraction(right)
+      if (sort === 'progress') return goalFraction(left, projectMap) - goalFraction(right, projectMap)
       if (sort === 'title') return left.title.localeCompare(right.title)
       return left.endsAt - right.endsAt
     })
-  }, [goals, filter, mine, query, sort, effectiveViewerId, peopleMap, nameOf])
+  }, [goals, filter, mine, query, sort, effectiveViewerId, peopleMap, projectMap, nameOf])
 
   const active = shown.filter(goal => isLive(goal) && goal.state !== 'achieved')
   const done = shown.filter(goal => isLive(goal) && goal.state === 'achieved')
@@ -209,8 +216,8 @@ export function Goals({
     `${goals.map(item => `${item.id}${item.archived === true ? 'a' : ''}`).join()}|${filter}|${mine}|${sort}|${query}`,
   )
 
-  const act = async (action: string, input: JsonValue, okText: string): Promise<GoalOutcome> => {
-    const outcome = await run(action, input)
+  const act = async (action: string, input: JsonValue, okText: string, options?: GoalActionOptions): Promise<GoalOutcome> => {
+    const outcome = options === undefined ? await run(action, input) : await run(action, input, options)
     if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return outcome }
     setNotice({ text: okText, tone: 'success', undo: outcome.undo })
     return outcome
@@ -243,7 +250,7 @@ export function Goals({
         goal.title,
         goal.owner === null ? '' : displayName(goal.owner),
         isoDateOf(goal.endsAt),
-        pct(goalFraction(goal)),
+        pct(goalFraction(goal, projectMap)),
         goalHealth(goal),
         String(goal.krs.length),
       ]),
@@ -351,7 +358,7 @@ export function Goals({
       const next = goal.archived !== true
       void act('archiveGoal', next ? { id: goal.id } : { id: goal.id, archived: false }, t(next ? 'done.archived' : 'done.restored'))
     },
-    requestDelete: () => { setDeletingId(goal.id) },
+    requestDelete: () => { setDeleteBindings(undefined); setDeletingId(goal.id) },
     ...(openGoalSession === undefined ? {} : {
       openAgentSession: (agentId: string | undefined) => {
         const existingSessionId = goalSessions[goal.id]
@@ -396,15 +403,27 @@ export function Goals({
     const h = goalHealth(goal)
     const owner = personOf(goal.owner)
     const ownerLabel = `${displayName(goal.owner)}${owner?.kind === 'agent' ? t('agent.suffix') : ''}`
-    const fraction = goalFraction(goal)
+    const fraction = goalFraction(goal, projectMap)
     const lastCheckIn = goal.checkins.find(item => !item.draft)
     const lastAuthor = lastCheckIn === undefined ? undefined : personOf(lastCheckIn.who)
     const hasDraft = goal.checkins.some(item => item.draft === true)
-    const avatars: { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent' }[] = [
-      ...goal.owner === null ? [] : [{ id: goal.owner, name: displayName(goal.owner), kind: owner?.kind ?? 'human' as const }],
+    const avatars: readonly lab.AvatarStackPerson[] = [
+      ...goal.owner === null ? [] : [{
+        id: goal.owner,
+        name: displayName(goal.owner),
+        kind: owner?.kind ?? 'human' as const,
+        ...(owner?.avatar === undefined ? {} : { avatar: owner.avatar }),
+        ...(owner?.online === undefined ? {} : { online: owner.online }),
+      }],
       ...goal.people.filter(id => id !== goal.owner).slice(0, 3).map((id) => {
         const person = personOf(id)
-        return { id, name: displayName(id), kind: person?.kind ?? 'human' as const }
+        return {
+          id,
+          name: displayName(id),
+          kind: person?.kind ?? 'human' as const,
+          ...(person?.avatar === undefined ? {} : { avatar: person.avatar }),
+          ...(person?.online === undefined ? {} : { online: person.online }),
+        }
       }),
     ]
     return (
@@ -430,7 +449,7 @@ export function Goals({
           </div>
           {avatars.length > 0 && (
             <span className={css.avWrap} aria-label={t('participants.label')}>
-              <lab.AvatarStack people={avatars.map(person => ({ name: person.name, kind: person.kind }))} size={24} max={4} />
+              <lab.AvatarStack people={avatars} size={24} max={4} />
             </span>
           )}
           <span className={css.prog}>
@@ -465,8 +484,8 @@ export function Goals({
             </span>
             {lastCheckIn !== undefined && (
               <span className={`${css.footLast} ${css.trunc}`}>
-                <lab.Avatar kind={lastAuthor?.kind ?? 'human'} name={displayName(lastCheckIn.who)} size={16} />
-                <span className={`${css.grow} ${css.trunc}`}>{lastCheckIn.text}</span>
+                <lab.PersonAvatar id={lastCheckIn.who} kind={lastAuthor?.kind ?? 'human'} name={displayName(lastCheckIn.who)} avatar={lastAuthor?.avatar} online={lastAuthor?.online} size={16} />
+                <span className={`${css.grow} ${css.trunc}`}><EntityRichText text={lastCheckIn.text} interactive={false} /></span>
                 <span className={css.tnum}>{agoText(t, lastCheckIn.at, currentTime)}</span>
               </span>
             )}
@@ -635,23 +654,49 @@ export function Goals({
       </lab.PageFrame>
 
       <lab.OverlayPanel open={selected !== undefined} onClose={() => { setSelectedId(null) }} dockKey="peek.goals" label={t('peek.label')}>
-        {selected !== undefined && (
-          <lab.PeekFrame
-            onClose={() => { setSelectedId(null) }}
-            onPrev={() => { stepSelected(-1) }}
-            onNext={() => { stepSelected(1) }}
-            footer={(
-              <lab.KeyHintBar hints={[
-                { keys: ['J', 'K'], label: t('hint.nav') },
-                { keys: ['Esc'], label: t('close') },
-              ]} />
-            )}
-          >
-            <GoalPeek t={t} goal={selected} now={currentTime} readOnly={readOnly} sessionId={goalSessions[selected.id]} people={aux.people}
-              personOf={personOf} nameOf={displayName} projects={aux.projects} approvals={aux.approvals}
-              activity={activity} onOpenProject={openProject} ops={opsFor(selected)} />
-          </lab.PeekFrame>
-        )}
+        {selected !== undefined && (() => {
+          const selectedOps = opsFor(selected)
+          return (
+            <lab.PeekFrame
+              onClose={() => { setSelectedId(null) }}
+              onPrev={() => { stepSelected(-1) }}
+              onNext={() => { stepSelected(1) }}
+              actions={!readOnly ? (
+                <lab.Dropdown align="end" width={210} label={t('moreActions')}
+                  trigger={({ ref, onClick, open, ...aria }) => (
+                    <lab.IconButton {...aria} ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={t('moreActions')} aria-expanded={open} onClick={onClick} />
+                  )}>
+                  {close => (
+                    <>
+                      <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); selectedOps.duplicate() }}>
+                        <IconCopyOutlineRegular size={14} /><span className={css.grow}>{t('duplicate')}</span>
+                      </button>
+                      <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); selectedOps.toggleArchive() }}>
+                        <IconArchiveOutlineRegular size={14} /><span className={css.grow}>{selected.archived === true ? t('restore') : t('archive')}</span>
+                      </button>
+                      <div className={css.menuSep} />
+                      <button type="button" className={`${css.menuItem} ${css.menuDanger}`} role="menuitem" onClick={() => { close(); selectedOps.requestDelete() }}>
+                        <IconTrashOutlineRegular size={14} /><span className={css.grow}>{t('deleteEllipsis')}</span>
+                      </button>
+                    </>
+                  )}
+                </lab.Dropdown>
+              ) : undefined}
+              footer={(
+                <lab.KeyHintBar hints={[
+                  { keys: ['J', 'K'], label: t('hint.nav') },
+                  { keys: ['Esc'], label: t('close') },
+                ]} />
+              )}
+            >
+              <GoalPeek
+                t={t} goal={selected} now={currentTime} readOnly={readOnly} sessionId={goalSessions[selected.id]}
+                people={aux.people}
+                personOf={personOf} nameOf={displayName} projects={aux.projects} approvals={aux.approvals}
+                activity={activity} onOpenProject={openProject} ops={selectedOps} />
+            </lab.PeekFrame>
+          )
+        })()}
       </lab.OverlayPanel>
 
       {creating && (
@@ -660,21 +705,46 @@ export function Goals({
       )}
 
       {deleting !== undefined && (
-        <ConfirmDialog danger title={t('delete.title', { title: deleting.title })}
-          confirmLabel={t('delete')} cancelLabel={t('cancel')} closeLabel={t('close')}
-          onClose={() => { setDeletingId(null) }}
+        <ConfirmDialog danger
+          title={deleteBindings === undefined ? t('delete.title', { title: deleting.title }) : t('delete.inUseTitle', { title: deleting.title })}
+          confirmLabel={deleteBindings === undefined ? t('delete') : t('delete.forceConfirm')}
+          cancelLabel={t('cancel')} closeLabel={t('close')}
+          onClose={() => { setDeletingId(null); setDeleteBindings(undefined) }}
           onConfirm={() => {
             const target = deleting.id
-            setDeletingId(null)
-            void act('deleteGoal', { id: target }, t('done.deleted')).then((outcome) => {
-              if (outcome.ok && selectedId === target) setSelectedId(null)
+            const force = deleteBindings !== undefined
+            const req = force ? run('deleteGoal', { id: target }, { force: true }) : run('deleteGoal', { id: target })
+            void req.then((outcome) => {
+              if (!outcome.ok && !force && outcome.bindings !== undefined && outcome.bindings.length > 0) {
+                setDeleteBindings(outcome.bindings)
+                return
+              }
+              setDeletingId(null)
+              setDeleteBindings(undefined)
+              if (!outcome.ok) {
+                setNotice({ text: t(outcome.key), tone: 'danger' })
+                return
+              }
+              setNotice({ text: t('done.deleted'), tone: 'success', undo: outcome.undo })
+              if (selectedId === target) setSelectedId(null)
             })
           }}>
-          <p>{t('delete.lead')}</p>
-          <ul className={css.confirmItems}>
-            <li>{t('delete.itemKrs', { krs: deleting.krs.length, checkins: deleting.checkins.length })}</li>
-            <li>{t('delete.itemProjects', { projects: deleting.projects.length })}</li>
-          </ul>
+          {deleteBindings === undefined ? (
+            <>
+              <p>{t('delete.lead')}</p>
+              <ul className={css.confirmItems}>
+                <li>{t('delete.itemKrs', { krs: deleting.krs.length, checkins: deleting.checkins.length })}</li>
+                <li>{t('delete.itemProjects', { projects: deleting.projects.length })}</li>
+              </ul>
+            </>
+          ) : (
+            <>
+              <p>{t('delete.inUseLead')}</p>
+              <ul className={css.confirmItems}>
+                {deleteBindings.map(label => <li key={label}>{label}</li>)}
+              </ul>
+            </>
+          )}
         </ConfirmDialog>
       )}
 

@@ -106,7 +106,7 @@ describe('projects model & useDo', () => {
     await opsRef.patch('CAN-1', { project: 'p2' })
     expect(run).toHaveBeenCalledWith({ action: 'moveTask', input: { id: 'CAN-1', project: 'p2' } }, false)
     await opsRef.patch('CAN-1', { status: 'canceled' })
-    expect(run).toHaveBeenCalledWith({ action: 'cancelTask', input: { id: 'CAN-1', force: false } }, false)
+    expect(run).toHaveBeenCalledWith({ action: 'cancelTask', input: { id: 'CAN-1' } }, false)
     opsRef.patchMany(['CAN-1', 'CAN-2'], { prio: 3 })
     await waitFor(() => { expect(run).toHaveBeenCalledWith({ action: 'updateTask', input: { id: 'CAN-2', patch: { prio: 3 } } }, false) })
     // create with no active project and non-string value, plus toast undo action

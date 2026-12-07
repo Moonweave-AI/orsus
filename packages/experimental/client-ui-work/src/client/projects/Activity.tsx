@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Undo2 } from 'lucide-react'
-import { Dialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
@@ -112,7 +112,7 @@ export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; o
             <li key={e.id} data-denied={e.result === 'refused' || e.result === 'denied' || undefined} data-undone={e.result === 'undone' || undefined}>
               <Who id={e.actor.id} size={20} />
               <div className={cx(css['grow'], css['col'])} style={{ minWidth: 0 }}>
-                <span className={cx(css['t-ui-reg'], css['c2'])}><b className={css['c1']} style={{ fontWeight: 500 }}>{person?.name[0] ?? e.actor.id}</b> {entryText(t, e)}{e.result === 'undone' && <span className={css['c3']}> · {t('undone')}</span>}</span>
+                <span className={cx(css['t-ui-reg'], css['c2'])}><b className={css['c1']} style={{ fontWeight: 500 }}>{person?.name[0] ?? e.actor.id}</b> <EntityRichText text={entryText(t, e)} includeShorthand={false} />{e.result === 'undone' && <span className={css['c3']}> · {t('undone')}</span>}</span>
                 <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{ago(Math.max(0, Math.round((now - e.at) / 60000)))}</span>
               </div>
               {e.result === 'pending' && <lab.Badge v="warning">{t('waiting')}</lab.Badge>}

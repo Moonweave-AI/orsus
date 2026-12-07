@@ -11,7 +11,7 @@ function fakeStore(views: Record<string, ReturnType<typeof view>>, link = 'live'
   const listeners = new Set<() => void>()
   const store = {
     view: (kind: string) => views[kind],
-    getSnapshot: () => ({ link }),
+    getSnapshot: () => ({ link, kinds: views }),
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     load: vi.fn(async () => undefined),
     refetch: vi.fn(async () => undefined),
@@ -79,8 +79,8 @@ describe('OrgController', () => {
     const controller = new OrgController(store as never as WorkspaceStore)
     controller.start()
     controller.reload()
-    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role', 'allowance', 'plugin'])
-    expect(store.refetch).toHaveBeenCalledTimes(5)
+    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill'])
+    expect(store.refetch).toHaveBeenCalledTimes(8)
     expect(await controller.assign('r', 'p')).toEqual({ ok: true, value: null })
     expect(store.act).toHaveBeenCalledWith('assignRole', { role: 'r', holder: 'p' })
   })
@@ -90,12 +90,17 @@ describe('OrgController', () => {
     const controller = new OrgController(store as never as WorkspaceStore)
     await controller.createRole({ name: 'Scribe', team: 't' })
     await controller.createRole({ name: 'Scribe', team: 't', desc: 'Writes' })
+    await controller.createRole({ name: 'DefaultRole' })
     await controller.createTeam({ name: 'Care' })
     await controller.createTeam({ name: 'Care', owner: 'p' })
+    await controller.deleteTeam('t1', 't2')
     await controller.invite('a@b.co')
     expect(store.act.mock.calls).toEqual([
       ['createRole', { name: 'Scribe', team: 't' }], ['createRole', { name: 'Scribe', team: 't', desc: 'Writes' }],
-      ['createTeam', { name: 'Care' }], ['createTeam', { name: 'Care', owner: 'p' }], ['inviteMember', { email: 'a@b.co' }],
+      ['createRole', { name: 'DefaultRole' }],
+      ['createTeam', { name: 'Care' }], ['createTeam', { name: 'Care', owner: 'p' }],
+      ['deleteTeam', { id: 't1', mergeInto: 't2' }],
+      ['inviteMember', { email: 'a@b.co' }],
     ])
   })
   it('maps a taken team name to its own message', () => {
@@ -123,6 +128,33 @@ describe('OrgController', () => {
     expect(await controller.activity()).toMatchObject({ ok: true })
     expect(await controller.activity(undefined, 'bad')).toEqual({ ok: false })
   })
+  it('reconciles approvals and person.waiting live when inbox items close, and reads space.defaultAutonomy', () => {
+    const inboxItems: Array<Record<string, unknown>> = [
+      { id: 'in-1', rev: 1, status: 'open', kind: 'approval', title: 'Approve deploy', agent: 'a1', createdAt: 100 },
+    ]
+    const views: Record<string, ReturnType<typeof view>> = {
+      person: view('ready', [{ id: 'a1', rev: 1, kind: 'agent', name: 'Scout', status: 'active', waiting: [{ id: 'in-1', title: 'Approve deploy', at: 100 }] } as never]),
+      team: view('ready'),
+      role: view('ready'),
+      allowance: view('ready'),
+      space: view('ready', [{ id: 'sp-1', rev: 1, defaultAutonomy: 'ask' } as never]),
+      inbox: view('ready', inboxItems as never),
+    }
+    const { store, notify } = fakeStore(views)
+    const controller = new OrgController(store as never as WorkspaceStore, undefined, () => 'sp-1')
+    const first = controller.source.getSnapshot()
+    expect(first.defaultAutonomy).toBe('ask')
+    expect(first.approvals).toHaveLength(1)
+    expect(first.people[0]!.waiting).toHaveLength(1)
+
+    // Clear the inbox item: approvals and waiting drop to 0 immediately
+    views.inbox = view('ready', [{ id: 'in-1', rev: 2, status: 'approved', kind: 'approval', title: 'Approve deploy', agent: 'a1', createdAt: 100 } as never])
+    notify()
+    const next = controller.source.getSnapshot()
+    expect(next.approvals).toHaveLength(0)
+    expect(next.people[0]!.waiting ?? []).toEqual([])
+  })
+
   it('maps an in-use refusal to the bindings that block it and maps undo failure reasons', () => {
     expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'k' }, bindings: [{ id: 'b1', label: 'Task A' }, { id: 'b2' }] } as never)).toEqual({ ok: false, key: 'reason.in-use', bindings: ['Task A', 'b2'] })
     for (const code of ['undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked'] as const) {

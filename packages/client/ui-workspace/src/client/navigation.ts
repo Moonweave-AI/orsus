@@ -282,18 +282,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   /**
-   * @param reuse - preset for the reused or created blank; absent creates a fresh Session.
+   * @param reuse - preset and freshness choice for the reused or created blank; defaults to reusing an existing blank.
    */
   private async connectBlank(
     workspaceId: WorkspaceId,
-    reuse: Pick<StartSessionOptions, 'agentPreset' | 'fresh'> | undefined,
+    reuse: Pick<StartSessionOptions, 'agentPreset' | 'fresh'> = {},
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
     if (workspace === undefined) {
       throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
     }
-    if (reuse === undefined) return this.sessions.create({ workspaceId })
     if (reuse.fresh === true) return this.createNamed({
       workspaceId,
       ...(reuse.agentPreset === undefined ? {} : { agentPreset: reuse.agentPreset }),
@@ -312,8 +311,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const archived = this.workspaces.list.getSnapshot().archivedSessionIds
     const sessions = this.sessions.list.getSnapshot()
     const blank = sessions.ids.find((id) => {
+      if (id.startsWith('resident-')) return false
       const summary = sessions.byId[id]
-      if (summary === undefined || !summary.blank || summary.cwd !== workspace.path
+      if (summary === undefined || !summary.blank || summary.origin === 'subagent' || summary.cwd !== workspace.path
         || !workspace.sessionIds.includes(id) || archived.includes(id)) return false
       for (const excludes of this.blankReuseGuards) if (excludes(summary)) return false
       return true
@@ -472,11 +472,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       ...(source === undefined ? {} : { source }),
       ...(label === undefined ? {} : { label }),
     }
-    const opening = options === undefined
-      ? this.openWorkspaceSession(target, undefined, undefined)
-      : fresh === true || emptyHero !== undefined
-        ? this.openWorkspaceSession(target, beforeOpen, { ...navigationOptions, fresh: true })
-        : this.openWorkspace(target, beforeOpen, navigationOptions)
+    const opening = fresh === true || emptyHero !== undefined
+      ? this.openWorkspaceSession(target, beforeOpen, { ...navigationOptions, fresh: true })
+      : this.openWorkspace(target, beforeOpen, navigationOptions)
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )

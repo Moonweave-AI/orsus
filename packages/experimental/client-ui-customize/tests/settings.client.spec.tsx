@@ -249,6 +249,21 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('option', { name: en.autoShort }))
     await waitFor(() => { expect(setAutonomy).toHaveBeenCalledWith('a1', 'auto') })
   })
+
+  it('renders the workspace default policy card as semantic unclipped buttons and shows read-only environment state when unsupported', () => {
+    mount(model({ defaultAutonomy: 'auto', environmentWritable: false }))
+    const group = screen.getByRole('group', { name: en.workspaceDefault })
+    const buttons = within(group).getAllByRole('button')
+    expect(buttons).toHaveLength(3)
+    expect(buttons[0]?.getAttribute('aria-pressed')).toBe('false')
+    expect(buttons[1]?.getAttribute('aria-pressed')).toBe('true')
+    expect(buttons[1]?.getAttribute('data-selected')).toBe('true')
+    expect(buttons[2]?.getAttribute('aria-pressed')).toBe('false')
+    expect(group.querySelector('[data-click]')).toBeNull()
+
+    expect(screen.getByText(en.environmentReadOnlyHint)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Environment for Atlas' })).toBeNull()
+  })
 })
 
 describe('SettingsController', () => {
@@ -313,5 +328,30 @@ describe('SettingsController', () => {
     const controller = new SettingsController(store, () => 'sp2')
     expect(controller.source.getSnapshot().space?.id).toBe('sp2')
     expect(controller.source.getSnapshot().space?.name).toBe('Active')
+  })
+
+  it('guards unregistered setAgentEnvironment without throwing and transitions to read-only status', async () => {
+    const { store, act: actMock } = fake(ready())
+    actMock.mockResolvedValueOnce({
+      ok: false,
+      status: 'invalid',
+      reason: { key: 'act.unknown-action', params: { action: 'setAgentEnvironment' } },
+    } as never)
+    const controller = new SettingsController(store)
+    const notified = vi.fn()
+    const stop = controller.source.subscribe(notified)
+    expect(controller.source.getSnapshot().environmentWritable).toBe(true)
+
+    const first = await controller.setAgentEnvironment('a1', { mode: 'project' })
+    expect(first).toEqual({ ok: false, key: 'reason.environment.unsupported' })
+    expect(controller.source.getSnapshot().environmentWritable).toBe(false)
+    expect(notified).toHaveBeenCalledTimes(1)
+
+    // Subsequent attempts short-circuit without re-dispatching the unregistered action
+    actMock.mockClear()
+    const second = await controller.setAgentEnvironment('a1', { mode: 'own' })
+    expect(second).toEqual({ ok: false, key: 'reason.environment.unsupported' })
+    expect(actMock).not.toHaveBeenCalled()
+    stop()
   })
 })

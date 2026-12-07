@@ -74,8 +74,8 @@ test('loads setup choices and distinguishes cancellation from a saved directory'
   await expect(loadPermissionPresets()).rejects.toThrow('Permission catalog unavailable')
   await expect(loadPermissionPresets()).resolves.toEqual({
     defaultPreset: 'read-only',
-    options: [{ value: 'read-only', name: 'Ask every time' }, { value: 'audit-policy', name: 'Audit Policy' }],
-    defaultOptions: [{ value: 'read-only', name: 'Ask every time' }],
+    options: [{ value: 'read-only', name: 'Ask for approval' }, { value: 'audit-policy', name: 'Audit Policy' }],
+    defaultOptions: [{ value: 'read-only', name: 'Ask for approval' }],
   })
   modelCatalog.mockResolvedValueOnce(refusal('Model catalog unavailable'))
   await expect(loadModels()).rejects.toThrow('Model catalog unavailable')

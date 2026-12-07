@@ -106,7 +106,7 @@ export type DocMetaRow = z.infer<typeof docMetaSchema>
 /** Supported database view layouts. */
 export const DB_VIEW_KINDS = [
   'table', 'board', 'gallery', 'list', 'feed', 'dashboard',
-  'calendar', 'timeline', 'chart_bar', 'chart_line', 'chart_donut', 'form',
+  'calendar', 'timeline', 'chart', 'chart_bar', 'chart_line', 'chart_donut', 'chart_pie', 'form',
 ] as const
 
 /** Supported database row statuses. */
@@ -120,11 +120,67 @@ export const DB_PROP_TYPES = [
   'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
 ] as const
 
+/** Supported database view filter operators. */
+export const DB_FILTER_OPS = [
+  'eq', 'neq', 'contains', 'not_contains', 'starts_with', 'ends_with',
+  'gt', 'gte', 'lt', 'lte', 'is_empty', 'is_not_empty', 'in', 'not_in',
+] as const
+
+/** Filter value stored inside one saved database view filter predicate. */
+export const dbViewFilterValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()])
+
+/** Stored value of {@link dbViewFilterValueSchema}. */
+export type DbViewFilterValue = z.infer<typeof dbViewFilterValueSchema>
+
+/** One saved filter predicate on a database view. */
+export const dbViewFilterSchema = z.object({
+  property: z.string().min(1),
+  op: z.enum(DB_FILTER_OPS),
+  value: dbViewFilterValueSchema.optional(),
+})
+
+/** Stored value of {@link dbViewFilterSchema}. */
+export type DbViewFilterRecord = z.infer<typeof dbViewFilterSchema>
+
+/** One saved sort rule on a database view. */
+export const dbViewSortSchema = z.object({
+  property: z.string().min(1),
+  dir: z.enum(['asc', 'desc']),
+})
+
+/** Stored value of {@link dbViewSortSchema}. */
+export type DbViewSortRecord = z.infer<typeof dbViewSortSchema>
+
+/** Supported chart types for database chart views. */
+export const DB_CHART_TYPES = ['bar', 'line', 'donut', 'pie'] as const
+
+/** Supported aggregation modes for database chart views. */
+export const DB_CHART_AGGREGATIONS = ['count', 'sum', 'avg', 'min', 'max'] as const
+
+/** Saved axis and aggregation settings for a database chart view. */
+export const dbChartConfigSchema = z.object({
+  type: z.enum(DB_CHART_TYPES).optional(),
+  xProperty: z.string().min(1).optional(),
+  yProperty: z.string().min(1).optional(),
+  groupProperty: z.string().min(1).optional(),
+  aggregation: z.enum(DB_CHART_AGGREGATIONS).optional(),
+  showLegend: z.boolean().optional(),
+  showValues: z.boolean().optional(),
+})
+
+/** Stored value of {@link dbChartConfigSchema}. */
+export type DbChartConfigRecord = z.infer<typeof dbChartConfigSchema>
+
 /** One saved view tab of a database doc. */
 export const dbViewSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   kind: z.enum(DB_VIEW_KINDS),
+  filters: z.array(dbViewFilterSchema).optional(),
+  sorts: z.array(dbViewSortSchema).optional(),
+  groupBy: z.string().min(1).nullable().optional(),
+  hiddenProperties: z.array(z.string().min(1)).optional(),
+  chartConfig: dbChartConfigSchema.optional(),
 })
 
 /** Stored value of {@link dbViewSchema}. */
@@ -236,6 +292,50 @@ export const commentAnchorSchema = z.object({
 /** Stored value of {@link commentAnchorSchema}. */
 export type CommentAnchorRow = z.infer<typeof commentAnchorSchema>
 
+/** One cross-page synced block partitioned by `${spaceId}\0${id}`. */
+export const syncedBlockSchema = z.object({
+  id: z.string().min(1).max(120),
+  spaceId: z.string().min(1).max(120),
+  content: z.string().max(200_000),
+  sourceDocId: z.string().min(1).optional(),
+  referencedBy: z.array(z.string().min(1)).optional(),
+  updatedBy: z.string().min(1),
+  updatedAt: z.number().int().nonnegative(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link syncedBlockSchema}. */
+export type SyncedBlockRecord = z.infer<typeof syncedBlockSchema>
+
+/** Metadata for one binary media asset uploaded for a Space document block, partitioned by `${spaceId}\0${id}`. */
+export const docAssetSchema = z.object({
+  id: z.string().min(1).max(120),
+  spaceId: z.string().min(1).max(120),
+  docId: z.string().min(1).optional(),
+  name: z.string().min(1).max(300),
+  mediaType: z.string().min(1).max(200),
+  size: z.number().int().nonnegative(),
+  sha256: z.string().min(1),
+  /** Relative path under the Space root when stored on the mounted filesystem; absent when stored in `doc_asset_blob`. */
+  storagePath: z.string().min(1).optional(),
+  by: z.string().min(1),
+  at: z.number().int().nonnegative(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link docAssetSchema}. */
+export type DocAssetRecord = z.infer<typeof docAssetSchema>
+
+/** Fallback binary payload storage for doc assets when no mounted Space filesystem directory exists. */
+export const docAssetBlobSchema = z.object({
+  id: z.string().min(1).max(120),
+  spaceId: z.string().min(1).max(120),
+  dataBase64: z.string(),
+})
+
+/** Stored value of {@link docAssetBlobSchema}. */
+export type DocAssetBlobRecord = z.infer<typeof docAssetBlobSchema>
+
 /** Storage domain of the knowledge kinds. */
 export const workspaceKnowledgeSpec = defineDomain({
   name: 'workspace_knowledge',
@@ -250,5 +350,8 @@ export const workspaceKnowledgeSpec = defineDomain({
     goal_comment: domainTable<string, GoalCommentRow>(goalCommentSchema),
     attachment: domainTable<string, AttachmentRow>(attachmentSchema),
     comment_anchor: domainTable<string, CommentAnchorRow>(commentAnchorSchema),
+    synced_block: domainTable<string, SyncedBlockRecord>(syncedBlockSchema),
+    doc_asset: domainTable<string, DocAssetRecord>(docAssetSchema),
+    doc_asset_blob: domainTable<string, DocAssetBlobRecord>(docAssetBlobSchema),
   },
 })

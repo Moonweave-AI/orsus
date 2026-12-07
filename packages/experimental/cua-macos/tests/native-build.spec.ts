@@ -177,3 +177,8 @@ it('refuses a corrupted retained generation without replacing it', async () => {
   await mkdir(path)
   await expect(buildNativeExecutable(f.spec)).rejects.toMatchObject({ code: 'EISDIR' })
 })
+
+it('reports an actionable build instruction when an installed package lacks its native binary', async () => {
+  const f = await fixture()
+  await expect(prepareNativeExecutable(f.spec)).rejects.toThrow(/build:native/u)
+})

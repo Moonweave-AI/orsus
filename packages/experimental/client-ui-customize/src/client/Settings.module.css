@@ -34,3 +34,54 @@
 .secretWrap > :first-child { flex: 1; min-width: 0; }
 .disclosure { margin-top: 8px; }
 .disclosure > summary { cursor: pointer; font-size: var(--dsw-font-size-13); line-height: 18px; color: var(--dsw-text-3); padding: 6px 0; user-select: none; }
+.policyGroup { display: flex; flex-direction: column; min-width: 0; }
+.policyRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px var(--dsw-space-4, 16px) 14px calc(var(--dsw-space-4, 16px) + 2px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dsw-dur-color, 120ms), box-shadow var(--dsw-dur-color, 120ms);
+}
+.policyRow:hover { background: var(--dsw-state-hover); }
+.policyRow[data-selected='true'] {
+  background: var(--dsx-accent-soft, color-mix(in srgb, var(--dsw-accent) 9%, transparent));
+  box-shadow: inset 3px 0 0 var(--dsw-accent);
+}
+.policyRow[data-selected='true']:hover {
+  background: color-mix(in srgb, var(--dsw-accent) 13%, transparent);
+}
+.policyRow:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-accent));
+  outline-offset: -2px;
+}
+.policyLabel {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: var(--dsw-font-size-13);
+  line-height: 18px;
+  font-weight: var(--dsw-font-weight-semibold);
+  color: var(--dsw-text-1);
+  overflow-wrap: anywhere;
+}
+.policyDesc {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: var(--dsw-font-size-13);
+  line-height: 19px;
+  color: var(--dsw-text-3);
+  overflow-wrap: anywhere;
+}

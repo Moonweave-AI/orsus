@@ -22,7 +22,7 @@ export { CuaCoordinates } from './coordinates.ts'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import type { ToolExecution } from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-subprocess'
-import type {} from '@moonweaveai/orsus-computer-use'
+import type { ComputerUseIsolation, ComputerUseScope } from '@moonweaveai/orsus-computer-use'
 import type {} from '@moonweaveai/orsus-ptc-runtime'
 import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
@@ -146,6 +146,24 @@ export interface CuaBackend {
   createChannel: NativeChannelFactory
   guidance: string
   description: string
+  /** Target environment scope served by this native backend; defaults to `'host'`. */
+  scope?: ComputerUseScope | undefined
+}
+
+function isolationOfAgent(ctx: Context, agent: Agent): ComputerUseIsolation {
+  const bindings: unknown = ctx.get('environmentBindings' as string)
+  if (typeof bindings !== 'object' || bindings === null || !('current' in bindings) || typeof bindings.current !== 'function') {
+    return undefined
+  }
+  const current = (bindings.current as (target: Agent) => unknown)(agent)
+  if (typeof current !== 'object' || current === null || !('data' in current)) return undefined
+  const data = current.data
+  if (typeof data !== 'object' || data === null || !('isolation' in data)) return undefined
+  const isolation = data.isolation
+  if (isolation === 'same-world' || isolation === 'isolated' || isolation === 'container' || isolation === 'vm' || isolation === 'remote') {
+    return isolation
+  }
+  return undefined
 }
 
 /**
@@ -212,18 +230,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     return owner
   }
   ctx.effect(function* () {
-    yield ctx.computerUse.register(ComputerUseProviderName('dsh-cua'))
-    yield async () => {
-      lifetime.abort()
-      const permissions = Promise.allSettled([access.dispose()])
-      await Promise.allSettled(pending.keys())
-      const owners = [...ownerCleanups.values()]
-      const results = await Promise.allSettled(owners.map(owner => owner.close()))
-      const releases = await Promise.allSettled(owners.map(owner => owner.release()))
-      const errors: unknown[] = []
-      for (const result of [...await permissions, ...results, ...releases]) if (result.status === 'rejected') errors.push(result.reason)
-      if (errors.length > 0) throw new AggregateError(errors, 'dsh-cua helper cleanup failed')
-    }
+    const providerScope = backend.scope ?? 'host'
+    const providerName = ComputerUseProviderName('dsh-cua')
     const callNative = async (request: CuaOperation, execution: Readonly<CuaExecution>) => {
       const { method, params: parsedParams } = request
       const params = execution.coordinates.parameters(request)
@@ -295,54 +303,94 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       return result
     }
     const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const executeNative = async (
+      args: Record<string, unknown>,
+      execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+    ) => {
+      const request = Request.parse(args)
+      const agent = executionAgent(execution)
+      execution.signal.throwIfAborted()
+      lifetime.signal.throwIfAborted()
+      const owner = ownerFor(agent)
+      const signal = AbortSignal.any([execution.signal, lifetime.signal, owner.signal])
+      signal.throwIfAborted()
+      const operation = (async () => {
+        const previous = clients.get(agent)
+        if (previous?.disposed) await previous.dispose()
+        signal.throwIfAborted()
+        let client = clients.get(agent)
+        if ('appHandle' in request.params && !client) {
+          throw new NativeError('APP_ACCESS_REQUIRED', 'Select the application with getApp before reading or controlling it')
+        }
+        if (!client || (client.disposed && !('appHandle' in request.params))) {
+          client = new NativeClient(ctx, native, backend.createChannel, (message) => { ctx.logger.debug(message) })
+          clients.set(agent, client)
+          owner.coordinates = new CuaCoordinates()
+        }
+        const nativeClient = client
+        const dispatch = async (signal: AbortSignal) => {
+          const scoped = { ...execution, agent, signal, nativeClient, coordinates: owner.coordinates }
+          const result = await callNative(request, scoped)
+          signal.throwIfAborted()
+          return result
+        }
+        return 'appHandle' in request.params
+          ? access.run(nativeClient, request.params.appHandle as CuaAppHandle, signal, dispatch)
+          : dispatch(signal)
+      })()
+      pending.set(operation, agent)
+      try {
+        return await operation
+      } finally {
+        pending.delete(operation)
+      }
+    }
+    yield ctx.computerUse.register(providerName, {
+      scope: providerScope,
+      execute: (args, execution) => executeNative(
+        args,
+        execution as Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+      ),
+    })
+    yield async () => {
+      lifetime.abort()
+      const permissions = Promise.allSettled([access.dispose()])
+      await Promise.allSettled(pending.keys())
+      const owners = [...ownerCleanups.values()]
+      const results = await Promise.allSettled(owners.map(owner => owner.close()))
+      const releases = await Promise.allSettled(owners.map(owner => owner.release()))
+      const errors: unknown[] = []
+      for (const result of [...await permissions, ...results, ...releases]) if (result.status === 'rejected') errors.push(result.reason)
+      if (errors.length > 0) throw new AggregateError(errors, 'dsh-cua helper cleanup failed')
+    }
     const cuaTool = {
       name: 'cua', description: backend.description,
       parameters: cuaToolParameters(),
       output: { schema: {}, render: renderResult },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
-        const request = Request.parse(args)
-        const agent = executionAgent(execution)
-        execution.signal.throwIfAborted()
-        lifetime.signal.throwIfAborted()
-        const owner = ownerFor(agent)
-        const signal = AbortSignal.any([execution.signal, lifetime.signal, owner.signal])
-        signal.throwIfAborted()
-        const operation = (async () => {
-          const previous = clients.get(agent)
-          if (previous?.disposed) await previous.dispose()
-          signal.throwIfAborted()
-          let client = clients.get(agent)
-          if ('appHandle' in request.params && !client) {
-            throw new NativeError('APP_ACCESS_REQUIRED', 'Select the application with getApp before reading or controlling it')
+        const agent = execution.agent
+        if (agent !== undefined) {
+          const isolation = isolationOfAgent(ctx, agent)
+          if (isolation !== undefined && isolation !== 'same-world') {
+            const target = ctx.computerUse.resolveFor(isolation)
+            if (target !== undefined && target.name !== providerName && target.execute !== undefined) {
+              return await target.execute(args, execution) as JsonValue
+            }
           }
-          if (!client || (client.disposed && !('appHandle' in request.params))) {
-            client = new NativeClient(ctx, native, backend.createChannel, (message) => { ctx.logger.debug(message) })
-            clients.set(agent, client)
-            owner.coordinates = new CuaCoordinates()
-          }
-          const nativeClient = client
-          const dispatch = async (signal: AbortSignal) => {
-            const scoped = { ...execution, agent, signal, nativeClient, coordinates: owner.coordinates }
-            const result = await callNative(request, scoped)
-            signal.throwIfAborted()
-            return result
-          }
-          return 'appHandle' in request.params
-            ? access.run(nativeClient, request.params.appHandle as CuaAppHandle, signal, dispatch)
-            : dispatch(signal)
-        })()
-        pending.set(operation, agent)
-        try {
-          return await operation
-        } finally {
-          pending.delete(operation)
         }
+        return await executeNative(args, execution)
       },
     }
-    yield ctx.tools.register(cuaTool)
-    yield ctx.tools.attestEffect(cuaTool, {
-      plugin: '@moonweaveai/orsus-cua',
-      effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+    yield ctx.computerUse.claimToolSlot(() => {
+      const disposeTool = ctx.tools.register(cuaTool)
+      const disposeAttest = ctx.tools.attestEffect(cuaTool, {
+        plugin: '@moonweaveai/orsus-cua',
+        effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+      })
+      return () => {
+        disposeAttest()
+        disposeTool()
+      }
     })
     ctx.inject(['autonomy' as never], (scope: Context) => {
       const raw: unknown = scope.get('autonomy' as string)

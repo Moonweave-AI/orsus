@@ -1061,7 +1061,7 @@ export const zh = {
   'execution.loadingSessions': '正在读取可接续的话题…',
   'execution.noSessions': '这个代理暂无空闲的已有话题。你仍可明确选择新会话。',
   'execution.sessionDirectoryMismatch': '已有的部分会话位于其他目录。请在当前目录中选择会话，或新建会话。',
-  'execution.untitledSession': '未命名话题 {id}',
+  'execution.untitledSession': '未命名话题',
   'home.taskInstructions': '任务说明与验收',
   'home.openRecord': '打开正文',
   'execution.newSession': '新会话',
@@ -1079,6 +1079,7 @@ export const zh = {
   'mount.description': '关联项目文件夹，在此空间中浏览、编辑和引用原始文件',
   'mount.existing': '关联已有项目',
   'mount.browse': '选择文件夹',
+  'mount.manualPath': '手动输入路径',
 
   'icon.glyphs': '图标',
   'icon.noResults': '没有匹配的表情',
@@ -2434,7 +2435,7 @@ export const en: Record<SpaceKey, string> = {
   'execution.loadingSessions': 'Loading available conversations…',
   'execution.noSessions': 'This agent has no idle conversation to continue. You can explicitly choose a new conversation.',
   'execution.sessionDirectoryMismatch': 'Some idle conversations use another directory. Choose a session in this directory or start a new one.',
-  'execution.untitledSession': 'Untitled conversation {id}',
+  'execution.untitledSession': 'Untitled conversation',
   'home.taskInstructions': 'Task instructions and acceptance',
   'home.openRecord': 'Open document',
   'execution.newSession': 'New conversation',
@@ -2452,6 +2453,7 @@ export const en: Record<SpaceKey, string> = {
   'mount.description': 'Connect a project folder to browse, edit, and reference its files in this space',
   'mount.existing': 'Link an existing project',
   'mount.browse': 'Choose folder',
+  'mount.manualPath': 'Enter path manually',
 
   'icon.glyphs': 'Icons',
   'icon.noResults': 'No matching emoji',

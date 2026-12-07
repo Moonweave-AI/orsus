@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ConfirmDialog, Dialog, IconPlusOutlineRegular, IconSearchOutlineRegular, Select, SettingRow, SettingsDialog,
+  ConfirmDialog, Dialog, IconCloseOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, Select, SettingRow, SettingsDialog,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { Button } from './ui.ts'
+import { Button, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import { MAX_MEMBERS, hhmm, type Directory } from './model.ts'
@@ -247,19 +247,39 @@ export interface SearchBarProps {
  */
 export function SearchBar({ t, dir, messages, onJump, onClose }: SearchBarProps) {
   const [query, setQuery] = useState('')
+  const containerRef = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
+  useEffect(() => {
+    const isOutside = (target: EventTarget | null): boolean =>
+      target instanceof Node && containerRef.current !== null && !containerRef.current.contains(target)
+    const onPointerDown = (event: PointerEvent): void => {
+      if (isOutside(event.target)) onClose()
+    }
+    const onMouseDown = (event: MouseEvent): void => {
+      if (isOutside(event.target)) onClose()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('mousedown', onMouseDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('mousedown', onMouseDown)
+    }
+  }, [onClose])
   const needle = query.trim().toLowerCase()
   const results = needle === '' ? [] : messages.filter(message => !message.deleted && message.text.toLowerCase().includes(needle))
   return (
-    <div className={css.searchBar} role="search">
-      <div className={css.field}>
-        <IconSearchOutlineRegular size={14} />
-        <input ref={ref} value={query} placeholder={t('searchThisConversation')} aria-label={t('search')}
-          onChange={(event) => { setQuery(event.target.value) }} onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} />
-        {results.length > 0 && <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{results.length}</span>}
+    <div ref={containerRef} className={css.searchBar} role="search" data-comms-search-bar="">
+      <div className={css.searchBarHead}>
+        <div className={`${css.field} ${css.searchField}`}>
+          <IconSearchOutlineRegular size={14} />
+          <input ref={ref} value={query} placeholder={t('searchThisConversation')} aria-label={t('search')}
+            onChange={(event) => { setQuery(event.target.value) }} onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} />
+          {results.length > 0 && <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{results.length}</span>}
+        </div>
+        <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={onClose} />
       </div>
-      <div className={`${css.pop} ${css.searchPop}`}>
+      <div className={`${css.pop} ${css.searchPop}`} data-comms-search-results="">
         {results.map(message => (
           <button key={message.id} type="button" className={css.popItem} style={{ height: 48 }} onClick={() => { onJump?.(message.id); onClose() }}>
             <PersonAvatar dir={dir} id={message.from} size={24} />

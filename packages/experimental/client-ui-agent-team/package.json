@@ -28,6 +28,9 @@
   },
   "orsus": {
     "client": {
+      "external": [
+        "@moonweaveai/orsus-api-session-controller/client"
+      ],
       "inject": [
         "@moonweaveai/orsus-api-session-controller",
         "@moonweaveai/orsus-client-locale",

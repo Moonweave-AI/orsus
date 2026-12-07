@@ -45,6 +45,8 @@ export interface SettingsModel {
   /** Person and agent names by id, for approver and owner labels. */
   readonly people: ReadonlyMap<string, string>
   readonly online: boolean
+  /** False after the Host reports `setAgentEnvironment` unavailable, so the UI presents read-only status. */
+  readonly environmentWritable?: boolean | undefined
 }
 
 type Views = readonly [
@@ -80,10 +82,13 @@ function memberStatusOf(status: string): 'active' | 'invited' | 'retired' {
 
 /** Commands and state of the Settings page over one workspace store. */
 export class SettingsController {
+  private readonly localListeners = new Set<() => void>()
+  private environmentWritable = true
   private last: {
     readonly views: Views
     readonly online: boolean
     readonly spaceId: string | undefined
+    readonly environmentWritable: boolean
     readonly value: SettingsModel
   } | undefined
 
@@ -99,7 +104,21 @@ export class SettingsController {
   /** The model source the page reads. */
   readonly source: Source<SettingsModel> = {
     getSnapshot: () => this.read(),
-    subscribe: listener => this.store.subscribe(listener),
+    subscribe: (listener) => {
+      const unsubStore = this.store.subscribe(listener)
+      this.localListeners.add(listener)
+      return () => {
+        unsubStore()
+        this.localListeners.delete(listener)
+      }
+    },
+  }
+
+  private markEnvironmentUnsupported(): void {
+    if (!this.environmentWritable) return
+    this.environmentWritable = false
+    this.last = undefined
+    for (const listener of this.localListeners) listener()
   }
 
   private read(): SettingsModel {
@@ -117,6 +136,7 @@ export class SettingsController {
       last !== undefined
       && last.online === online
       && last.spaceId === activeId
+      && last.environmentWritable === this.environmentWritable
       && last.views.every((view, index) => view === views[index])
     ) return last.value
     const [credentials, allowances, peopleView, pluginsView, spacesView] = views
@@ -164,8 +184,9 @@ export class SettingsController {
       plugins: pluginAndPeopleMap,
       people: peopleMap,
       online,
+      environmentWritable: this.environmentWritable,
     }
-    this.last = { views, online, spaceId: activeId, value }
+    this.last = { views, online, spaceId: activeId, environmentWritable: this.environmentWritable, value }
     return value
   }
 
@@ -309,7 +330,20 @@ export class SettingsController {
    * @returns the outcome.
    */
   async setAgentEnvironment(agent: string, environment: EnvironmentSection | null): Promise<Outcome> {
-    return outcomeOf(await this.store.act('setAgentEnvironment', { agent, environment }))
+    if (!this.environmentWritable) {
+      return { ok: false, key: 'reason.environment.unsupported' }
+    }
+    try {
+      const result = await this.store.act('setAgentEnvironment', { agent, environment })
+      if (!result.ok && result.status === 'invalid' && result.reason.key === 'act.unknown-action') {
+        this.markEnvironmentUnsupported()
+        return { ok: false, key: 'reason.environment.unsupported' }
+      }
+      return outcomeOf(result)
+    } catch (_error) {
+      this.markEnvironmentUnsupported()
+      return { ok: false, key: 'reason.environment.unsupported' }
+    }
   }
 
   /**

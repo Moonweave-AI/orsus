@@ -1,6 +1,6 @@
 /** Live Flow Affect-UI views: Agent Lanes, Trace Waterfall, Agent Metro Map, Agent Loop, and Agent State Machine. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type {
   SwarmAgentState,
   SwarmSpanKind,
@@ -16,6 +16,7 @@ import {
   type SwarmSourceKind,
   type SwarmViewModel,
 } from '../swarm-data.ts'
+import { useVirtualWindow } from '../virtual-window.ts'
 import css from '../SwarmWorkbench.module.css'
 
 /** Optional interactive callbacks shared by {@link SwarmViewProps} and the workbench container. */
@@ -40,6 +41,8 @@ export interface SwarmViewProps extends SwarmViewCallbacks {
   readonly model: SwarmViewModel
   /** Localized translation function bound to `agent-team`. */
   readonly t: TranslateNS<typeof NS>
+  /** True when the user is inspecting a historical (non-live) timeline interval. */
+  readonly isHistorical?: boolean
 }
 
 /**
@@ -304,6 +307,110 @@ export function formatWallClockTick(tsMs: number, referenceMs: number): string {
   return hms
 }
 
+const MAX_LANE_SPANS_DIRECT = 120
+const TARGET_LANE_CLUSTER_BUCKETS = 72
+const MAX_LANE_HANDOFF_PILLS = 60
+
+interface AggregatedLaneItem {
+  readonly packed: PackedLaneSpan
+  readonly clusterCount: number
+}
+
+function aggregatePackedLaneSpans(
+  spans: readonly NormalizedSwarmSpan[],
+  axisStartMs: number,
+  axisSpanMs: number,
+  isLive: boolean,
+  selectedSpanId: string | null,
+): { readonly items: readonly AggregatedLaneItem[]; readonly trackCount: number } {
+  if (spans.length <= MAX_LANE_SPANS_DIRECT) {
+    const packed = packLaneSpans(spans, axisStartMs, axisSpanMs, isLive)
+    return {
+      items: packed.items.map(item => ({ packed: item, clusterCount: 1 })),
+      trackCount: packed.trackCount,
+    }
+  }
+
+  // Keep selected, human-gate, and error spans ungrouped up to a small budget, and bucket the rest along the axis.
+  const priority: NormalizedSwarmSpan[] = []
+  const regular: NormalizedSwarmSpan[] = []
+  for (const span of spans) {
+    const isPriority = span.id === selectedSpanId
+      || span.waitingHumanGate !== undefined
+      || span.stepStatus === 'input-required'
+      || (span.status === 'error' && priority.length < 24)
+    if (isPriority && priority.length < 32) {
+      priority.push(span)
+    } else {
+      regular.push(span)
+    }
+  }
+
+  const bucketWidthMs = Math.max(1, axisSpanMs / TARGET_LANE_CLUSTER_BUCKETS)
+  const clusters = new Map<number, {
+    first: NormalizedSwarmSpan
+    startMs: number
+    endMs: number
+    tokenIn: number
+    tokenOut: number
+    count: number
+    hasError: boolean
+    hasRunning: boolean
+  }>()
+
+  for (const span of regular) {
+    const idx = Math.max(0, Math.min(TARGET_LANE_CLUSTER_BUCKETS - 1, Math.floor((span.startMs - axisStartMs) / bucketWidthMs)))
+    const spanEnd = span.endMs ?? (span.startMs + (span.durationMs ?? 1))
+    const existing = clusters.get(idx)
+    if (existing === undefined) {
+      clusters.set(idx, {
+        first: span,
+        startMs: span.startMs,
+        endMs: spanEnd,
+        tokenIn: span.tokenIn,
+        tokenOut: span.tokenOut,
+        count: 1,
+        hasError: span.status === 'error',
+        hasRunning: span.status === 'running',
+      })
+    } else {
+      if (span.startMs < existing.startMs) existing.startMs = span.startMs
+      if (spanEnd > existing.endMs) existing.endMs = spanEnd
+      existing.tokenIn += span.tokenIn
+      existing.tokenOut += span.tokenOut
+      existing.count += 1
+      if (span.status === 'error') existing.hasError = true
+      if (span.status === 'running') existing.hasRunning = true
+    }
+  }
+
+  const countById = new Map<string, number>()
+  const combined: NormalizedSwarmSpan[] = [...priority]
+  for (const cluster of clusters.values()) {
+    if (cluster.count === 1) {
+      combined.push(cluster.first)
+      continue
+    }
+    const representative: NormalizedSwarmSpan = {
+      ...cluster.first,
+      startMs: cluster.startMs,
+      endMs: cluster.endMs,
+      durationMs: Math.max(1, cluster.endMs - cluster.startMs),
+      tokenIn: cluster.tokenIn,
+      tokenOut: cluster.tokenOut,
+      status: cluster.hasError ? 'error' : cluster.hasRunning ? 'running' : 'ok',
+    }
+    countById.set(representative.id, cluster.count)
+    combined.push(representative)
+  }
+
+  const packed = packLaneSpans(combined, axisStartMs, axisSpanMs, isLive)
+  return {
+    items: packed.items.map(item => ({ packed: item, clusterCount: countById.get(item.span.id) ?? 1 })),
+    trackCount: packed.trackCount,
+  }
+}
+
 /**
  * View 1: Agent Lanes — real wall-clock time ruler aligned to current time, one multi-track lane
  * per Org Agent, inline specialist governance actions, non-overlapping tinted task blocks,
@@ -314,6 +421,7 @@ export function formatWallClockTick(tsMs: number, referenceMs: number): string {
 export function AgentLanesView({
   model,
   t,
+  isHistorical = false,
   onDecideApproval,
   onConfigureAgent,
   onAdoptAgent,
@@ -328,14 +436,19 @@ export function AgentLanesView({
   const [adoptingIds, setAdoptingIds] = useState<ReadonlySet<string>>(() => new Set())
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
 
-  const selected = model.spans.find(span => span.id === selectedSpanId) ?? model.spans[0]
-  const isLive = model.orgCounts.activeRuns > 0 && !model.sessionEnded
+  const spanById = useMemo(
+    () => new Map<string, NormalizedSwarmSpan>(model.spans.map(span => [span.id, span])),
+    [model.spans],
+  )
+  const selected = (selectedSpanId === null ? undefined : spanById.get(selectedSpanId)) ?? model.spans[0]
+  const isLive = !isHistorical && model.orgCounts.activeRuns > 0 && !model.sessionEnded
   const hasRealEpoch = model.timelineStartMs >= REAL_EPOCH_FLOOR_MS
-  const isRecentlyEnded = !isLive
+  const isRecentlyEnded = !isHistorical
+    && !isLive
     && hasRealEpoch
     && nowMs >= model.timelineEndMs
     && (nowMs - model.timelineEndMs) <= RECENT_SESSION_WINDOW_MS
-  const alignRightToNow = isLive || isRecentlyEnded
+  const alignRightToNow = !isHistorical && (isLive || isRecentlyEnded)
 
   useEffect(() => {
     if (!isLive) return
@@ -352,6 +465,49 @@ export function AgentLanesView({
     ? Math.max(axisStartMs + 5_000, Math.ceil(rawEndMs / 5_000) * 5_000)
     : rawEndMs
   const axisSpanMs = Math.max(1, axisEndMs - axisStartMs)
+
+  // Group all spans by owning agent in a single O(S) pass instead of O(A * S) per-row filtering.
+  const spansByAgentId = useMemo(() => {
+    const byKey = new Map<string, string>()
+    for (const agent of model.agents) {
+      byKey.set(agent.id, agent.id)
+      if (agent.residentId !== undefined) byKey.set(agent.residentId, agent.id)
+      byKey.set(agent.name, agent.id)
+      byKey.set(agent.displayName, agent.id)
+    }
+    const grouped = new Map<string, NormalizedSwarmSpan[]>()
+    for (const span of model.spans) {
+      const ownerId = byKey.get(span.agentId) ?? byKey.get(span.agentName)
+      if (ownerId === undefined) continue
+      const list = grouped.get(ownerId)
+      if (list === undefined) grouped.set(ownerId, [span])
+      else list.push(span)
+    }
+    return grouped
+  }, [model.agents, model.spans])
+
+  const laneVirtual = useVirtualWindow({
+    count: model.agents.length,
+    itemHeight: 74,
+    overscan: 6,
+    maxViewportHeight: 560,
+    threshold: 40,
+  })
+
+  const visibleAgents = useMemo(
+    () => model.agents.slice(laneVirtual.startIndex, laneVirtual.endIndex),
+    [model.agents, laneVirtual.startIndex, laneVirtual.endIndex],
+  )
+
+  const packedByAgentId = useMemo(() => {
+    const out = new Map<string, { readonly items: readonly AggregatedLaneItem[]; readonly trackCount: number }>()
+    for (const agent of visibleAgents) {
+      const agentSpans = spansByAgentId.get(agent.id) ?? []
+      out.set(agent.id, aggregatePackedLaneSpans(agentSpans, axisStartMs, axisSpanMs, isLive, selectedSpanId))
+    }
+    return out
+  }, [visibleAgents, spansByAgentId, axisStartMs, axisSpanMs, isLive, selectedSpanId])
+
   const wallTicks: readonly { readonly ms: number; readonly label: string; readonly isNow: boolean }[] = [
     { ms: axisStartMs, label: formatWallClockTick(axisStartMs, nowMs), isNow: false },
     { ms: axisStartMs + axisSpanMs * 0.25, label: formatWallClockTime(axisStartMs + axisSpanMs * 0.25), isNow: false },
@@ -503,221 +659,260 @@ export function AgentLanesView({
             </div>
           </div>
 
-          {model.agents.map((agent) => {
-            const spans = model.spans.filter(span =>
-              span.agentId === agent.id || span.agentName === agent.name || span.agentName === agent.displayName)
-            const waiting = agent.waitingItems.find(item => dismissedWaits[item.id] === undefined)
-            const packed = packLaneSpans(spans, axisStartMs, axisSpanMs, isLive)
-            const extraTracks = Math.max(0, packed.trackCount - 1)
-            const trackMinHeight = waiting !== undefined ? 56 : 56 + extraTracks * 38
-            const statusText = agent.status === 'inactive' && agent.machineState === 'done'
-              ? t('state.done')
-              : t(`memberStatus.${agent.status}`)
-            const isHumanActor = agent.actorKind === 'human'
-            const agentGate = agent.waitingHumanGate
-            const agentGateKey = agentGate === undefined ? undefined : `${agentGate.waveId}:${agentGate.stepId}`
-            const hasActiveAgentGate = isHumanActor
-              && agentGate !== undefined
-              && agentGateKey !== undefined
-              && !confirmedGates.has(agentGateKey)
-            const isManagedOrg = agent.residentId !== undefined
-            const isAdopting = adoptingIds.has(agent.id)
+          <div
+            ref={laneVirtual.containerRef}
+            onScroll={laneVirtual.onScroll}
+            style={laneVirtual.containerStyle}
+            className={laneVirtual.virtualized ? css.virtualScrollBox : undefined}
+            data-lanes-virtualized={laneVirtual.virtualized ? 'true' : undefined}
+          >
+            {laneVirtual.topSpacerHeight > 0 && <div style={{ height: `${laneVirtual.topSpacerHeight}px` }} aria-hidden="true" />}
+            {visibleAgents.map((agent) => {
+              const waiting = agent.waitingItems.find(item => dismissedWaits[item.id] === undefined)
+              const packed = packedByAgentId.get(agent.id) ?? { items: [], trackCount: 1 }
+              const extraTracks = Math.max(0, packed.trackCount - 1)
+              const trackMinHeight = waiting !== undefined ? 56 : 56 + extraTracks * 38
+              const statusText = agent.status === 'inactive' && agent.machineState === 'done'
+                ? t('state.done')
+                : t(`memberStatus.${agent.status}`)
+              const isHumanActor = agent.actorKind === 'human'
+              const agentGate = agent.waitingHumanGate
+              const agentGateKey = agentGate === undefined ? undefined : `${agentGate.waveId}:${agentGate.stepId}`
+              const hasActiveAgentGate = isHumanActor
+                && agentGate !== undefined
+                && agentGateKey !== undefined
+                && !confirmedGates.has(agentGateKey)
+              const isManagedOrg = agent.residentId !== undefined
+              const isAdopting = adoptingIds.has(agent.id)
 
-            return (
-              <div key={agent.id} className={css.laneRow} data-lane-actor-kind={isHumanActor ? 'human' : 'agent'}>
-                <div className={css.laneAgent}>
-                  {isHumanActor ? (
-                    <lab.Avatar kind="human" name={agent.displayName} size={26} state="online" />
-                  ) : (
-                    <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={26} live={agent.status === 'running'} presence={false} />
-                  )}
-                  <div className={css.laneAgentMeta}>
-                    <div className={css.laneAgentNameRow}>
-                      <span className={css.laneAgentName}>{agent.displayName}</span>
-                      {isHumanActor ? (
-                        <span className={css.humanBadge} data-actor-kind="human">
-                          {t('actor.humanBadge')}
-                        </span>
-                      ) : !isManagedOrg ? (
-                        <span className={css.ephemeralBadge} data-agent-ephemeral="true">
-                          {t('agent.ephemeralBadge')}
-                        </span>
-                      ) : null}
-                    </div>
-                    <span className={css.laneAgentSub}>
-                      {isHumanActor
-                        ? [agent.roleTitle ?? t('actor.humanRole'), hasActiveAgentGate ? t('gate.awaitingHuman') : statusText].filter(Boolean).join(' · ')
-                        : [agent.model, statusText].filter(Boolean).join(' · ')}
-                    </span>
-                    {!model.isPreview && !isHumanActor && (
-                      <div className={css.laneAgentActions}>
-                        {isManagedOrg ? (
-                          <button
-                            type="button"
-                            className={css.govBtn}
-                            data-agent-action="configure"
-                            onClick={() => { onConfigureAgent?.(agent) }}
-                          >
-                            {t('agent.permissionsConfig')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`${css.govBtn} ${css.govBtnAdopt}`}
-                            data-agent-action="adopt"
-                            disabled={isAdopting}
-                            onClick={() => { triggerAdopt(agent) }}
-                          >
-                            {isAdopting ? t('agent.adopting') : t('agent.adoptAndConfigure')}
-                          </button>
-                        )}
-                      </div>
+              return (
+                <div key={agent.id} className={css.laneRow} data-lane-actor-kind={isHumanActor ? 'human' : 'agent'}>
+                  <div className={css.laneAgent}>
+                    {isHumanActor ? (
+                      <lab.Avatar kind="human" name={agent.displayName} size={26} state="online" />
+                    ) : (
+                      <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={26} live={agent.status === 'running'} presence={false} />
                     )}
+                    <div className={css.laneAgentMeta}>
+                      <div className={css.laneAgentNameRow}>
+                        <span className={css.laneAgentName}>{agent.displayName}</span>
+                        {isHumanActor ? (
+                          <span className={css.humanBadge} data-actor-kind="human">
+                            {t('actor.humanBadge')}
+                          </span>
+                        ) : !isManagedOrg ? (
+                          <span className={css.ephemeralBadge} data-agent-ephemeral="true">
+                            {t('agent.ephemeralBadge')}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className={css.laneAgentSub}>
+                        {isHumanActor
+                          ? [agent.roleTitle ?? t('actor.humanRole'), hasActiveAgentGate ? t('gate.awaitingHuman') : statusText].filter(Boolean).join(' · ')
+                          : [agent.model, statusText].filter(Boolean).join(' · ')}
+                      </span>
+                      {!model.isPreview && !isHumanActor && (
+                        <div className={css.laneAgentActions}>
+                          {isManagedOrg ? (
+                            <button
+                              type="button"
+                              className={css.govBtn}
+                              data-agent-action="configure"
+                              onClick={() => { onConfigureAgent?.(agent) }}
+                            >
+                              {t('agent.permissionsConfig')}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`${css.govBtn} ${css.govBtnAdopt}`}
+                              data-agent-action="adopt"
+                              disabled={isAdopting}
+                              onClick={() => { triggerAdopt(agent) }}
+                            >
+                              {isAdopting ? t('agent.adopting') : t('agent.adoptAndConfigure')}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div
-                  className={css.laneTrack}
-                  style={{ minHeight: `${trackMinHeight}px` }}
-                  data-lane-tracks={packed.trackCount}
-                >
-                  {alignRightToNow && <span className={css.laneNowLine} data-lane-now-line aria-hidden="true" />}
-                  {waiting !== undefined ? (
-                    <div className={css.laneWaitBlock}>
-                      <span className={css.trunc}>
-                        <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
-                        {waiting.title}
-                      </span>
-                      <span className={css.inlineActions}>
-                        <button
-                          type="button"
-                          className={`${css.miniBtn} ${css.miniBtnApprove}`}
-                          disabled={pendingWaits.has(waiting.id)}
-                          onClick={() => { decideWait(waiting.id, 'approved') }}
-                        >
-                          {t('lanes.approve')}
-                        </button>
-                        <button
-                          type="button"
-                          className={css.miniBtn}
-                          disabled={pendingWaits.has(waiting.id)}
-                          onClick={() => { decideWait(waiting.id, 'denied') }}
-                        >
-                          {t('lanes.deny')}
-                        </button>
-                      </span>
-                    </div>
-                  ) : packed.items.length === 0 && hasActiveAgentGate ? (
-                    <div className={css.laneWaitBlock} data-human-gate="true">
-                      <span className={css.trunc}>
-                        <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
-                        {agentGate.humanPrompt ?? t('gate.awaitingHuman')}
-                      </span>
-                      <span className={css.inlineActions}>
-                        <span className={css.gateStatusPill} data-human-gate-pill="true">
-                          {t('gate.awaitingHuman')}
+                  <div
+                    className={css.laneTrack}
+                    style={{ minHeight: `${trackMinHeight}px` }}
+                    data-lane-tracks={packed.trackCount}
+                  >
+                    {alignRightToNow && <span className={css.laneNowLine} data-lane-now-line aria-hidden="true" />}
+                    {waiting !== undefined ? (
+                      <div className={css.laneWaitBlock}>
+                        <span className={css.trunc}>
+                          <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
+                          {waiting.title}
                         </span>
-                        <button
-                          type="button"
-                          className={css.gateConfirmBtn}
-                          data-human-gate-confirm="true"
-                          disabled={pendingGates.has(agentGateKey)}
-                          onClick={() => { triggerConfirmGate(agentGate.waveId, agentGate.stepId) }}
-                        >
-                          {pendingGates.has(agentGateKey)
-                            ? t('gate.confirming')
-                            : t('gate.confirmNow')}
-                        </button>
-                      </span>
-                    </div>
-                  ) : packed.items.length === 0 ? (
-                    <div style={{ display: 'flex', alignItems: 'center', minHeight: 56, paddingLeft: 10 }}>
-                      <span className={css.muted}>{t(`state.${agent.machineState}`)}</span>
-                    </div>
-                  ) : (
-                    packed.items.map((item) => {
-                      const { span, leftPct, widthPct, isRunningSpan, rowTrack } = item
-                      const isSelected = selected?.id === span.id
-                      const humanDur = formatHumanDuration(span.durationMs ?? 0, t)
-                      const gate = span.waitingHumanGate ?? (isHumanActor && span.stepStatus === 'input-required' ? agentGate : undefined)
-                      const gateKey = gate === undefined ? undefined : `${gate.waveId}:${gate.stepId}`
-                      const isGateConfirmed = gateKey !== undefined && confirmedGates.has(gateKey)
-                      const isGatePending = gateKey !== undefined && pendingGates.has(gateKey)
-                      const isGateActive = gate !== undefined && !isGateConfirmed
+                        <span className={css.inlineActions}>
+                          <button
+                            type="button"
+                            className={`${css.miniBtn} ${css.miniBtnApprove}`}
+                            disabled={pendingWaits.has(waiting.id)}
+                            onClick={() => { decideWait(waiting.id, 'approved') }}
+                          >
+                            {t('lanes.approve')}
+                          </button>
+                          <button
+                            type="button"
+                            className={css.miniBtn}
+                            disabled={pendingWaits.has(waiting.id)}
+                            onClick={() => { decideWait(waiting.id, 'denied') }}
+                          >
+                            {t('lanes.deny')}
+                          </button>
+                        </span>
+                      </div>
+                    ) : packed.items.length === 0 && hasActiveAgentGate ? (
+                      <div className={css.laneWaitBlock} data-human-gate="true">
+                        <span className={css.trunc}>
+                          <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
+                          {agentGate.humanPrompt ?? t('gate.awaitingHuman')}
+                        </span>
+                        <span className={css.inlineActions}>
+                          <span className={css.gateStatusPill} data-human-gate-pill="true">
+                            {t('gate.awaitingHuman')}
+                          </span>
+                          <button
+                            type="button"
+                            className={css.gateConfirmBtn}
+                            data-human-gate-confirm="true"
+                            disabled={pendingGates.has(agentGateKey)}
+                            onClick={() => { triggerConfirmGate(agentGate.waveId, agentGate.stepId) }}
+                          >
+                            {pendingGates.has(agentGateKey)
+                              ? t('gate.confirming')
+                              : t('gate.confirmNow')}
+                          </button>
+                        </span>
+                      </div>
+                    ) : packed.items.length === 0 ? (
+                      <div style={{ display: 'flex', alignItems: 'center', minHeight: 56, paddingLeft: 10 }}>
+                        <span className={css.muted}>{t(`state.${agent.machineState}`)}</span>
+                      </div>
+                    ) : (
+                      packed.items.map(({ packed: item, clusterCount }) => {
+                        const { span, leftPct, widthPct, isRunningSpan, rowTrack } = item
+                        const isSelected = selected?.id === span.id
+                        const humanDur = formatHumanDuration(span.durationMs ?? 0, t)
 
-                      if (isGateActive) {
+                        if (clusterCount > 1) {
+                          return (
+                            <button
+                              key={span.id}
+                              type="button"
+                              title={`${t('timeline.clusterLabel', { count: String(clusterCount) })} · ${humanDur}`}
+                              className={isSelected ? `${css.laneClusterBlock} ${css.laneBlockSelected}` : css.laneClusterBlock}
+                              data-lane-block={span.id}
+                              data-lane-cluster={String(clusterCount)}
+                              data-lane-track-row={rowTrack}
+                              data-span-status={span.status}
+                              style={{
+                                left: `${leftPct}%`,
+                                width: `${widthPct}%`,
+                                top: `${12 + rowTrack * 38}px`,
+                              }}
+                              onClick={() => { setSelectedSpanId(span.id) }}
+                            >
+                              <span
+                                className={span.status === 'error'
+                                  ? `${css.statusDot} ${css.statusDotError}`
+                                  : isRunningSpan
+                                    ? `${css.statusDot} ${css.statusDotRunning}`
+                                    : `${css.statusDot} ${css.statusDotDone}`}
+                              />
+                              <span className={css.trunc}>{t('timeline.clusterLabel', { count: String(clusterCount) })}</span>
+                            </button>
+                          )
+                        }
+
+                        const gate = span.waitingHumanGate ?? (isHumanActor && span.stepStatus === 'input-required' ? agentGate : undefined)
+                        const gateKey = gate === undefined ? undefined : `${gate.waveId}:${gate.stepId}`
+                        const isGateConfirmed = gateKey !== undefined && confirmedGates.has(gateKey)
+                        const isGatePending = gateKey !== undefined && pendingGates.has(gateKey)
+                        const isGateActive = gate !== undefined && !isGateConfirmed
+
+                        if (isGateActive) {
+                          return (
+                            <div
+                              key={span.id}
+                              role="group"
+                              title={gate.humanPrompt ?? `${span.label} · ${humanDur}`}
+                              className={isSelected ? `${css.laneGateBlock} ${css.laneGateBlockSelected}` : css.laneGateBlock}
+                              data-lane-block={span.id}
+                              data-lane-track-row={rowTrack}
+                              data-span-status="input-required"
+                              data-human-gate="true"
+                              style={{
+                                left: `${leftPct}%`,
+                                minWidth: `${widthPct}%`,
+                                maxWidth: `calc(${100 - leftPct}% - 4px)`,
+                                top: `${11 + rowTrack * 38}px`,
+                              }}
+                              onClick={() => { setSelectedSpanId(span.id) }}
+                            >
+                              <span className={`${css.statusDot} ${css.statusDotWaiting}`} />
+                              <span className={css.trunc}>{span.label}</span>
+                              <span className={css.gateStatusPill} data-human-gate-pill="true">
+                                {t('gate.awaitingHuman')}
+                              </span>
+                              <button
+                                type="button"
+                                className={css.gateConfirmBtn}
+                                data-human-gate-confirm="true"
+                                disabled={isGatePending}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  triggerConfirmGate(gate.waveId, gate.stepId)
+                                }}
+                              >
+                                {isGatePending ? t('gate.confirming') : t('gate.confirmNow')}
+                              </button>
+                            </div>
+                          )
+                        }
+
                         return (
-                          <div
+                          <button
                             key={span.id}
-                            role="group"
-                            title={gate.humanPrompt ?? `${span.label} · ${humanDur}`}
-                            className={isSelected ? `${css.laneGateBlock} ${css.laneGateBlockSelected}` : css.laneGateBlock}
+                            type="button"
+                            title={`${span.label} · ${humanDur}`}
+                            className={isSelected ? `${css.laneBlock} ${css.laneBlockSelected}` : css.laneBlock}
                             data-lane-block={span.id}
                             data-lane-track-row={rowTrack}
-                            data-span-status="input-required"
-                            data-human-gate="true"
+                            data-span-status={isGateConfirmed ? 'ok' : span.status}
                             style={{
                               left: `${leftPct}%`,
-                              minWidth: `${widthPct}%`,
-                              maxWidth: `calc(${100 - leftPct}% - 4px)`,
-                              top: `${11 + rowTrack * 38}px`,
+                              width: `${widthPct}%`,
+                              top: `${12 + rowTrack * 38}px`,
+                              ['--lane-c' as string]: SPAN_ACCENT[span.kind],
                             }}
                             onClick={() => { setSelectedSpanId(span.id) }}
                           >
-                            <span className={`${css.statusDot} ${css.statusDotWaiting}`} />
+                            <span
+                              className={!isGateConfirmed && isRunningSpan
+                                ? `${css.statusDot} ${css.statusDotRunning}`
+                                : span.status === 'error'
+                                  ? `${css.statusDot} ${css.statusDotError}`
+                                  : `${css.statusDot} ${css.statusDotDone}`}
+                            />
                             <span className={css.trunc}>{span.label}</span>
-                            <span className={css.gateStatusPill} data-human-gate-pill="true">
-                              {t('gate.awaitingHuman')}
-                            </span>
-                            <button
-                              type="button"
-                              className={css.gateConfirmBtn}
-                              data-human-gate-confirm="true"
-                              disabled={isGatePending}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                triggerConfirmGate(gate.waveId, gate.stepId)
-                              }}
-                            >
-                              {isGatePending ? t('gate.confirming') : t('gate.confirmNow')}
-                            </button>
-                          </div>
+                          </button>
                         )
-                      }
-
-                      return (
-                        <button
-                          key={span.id}
-                          type="button"
-                          title={`${span.label} · ${humanDur}`}
-                          className={isSelected ? `${css.laneBlock} ${css.laneBlockSelected}` : css.laneBlock}
-                          data-lane-block={span.id}
-                          data-lane-track-row={rowTrack}
-                          data-span-status={isGateConfirmed ? 'ok' : span.status}
-                          style={{
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`,
-                            top: `${12 + rowTrack * 38}px`,
-                            ['--lane-c' as string]: SPAN_ACCENT[span.kind],
-                          }}
-                          onClick={() => { setSelectedSpanId(span.id) }}
-                        >
-                          <span
-                            className={!isGateConfirmed && isRunningSpan
-                              ? `${css.statusDot} ${css.statusDotRunning}`
-                              : span.status === 'error'
-                                ? `${css.statusDot} ${css.statusDotError}`
-                                : `${css.statusDot} ${css.statusDotDone}`}
-                          />
-                          <span className={css.trunc}>{span.label}</span>
-                        </button>
-                      )
-                    })
-                  )}
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+            {laneVirtual.bottomSpacerHeight > 0 && <div style={{ height: `${laneVirtual.bottomSpacerHeight}px` }} aria-hidden="true" />}
+          </div>
         </div>
 
         <div className={css.auiFoot}>
@@ -746,7 +941,7 @@ export function AgentLanesView({
         <div className={css.auiTray}>
           <div className={css.auiCard}>
             <div className={css.handoffConnectorRow}>
-              {model.handoffs.map(handoff => (
+              {model.handoffs.slice(0, MAX_LANE_HANDOFF_PILLS).map(handoff => (
                 <span key={handoff.id} className={`${css.pill} ${css.pillBlue}`}>
                   <span>{t('lanes.handoffBadge')}</span>
                   <strong>{agentDisplayByName(model, handoff.fromAgent)}</strong>
@@ -755,6 +950,11 @@ export function AgentLanesView({
                   <span className={css.mono}>{Math.round(handoff.packet.compressionRatio * 100)}%</span>
                 </span>
               ))}
+              {model.handoffs.length > MAX_LANE_HANDOFF_PILLS && (
+                <span className={`${css.pill} ${css.mono}`}>
+                  +{model.handoffs.length - MAX_LANE_HANDOFF_PILLS}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -773,6 +973,53 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(model.spans[0]?.id ?? null)
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set())
 
+  const { spanById, childCountById, slowestId } = useMemo(() => {
+    const byId = new Map<string, SwarmSpanSnapshot>()
+    const children = new Map<string, number>()
+    let slowest: SwarmSpanSnapshot | undefined
+    let slowestDur = -1
+    for (const span of model.spans) {
+      byId.set(span.id, span)
+      if (span.parentSpanId !== undefined) {
+        children.set(span.parentSpanId, (children.get(span.parentSpanId) ?? 0) + 1)
+      }
+      const dur = span.durationMs ?? 0
+      if (dur > slowestDur) {
+        slowestDur = dur
+        slowest = span
+      }
+    }
+    return { spanById: byId, childCountById: children, slowestId: slowest?.id }
+  }, [model.spans])
+
+  const visibleSpans = useMemo(() => {
+    if (collapsedIds.size === 0) return model.spans
+    const out: SwarmSpanSnapshot[] = []
+    for (const span of model.spans) {
+      let hidden = false
+      let cursor = span.parentSpanId
+      let hops = 0
+      while (cursor !== undefined && hops < 64) {
+        if (collapsedIds.has(cursor)) {
+          hidden = true
+          break
+        }
+        cursor = spanById.get(cursor)?.parentSpanId
+        hops += 1
+      }
+      if (!hidden) out.push(span)
+    }
+    return out
+  }, [model.spans, collapsedIds, spanById])
+
+  const virtual = useVirtualWindow({
+    count: visibleSpans.length,
+    itemHeight: 34,
+    overscan: 10,
+    maxViewportHeight: 520,
+    threshold: 60,
+  })
+
   if (model.spans.length === 0) {
     return (
       <div className={css.auiTray} data-swarm-view="waterfall">
@@ -784,32 +1031,8 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
   }
 
   const { minMs, spanMs } = model.timeBounds
-  const slowestId = model.spans.reduce<SwarmSpanSnapshot | undefined>((best, candidate) => {
-    const curDur = candidate.durationMs ?? 0
-    const bestDur = best?.durationMs ?? -1
-    return curDur > bestDur ? candidate : best
-  }, undefined)?.id
-
-  const childMap = new Map<string, SwarmSpanSnapshot[]>()
-  for (const span of model.spans) {
-    if (span.parentSpanId !== undefined) {
-      const list = childMap.get(span.parentSpanId) ?? []
-      list.push(span)
-      childMap.set(span.parentSpanId, list)
-    }
-  }
-
-  const isHiddenByCollapsedAncestor = (span: SwarmSpanSnapshot): boolean => {
-    let cursor = span.parentSpanId
-    while (cursor !== undefined) {
-      if (collapsedIds.has(cursor)) return true
-      cursor = model.spans.find(candidate => candidate.id === cursor)?.parentSpanId
-    }
-    return false
-  }
-
-  const visibleSpans = model.spans.filter(span => !isHiddenByCollapsedAncestor(span))
-  const selected = model.spans.find(span => span.id === selectedId) ?? visibleSpans[0]
+  const selected = (selectedId === null ? undefined : spanById.get(selectedId)) ?? visibleSpans[0]
+  const renderedSpans = visibleSpans.slice(virtual.startIndex, virtual.endIndex)
 
   const toggleCollapse = (id: string): void => {
     setCollapsedIds((prev) => {
@@ -821,11 +1044,17 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
   }
 
   return (
-    <div className={css.waterfallWrap} data-swarm-view="waterfall">
+    <div className={css.waterfallWrap} data-swarm-view="waterfall" data-virtualized={virtual.virtualized ? 'true' : undefined}>
       <div className={css.auiTray}>
-        <div className={css.auiCard}>
-          {visibleSpans.map((span) => {
-            const hasChildren = (childMap.get(span.id)?.length ?? 0) > 0
+        <div
+          ref={virtual.containerRef}
+          onScroll={virtual.onScroll}
+          style={virtual.containerStyle}
+          className={css.auiCard}
+        >
+          {virtual.topSpacerHeight > 0 && <div style={{ height: `${virtual.topSpacerHeight}px` }} aria-hidden="true" />}
+          {renderedSpans.map((span) => {
+            const hasChildren = (childCountById.get(span.id) ?? 0) > 0
             const collapsed = collapsedIds.has(span.id)
             const leftPct = Math.max(0, Math.min(90, ((span.startMs - minMs) / spanMs) * 100))
             const endDelta = span.endMs !== undefined && span.endMs > span.startMs ? span.endMs - span.startMs : undefined
@@ -840,6 +1069,7 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
                 key={span.id}
                 role="button"
                 tabIndex={0}
+                data-waterfall-row={span.id}
                 className={isSelected ? `${css.waterfallRow} ${css.waterfallRowSelected}` : css.waterfallRow}
                 onClick={() => { setSelectedId(span.id) }}
                 onKeyDown={(event) => {
@@ -888,6 +1118,7 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
               </div>
             )
           })}
+          {virtual.bottomSpacerHeight > 0 && <div style={{ height: `${virtual.bottomSpacerHeight}px` }} aria-hidden="true" />}
         </div>
 
         {selected !== undefined && (
@@ -896,6 +1127,13 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
               <strong>{agentDisplayByName(model, selected.agentName)}</strong> · <span className={css.mono}>{selected.label}</span>
             </span>
             <span className={css.mono}>
+              {virtual.virtualized
+                ? `${t('timeline.showingWindow', {
+                  start: String(virtual.startIndex + 1),
+                  end: String(virtual.endIndex),
+                  total: String(visibleSpans.length),
+                })} · `
+                : ''}
               {t(`span.${selected.status}`)} · {t('common.tokensInOut', { inTok: String(selected.tokenIn), outTok: String(selected.tokenOut) })}
             </span>
           </div>

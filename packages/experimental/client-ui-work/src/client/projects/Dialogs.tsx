@@ -5,7 +5,7 @@ import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'luci
 import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon } from './parts.tsx'
-import { actions, storeResultError, useDo, useT, useWork, type Id, type Project, type Task } from './model.tsx'
+import { actions, storeResultError, useDo, useName, useT, useWork, type Id, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
@@ -237,18 +237,27 @@ export function CancelTaskDialog({ tasks, onClose, onDone }: { tasks: Task[]; on
   const t = useT(); const d = useDo()
   const [why, setWhy] = useState('')
   const go = () => {
-    for (const x of tasks) void d.act(force => actions.cancelTask({ id: x.id, reason: why.trim(), force }), { ok: t('canceledP1Tasks', { p1: 1 }) })
-    onClose(); onDone?.()
+    const reason = why.trim()
+    const finish = () => { onClose(); onDone?.() }
+    void Promise.all(tasks.map(x => d.act(
+      () => actions.cancelTask({ id: x.id, ...(reason === '' ? {} : { reason }) }),
+      { ok: t('canceledP1Tasks', { p1: 1 }), onForced: finish },
+    ))).then((results) => {
+      if (results.every(r => r.ok || r.status !== 'in-use')) finish()
+    })
   }
   const first = tasks[0]
   return (
-    <ConfirmDialog title={tasks.length === 1 && first !== undefined ? t('cancel2', { id: first.id }) : t('cancelTasks', { length: tasks.length })} cancelLabel={t('back')} confirmLabel={t('cancelTask')}
-      closeLabel={t('close')} onClose={onClose} onConfirm={go}>
-      <div className={css['col']} style={{ gap: 12 }}>
-        <p className={cx(css['t-ui-reg'], css['c2'])} style={{ margin: 0 }}>{tasks.length === 1 && first !== undefined ? `“${first.title[0]}”` : tasks.map(x => x.id).join(', ')}。{t('canceledTasksStayInThe')}</p>
-        <QuietArea value={why} onChange={setWhy} label={t('reason')} placeholder={t('reasonOptionalTheAssigneeAnd')} rows={2} />
-      </div>
-    </ConfirmDialog>
+    <>
+      <ConfirmDialog title={tasks.length === 1 && first !== undefined ? t('cancel2', { id: first.id }) : t('cancelTasks', { length: tasks.length })} cancelLabel={t('back')} confirmLabel={t('cancelTask')}
+        closeLabel={t('close')} onClose={onClose} onConfirm={go}>
+        <div className={css['col']} style={{ gap: 12 }}>
+          <p className={cx(css['t-ui-reg'], css['c2'])} style={{ margin: 0 }}>{tasks.length === 1 && first !== undefined ? `“${first.title[0]}”` : tasks.map(x => x.id).join(', ')}。{t('canceledTasksStayInThe')}</p>
+          <QuietArea value={why} onChange={setWhy} label={t('reason')} placeholder={t('reasonOptionalTheAssigneeAnd')} rows={2} />
+        </div>
+      </ConfirmDialog>
+      {d.node}
+    </>
   )
 }
 
@@ -267,22 +276,25 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
   const from = ids[0] === into ? ids[1] : ids[0]
   const pair = [tasks.find(x => x.id === into), tasks.find(x => x.id === from)]
   const merge = () => {
-    void d.act(force => actions.mergeTasks({ from, into, force }), { ok: t('mergedInto', { from, into }), onOk: () => { onDone(); onClose() } })
+    void d.act(() => actions.mergeTasks({ from, into }), { ok: t('mergedInto', { from, into }), onOk: () => { onDone(); onClose() } })
   }
   return (
-    <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={500} closeLabel={t('close')} onClose={onClose}
-      footer={<><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" icon={Archive} onClick={merge}>{t('merge')}</lab.Button></>}>
-      <div className={cx(css['col'], css['gap2'])} role="radiogroup" aria-label={t('keepWhich')}>
-        {pair.map(x => x !== undefined && (
-          <button key={x.id} type="button" role="radio" aria-checked={x.id === into} className={css['pj-pick']} data-on={x.id === into || undefined} onClick={() => { setInto(x.id) }}>
-            <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
-            <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{x.title[0]}</span>
-            <span className={cx(css['t-caption'], css['c3'])}>{x.id === into ? t('keep') : t('goesToTrash')}</span>
-          </button>
-        ))}
-      </div>
-      <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('labelsSubTasksCommentsAnd', { from, into })}</p>
-    </Dialog>
+    <>
+      <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={500} closeLabel={t('close')} onClose={onClose}
+        footer={<><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" icon={Archive} onClick={merge}>{t('merge')}</lab.Button></>}>
+        <div className={cx(css['col'], css['gap2'])} role="radiogroup" aria-label={t('keepWhich')}>
+          {pair.map(x => x !== undefined && (
+            <button key={x.id} type="button" role="radio" aria-checked={x.id === into} className={css['pj-pick']} data-on={x.id === into || undefined} onClick={() => { setInto(x.id) }}>
+              <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
+              <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{x.title[0]}</span>
+              <span className={cx(css['t-caption'], css['c3'])}>{x.id === into ? t('keep') : t('goesToTrash')}</span>
+            </button>
+          ))}
+        </div>
+        <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('labelsSubTasksCommentsAnd', { from, into })}</p>
+      </Dialog>
+      {d.node}
+    </>
   )
 }
 
@@ -293,7 +305,7 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
  * @returns the dialog.
  */
 export function ProjectDialog({ project: p, onClose }: { project: Project; onClose: () => void }) {
-  const t = useT(); const d = useDo(); const work = useWork()
+  const t = useT(); const d = useDo(); const work = useWork(); const personName = useName()
   const tasks = work.tasks.filter(x => x.project === p.id && x.trashed !== true)
   const others = work.projects.filter(x => x.status === 'active' && x.id !== p.id)
   const ms = work.milestones.filter(m => m.project === p.id)
@@ -308,7 +320,13 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
   const [descr, setDescr] = useState(p.description ?? '')
   const n = tasks.length
   const archived = p.status === 'archived'
-  const person = (x: { id: string; name: [string, string] }) => ({ id: x.id, label: x.name[0] })
+  const pickerPeople = work.people.map(x => ({
+    id: x.id,
+    name: personName(x),
+    kind: x.kind,
+    ...(x.avatar === undefined ? {} : { avatar: x.avatar }),
+    ...(x.online === true ? { online: true } : {}),
+  }))
   const [busy, setBusy] = useState(false)
   const save = () => {
     const patch = {
@@ -340,7 +358,7 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     })()
   }
   const remove = () => {
-    const run = () => d.act(force => actions.deleteProject({ id: p.id, force }), { ok: t('deletedProject', { p1: p.name[0] }), onOk: onClose })
+    const run = () => d.act(() => actions.deleteProject({ id: p.id }), { ok: t('deletedProject', { p1: p.name[0] }), onOk: onClose })
     if (dest === 'trash') { void run(); return }
     void Promise.all(tasks.map(x => d.act(() => actions.moveTask({ id: x.id, project: dest })))).then(run)
   }
@@ -367,8 +385,37 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
         ]}>
         {err !== '' && <Err text={err} />}
         <lab.SettingRow layout="stacked" label={t('description')} desc={t('whatTheProjectAchievesAnd')} control={<QuietArea value={descr} onChange={setDescr} rows={2} label={t('description')} placeholder={t('addADescription')} />} />
-        <lab.SettingRow label={t('lead')} desc={t('whoAnswersForTheProject')} control={<lab.SelectMenu<string> quiet value={lead} ariaLabel={t('lead')} placeholder={t('noLead')} options={[{ id: '', label: t('noLead') }, ...work.people.map(person)]} onChange={setLead} />} />
-        <lab.SettingRow label={t('members')} desc={t('peopleAndAgentsWhoCan')} control={<lab.Picker<string> multiple searchable ariaLabel={t('members')} value={members} onChange={setMembers} options={work.people.map(person)} summary={sel => t('members2', { length: sel.length })} />} />
+        <lab.SettingRow
+          label={t('lead')}
+          desc={t('whoAnswersForTheProject')}
+          control={(
+            <lab.PersonPicker
+              people={pickerPeople}
+              value={lead === '' ? null : lead}
+              onChange={(next) => { setLead(next ?? '') }}
+              allowUnassigned
+              unassignedLabel={t('noLead')}
+              placeholder={t('noLead')}
+              ariaLabel={t('lead')}
+              size="sm"
+            />
+          )}
+        />
+        <lab.SettingRow
+          label={t('members')}
+          desc={t('peopleAndAgentsWhoCan')}
+          control={(
+            <lab.PersonPicker
+              people={pickerPeople}
+              multiple
+              value={members}
+              onChange={setMembers}
+              ariaLabel={t('members')}
+              placeholder={t('members2', { length: members.length })}
+              size="sm"
+            />
+          )}
+        />
         <lab.SettingRow label={t('health')} control={<lab.Segmented variant="light" aria-label={t('health')} value={health} onChange={setHealth} items={[{ id: 'on', label: t('onTrack') }, { id: 'risk', label: t('atRisk') }, { id: 'off', label: t('attention') }]} />} />
         <lab.SettingRow label={t('dueDate')} control={<DateField days={due} label={t('dueDate')} onChange={setDue} />} />
       </SettingsDialog>
@@ -381,6 +428,7 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
           </div>
         </ConfirmDialog>
       )}
+      {d.node}
     </>
   )
 }

@@ -26,6 +26,10 @@
       "types": "./lib/types/remote-events.d.ts",
       "default": "./lib/types/remote-events.js"
     },
+    "./readable-names": {
+      "types": "./lib/types/readable-names.d.ts",
+      "default": "./lib/types/readable-names.js"
+    },
     "./client": {
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"

@@ -48,6 +48,7 @@
     "@moonweaveai/orsus-computer-use": "workspace:*",
     "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
     "@moonweaveai/orsus-experimental-agent-team": "workspace:*",
+    "@moonweaveai/orsus-experimental-auto-review": "workspace:*",
     "@moonweaveai/orsus-experimental-automations": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-browser-use-env": "workspace:*",

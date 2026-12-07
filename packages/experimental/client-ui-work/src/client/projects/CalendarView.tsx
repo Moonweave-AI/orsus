@@ -4,6 +4,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, ListTodo, Repeat } from 'lucide-react'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { weekStartOf } from '../model.ts'
 import { BlockDialog } from './BlockDialog.tsx'
 import type { Ops } from './ListView.tsx'
 import { StatusIcon, Who } from './parts.tsx'
@@ -114,7 +115,8 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
 
   const dateOf = (off: number): Date => new Date((today + off) * DAY_MS)
   const weekday = (off: number): number => dateOf(off).getUTCDay()
-  const mondayOf = (off: number): number => off - ((weekday(off) + 6) % 7)
+  const startsOnSunday = work.weekStartsOnSunday === true
+  const weekStart = (off: number): number => weekStartOf(today + off, startsOnSunday) - today
   const fmt = (off: number, options: Intl.DateTimeFormatOptions): string => fmtDate(off, options)
   const curDate = dateOf(cur)
   const monthOff = (year: number, month: number): number => Math.floor(Date.UTC(year, month, 1) / DAY_MS) - today
@@ -123,10 +125,10 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
     else setCur(cur + dir * (mode === 'week' ? 7 : 1))
   }
   const title = mode === 'month' ? fmt(cur, { month: 'long', year: 'numeric' })
-    : mode === 'week' ? `${fmt(mondayOf(cur), { month: 'short', day: 'numeric' })} – ${fmt(mondayOf(cur) + 6, { month: 'short', day: 'numeric', year: 'numeric' })}`
+    : mode === 'week' ? `${fmt(weekStart(cur), { month: 'short', day: 'numeric' })} – ${fmt(weekStart(cur) + 6, { month: 'short', day: 'numeric', year: 'numeric' })}`
       : fmt(cur, { weekday: 'long', month: 'long', day: 'numeric' })
   const zh = locale.startsWith('zh')
-  const wdNames = Array.from({ length: 7 }, (_, i) => fmt(mondayOf(0) + i, { weekday: zh ? 'narrow' : 'short' }))
+  const wdNames = Array.from({ length: 7 }, (_, i) => fmt(weekStart(0) + i, { weekday: zh ? 'narrow' : 'short' }))
   const occurs = (b: Block, off: number): boolean => b.day === off || (b.repeat !== undefined && off > b.day && (b.repeat === 'weekly' ? (off - b.day) % 7 === 0 : weekday(off) >= 1 && weekday(off) <= 5))
   const dueOn = (off: number): Task[] => (dueLayer ? tasks.filter(x => x.due === off && x.status !== 'canceled') : [])
   const blocksOn = (off: number): Block[] => blocks.filter(b => occurs(b, off) && (blockFilter === undefined || blockFilter(b)))
@@ -143,7 +145,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   }
   const scheduled = new Set(blocks.map(b => b.task))
   const open = (x: Task): boolean => x.status === 'todo' || x.status === 'progress' || x.status === 'backlog'
-  const inScope = (x: Task): boolean => x.due !== null && (mode === 'day' ? x.due === cur : x.due >= mondayOf(cur) && x.due <= mondayOf(cur) + 6)
+  const inScope = (x: Task): boolean => x.due !== null && (mode === 'day' ? x.due === cur : x.due >= weekStart(cur) && x.due <= weekStart(cur) + 6)
   const dueSoon = mode === 'month' ? [] : tasks.filter(x => inScope(x) && open(x) && !scheduled.has(x.id))
   const unscheduled = tasks.filter(x => open(x) && !scheduled.has(x.id) && x.due === null).slice(0, 20)
   const nTray = dueSoon.length + unscheduled.length
@@ -190,7 +192,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
         }
         return dx.act(() => ({ action: 'createBlock', input: createInput }), { ok: nb.kind === 'run' ? t('cal.runScheduledFor2', { p1: nm(personOf(nb.who)) }) : t('cal.timeBlockCreated') })
       }}
-      {...(exists(dlg.id) ? { onDelete: () => { const gone = dlg; void dx.act(force => ({ action: 'deleteBlock', input: { id: gone.id, force } }), { ok: gone.repeat === undefined ? t('cal.timeBlockDeleted') : t('cal.seriesDeleted') }) } } : {})}
+      {...(exists(dlg.id) ? { onDelete: () => { const gone = dlg; void dx.act(() => ({ action: 'deleteBlock', input: { id: gone.id } }), { ok: gone.repeat === undefined ? t('cal.timeBlockDeleted') : t('cal.seriesDeleted') }) } } : {})}
       onDuplicate={(b) => { void dx.act(() => ({ action: 'createBlock', input: { title: b.title[0], day: b.day + 1, from: b.from, to: b.to, who: b.who, kind: b.kind, ...(b.task === undefined ? {} : { task: b.task }) } }), { ok: t('cal.duplicatedToTheNextDay') }) }}
       {...(dlg.task === undefined ? {} : { onOpenTask: () => { ops.open(dlg.task as string) } })} />
   )
@@ -216,7 +218,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
 
   if (mode === 'month') {
     const firstOff = monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth())
-    const startOff = firstOff - ((weekday(firstOff) + 6) % 7)
+    const startOff = weekStart(firstOff)
     const lastOff = monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth() + 1) - 1
     const weeks = Math.ceil((lastOff - startOff + 1) / 7)
     return (
@@ -262,11 +264,12 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
         </div>
         {panel}
         {dlgEl}
+        {dx.node}
       </div>
     )
   }
 
-  const cols = mode === 'week' ? Array.from({ length: 7 }, (_, i) => mondayOf(cur) + i) : [cur]
+  const cols = mode === 'week' ? Array.from({ length: 7 }, (_, i) => weekStart(cur) + i) : [cur]
   const hours = Array.from({ length: H1 - H0 }, (_, i) => H0 + i)
   const nowH = 10 + 40 / 60
   const grid = `56px repeat(${cols.length}, minmax(0, 1fr))`
@@ -354,6 +357,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
       </div>
       {panel}
       {dlgEl}
+      {dx.node}
     </div>
   )
 }

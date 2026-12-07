@@ -125,10 +125,9 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
 })
 
 describe('lab Blocks', () => {
-  it('renders PageFrame, RailHeader, PeekFrame inside OverlayPanel, PropertyGrid and Disclosure', () => {
+  it('renders PageFrame, RailHeader, PeekFrame inside OverlayPanel without Pin/Fullscreen, PropertyGrid and Disclosure', () => {
     const onPrev = vi.fn()
     const onNext = vi.fn()
-    const onExpand = vi.fn()
     const onCopy = vi.fn()
     const onClose = vi.fn()
     const onPropClick = vi.fn()
@@ -149,7 +148,7 @@ describe('lab Blocks', () => {
         <FrameHost />
         <lab.RailHeader title="Tasks" count={4} actions={<button type="button">New</button>} />
         <lab.OverlayPanel open onClose={onClose} dockKey="blk.peek" defaultDocked={false} label="Peek">
-          <lab.PeekFrame onPrev={onPrev} onNext={onNext} onExpand={onExpand} onCopy={onCopy} onClose={onClose} actions={<span>Act</span>}>
+          <lab.PeekFrame onPrev={onPrev} onNext={onNext} onCopy={onCopy} onClose={onClose} actions={<span>Act</span>}>
             <lab.PropertyGrid>
               <lab.PropertyRow label="Owner" onClick={onPropClick}>Ada</lab.PropertyRow>
               <lab.PropertyRow label="Status">Open</lab.PropertyRow>
@@ -165,12 +164,11 @@ describe('lab Blocks', () => {
     expect(screen.getByText('ReadCol').parentElement?.getAttribute('data-w')).toBe('full')
     expect(screen.getByText('BleedCol').parentElement?.getAttribute('data-w')).toBe('bleed')
 
-    // Toggle dock inside PeekFrame (pin -> unpin)
-    fireEvent.click(screen.getByRole('button', { name: lab.en.pinBesidePage }))
-    expect(screen.getByRole('button', { name: lab.en.unpinFloatOverPage })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.openAsPage }))
+    // Uniform PeekFrame header: no Pin or Fullscreen buttons; prev, next, actions, copy, close remain.
+    expect(screen.queryByRole('button', { name: lab.en.pinBesidePage })).toBeNull()
+    expect(screen.queryByRole('button', { name: lab.en.unpinFloatOverPage })).toBeNull()
+    expect(screen.queryByRole('button', { name: lab.en.openAsPage })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: lab.en.copyLink }))
-    expect(onExpand).toHaveBeenCalledOnce()
     expect(onCopy).toHaveBeenCalledOnce()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ada' }))

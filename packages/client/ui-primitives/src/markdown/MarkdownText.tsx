@@ -120,8 +120,16 @@ class StreamingRenderer {
   private lastText: string | null = null
   private lastRendered: ReactNode[] = []
 
-  /** @param labels - Localized Markdown chrome baked into cached elements; the owner replaces the renderer when it changes. */
-  constructor(private readonly labels: MarkdownLabels) {}
+  /**
+   * @param labels - Localized Markdown chrome baked into cached elements; the owner replaces the renderer when it changes.
+   * @param renderInlineText - Optional inline text segment renderer preserved across streaming blocks.
+   * @param entitySurface - Optional shell EntitySurfaceHost preserved across streaming blocks.
+   */
+  constructor(
+    private readonly labels: MarkdownLabels,
+    private readonly renderInlineText?: (text: string) => ReactNode,
+    private readonly entitySurface?: EntitySurfaceHost | null,
+  ) {}
 
   /**
    * Render the current accumulated text. Idempotent per text value, so React
@@ -159,6 +167,8 @@ class StreamingRenderer {
         targets: frameTargets,
         footnoteOrder: this.frozenFootnoteOrder,
         footnoteCounts: this.frozenFootnoteCounts,
+        ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
+        ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
       }
       // Separator newlines are cached alongside the elements so the
       // assembled children match the settled pipeline's block wrapping.
@@ -178,6 +188,8 @@ class StreamingRenderer {
       targets: frameTargets,
       footnoteOrder: [...this.frozenFootnoteOrder],
       footnoteCounts: new Map(this.frozenFootnoteCounts),
+      ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
+      ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
     }
     const children = [...this.frozenElements]
     for (const element of renderBlocks(tail, tailContext)) {
@@ -242,7 +254,11 @@ export const MarkdownText = memo(function MarkdownText({
 }: MarkdownTextProps) {
   const entitySurface = useContext(EntitySurfaceContext)
   const streamRef = useRef<StreamingRenderer | null>(null)
-  const streamLabelsRef = useRef<MarkdownLabels>(labels)
+  const streamDepsRef = useRef<{
+    labels: MarkdownLabels
+    renderInlineText: ((text: string) => ReactNode) | undefined
+    entitySurface: EntitySurfaceHost | null
+  }>({ labels, renderInlineText, entitySurface })
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
@@ -252,9 +268,14 @@ export const MarkdownText = memo(function MarkdownText({
       streamRef.current = null
       return renderIntelligentStreaming(text, labels, renderInlineText, entitySurface)
     }
-    if (streamRef.current === null || streamLabelsRef.current !== labels) {
-      streamRef.current = new StreamingRenderer(labels)
-      streamLabelsRef.current = labels
+    if (
+      streamRef.current === null
+      || streamDepsRef.current.labels !== labels
+      || streamDepsRef.current.renderInlineText !== renderInlineText
+      || streamDepsRef.current.entitySurface !== entitySurface
+    ) {
+      streamRef.current = new StreamingRenderer(labels, renderInlineText, entitySurface)
+      streamDepsRef.current = { labels, renderInlineText, entitySurface }
     }
     return streamRef.current.render(text)
   }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface])

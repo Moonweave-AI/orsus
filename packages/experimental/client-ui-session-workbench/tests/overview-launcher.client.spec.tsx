@@ -21,7 +21,7 @@ const unused = (): never => { throw new Error('Unused hook in OverviewLauncher t
 function makeSessionsState(): SessionListState {
   return {
     phase: 'ready',
-    ids: [SESSION, 's-child' as SessionId],
+    ids: [SESSION, 's-child' as SessionId, 's-uuid-child' as SessionId, 'resident-internal' as SessionId],
     byId: {
       [SESSION]: {
         id: SESSION,
@@ -34,6 +34,24 @@ function makeSessionsState(): SessionListState {
         id: 's-child' as SessionId,
         parentId: SESSION,
         displayTitle: 'Research Worker',
+        origin: 'subagent',
+        blank: false,
+        subagent: { mode: 'continuable' },
+        retainedBy: {},
+      } as never,
+      ['s-uuid-child' as SessionId]: {
+        id: 's-uuid-child' as SessionId,
+        parentId: SESSION,
+        displayTitle: '550e8400-e29b-41d4-a716-446655440000',
+        origin: 'subagent',
+        blank: false,
+        subagent: { mode: 'continuable' },
+        retainedBy: {},
+      } as never,
+      ['resident-internal' as SessionId]: {
+        id: 'resident-internal' as SessionId,
+        parentId: SESSION,
+        displayTitle: 'resident-internal',
         origin: 'subagent',
         blank: false,
         subagent: { mode: 'continuable' },
@@ -141,7 +159,11 @@ describe('OverviewLauncher', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-workbench-overview-diff]')?.textContent).toBe('+17-5')
     })
-    expect(document.querySelector('[data-workbench-overview-section="subagents"]')?.textContent).toContain('Research Worker')
+    const subagentText = document.querySelector('[data-workbench-overview-section="subagents"]')?.textContent ?? ''
+    expect(subagentText).toContain('Research Worker')
+    expect(subagentText).toContain(en['overview.subagentFallback'])
+    expect(subagentText).not.toContain('550e8400')
+    expect(subagentText).not.toContain('resident-internal')
 
     const filesItem = document.querySelector<HTMLButtonElement>('[data-workbench-overview-item="files"]')!
     act(() => { fireEvent.click(filesItem) })

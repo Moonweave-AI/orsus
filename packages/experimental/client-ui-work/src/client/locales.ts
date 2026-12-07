@@ -223,6 +223,16 @@ const extraZh = {
   'entity.every': '频率：{every}',
   'entity.trigger': '触发：{trigger}',
   'entity.taskNotFound': '找不到该任务或已被移除。',
+  'projectDetails': '项目详情',
+  'linkedGoal': '关联目标',
+  'targetDate': '目标日期',
+  'viewProjectTasks': '查看项目任务',
+  'projectTasksPreview': '项目任务',
+  'noTasksInProject': '这个项目里还没有进行中的任务。',
+  'projectProgress': '任务进度',
+  'projectArchived': '项目已归档',
+  'projectRestored': '项目已恢复',
+  'taskActions': '任务操作',
 } as const
 
 const extraEn: Record<keyof typeof extraZh, string> = {
@@ -302,6 +312,16 @@ const extraEn: Record<keyof typeof extraZh, string> = {
   'entity.every': 'Every {every}',
   'entity.trigger': 'On {trigger}',
   'entity.taskNotFound': 'This task could not be found or was removed.',
+  'projectDetails': 'Project details',
+  'linkedGoal': 'Linked goal',
+  'targetDate': 'Target date',
+  'viewProjectTasks': 'View project tasks',
+  'projectTasksPreview': 'Project tasks',
+  'noTasksInProject': 'No active tasks in this project yet.',
+  'projectProgress': 'Task progress',
+  'projectArchived': 'Project archived',
+  'projectRestored': 'Project restored',
+  'taskActions': 'Task actions',
 }
 
 /** Simplified Chinese dictionary and key source. */

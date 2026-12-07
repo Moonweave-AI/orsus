@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len, eslint/no-unused-expressions -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import { Avatar } from '../Avatar.tsx'
+import { PersonAvatar } from '../Avatar.tsx'
 import { cx } from '../cx.ts'
 import { useLabT } from './copy.ts'
 import css from '../lab.module.css'
@@ -27,6 +27,9 @@ export function DatePicker({ value, onPick, today = new Date(), locale = 'en-US'
   )
 }
 
+/** Option entry accepted by {@link InlineProperty} select and person editors. */
+export type InlineOption<T extends string = string> = Opt<T>
+
 type Common = {
   /** BCP 47 tag for the date picker. */
   locale?: string | undefined
@@ -40,8 +43,8 @@ type Common = {
 export type InlinePropertyProps = Common & (
   | { kind: 'text'; value: string; onChange: (v: string) => void }
   | { kind: 'number'; value: number | null; onChange: (v: number | null) => void; unit?: string | undefined }
-  | { kind: 'select'; value: string | null; options: Opt<string>[]; onChange: (v: string) => void }
-  | { kind: 'person'; value: string[]; options: Opt<string>[]; multiple?: boolean | undefined; onChange: (v: string[]) => void }
+  | { kind: 'select'; value: string | null; options: InlineOption<string>[]; onChange: (v: string) => void }
+  | { kind: 'person'; value: string[]; options: InlineOption<string>[]; multiple?: boolean | undefined; onChange: (v: string[]) => void }
   | { kind: 'date'; value: string | null; onChange: (v: string | null) => void }
 )
 
@@ -67,9 +70,12 @@ export function InlineProperty(p: InlinePropertyProps) {
       <Popover anchor={ref} open={open} onClose={() =>{  setOpen(false) }} width={248} role="menu" label={p.label}><DatePicker {...(p.locale === undefined ? {} : { locale: p.locale })} value={p.value} onPick={(iso) => { p.onChange(iso); setOpen(false) }} /><div style={{ padding: '4px 4px 0' }}>{p.value && <button type="button" className={cx(css.dpkClear, css.tCaption, css.c2)} onClick={() => { p.onChange(null); setOpen(false) }}>{t('clearDate')}</button>}</div></Popover></>
   } else {
     const multiple = p.kind === 'person' && p.multiple; const val = p.kind === 'person' ? p.value : p.value ? [p.value] : []
-    const chosen = val.map(id => p.options.find(o => o.id === id)).filter(Boolean) as Opt<string>[]
-    body = <Picker multiple={multiple} disabled={p.readOnly} searchable={p.options.length > 6 || p.kind === 'person'} value={val} onChange={(v) =>{ p.kind === 'person' ? p.onChange(v) : p.onChange(v[0] as string) }} options={p.options} width={260} matchWidth={false}
-      trigger={tp => <button ref={tp.ref} type="button" className={css.ipVal} disabled={p.readOnly} aria-readonly={p.readOnly || undefined} onClick={p.readOnly ? undefined : tp.onClick} aria-haspopup="listbox" aria-expanded={tp.open}>{p.display ?? (chosen.length ? <span className={css.ipChips}>{chosen.map(o => <span key={o.id} className={css.ipChip}>{p.kind === 'person' ? <Avatar name={o.label} size={16} kind={o.sub === 'Agent' ? 'agent' : 'human'} /> : o.art}{o.label}</span>)}</span> : empty)}</button>} />
+    const chosen = val.map(id => p.options.find(o => o.id === id)).filter(Boolean) as InlineOption<string>[]
+    const pickerOptions = p.kind === 'person'
+      ? p.options.map(o => (o.art !== undefined ? o : { ...o, art: <PersonAvatar id={o.id} name={o.label} kind={o.personKind} avatar={o.avatar} size={16} /> }))
+      : p.options
+    body = <Picker multiple={multiple} disabled={p.readOnly} searchable={p.options.length > 6 || p.kind === 'person'} value={val} onChange={(v) =>{ p.kind === 'person' ? p.onChange(v) : p.onChange(v[0] as string) }} options={pickerOptions} width={260} matchWidth={false}
+      trigger={tp => <button ref={tp.ref} type="button" className={css.ipVal} disabled={p.readOnly} aria-readonly={p.readOnly || undefined} onClick={p.readOnly ? undefined : tp.onClick} aria-haspopup="listbox" aria-expanded={tp.open}>{p.display ?? (chosen.length ? <span className={css.ipChips}>{chosen.map(o => <span key={o.id} className={css.ipChip}>{p.kind === 'person' ? (o.art ?? <PersonAvatar id={o.id} name={o.label} kind={o.personKind} avatar={o.avatar} size={16} />) : o.art}{o.label}</span>)}</span> : empty)}</button>} />
   }
   return p.hideLabel ? <div className={cx(css.v, css.ipV)}>{body}</div> : <><span className={css.k}>{p.label}</span><div className={cx(css.v, css.ipV)}>{body}</div></>
 }

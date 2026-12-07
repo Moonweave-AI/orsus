@@ -22,6 +22,7 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { DesktopPool, type OwnedDisplay, type SupervisedBrowserAccess } from './desktop.ts'
+import { ComputerEnvironmentError } from './errors.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
 import { AgentDesktopSession, placementOf } from './session.ts'
 import type {} from '@moonweaveai/orsus-computer-use'
@@ -176,7 +177,35 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       coordinateSpace: 'screenshot-pixels', attachment: { ...attachment } }
   }
   ctx.effect(function* () {
-    yield ctx.computerUse.register(ComputerUseProviderName('dsh-computer-use-env'))
+    const providerName = ComputerUseProviderName('dsh-computer-use-env')
+    const executeIsolated = async (
+      args: Record<string, unknown>,
+      execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+    ): Promise<JsonValue> => {
+      const request = Request.parse(args)
+      const agent = execution.agent
+      if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
+      const { environmentId } = placementOf(ctx.environmentBindings, agent)
+      const guard = ctx.environments.acquireInputLease(environmentId, {
+        provider: 'computer',
+        holderId: agent.id,
+      })
+      try {
+        return await resources.run(agent, execution.signal, async (session, signal) => {
+          const result = await session.operate(request, signal)
+          return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
+        })
+      } finally {
+        guard.release()
+      }
+    }
+    yield ctx.computerUse.register(providerName, {
+      scope: 'isolated',
+      execute: (args, execution) => executeIsolated(
+        args,
+        execution as Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+      ),
+    })
     yield ctx.on('environment/changed', (sessionId) => {
       for (const [agent, session] of sessions) if (agent.id === sessionId) session.reset()
     })
@@ -190,28 +219,32 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       parameters: cuaToolParameters(),
       output: { schema: {}, render: renderResult },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
-        const request = Request.parse(args)
         const agent = execution.agent
         if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
-        const { environmentId } = placementOf(ctx.environmentBindings, agent)
-        const guard = ctx.environments.acquireInputLease(environmentId, {
-          provider: 'computer',
-          holderId: agent.id,
-        })
-        try {
-          return await resources.run(agent, execution.signal, async (session, signal) => {
-            const result = await session.operate(request, signal)
-            return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
-          })
-        } finally {
-          guard.release()
+        const binding = ctx.environmentBindings.current(agent)
+        if (binding?.data.isolation === 'same-world') {
+          const hostProvider = ctx.computerUse.resolveFor('same-world')
+          if (hostProvider !== undefined && hostProvider.name !== providerName && hostProvider.execute !== undefined) {
+            return await hostProvider.execute(args, execution) as JsonValue
+          }
+          throw new ComputerEnvironmentError(
+            'No Host computer-use provider is registered for this Host-bound Agent. Enable or build a Host CUA driver (for example `@moonweaveai/orsus-experimental-cua-macos` via `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native` on macOS), or bind the Agent to an isolated desktop container environment.',
+            'COMPUTER_ENV_UNSUPPORTED',
+          )
         }
+        return await executeIsolated(args, execution)
       },
     }
-    yield ctx.tools.register(cuaTool)
-    yield ctx.tools.attestEffect(cuaTool, {
-      plugin: '@moonweaveai/orsus-experimental-computer-use-env',
-      effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+    yield ctx.computerUse.claimToolSlot(() => {
+      const disposeTool = ctx.tools.register(cuaTool)
+      const disposeAttest = ctx.tools.attestEffect(cuaTool, {
+        plugin: '@moonweaveai/orsus-experimental-computer-use-env',
+        effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+      })
+      return () => {
+        disposeAttest()
+        disposeTool()
+      }
     })
     yield ctx.systemPrompt.section({
       name: 'computer-use:dsh-computer-use-env', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),

@@ -41,7 +41,7 @@ describe('EnvironmentViewController', () => {
   let channelClosed: number
   let touched: string[]
   let withBrowserService: boolean
-  let openBrowser: () => Promise<{ endpoint: string }>
+  let openBrowser: () => Promise<{ endpoint: string; bearerSecret?: string }>
   let controller: EnvironmentViewController
   const signals: AbortController[] = []
 
@@ -722,6 +722,40 @@ describe('EnvironmentViewController', () => {
       await mount({ allowHostBrowser: true })
       const status = controller.status(fake.agent, signal())
       expect(status.environment?.surfaces).toEqual(['browser'])
+    })
+
+    it('forwards bearerSecret from browserEnvironment.open() to CdpScreencast when bearer auth is enabled', async () => {
+      openBrowser = async () => {
+        const started = await startBrowser()
+        started.requiredBearerSecret = 'view-bearer-secret'
+        return { endpoint: started.endpoint, bearerSecret: 'view-bearer-secret' }
+      }
+      const abort = new AbortController()
+      const collector = attach('browser', abort.signal)
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      abort.abort()
+      await collector.settled()
+    })
+
+    it('advertises host desktop surface only when ctx.computerUse.hasHostProvider() is true', async () => {
+      await ctx.fiber.dispose()
+      places.set(fake.agent, { isolation: 'same-world', display: 'none' })
+      await mount({ allowHostDesktop: true })
+
+      // Without computerUse or with an isolated-only provider (hasHostProvider() === false), desktop is NOT exposed.
+      expect(controller.status(fake.agent, signal()).environment).toBeNull()
+      let hostProviderAvailable = false
+      ctx.provide('computerUse' as never, {
+        hasHostProvider: () => hostProviderAvailable,
+      } as never)
+      expect(controller.status(fake.agent, signal()).environment).toBeNull()
+      const rejected = new Collector(controller.attach(fake.agent, 'desktop', signal()))
+      await rejected.settled()
+      expect(rejected.error).toMatchObject({ code: 'environmentView/unsupported' })
+
+      // Once a real Host provider is registered (hasHostProvider() === true), desktop surface is exposed.
+      hostProviderAvailable = true
+      expect(controller.status(fake.agent, signal()).environment?.surfaces).toEqual(['desktop'])
     })
   })
 })

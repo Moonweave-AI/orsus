@@ -30,7 +30,8 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-resources/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
-import type {} from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceSpaceScope, WorkspaceSpaceScopeRegistry } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { ILayout } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -106,6 +107,93 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+const UNSCOPED_SPACE_KEY = '__unscoped__'
+const EMPTY_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({
+  activeSpaceId: null,
+  activeSpaceTitle: null,
+  primarySpaceId: null,
+  allowedWorkspaceIds: new Set<WorkspaceId>(),
+  foreignWorkspaceIds: new Set<WorkspaceId>(),
+  boundSessionIds: new Set<SessionId>(),
+  foreignSessionIds: new Set<SessionId>(),
+  defaultWorkspaceId: null,
+})
+
+function spaceKeyOf(spaceId: string | null): string {
+  return spaceId ?? UNSCOPED_SPACE_KEY
+}
+
+function getSpaceScopeRegistry(ctx: ClientContext): WorkspaceSpaceScopeRegistry | undefined {
+  return (ctx.uiWorkspace as { readonly spaceScope?: WorkspaceSpaceScopeRegistry }).spaceScope
+}
+
+function isSessionAdmittedInActiveSpace(
+  ctx: ClientContext,
+  spaceScope: WorkspaceSpaceScopeRegistry | undefined,
+  sessionId: SessionId,
+): boolean {
+  if (sessionId.startsWith('resident-')) return false
+  if (spaceScope === undefined) return true
+  const list = ctx.sessions.list?.getSnapshot()
+  if (list === undefined) return true
+  return spaceScope.isSessionAdmitted(
+    sessionId,
+    list,
+    ctx.workspaces.list?.getSnapshot()?.items ?? [],
+  )
+}
+
+function resolveScopedTargetWorkspaceId(
+  ctx: ClientContext,
+  spaceScope: WorkspaceSpaceScopeRegistry | undefined,
+  preferredWorkspaceId?: WorkspaceId,
+): WorkspaceId | undefined {
+  const allWorkspaces = ctx.workspaces.list?.getSnapshot()?.items ?? []
+  const scope = spaceScope?.getSnapshot() ?? EMPTY_SPACE_SCOPE
+  const allowed = spaceScope === undefined ? allWorkspaces : spaceScope.filterWorkspaces(allWorkspaces)
+  if (preferredWorkspaceId !== undefined) {
+    if (scope.activeSpaceId === null || allowed.some(item => item.workspaceId === preferredWorkspaceId)) {
+      return preferredWorkspaceId
+    }
+  }
+  if (scope.activeSpaceId !== null) {
+    return scope.defaultWorkspaceId ?? allowed[0]?.workspaceId
+  }
+  return allowed[0]?.workspaceId
+}
+
+function findReusableBlankSession(
+  ctx: ClientContext,
+  spaceScope: WorkspaceSpaceScopeRegistry | undefined,
+  workspaceId: WorkspaceId | undefined,
+): SessionId | undefined {
+  const rawList = ctx.sessions.list?.getSnapshot()
+  if (rawList === undefined || rawList.byId === undefined) return undefined
+  const workspaceSnapshot = ctx.workspaces.list?.getSnapshot()
+  const allWorkspaces = workspaceSnapshot?.items ?? []
+  const archived = new Set(workspaceSnapshot?.archivedSessionIds ?? [])
+  const scopedWorkspaces = spaceScope === undefined
+    ? allWorkspaces
+    : spaceScope.filterWorkspaces(allWorkspaces)
+  const targetWorkspace = workspaceId === undefined
+    ? undefined
+    : scopedWorkspaces.find(item => item.workspaceId === workspaceId)
+  const scopedList = spaceScope === undefined
+    ? rawList
+    : spaceScope.filterSessions(rawList, allWorkspaces)
+  for (const id of scopedList.ids) {
+    if (id.startsWith('resident-') || archived.has(id)) continue
+    const summary = scopedList.byId?.[id]
+    if (summary === undefined || !summary.blank || summary.origin === 'subagent' || summary.running) continue
+    if (targetWorkspace === undefined
+      || targetWorkspace.sessionIds.includes(id)
+      || summary.cwd === targetWorkspace.path) {
+      return id
+    }
+  }
+  return undefined
+}
+
 /**
  * Client plugin body: provide the registry and the navigation face, register the
  * panel seat and the rail seat over one store with their extension children, and
@@ -125,15 +213,33 @@ export function apply(ctx: ClientContext): void {
   const tabs = new SidebarRightTabRegistry(ctx)
   const views = new SidebarSessionViews(ctx.sessions)
   const layout: ILayout = ctx.layout
+  const spaceScope = getSpaceScopeRegistry(ctx)
+  const fallbackSpaceScope = createSnapshotStore<WorkspaceSpaceScope>(EMPTY_SPACE_SCOPE)
+  const spaceScopeObservable = spaceScope ?? fallbackSpaceScope
+  const assistantBySpace = new Map<string, SessionId>()
   const assistant = createSnapshotStore<{ open: boolean; sessionId?: SessionId }>({ open: false })
   const assistantKind = 'assistant'
   const assistantId = '@moonweaveai/orsus-client-ui-sidebar-right/assistant'
+  let activeSpaceKey = spaceKeyOf(spaceScopeObservable.getSnapshot().activeSpaceId)
+  let onSpaceChangeCancel: (() => void) | undefined
+  let onSpaceChangeReveal: ((sessionId: SessionId) => void) | undefined
   ctx.effect(() => {
     const current = ctx.uiSession.adapter.current
     let mainSelection = current.getSnapshot().key
     const sync = (): void => {
       const state = assistant.getSnapshot()
-      views.select(state.open ? state.sessionId : current.getSnapshot().key as SessionId | undefined)
+      if (state.open) {
+        const admitted = state.sessionId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, state.sessionId)
+          ? state.sessionId
+          : undefined
+        views.select(admitted)
+        return
+      }
+      const mainId = current.getSnapshot().key as SessionId | undefined
+      const admittedMain = mainId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, mainId)
+        ? mainId
+        : undefined
+      views.select(admittedMain)
     }
     const selectMain = (): void => {
       const selected = current.getSnapshot().key
@@ -146,7 +252,36 @@ export function apply(ctx: ClientContext): void {
       }
       sync()
     }
-    const disposers = [current.subscribe(selectMain), layout.panelInfo.subscribe(sync), assistant.subscribe(sync)]
+    const handleSpaceChange = (): void => {
+      const nextKey = spaceKeyOf(spaceScopeObservable.getSnapshot().activeSpaceId)
+      if (nextKey === activeSpaceKey) {
+        sync()
+        return
+      }
+      activeSpaceKey = nextKey
+      onSpaceChangeCancel?.()
+      const previousState = assistant.getSnapshot()
+      const remembered = assistantBySpace.get(nextKey)
+      const admittedRemembered = remembered !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, remembered)
+        ? remembered
+        : undefined
+      if (remembered !== undefined && admittedRemembered === undefined) {
+        assistantBySpace.delete(nextKey)
+      }
+      if (admittedRemembered !== undefined) {
+        assistant.set({ open: previousState.open, sessionId: admittedRemembered })
+        if (previousState.open) onSpaceChangeReveal?.(admittedRemembered)
+      } else {
+        assistant.set({ open: false })
+      }
+      sync()
+    }
+    const disposers = [
+      current.subscribe(selectMain),
+      layout.panelInfo.subscribe(sync),
+      assistant.subscribe(sync),
+      spaceScopeObservable.subscribe(handleSpaceChange),
+    ]
     sync()
     return () => { for (const dispose of disposers) dispose(); views.dispose() }
   }, 'ui-sidebar-right: retained Session views')
@@ -161,7 +296,7 @@ export function apply(ctx: ClientContext): void {
       autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
-      resolveOrCreateSession: () => resolveOrCreateSidebarSession(ctx),
+      resolveOrCreateSession: () => resolveOrCreateSidebarSession(ctx, spaceScope),
     },
     () => {
       const next = controller.isExpanded()
@@ -350,16 +485,41 @@ export function apply(ctx: ClientContext): void {
     }, GuideBody))
     const lifetime = new AbortController()
     let workspaceSelection = 0
+    let opening: Promise<SessionId | undefined> | undefined
+    let openingTarget: SessionId | undefined
+    onSpaceChangeCancel = () => {
+      workspaceSelection++
+      opening = undefined
+      openingTarget = undefined
+      pendingAssistantOpen = undefined
+      pendingExpandSession = undefined
+    }
+    onSpaceChangeReveal = revealAssistant
     const disposeAssistant = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
       name: 'sidebar.right.pane.tab', key: assistantId, locale: NS,
-      inject: (previousId: SessionId) => ({ hooks: { assistantHierarchy: ctx.uiWorkspace.sessionHierarchy },
+      inject: (previousId: SessionId) => ({
+        hooks: {
+          assistantHierarchy: ctx.uiWorkspace.sessionHierarchy,
+          assistantSpaceScope: spaceScopeObservable,
+        },
+        ...(spaceScope === undefined
+          ? {}
+          : {
+            isSessionAdmitted: (id, catalog, workspaces) => spaceScope.isSessionAdmitted(id, catalog, workspaces),
+          }),
         selectSession: (sessionId: SessionId) => controller.openAssistant(sessionId),
         openWorkspace: async (workspaceId, prepare) => {
           const selection = ++workspaceSelection
-          const sessionId = await ctx.sessions.create({ workspaceId })
+          const requestSpaceKey = activeSpaceKey
+          const targetWorkspaceId = resolveScopedTargetWorkspaceId(ctx, spaceScope, workspaceId)
+          if (targetWorkspaceId === undefined && spaceScopeObservable.getSnapshot().activeSpaceId !== null) return
+          const effectiveWorkspaceId = targetWorkspaceId ?? workspaceId
+          const reusable = findReusableBlankSession(ctx, spaceScope, effectiveWorkspaceId)
+          const sessionId = reusable ?? await ctx.sessions.create({ workspaceId: effectiveWorkspaceId })
           const isCurrent = (): boolean => {
             const state = assistant.getSnapshot()
             return !lifetime.signal.aborted && selection === workspaceSelection
+              && activeSpaceKey === requestSpaceKey
               && state.open && state.sessionId === previousId && controller.isExpanded()
               && controller.commandTarget(null)?.sessionId === previousId && controller.active()?.kind === assistantKind
           }
@@ -369,34 +529,55 @@ export function apply(ctx: ClientContext): void {
             await ctx.serial('sidebar-right/assistant-selecting', sessionId)
             if (!isCurrent()) return
             prepare(sessionId)
+            assistantBySpace.set(requestSpaceKey, sessionId)
             assistant.set({ open: true, sessionId })
             revealAssistant(sessionId)
           } finally {
             reference.release()
           }
-        } } satisfies import('./assistant.tsx').AssistantConversationInjected),
+        },
+      } satisfies import('./assistant.tsx').AssistantConversationInjected),
     }, AssistantConversation))
     const disposeAssistantTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
       name: 'sidebar.right.pane.tab.title', key: assistantId,
     }, AssistantTitle))
-    let opening: Promise<SessionId | undefined> | undefined
-    let openingTarget: SessionId | undefined
     const openAssistant = (requestedSessionId?: SessionId): Promise<SessionId | undefined> => {
       if (opening !== undefined && openingTarget === requestedSessionId) return opening
       openingTarget = requestedSessionId
       const selection = ++workspaceSelection
-      const isCurrent = (): boolean => !lifetime.signal.aborted && selection === workspaceSelection
+      const requestSpaceKey = activeSpaceKey
+      const isCurrent = (): boolean => !lifetime.signal.aborted && selection === workspaceSelection && activeSpaceKey === requestSpaceKey
       const operation = (async () => {
-        const currentId = ctx.uiSession.adapter.current.getSnapshot().key
-        const currentSessionId = currentId as SessionId | undefined
-        const workspaceId = ctx.workspaces.list.getSnapshot().items
-          .find(workspace => workspace.sessionIds.includes(currentId as SessionId))?.workspaceId
-        const sessionId = requestedSessionId ?? assistant.getSnapshot().sessionId ?? currentSessionId ?? await ctx.sessions.create({
-          ...(workspaceId === undefined ? {} : { workspaceId }),
+        if (requestedSessionId !== undefined && !isSessionAdmittedInActiveSpace(ctx, spaceScope, requestedSessionId)) {
+          return undefined
+        }
+        const remembered = assistantBySpace.get(requestSpaceKey)
+        const admittedRemembered = remembered !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, remembered)
+          ? remembered
+          : undefined
+        const currentAssistantId = assistant.getSnapshot().sessionId
+        const admittedAssistantId = currentAssistantId !== undefined
+          && isSessionAdmittedInActiveSpace(ctx, spaceScope, currentAssistantId)
+          ? currentAssistantId
+          : undefined
+        const currentId = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
+        const admittedCurrentId = currentId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, currentId)
+          ? currentId
+          : undefined
+        const currentWorkspaceId = admittedCurrentId === undefined
+          ? undefined
+          : ctx.workspaces.list.getSnapshot().items
+            .find(workspace => workspace.sessionIds.includes(admittedCurrentId))?.workspaceId
+        const targetWorkspaceId = resolveScopedTargetWorkspaceId(ctx, spaceScope, currentWorkspaceId)
+        const existingId = requestedSessionId ?? admittedRemembered ?? admittedAssistantId ?? admittedCurrentId
+          ?? findReusableBlankSession(ctx, spaceScope, targetWorkspaceId)
+        const sessionId = existingId ?? await ctx.sessions.create({
+          ...(targetWorkspaceId === undefined ? {} : { workspaceId: targetWorkspaceId }),
         })
         if (!isCurrent()) return
         await ctx.serial('sidebar-right/assistant-selecting', sessionId)
         if (!isCurrent()) return
+        assistantBySpace.set(requestSpaceKey, sessionId)
         assistant.set({ open: true, sessionId })
         revealAssistant(sessionId)
         return sessionId
@@ -414,6 +595,8 @@ export function apply(ctx: ClientContext): void {
       GuideTitle,
     ))
     return () => {
+      onSpaceChangeCancel = undefined
+      onSpaceChangeReveal = undefined
       lifetime.abort()
       dock.dispose()
       disposeAssistantOpener()
@@ -432,14 +615,37 @@ export function apply(ctx: ClientContext): void {
 }
 
 /**
- * Return the active or first known session, creating one in the first workspace when none exist.
+ * Return an active or Space-admitted session, reusing an existing blank or creating
+ * one in the active Space's default workspace when none exist.
  * @param ctx - Client context carrying `uiSession`, `sessions`, and `workspaces`.
- * @returns The resolved or newly created session id.
+ * @param spaceScope - optional Space scope registry from `uiWorkspace`.
+ * @returns The resolved, reused, or newly created session id.
  */
-function resolveOrCreateSidebarSession(ctx: Context): Promise<SessionId> {
-  const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
-    ?? ctx.sessions.list.getSnapshot().ids[0]
-  if (existing !== undefined) return Promise.resolve(existing)
-  const workspaceId = ctx.workspaces.list.getSnapshot().items[0]?.workspaceId
+function resolveOrCreateSidebarSession(
+  ctx: Context,
+  spaceScope: WorkspaceSpaceScopeRegistry | undefined,
+): Promise<SessionId> {
+  const currentId = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
+  if (currentId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, currentId)) {
+    return Promise.resolve(currentId)
+  }
+  const workspaceSnapshot = ctx.workspaces.list?.getSnapshot()
+  const allWorkspaces = workspaceSnapshot?.items ?? []
+  const archived = new Set(workspaceSnapshot?.archivedSessionIds ?? [])
+  const rawList = ctx.sessions.list?.getSnapshot()
+  const scopedList = rawList === undefined
+    ? undefined
+    : spaceScope === undefined
+      ? rawList
+      : spaceScope.filterSessions(rawList, allWorkspaces)
+  const firstAdmitted = scopedList?.ids.find((id) => {
+    if (id.startsWith('resident-') || archived.has(id)) return false
+    const summary = scopedList.byId?.[id]
+    return summary === undefined || summary.origin !== 'subagent'
+  })
+  if (firstAdmitted !== undefined) return Promise.resolve(firstAdmitted)
+  const workspaceId = resolveScopedTargetWorkspaceId(ctx, spaceScope)
+  const reusable = findReusableBlankSession(ctx, spaceScope, workspaceId)
+  if (reusable !== undefined) return Promise.resolve(reusable)
   return ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
 }

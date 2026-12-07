@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import {
+  formatReadableSessionTitle,
+  type SessionListState,
+} from '@moonweaveai/orsus-api-session-controller/client'
 import type { TeamProjection } from '@moonweaveai/orsus-experimental-agent-team/client'
 import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -17,7 +20,13 @@ import {
   type SwarmObservatoryScope,
   type SwarmSpaceScope,
 } from './org-swarm-store.ts'
-import { buildPreviewSwarmModel, deriveUnifiedSwarmModel, type SwarmViewId } from './swarm-data.ts'
+import {
+  buildPreviewSwarmModel,
+  deriveUnifiedSwarmModel,
+  mergeSwarmHistoryIntoModel,
+  type SwarmViewId,
+} from './swarm-data.ts'
+import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import { SwarmWorkbench } from './SwarmWorkbench.tsx'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import css from './SwarmWorkbench.module.css'
@@ -114,7 +123,7 @@ function selectSwarmSessionsSlice(state: SessionListState): SwarmSessionsSlice {
     if (summary === undefined) continue
     runs.push({
       id,
-      title: summary.displayTitle,
+      title: formatReadableSessionTitle(summary.displayTitle),
       ...summary.cwd === undefined ? {} : { cwd: summary.cwd },
       summaryRunning: summary.running,
       updatedAt: summary.updatedAt,
@@ -167,12 +176,15 @@ export interface SwarmPageInjected {
   readonly setActiveEntryId?: (entryId: string | null) => void
   /** Optional setter pinning the selected Swarm run session id. */
   readonly setSelectedRunId?: (runId: SessionId | null) => void
+  /** Optional interactive controls for the durable full-lifecycle timeline scrubber. */
+  readonly timelineActions?: SwarmTimelineActions
   /** Optional reactive stores bound by the renderer into selector hooks. */
   readonly hooks?: {
     readonly org?: ObservableSnapshot<OrgSnapshot>
     readonly scope?: ObservableSnapshot<SwarmObservatoryScope>
     readonly ui?: ObservableSnapshot<SwarmObservatoryUiState>
     readonly spaceScope?: ObservableSnapshot<SwarmSpaceScope>
+    readonly timeline?: ObservableSnapshot<SwarmTimelineState>
   }
 }
 
@@ -185,6 +197,7 @@ export type SwarmPageProps =
     readonly useScope?: <T>(select: (scope: SwarmObservatoryScope) => T) => T
     readonly useUi?: <T>(select: (ui: SwarmObservatoryUiState) => T) => T
     readonly useSpaceScope?: <T>(select: (spaceScope: SwarmSpaceScope) => T) => T
+    readonly useTimeline?: <T>(select: (timeline: SwarmTimelineState) => T) => T
   }
   & PropsLocale<typeof NS>
 
@@ -201,6 +214,8 @@ export function SwarmPage({
   useScope,
   useUi,
   useSpaceScope,
+  useTimeline,
+  timelineActions,
   createSwarmSession,
   openOrgPage,
   openSession,
@@ -218,6 +233,7 @@ export function SwarmPage({
 
   const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
   const spaceScope = useSpaceScope?.(state => state) ?? EMPTY_SWARM_SPACE_SCOPE
+  const timeline = useTimeline?.(state => state)
   const sharedScope = useScope?.(state => state)
   const scope = sharedScope ?? localScope
   const sharedUi = useUi?.(state => state)
@@ -279,7 +295,7 @@ export function SwarmPage({
 
   const swarmRuns = useMemo(() => admittedRuns.map(run => ({
     id: run.id,
-    title: run.title || t('page.runSessionFallback'),
+    title: formatReadableSessionTitle(run.title, t('page.runSessionFallback')),
     running: statusRunningById[run.id] ?? run.summaryRunning,
     updatedAt: run.updatedAt,
     team: run.team,
@@ -332,13 +348,24 @@ export function SwarmPage({
     })
   }, [activeRunId, swarmRuns, statusRunningById, sessionsSlice.memberRunning, sessionsSlice.memberModels, org, scope, t])
 
+  const mergedLiveModel = useMemo(
+    () => mergeSwarmHistoryIntoModel(liveModel, timeline, org),
+    [liveModel, timeline, org],
+  )
+
   const previewModel = useMemo(
     () => (previewEnabled ? buildPreviewSwarmModel(t, org) : null),
     [previewEnabled, t, org],
   )
 
-  const displayedModel = previewEnabled && previewModel !== null ? previewModel : liveModel
-  const hasAnyLiveData = displayedModel.agents.length > 0 || displayedModel.owners.length > 0 || displayedModel.orgTeams.length > 0
+  const displayedModel = previewEnabled && previewModel !== null ? previewModel : mergedLiveModel
+  const hasHistory = timeline !== undefined && (timeline.totalSpans > 0 || timeline.totalWaves > 0)
+  const hasAnyLiveData = displayedModel.agents.length > 0
+    || displayedModel.owners.length > 0
+    || displayedModel.orgTeams.length > 0
+    || displayedModel.spans.length > 0
+    || displayedModel.waves.length > 0
+    || hasHistory
 
   const handleNewSwarmSession = async (): Promise<void> => {
     if (creating) return
@@ -462,11 +489,13 @@ export function SwarmPage({
           <SwarmWorkbench
             model={displayedModel}
             t={t}
-            activeView={ui.activeView ?? (swarmRuns.length === 0 && !previewEnabled ? 'org' : 'lanes')}
+            activeView={ui.activeView ?? (swarmRuns.length === 0 && !hasHistory && !previewEnabled ? 'org' : 'lanes')}
             onViewChange={updateActiveView}
             {...ui.activeEntryId === null ? {} : { activeEntryId: ui.activeEntryId }}
             onSelectEntry={(entryId) => { updateActiveEntryId(entryId) }}
             onExitPreview={() => { setPreviewEnabled(false) }}
+            {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
+            {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
             {...decideApproval === undefined ? {} : { onDecideApproval: decideApproval }}
             onOpenAgent={(agent) => {
               if (activeRunId !== null && agent.sessionId !== undefined) {

@@ -133,13 +133,13 @@ describe('product icon set', () => {
 })
 
 describe('OrsusMark', () => {
-  it('renders the crescent mark at the requested size', () => {
+  it('renders the canonical lunar crescent mark at the requested size', () => {
     const { container } = render(<primitives.OrsusMark />)
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('24')
-    expect(svg.getAttribute('height')).toBe('18.065928')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 120.00 90.33')
-    expect(container.querySelectorAll('path')).toHaveLength(8)
+    expect(svg.getAttribute('height')).toBe('24')
+    expect(svg.getAttribute('viewBox')).toBe('0 0 1024 1024')
+    expect(container.querySelectorAll('path')).toHaveLength(1)
   })
 })
 

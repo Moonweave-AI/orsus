@@ -1,6 +1,7 @@
 /**
- * State and commands of the Docs page: which doc is open, the loaded body, saving, and the actions the components run
- * through the workspace store. Components read {@link DocsModel} and call the commands; nothing here touches React.
+ * State and commands of the Docs page: which doc is open, the loaded body, saving, cross-page synced blocks,
+ * media asset storage, URL unfurling, AI block runner, and the actions the components run through the workspace store.
+ * Components read {@link DocsModel} and call the commands; nothing here touches React.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/controller
  */
 
@@ -9,9 +10,13 @@ import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityBase, EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { DocsAiRequest, DocsAiResult, DocsAiRunner } from './ai-runner.ts'
 import type { DocsKey } from './locales.ts'
 import { parseBlocks, serializeBlocks, type Block } from './markdown.ts'
-import type { CommentAnchor, CommentEntity, DocEntity, DocRefFile, DocRefTask, DocsDialog, Person } from './types.ts'
+import type {
+  CommentAnchor, CommentEntity, DbViewEntity, DocAssetPayload, DocEntity, DocRefFile, DocRefTask,
+  DocsDialog, Person, SyncedBlockEntity, UnfurlMetadata,
+} from './types.ts'
 
 /** The loaded body of the open doc. `epoch` changes whenever the text came from the Host, so the editor restarts from it. */
 export interface BodyState {
@@ -41,11 +46,12 @@ export interface DocsUiState {
   readonly body: BodyState | null
 }
 
-/** What the page reads: docs, comments, people, workspace tasks/files for inline linking, link state, and UI state. */
+/** What the page reads: docs, comments, synced blocks, people, workspace tasks/files for inline linking, link state, and UI state. */
 export interface DocsModel {
   readonly status: 'loading' | 'error' | 'ready'
   readonly docs: readonly DocEntity[]
   readonly comments: readonly CommentEntity[]
+  readonly syncedBlocks: readonly SyncedBlockEntity[]
   readonly people: readonly Person[]
   readonly tasks: readonly DocRefTask[]
   readonly files: readonly DocRefFile[]
@@ -91,14 +97,74 @@ export function outcomeOf(result: StoreResult): Outcome {
  */
 export const reasonKey: (reason: I18nText) => DocsKey = lab.knownReasonKey<DocsKey>(REASONS, 'reason.generic')
 
+/**
+ * Serialize one {@link DbViewEntity} into a JSON-safe payload for `saveDbViews`, preserving
+ * `filters`, `sorts`, `groupBy`, `hiddenProperties`, and `chartConfig`.
+ * @param view - view tab entity.
+ * @returns JSON-safe view object.
+ */
+export function serializeDbView(view: DbViewEntity): JsonValue {
+  const out: Record<string, JsonValue> = {
+    id: view.id,
+    name: view.name,
+    kind: view.kind,
+  }
+  if (view.filters !== undefined) {
+    out['filters'] = view.filters.map((filter): JsonValue => {
+      const f: Record<string, JsonValue> = { property: filter.property, op: filter.op }
+      if (filter.value !== undefined) {
+        f['value'] = Array.isArray(filter.value) ? [...filter.value] : (filter.value as string | number | boolean | null)
+      }
+      return f
+    })
+  }
+  if (view.sorts !== undefined) {
+    out['sorts'] = view.sorts.map((sort): JsonValue => ({ property: sort.property, dir: sort.dir }))
+  }
+  if (view.groupBy !== undefined) out['groupBy'] = view.groupBy
+  if (view.hiddenProperties !== undefined) out['hiddenProperties'] = [...view.hiddenProperties]
+  if (view.chartConfig !== undefined) {
+    const cfg: Record<string, JsonValue> = {}
+    if (view.chartConfig.type !== undefined) cfg['type'] = view.chartConfig.type
+    if (view.chartConfig.xProperty !== undefined) cfg['xProperty'] = view.chartConfig.xProperty
+    if (view.chartConfig.yProperty !== undefined) cfg['yProperty'] = view.chartConfig.yProperty
+    if (view.chartConfig.groupProperty !== undefined) cfg['groupProperty'] = view.chartConfig.groupProperty
+    if (view.chartConfig.aggregation !== undefined) cfg['aggregation'] = view.chartConfig.aggregation
+    if (view.chartConfig.showLegend !== undefined) cfg['showLegend'] = view.chartConfig.showLegend
+    if (view.chartConfig.showValues !== undefined) cfg['showValues'] = view.chartConfig.showValues
+    if (Object.keys(cfg).length > 0) out['chartConfig'] = cfg
+  }
+  return out
+}
+
+/**
+ * Extract the bare asset id from an asset id or `orsus://doc_asset/<id>` URI.
+ * @param idOrUri - asset id or canonical URI.
+ * @returns bare asset id, or empty string when invalid.
+ */
+export function extractDocAssetId(idOrUri: string): string {
+  const trimmed = idOrUri.trim()
+  if (trimmed === '') return ''
+  for (const prefix of ['orsus://doc_asset/', 'cantilune://doc_asset/', 'dsh://doc_asset/']) {
+    if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length).split(/[?#]/)[0] ?? '')
+  }
+  return trimmed
+}
+
 /** How long an edit waits before it is written and comment anchors are updated, so typing sends one revision per pause. */
 const WRITE_DELAY_MS = 350
 
 const NO_TASKS: readonly DocRefTask[] = []
 const NO_FILES: readonly DocRefFile[] = []
+const NO_SYNCED: readonly SyncedBlockEntity[] = []
 
 function optionalView<T>(store: WorkspaceStore, kind: string): KindView<T & EntityBase> | undefined {
   return (store as { view(name: string): KindView<T & EntityBase> | undefined }).view(kind)
+}
+
+function asRecord(value: JsonValue): Record<string, JsonValue> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, JsonValue>
 }
 
 /** Commands and state of the Docs page over one workspace store. */
@@ -109,9 +175,13 @@ export class DocsController {
   private readonly writing = new Set<string>()
   private selfRev = new Map<string, number>()
   private epoch = 0
+  private readonly assetCache = new Map<string, DocAssetPayload>()
+  private readonly assetInflight = new Map<string, Promise<DocAssetPayload | null>>()
+  private aiRunner: DocsAiRunner | undefined
   private model: {
     readonly docs: KindView<EntityOf<'doc'>>
     readonly comments: KindView<EntityOf<'comment'>>
+    readonly syncedBlocks: readonly SyncedBlockEntity[]
     readonly tasks: readonly DocRefTask[]
     readonly files: readonly DocRefFile[]
     readonly people: readonly Person[]
@@ -123,14 +193,40 @@ export class DocsController {
   /**
    * @param store - the workspace store.
    * @param people - the Space members and agents the page can name.
+   * @param aiRunner - optional real Host AI runner for AI Blocks.
    */
-  constructor(private readonly store: WorkspaceStore, private readonly people: Source<readonly Person[]>) {}
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly people: Source<readonly Person[]>,
+    aiRunner?: DocsAiRunner,
+  ) {
+    this.aiRunner = aiRunner
+  }
 
   private get queued(): boolean { return this.pending !== undefined }
   private get queuedDocId(): string | undefined { return this.pending?.id }
 
   /** Page state, for the top bar and tests. */
   get ui(): SnapshotStore<DocsUiState> { return this.state }
+
+  /**
+   * Install or replace the Host AI runner used by AI Blocks.
+   * @param runner - real Host AI runner, or undefined when unavailable.
+   */
+  setAiRunner(runner: DocsAiRunner | undefined): void {
+    this.aiRunner = runner
+  }
+
+  /**
+   * Execute an AI Block request through the real Host model/assistant runner.
+   * Returns `{ ok: false, reason: 'unconfigured' }` when no live runner is mounted.
+   * @param request - preset, prompt, document context, and streaming callback.
+   * @returns structured AI outcome.
+   */
+  async askAi(request: DocsAiRequest): Promise<DocsAiResult> {
+    if (this.aiRunner === undefined) return { ok: false, reason: 'unconfigured' }
+    return this.aiRunner(request)
+  }
 
   /** The model source the page, top bar, and breadcrumbs read. */
   readonly source: Source<DocsModel> = {
@@ -144,32 +240,36 @@ export class DocsController {
   private read(): DocsModel {
     const docs = this.store.view('doc')
     const comments = this.store.view('comment')
+    const syncedBlocks = optionalView<SyncedBlockEntity>(this.store, 'synced_block')?.items ?? NO_SYNCED
     const tasks = optionalView<DocRefTask>(this.store, 'task')?.items ?? NO_TASKS
     const files = optionalView<DocRefFile>(this.store, 'file')?.items ?? NO_FILES
     const people = this.people.getSnapshot()
     const ui = this.state.getSnapshot()
     const online = this.store.getSnapshot().link === 'live'
     const last = this.model
-    const same = last !== undefined && last.docs === docs && last.comments === comments && last.tasks === tasks
+    const same = last !== undefined && last.docs === docs && last.comments === comments
+      && last.syncedBlocks === syncedBlocks && last.tasks === tasks
       && last.files === files && last.people === people && last.ui === ui && last.online === online
     if (same) return last.value
     const status = docs.status === 'idle' || (docs.status === 'loading' && docs.items.length === 0) ? 'loading'
       : docs.status === 'error' && docs.items.length === 0 ? 'error' : 'ready'
-    const value: DocsModel = { status, docs: docs.items, comments: comments.items, people, tasks, files, online, ui }
-    this.model = { docs, comments, tasks, files, people, ui, online, value }
+    const value: DocsModel = { status, docs: docs.items, comments: comments.items, syncedBlocks, people, tasks, files, online, ui }
+    this.model = { docs, comments, syncedBlocks, tasks, files, people, ui, online, value }
     return value
   }
 
-  /** Load both kinds. */
+  /** Load docs, comments, and synced blocks. */
   start(): void {
     void this.store.load('doc')
     void this.store.load('comment')
+    void (this.store as { load(kind: string): Promise<void> }).load('synced_block')
   }
 
-  /** Reload both kinds after a failed read. */
+  /** Reload docs, comments, and synced blocks after a failed read. */
   reload(): void {
     void this.store.refetch('doc')
     void this.store.refetch('comment')
+    void (this.store as { refetch(kind: string): Promise<void> }).refetch('synced_block')
   }
 
   /**
@@ -316,6 +416,184 @@ export class DocsController {
   }
 
   /**
+   * Persist a cross-page synced block to the Host via `upsertSyncedBlock`.
+   * @param input - synced block id (optional for new), content, sourceDocId, and referencedBy list.
+   * @returns saved synced block payload, or null on failure.
+   */
+  async upsertSyncedBlock(input: {
+    readonly id?: string
+    readonly content: string
+    readonly sourceDocId?: string
+    readonly referencedBy?: readonly string[]
+  }): Promise<{ readonly id: string; readonly content: string; readonly rev: number; readonly referencedBy?: readonly string[] } | null> {
+    const payload: Record<string, JsonValue> = { content: input.content }
+    if (input.id !== undefined && input.id.trim() !== '') payload['id'] = input.id.trim()
+    if (input.sourceDocId !== undefined && input.sourceDocId !== '') payload['sourceDocId'] = input.sourceDocId
+    if (input.referencedBy !== undefined) payload['referencedBy'] = [...input.referencedBy]
+    const outcome = await this.run('upsertSyncedBlock', payload)
+    if (!outcome.ok) return null
+    const rec = asRecord(outcome.value)
+    if (rec === null || typeof rec['id'] !== 'string' || typeof rec['content'] !== 'string') return null
+    const refs = Array.isArray(rec['referencedBy']) ? rec['referencedBy'].filter((v): v is string => typeof v === 'string') : undefined
+    return {
+      id: rec['id'],
+      content: rec['content'],
+      rev: typeof rec['rev'] === 'number' ? rec['rev'] : 1,
+      ...(refs === undefined ? {} : { referencedBy: refs }),
+    }
+  }
+
+  /**
+   * Read one persisted cross-page synced block from the Host via `getSyncedBlock`.
+   * @param id - synced block id.
+   * @returns synced block record, or null if absent.
+   */
+  async getSyncedBlock(id: string): Promise<{
+    readonly id: string
+    readonly content: string
+    readonly rev: number
+    readonly referencedBy?: readonly string[]
+  } | null> {
+    if (id.trim() === '') return null
+    const outcome = await this.run('getSyncedBlock', { id: id.trim() })
+    if (!outcome.ok) return null
+    const rec = asRecord(outcome.value)
+    if (rec === null || typeof rec['id'] !== 'string' || typeof rec['content'] !== 'string') return null
+    const refs = Array.isArray(rec['referencedBy']) ? rec['referencedBy'].filter((v): v is string => typeof v === 'string') : undefined
+    return {
+      id: rec['id'],
+      content: rec['content'],
+      rev: typeof rec['rev'] === 'number' ? rec['rev'] : 1,
+      ...(refs === undefined ? {} : { referencedBy: refs }),
+    }
+  }
+
+  /**
+   * Fetch SSRF-safe Open Graph / HTML preview metadata for a URL via Host `unfurlUrl`.
+   * @param url - HTTP/HTTPS URL string.
+   * @returns unfurled bookmark metadata, or null when unavailable.
+   */
+  async unfurlUrl(url: string): Promise<UnfurlMetadata | null> {
+    const trimmed = url.trim()
+    if (trimmed === '') return null
+    const outcome = await this.run('unfurlUrl', { url: trimmed })
+    if (!outcome.ok) return null
+    const rec = asRecord(outcome.value)
+    if (rec === null || typeof rec['url'] !== 'string') return null
+    return {
+      url: rec['url'],
+      title: typeof rec['title'] === 'string' ? rec['title'] : '',
+      description: typeof rec['description'] === 'string' ? rec['description'] : '',
+      ...(typeof rec['image'] === 'string' ? { image: rec['image'] } : {}),
+      ...(typeof rec['favicon'] === 'string' ? { favicon: rec['favicon'] } : {}),
+      ...(typeof rec['siteName'] === 'string' ? { siteName: rec['siteName'] } : {}),
+      ok: rec['ok'] === true,
+    }
+  }
+
+  /**
+   * Upload a binary document media asset via Host `uploadDocAsset` (storing bytes outside Markdown JSON)
+   * and seed the local preview cache with the uploaded data URL for immediate display.
+   * @param input - optional owning docId, file name, MIME mediaType, and base64 or data URL payload.
+   * @returns uploaded asset metadata (with canonical `orsus://doc_asset/<id>` URI), or null when unavailable.
+   */
+  async uploadDocAsset(input: {
+    readonly docId?: string
+    readonly name: string
+    readonly mediaType: string
+    readonly dataBase64: string
+  }): Promise<DocAssetPayload | null> {
+    const payload: Record<string, JsonValue> = {
+      name: input.name,
+      mediaType: input.mediaType,
+      dataBase64: input.dataBase64,
+    }
+    if (input.docId !== undefined && input.docId !== '') payload['docId'] = input.docId
+    const outcome = await this.run('uploadDocAsset', payload)
+    if (!outcome.ok) return null
+    const rec = asRecord(outcome.value)
+    if (rec === null || typeof rec['id'] !== 'string' || typeof rec['uri'] !== 'string') return null
+    const dataUrl = input.dataBase64.startsWith('data:')
+      ? input.dataBase64
+      : `data:${input.mediaType};base64,${input.dataBase64}`
+    const asset: DocAssetPayload = {
+      id: rec['id'],
+      name: typeof rec['name'] === 'string' ? rec['name'] : input.name,
+      mediaType: typeof rec['mediaType'] === 'string' ? rec['mediaType'] : input.mediaType,
+      size: typeof rec['size'] === 'number' ? rec['size'] : 0,
+      sha256: typeof rec['sha256'] === 'string' ? rec['sha256'] : '',
+      uri: rec['uri'],
+      by: typeof rec['by'] === 'string' ? rec['by'] : '',
+      at: typeof rec['at'] === 'number' ? rec['at'] : Date.now(),
+      ...(typeof rec['docId'] === 'string' ? { docId: rec['docId'] } : {}),
+      dataUrl,
+    }
+    this.assetCache.set(asset.id, asset)
+    return asset
+  }
+
+  /**
+   * Return a cached asset payload synchronously when already loaded or freshly uploaded.
+   * @param idOrUri - asset id or `orsus://doc_asset/<id>` URI.
+   * @returns cached asset payload, or undefined.
+   */
+  getCachedDocAsset(idOrUri: string): DocAssetPayload | undefined {
+    const id = extractDocAssetId(idOrUri)
+    return id === '' ? undefined : this.assetCache.get(id)
+  }
+
+  /**
+   * Load a stored binary media asset from the Host via `getDocAsset` with deduplication and caching.
+   * @param idOrUri - asset id or `orsus://doc_asset/<id>` URI.
+   * @param includeData - whether to fetch binary payload / `dataUrl` (defaults to `true`).
+   * @returns resolved asset payload, or null when missing/unavailable.
+   */
+  async getDocAsset(idOrUri: string, includeData = true): Promise<DocAssetPayload | null> {
+    const id = extractDocAssetId(idOrUri)
+    if (id === '') return null
+    const cached = this.assetCache.get(id)
+    if (cached !== undefined && (!includeData || cached.dataUrl !== undefined)) return cached
+    const inflight = this.assetInflight.get(id)
+    if (inflight !== undefined) return inflight
+
+    const req = (async (): Promise<DocAssetPayload | null> => {
+      try {
+        const outcome = await this.run('getDocAsset', { id, includeData })
+        if (!outcome.ok) return null
+        const rec = asRecord(outcome.value)
+        if (rec === null || typeof rec['id'] !== 'string') return null
+        const mediaType = typeof rec['mediaType'] === 'string' ? rec['mediaType'] : 'application/octet-stream'
+        const dataBase64 = typeof rec['dataBase64'] === 'string' ? rec['dataBase64'] : undefined
+        const dataUrl = typeof rec['dataUrl'] === 'string'
+          ? rec['dataUrl']
+          : dataBase64 !== undefined
+            ? `data:${mediaType};base64,${dataBase64}`
+            : undefined
+        const asset: DocAssetPayload = {
+          id: rec['id'],
+          name: typeof rec['name'] === 'string' ? rec['name'] : id,
+          mediaType,
+          size: typeof rec['size'] === 'number' ? rec['size'] : 0,
+          sha256: typeof rec['sha256'] === 'string' ? rec['sha256'] : '',
+          uri: typeof rec['uri'] === 'string' ? rec['uri'] : `orsus://doc_asset/${rec['id']}`,
+          by: typeof rec['by'] === 'string' ? rec['by'] : '',
+          at: typeof rec['at'] === 'number' ? rec['at'] : 0,
+          ...(typeof rec['docId'] === 'string' ? { docId: rec['docId'] } : {}),
+          ...(dataBase64 === undefined ? {} : { dataBase64 }),
+          ...(dataUrl === undefined ? {} : { dataUrl }),
+        }
+        this.assetCache.set(asset.id, asset)
+        return asset
+      } finally {
+        this.assetInflight.delete(id)
+      }
+    })()
+
+    this.assetInflight.set(id, req)
+    return req
+  }
+
+  /**
    * Queue the editor's blocks for writing. The write and comment reanchoring go out after a pause in typing.
    * @param id - open doc.
    * @param blocks - the editor's current blocks.
@@ -384,13 +662,15 @@ export class DocsController {
   }
 
   /**
-   * Copy a doc beside the original. Copies page Markdown body for pages, and copies views, schema, and rows for databases.
+   * Copy a doc beside the original. Copies page Markdown body for pages (and legacy folders),
+   * and copies persisted views (with filters/sorts/groupBy/hiddenProperties/chartConfig), schema, and rows for databases.
    * @param doc - the doc to copy.
    * @param title - title of the copy.
    * @returns the create outcome; its value carries the new id.
    */
   async duplicate(doc: DocEntity, title: string): Promise<Outcome> {
-    const created = await this.run('createDoc', { title, parent: doc.parent, kind: doc.kind })
+    const targetKind = doc.kind === 'db' ? 'db' : 'page'
+    const created = await this.run('createDoc', { title, parent: doc.parent, kind: targetKind })
     if (!created.ok) return created
     const newId = (created.value as { readonly id: string }).id
     if (doc.kind === 'db') {
@@ -399,7 +679,7 @@ export class DocsController {
       if (db.views.length > 0 || db.schema.length > 0) {
         const saved = await this.run('saveDbViews', {
           docId: newId,
-          ...(db.views.length > 0 ? { views: db.views.map(v => ({ id: v.id, name: v.name, kind: v.kind })) } : {}),
+          ...(db.views.length > 0 ? { views: db.views.map(serializeDbView) } : {}),
           ...(db.schema.length > 0 ? {
             schema: db.schema.map(s => ({
               id: s.id,
@@ -431,9 +711,12 @@ export class DocsController {
               area: [...r.area],
               risk: r.risk,
             }
+            if (r.endDate !== undefined) cloned['endDate'] = r.endDate
             if (r.note !== undefined) cloned['note'] = r.note
             if (r.task !== undefined) cloned['task'] = r.task
             if (r.hue !== undefined) cloned['hue'] = r.hue
+            if (r.cover !== undefined) cloned['cover'] = r.cover
+            if (r.icon !== undefined) cloned['icon'] = r.icon
             if (r.values !== undefined) cloned['values'] = values
             return cloned
           }),
@@ -443,7 +726,7 @@ export class DocsController {
       return created
     }
     const body = this.state.getSnapshot().body
-    if (doc.kind !== 'page' || body?.id !== doc.id || body.text === '') return created
+    if (body?.id !== doc.id || body.text === '') return created
     const written = await this.run('writeDoc', { id: newId, text: body.text })
     return written.ok ? created : written
   }

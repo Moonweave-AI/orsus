@@ -11,6 +11,7 @@ import {
   SPACE_KIND, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf, translate,
   type PeopleContext, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
+import { ensureDefaultTeam } from './teams.ts'
 
 type StoredSpace = NonNullable<ReturnType<PeopleContext['spaceRegistry']['getSpace']>>
 
@@ -81,7 +82,8 @@ function summarizeSpace(entity: WorkspaceEntity): EntitySummary {
   }
 }
 
-function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Array<() => void> {
+function registerSpaceActions(env: PeopleEnv, initial: Autonomy): Array<() => void> {
+  const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
   const sk = workspace.schemaKit
   const nameField = sk.string({ trim: true, min: 1, max: 60, aliases: ['title'] })
@@ -107,6 +109,7 @@ function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Ar
             const space = await translate(() => ctx.spaceRegistry.createSpace(input.name, null, actor.id))
             minted.id = space.id
             await translate(() => ctx.spaceRegistry.setMember(space.id, actor.id, 'owner'))
+            await ensureDefaultTeam(env, space.id, actor.id, { announce: true })
             return outcome(ctx, domain, initial, space.id)
           },
           inverse: () => ({ action: 'deleteSpace', input: { id: minted.id } }),

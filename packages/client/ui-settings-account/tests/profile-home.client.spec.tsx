@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ProfileHome } from '../src/client/ProfileHome.tsx'
@@ -29,7 +31,12 @@ it('shows lifetime totals, edits the local name, and switches the heatmap', asyn
   expect(cumulative.textContent).toContain(en.usageUnattributed)
   expect(cumulative.textContent).toContain('2,000,001,200')
   fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
-  const cell = document.querySelector('button[style]') as HTMLButtonElement
+  const cells = [...document.querySelectorAll('button[data-level]')] as HTMLButtonElement[]
+  expect(cells.length).toBeGreaterThan(0)
+  const cell = cells[0]!
+  expect(cells.some(item => item.getAttribute('data-level') === '5')).toBe(true)
+  expect(cells.some(item => item.getAttribute('data-level') === '0')).toBe(true)
+  expect(cells.every(item => item.getAttribute('style') === null)).toBe(true)
   fireEvent.mouseEnter(cell)
   expect(screen.getByRole('status')).toBeTruthy()
   fireEvent.mouseLeave(cell.parentElement!.parentElement!.parentElement!)
@@ -113,4 +120,12 @@ it('renders the optional Space member profile card with rename and sign-out', as
   expect(onRename).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: en.signOut }))
   expect(onSignOut).toHaveBeenCalledOnce()
+})
+
+it('inverts heatmap contrast levels between light and dark theme tokens in CSS', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/client/ProfileHome.module.css'), 'utf8')
+  expect(css).toContain(".cell[data-level='1'] { background: var(--dsw-static-orsus-100); }")
+  expect(css).toContain(".cell[data-level='5'] { background: var(--dsw-static-orsus-600); }")
+  expect(css).toContain(":global([data-theme='dark']) .cell[data-level='1'] { background: var(--dsw-static-orsus-800); }")
+  expect(css).toContain(":global([data-theme='dark']) .cell[data-level='5'] { background: var(--dsw-static-orsus-200); }")
 })

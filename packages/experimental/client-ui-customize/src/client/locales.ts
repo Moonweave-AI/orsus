@@ -647,6 +647,8 @@ export const zh = {
   'environmentDestroyAfter': '闲置多少天后可销毁',
   'environmentRequestChange': '提交修订',
   'environmentRequested': '已提交章程修订，等待批准',
+  'environmentReadOnlyHint': '当前主机上的运行环境绑定为只读状态，仅展示现有配置。',
+  'reason.environment.unsupported': '当前主机尚未启用运行环境绑定修改。',
 } satisfies Record<string, string>
 
 /** Keys of the `customize` namespace. */
@@ -1296,6 +1298,8 @@ export const en = {
   'environmentDestroyAfter': 'Eligible for destroy after (days)',
   'environmentRequestChange': 'Request change',
   'environmentRequested': 'Charter amendment submitted for approval',
+  'environmentReadOnlyHint': 'Environment bindings are read-only on this Host; existing settings are shown for reference.',
+  'reason.environment.unsupported': 'Environment binding changes are not enabled on this Host yet.',
 } satisfies Record<CustomizeKey, string>
 
 /** Translator bound to the Customize namespace. */

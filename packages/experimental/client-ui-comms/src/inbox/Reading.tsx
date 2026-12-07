@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
+  EntityRichText, lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -113,7 +113,7 @@ export function Reading({
         <span className={css.metaKind}>{itemCategory === undefined ? kindLabel(item.kind, t) : categoryLabel(itemCategory, t)}</span>
         {agent !== undefined && (
           <span className={css.actor}>
-            <lab.Avatar kind={agent.kind} name={agent.name} size={16} />
+            <lab.PersonAvatar id={agent.id} kind={agent.kind} name={agent.name} size={16} />
             <b>{personName(people, item.agent, t)}</b>
           </span>
         )}
@@ -141,8 +141,8 @@ export function Reading({
         )}
       </div>
       <h2 className={css.title}>{item.title}</h2>
-      {item.consequence !== undefined && <p className={css.consequence}>{item.consequence}</p>}
-      {item.body !== '' && <p className={css.text}>{item.body}</p>}
+      {item.consequence !== undefined && <p className={css.consequence}><EntityRichText text={item.consequence} /></p>}
+      {item.body !== '' && <p className={css.text}><EntityRichText text={item.body} /></p>}
       {item.status === 'withdrawn' && (
         <div className={css.banner} data-v="warning" role="status">
           {t('wasRetiredSoThisRequest', { name: personName(people, item.agent, t) })}

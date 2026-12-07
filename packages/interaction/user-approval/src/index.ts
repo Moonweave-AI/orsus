@@ -52,7 +52,7 @@ import type {
 
 export { ApprovalRequestId, APPROVAL_DECISION_SOURCES } from './types.ts'
 export type {
-  ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome, PendingApprovalSnapshot,
+  ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome, ApprovalRiskLevel, PendingApprovalSnapshot,
 } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
@@ -64,19 +64,24 @@ const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cance
  *
  * - `'ask'` (the default) — delegate to the composed answerers; with none
  *   composed the chain falls through to the fail-closed `'unavailable'`.
+ * - `'auto'` — smart auto-approval mode: low-risk actions may be approved by
+ *   policy gates before reaching this service, while escalated requests still
+ *   delegate to the composed answerers (fail-closed without one).
  * - `'never'` — never prompt anyone: every ask resolves `'rejected'`
  *   deterministically. The strict headless stance (CI, unattended runs) and
  *   the policy whose outcome is knowable without asking.
  */
-export type ApprovalPolicy = 'ask' | 'never'
+export type ApprovalPolicy = 'ask' | 'auto' | 'never'
 
 /** Every {@link ApprovalPolicy}, for option advertisement and runtime validation of untrusted policy strings. */
-export const APPROVAL_POLICIES: readonly ApprovalPolicy[] = ['ask', 'never']
+export const APPROVAL_POLICIES: readonly ApprovalPolicy[] = ['ask', 'auto', 'never']
 
 /** Model-facing statement for the deterministic `'never'` policy. */
 const NEVER_SENTENCE = 'Approval prompts are disabled in this session: actions that require approval are rejected automatically — do not request sandbox escalation (do not set `sandbox_permissions`).'
 /** Model-facing statement for an interactive policy that may still fail closed. */
 const ASK_SENTENCE = 'Approval policy: ask. Operations that require approval may ask through the configured answerers; without an available answerer, the request fails closed.'
+/** Model-facing statement for the smart auto-approval policy. */
+const AUTO_SENTENCE = 'Approval policy: auto. Routine low-risk workspace operations are approved automatically; risky, destructive, out-of-workspace, or ambiguous operations ask through the configured answerers and fail closed without an available answerer.'
 
 /** The optional `by` and `source` fields of an `approval/decided` payload for one origin. */
 function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string; source?: ApprovalDecisionOrigin['source'] } {
@@ -94,7 +99,11 @@ function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string
 /** Copy the optional presentation fields of a request, omitting absent keys. */
 function presentedFields(
   req: ApprovalRequest,
-): Pick<ApprovalRequest, 'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'> {
+): Pick<
+  ApprovalRequest,
+  'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
+  | 'riskLevel' | 'riskReason' | 'impactScope'
+> {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
     ...(req.reason === undefined ? {} : { reason: req.reason }),
@@ -103,6 +112,9 @@ function presentedFields(
     ...(req.pluginId === undefined ? {} : { pluginId: req.pluginId }),
     ...(req.capability === undefined ? {} : { capability: req.capability }),
     ...(req.freshApproval === undefined ? {} : { freshApproval: req.freshApproval }),
+    ...(req.riskLevel === undefined ? {} : { riskLevel: req.riskLevel }),
+    ...(req.riskReason === undefined ? {} : { riskReason: req.riskReason }),
+    ...(req.impactScope === undefined ? {} : { impactScope: req.impactScope }),
   }
 }
 
@@ -133,7 +145,7 @@ export function hasOpenTurn(session: Session): boolean {
  */
 export function setApprovalPolicy(session: Session, policy: ApprovalPolicy): void {
   if (!APPROVAL_POLICIES.includes(policy)) {
-    throw new TypeError('approval policy must be one of "ask" or "never"')
+    throw new TypeError('approval policy must be one of "ask", "auto", or "never"')
   }
   session.append('approval/policy', { policy })
 }
@@ -213,7 +225,7 @@ export class ApprovalService extends Service {
   private readonly freshCalls = new Map<string, Set<symbol>>()
 
   static Config: z<Config> = z.object({
-    policy: z.union(['ask', 'never'] as const).default('ask'),
+    policy: z.union(['ask', 'auto', 'never'] as const).default('ask'),
   })
 
   constructor(ctx: Context, public config: Config) {
@@ -232,7 +244,7 @@ export class ApprovalService extends Service {
           // A bare assemble() (tests, diagnostics) has no session to state.
           if (agent === undefined) return ''
           const policy = effective(agent)
-          return policy === 'never' ? NEVER_SENTENCE : ASK_SENTENCE
+          return policy === 'never' ? NEVER_SENTENCE : policy === 'auto' ? AUTO_SENTENCE : ASK_SENTENCE
         },
       })
     })

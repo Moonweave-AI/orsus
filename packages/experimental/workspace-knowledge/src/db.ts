@@ -14,8 +14,9 @@ import {
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
-  DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
-  type DbCellValue, type DbPropertyRecord, type DbRowRecord, type DbViewRecord, type DocDbRow, type DocMetaRow,
+  DB_CHART_AGGREGATIONS, DB_CHART_TYPES, DB_FILTER_OPS, DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
+  type DbCellValue, type DbChartConfigRecord, type DbPropertyRecord, type DbRowRecord, type DbViewFilterRecord,
+  type DbViewFilterValue, type DbViewRecord, type DbViewSortRecord, type DocDbRow, type DocMetaRow,
 } from './schema.ts'
 
 const DOC_KIND = 'doc'
@@ -70,6 +71,75 @@ function mergeDbValues(
     else next[key] = Array.isArray(val) ? [...val] : val
   }
   return Object.keys(next).length === 0 ? undefined : next
+}
+
+function cleanChartConfig(config: DbChartConfigRecord | undefined): DbChartConfigRecord | undefined {
+  if (config === undefined) return undefined
+  const out: DbChartConfigRecord = {
+    ...(config.type === undefined ? {} : { type: config.type }),
+    ...(config.xProperty === undefined ? {} : { xProperty: config.xProperty }),
+    ...(config.yProperty === undefined ? {} : { yProperty: config.yProperty }),
+    ...(config.groupProperty === undefined ? {} : { groupProperty: config.groupProperty }),
+    ...(config.aggregation === undefined ? {} : { aggregation: config.aggregation }),
+    ...(config.showLegend === undefined ? {} : { showLegend: config.showLegend }),
+    ...(config.showValues === undefined ? {} : { showValues: config.showValues }),
+  }
+  return Object.keys(out).length === 0 ? undefined : out
+}
+
+function cleanViewFilter(filter: DbViewFilterRecord): DbViewFilterRecord {
+  return {
+    property: filter.property,
+    op: filter.op,
+    ...(filter.value === undefined ? {} : { value: Array.isArray(filter.value) ? [...filter.value] : filter.value }),
+  }
+}
+
+function cleanViewSort(sort: DbViewSortRecord): DbViewSortRecord {
+  return { property: sort.property, dir: sort.dir }
+}
+
+function cleanDbView(view: DbViewRecord): DbViewRecord {
+  const chartConfig = cleanChartConfig(view.chartConfig)
+  return {
+    id: view.id,
+    name: view.name,
+    kind: view.kind,
+    ...(view.filters === undefined ? {} : { filters: view.filters.map(cleanViewFilter) }),
+    ...(view.sorts === undefined ? {} : { sorts: view.sorts.map(cleanViewSort) }),
+    ...(view.groupBy === undefined ? {} : { groupBy: view.groupBy }),
+    ...(view.hiddenProperties === undefined ? {} : { hiddenProperties: [...view.hiddenProperties] }),
+    ...(chartConfig === undefined ? {} : { chartConfig }),
+  }
+}
+
+function toJsonDbView(view: DbViewRecord): JsonRecord {
+  const cleaned = cleanDbView(view)
+  const out: JsonRecord = { id: cleaned.id, name: cleaned.name, kind: cleaned.kind }
+  if (cleaned.filters !== undefined) {
+    out['filters'] = cleaned.filters.map((filter): JsonRecord => ({
+      property: filter.property,
+      op: filter.op,
+      ...(filter.value === undefined ? {} : { value: Array.isArray(filter.value) ? [...filter.value] : filter.value }),
+    }))
+  }
+  if (cleaned.sorts !== undefined) {
+    out['sorts'] = cleaned.sorts.map((sort): JsonRecord => ({ property: sort.property, dir: sort.dir }))
+  }
+  if (cleaned.groupBy !== undefined) out['groupBy'] = cleaned.groupBy
+  if (cleaned.hiddenProperties !== undefined) out['hiddenProperties'] = [...cleaned.hiddenProperties]
+  if (cleaned.chartConfig !== undefined) {
+    const chart: JsonRecord = {}
+    if (cleaned.chartConfig.type !== undefined) chart['type'] = cleaned.chartConfig.type
+    if (cleaned.chartConfig.xProperty !== undefined) chart['xProperty'] = cleaned.chartConfig.xProperty
+    if (cleaned.chartConfig.yProperty !== undefined) chart['yProperty'] = cleaned.chartConfig.yProperty
+    if (cleaned.chartConfig.groupProperty !== undefined) chart['groupProperty'] = cleaned.chartConfig.groupProperty
+    if (cleaned.chartConfig.aggregation !== undefined) chart['aggregation'] = cleaned.chartConfig.aggregation
+    if (cleaned.chartConfig.showLegend !== undefined) chart['showLegend'] = cleaned.chartConfig.showLegend
+    if (cleaned.chartConfig.showValues !== undefined) chart['showValues'] = cleaned.chartConfig.showValues
+    out['chartConfig'] = chart
+  }
+  return out
 }
 
 function cleanSchemaCol(col: DbPropertyRecord): DbPropertyRecord {
@@ -164,7 +234,7 @@ export type DbRowSyncAction =
 export function readDocDbJson(ports: KnowledgePorts, pageId: string): JsonRecord {
   const payload = readDocDb(ports, pageId)
   return {
-    views: payload.views.map(view => ({ id: view.id, name: view.name, kind: view.kind })),
+    views: payload.views.map(toJsonDbView),
     schema: payload.schema.map(toJsonSchemaCol),
     rows: payload.rows.map(toJsonDbRow),
   }
@@ -577,17 +647,59 @@ const dbCellValueField: SemanticField<DbCellValue> = {
   },
 }
 
+const dbViewFilterValueField: SemanticField<DbViewFilterValue> = {
+  meta: {
+    type: 'string|number|boolean|array<string>|null',
+    required: true,
+    description: 'Database view filter comparison value.',
+  },
+  parse(raw, fieldName) {
+    if (raw === null || typeof raw === 'string' || typeof raw === 'boolean') return { ok: true, value: raw }
+    if (typeof raw === 'number' && Number.isFinite(raw)) return { ok: true, value: raw }
+    if (Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')) {
+      return { ok: true, value: [...raw] }
+    }
+    return { ok: false, message: `Field '${fieldName}' must be a string, finite number, boolean, string array, or null.` }
+  },
+}
+
 /**
  * Build reusable semantic schema fields for database views, property columns, and row payloads.
  * @param sk - Workspace domain schema kit.
  * @returns declarative combinators shared by `docs.ts` and `db.ts`.
  */
 export function buildDbSchemaFields(sk: SchemaKit) {
+  const dbViewFilterField = sk.struct({
+    property: sk.string({ min: 1 }),
+    op: sk.enum(DB_FILTER_OPS),
+    value: sk.optional(dbViewFilterValueField),
+  }, { description: 'Saved database view filter predicate.' })
+
+  const dbViewSortField = sk.struct({
+    property: sk.string({ min: 1 }),
+    dir: sk.enum(['asc', 'desc'] as const),
+  }, { description: 'Saved database view sort rule.' })
+
+  const dbChartConfigField = sk.struct({
+    type: sk.optional(sk.enum(DB_CHART_TYPES)),
+    xProperty: sk.optional(sk.string({ min: 1 })),
+    yProperty: sk.optional(sk.string({ min: 1 })),
+    groupProperty: sk.optional(sk.string({ min: 1 })),
+    aggregation: sk.optional(sk.enum(DB_CHART_AGGREGATIONS)),
+    showLegend: sk.optional(sk.boolean()),
+    showValues: sk.optional(sk.boolean()),
+  }, { description: 'Saved chart axis and aggregation configuration.' })
+
   const dbViewField = sk.struct({
     id: sk.string({ min: 1 }),
     name: sk.string({ min: 1 }),
     kind: sk.enum(DB_VIEW_KINDS),
-  }, { description: 'Saved database view tab.' })
+    filters: sk.optional(sk.array(dbViewFilterField)),
+    sorts: sk.optional(sk.array(dbViewSortField)),
+    groupBy: sk.optional(sk.nullable(sk.string({ min: 1 }))),
+    hiddenProperties: sk.optional(sk.array(sk.string({ min: 1 }))),
+    chartConfig: sk.optional(dbChartConfigField),
+  }, { description: 'Saved database view tab with optional per-view filters, sorts, grouping, hidden properties, and chart config.' })
 
   const dbPropertyField = sk.struct({
     id: sk.string({ min: 1 }),
@@ -662,7 +774,7 @@ export async function initializeDocDb(
   },
 ): Promise<number> {
   const today = new Date(ports.now()).toISOString().slice(0, 10)
-  const views = init.views !== undefined && init.views.length > 0 ? [...init.views] : [...DEFAULT_DB_VIEWS]
+  const views = init.views !== undefined && init.views.length > 0 ? init.views.map(cleanDbView) : [...DEFAULT_DB_VIEWS]
   const schema = init.schema !== undefined && init.schema.length > 0 ? init.schema.map(cleanSchemaCol) : [...DEFAULT_DB_SCHEMA]
   const rows: DbRowRecord[] = (init.rows ?? []).map((row) => {
     const values = cloneDbValues(row.values)
@@ -1084,7 +1196,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const rev = await saveDocDb(ports, page, actor, {
-              views: input.views ?? latest.views,
+              views: input.views === undefined ? latest.views : input.views.map(cleanDbView),
               schema: input.schema === undefined ? latest.schema : input.schema.map(cleanSchemaCol),
               rows: latest.rows,
             })
@@ -1094,7 +1206,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             action: 'saveDbViews',
             input: {
               docId: page.id,
-              views: prior.views.map(view => ({ id: view.id, name: view.name, kind: view.kind })),
+              views: prior.views.map(toJsonDbView),
               schema: prior.schema.map(toJsonSchemaCol),
             },
           }),

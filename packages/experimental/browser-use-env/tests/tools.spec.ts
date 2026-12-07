@@ -156,4 +156,95 @@ describe('registerBrowserTools', () => {
       'Runtime.evaluate',
     ])
   })
+
+  it('surfaces JSON error payload details from non-2xx /json/version responses and retries once on crashed browser recovery', async () => {
+    let versionCalls = 0
+    let failMode: 'recoverable-once' | 'permanent-502' | 'auth-401' = 'recoverable-once'
+    const server: Server = createServer()
+    const wss = new WebSocketServer({ noServer: true })
+    let port = 0
+    server.on('request', (_req, res) => {
+      versionCalls += 1
+      if (failMode === 'auth-401') {
+        res.writeHead(401, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'unauthorized' }))
+        return
+      }
+      if (failMode === 'permanent-502' || (failMode === 'recoverable-once' && versionCalls === 1)) {
+        res.writeHead(502, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({
+          error: 'BROWSER_ENV_START: Chromium exited (exit code 21)',
+          code: 'BROWSER_ENV_START',
+          detail: 'Chromium exited (exit code 21)',
+        }))
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/tok` }))
+    })
+    server.on('upgrade', (req, socket, head) => {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        ws.on('message', (raw) => {
+          const msg = JSON.parse(Buffer.from(raw as Buffer).toString('utf8')) as { id: number; method: string }
+          if (msg.method === 'Target.getTargets') ws.send(JSON.stringify({ id: msg.id, result: { targetInfos: [{ targetId: 'p1', type: 'page' }] } }))
+          else if (msg.method === 'Target.attachToTarget') ws.send(JSON.stringify({ id: msg.id, result: { sessionId: 's1' } }))
+          else if (msg.method === 'Runtime.evaluate') {
+            ws.send(JSON.stringify({
+              id: msg.id,
+              result: { result: { value: JSON.stringify({ url: 'https://recovered.test', title: 'Recovered', text: 'Back online' }) } },
+            }))
+          } else {
+            ws.send(JSON.stringify({ id: msg.id, result: {} }))
+          }
+        })
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    port = (server.address() as AddressInfo).port
+    cleanups.push(async () => {
+      wss.close()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    })
+
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    let recoveries = 0
+    const envId = brandString<EnvironmentId>('env-recover')
+    const endpoint = {
+      endpoint: `http://127.0.0.1:${port}/tok`,
+      ready: async () => ({ environmentId: envId, contextId: 'ctx-r' }),
+      recover: async () => { recoveries += 1 },
+    }
+    const service: BrowserEnvironmentService = {
+      open: async () => endpoint,
+      run: async (_agent, signal, operation) => operation(endpoint, signal),
+    }
+    registerBrowserTools(ctx, service)
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50, section: () => () => {}, tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+    const snapDef = ctx.tools.get('browser_snapshot')
+    if (snapDef === undefined) throw new Error('expected browser_snapshot to be registered')
+    const fakeAgent = { id: brandString<SessionId>('s-browser-recover') } as Agent
+    const execCtx = { callId: 'c-rec', signal: new AbortController().signal, agent: fakeAgent } as Parameters<typeof snapDef.execute>[1]
+
+    // Recoverable 502 triggers one recover() + retry and succeeds transparently.
+    const recovered = await snapDef.execute({}, execCtx)
+    expect(recovered).toEqual({ summary: 'URL: https://recovered.test\nTitle: Recovered\n\nBack online' })
+    expect(recoveries).toBe(1)
+    expect(versionCalls).toBe(2)
+
+    // Permanent 502 surfaces the real JSON diagnostic body after exhausting its single retry.
+    failMode = 'permanent-502'
+    await expect(snapDef.execute({}, execCtx)).rejects.toThrow(/CDP HTTP 502.*BROWSER_ENV_START: Chromium exited \(exit code 21\)/u)
+    expect(recoveries).toBe(2)
+
+    // Non-recoverable 401 does NOT retry and surfaces the response error.
+    failMode = 'auth-401'
+    const before401 = recoveries
+    await expect(snapDef.execute({}, execCtx)).rejects.toThrow(/CDP HTTP 401.*unauthorized/u)
+    expect(recoveries).toBe(before401)
+  })
 })

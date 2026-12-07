@@ -5,6 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
+import {
+  fromMemberWeekStart,
+  toMemberWeekStart,
+  WeekStartRow,
+  weekStartToIsoWeekday,
+  type MemberWeekStartState,
+} from '../src/client/WeekStartRow.tsx'
+import { PRIVACY_NAMESPACE } from '../src/client/PrivacySection.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
@@ -130,6 +138,74 @@ describe('GeneralSection', () => {
     const { renderSlot } = mount()
     expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {})
     expect(screen.getByTestId('slot-settings.general.item')).toBeTruthy()
+  })
+
+  it('omits week-start in full-page General Settings when Language & Region already owns it', () => {
+    const renderedIds: string[] = []
+    const renderSlot = vi.fn(((key: string, _owner: unknown, options?: { only?: string }) => {
+      if (options?.only !== undefined) renderedIds.push(options.only)
+      return <div data-testid={`slot-${options?.only ?? key}`} />
+    }) as GeneralSectionComponentProps['renderSlot'])
+    const props: GeneralSectionComponentProps = {
+      ...kit,
+      renderSlot,
+      close: vi.fn(),
+      t,
+      fullPage: true,
+      generalItemIds: ['developer-tools', 'current-version', 'settings-file'],
+    }
+    render(<GeneralSection {...props} />)
+    expect(renderedIds).not.toContain('week-start')
+    expect(renderedIds).toContain('current-version')
+    expect(renderedIds).toContain('settings-file')
+    expect(renderedIds).toContain('developer-tools')
+    expect(screen.queryByText(en['general.work'])).toBeNull()
+  })
+})
+
+describe('WeekStartRow and member preferences mapping', () => {
+  it('converts between UI week-start values, member-preferences region codes, and ISO weekdays', () => {
+    expect(toMemberWeekStart('monday')).toBe('mon')
+    expect(toMemberWeekStart('sunday')).toBe('sun')
+    expect(fromMemberWeekStart('mon')).toBe('monday')
+    expect(fromMemberWeekStart('sun')).toBe('sunday')
+    expect(fromMemberWeekStart('sat')).toBeUndefined()
+    expect(weekStartToIsoWeekday('monday')).toBe(1)
+    expect(weekStartToIsoWeekday('sunday')).toBe(7)
+  })
+
+  it('reflects synchronized member region.weekStart and saves updates cleanly', async () => {
+    const settingsStore = createSnapshotStore({
+      status: 'ready' as const,
+      error: null,
+      view: {
+        writable: true,
+        hasDocument: true,
+        namespaces: [{
+          ns: PRIVACY_NAMESPACE,
+          revision: 4,
+          value: { weekStartsOn: 'monday' },
+          schema: {},
+          autoGenerate: false,
+          applies: 'live' as const,
+          secrets: [],
+        }],
+      },
+    })
+    const memberStore = createSnapshotStore<MemberWeekStartState>({ value: 'sunday', writable: true })
+    const saveWeekStart = vi.fn(async () => {})
+    render(<WeekStartRow
+      t={t}
+      useWeekStartSettings={bindSnapshotSelector(settingsStore)}
+      useMemberWeekStart={bindSnapshotSelector(memberStore)}
+      ensureSettings={async () => {}}
+      saveWeekStart={saveWeekStart}
+    />)
+    const monday = screen.getByRole('tab', { name: en['general.weekMonday'] })
+    const sunday = screen.getByRole('tab', { name: en['general.weekSunday'] })
+    expect(sunday.getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(monday)
+    await waitFor(() => { expect(saveWeekStart).toHaveBeenCalledExactlyOnceWith('monday', 4) })
   })
 })
 

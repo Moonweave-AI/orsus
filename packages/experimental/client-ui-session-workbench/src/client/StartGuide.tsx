@@ -16,6 +16,7 @@ import {
   Cpu,
   Layers,
 } from 'lucide-react'
+import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
 import type { SidebarRightOpenTab, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
@@ -264,7 +265,7 @@ export function StartGuide(props: StartGuideProps): ReactNode {
                 }}
               >
                 <Cpu size={14} aria-hidden="true" />
-                <span className={css.contextItemLabel}>{entry.label ?? entry.id}</span>
+                <span className={css.contextItemLabel}>{formatReadableSessionTitle(entry.label, t('overview.subagentFallback'))}</span>
                 <span className={css.contextItemMeta}>{entry.mode}</span>
               </button>
             ))}

@@ -1,4 +1,7 @@
-/** Browser entry of the Docs page: registers the main panel, its top-bar actions and path, and the page opener the Space tree uses. */
+/**
+ * Browser entry of the Docs page: registers the main panel, its top-bar actions and path,
+ * AI runner, and the page opener the Space tree uses.
+ */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
@@ -9,6 +12,7 @@ import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { createDerivedStore } from '@moonweaveai/orsus-client-store'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityBase, KindView, Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { createHostDocsAiRunner } from './ai-runner.ts'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
 import { DocsSidebar } from './DocsSidebar.tsx'
@@ -38,6 +42,8 @@ const personOfMember = (member: ReturnType<Context['uiSpaceMembers']['getSnapsho
 interface StorePerson extends EntityBase {
   readonly name?: string
   readonly kind?: 'human' | 'agent'
+  readonly avatar?: string
+  readonly online?: boolean
 }
 
 const NO_STORE_PEOPLE: readonly StorePerson[] = []
@@ -52,9 +58,27 @@ function mergePeople(
   storePeople: readonly StorePerson[],
 ): readonly Person[] {
   const byId = new Map<string, Person>()
-  for (const member of members) byId.set(member.principalId, personOfMember(member))
+  const storeById = new Map<string, StorePerson>(storePeople.map(item => [item.id as string, item]))
+  for (const member of members) {
+    const base = personOfMember(member)
+    const extra = storeById.get(member.principalId)
+    byId.set(member.principalId, {
+      ...base,
+      ...(extra?.avatar === undefined ? {} : { avatar: extra.avatar }),
+      ...(extra?.online === undefined ? {} : { online: extra.online }),
+    })
+  }
   for (const item of storePeople) {
-    if (!byId.has(item.id)) byId.set(item.id, { id: item.id, name: item.name ?? item.id, kind: item.kind ?? 'agent', self: false })
+    if (!byId.has(item.id)) {
+      byId.set(item.id, {
+        id: item.id,
+        name: item.name ?? item.id,
+        kind: item.kind ?? 'agent',
+        ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
+        ...(item.online === undefined ? {} : { online: item.online }),
+        self: false,
+      })
+    }
   }
   return [...byId.values()]
 }
@@ -95,7 +119,7 @@ export function apply(ctx: Context): void {
       return () => { stopMembers(); stopStore() }
     },
   }
-  const commands = new DocsController(ctx.workspaceStore, peopleSource)
+  const commands = new DocsController(ctx.workspaceStore, peopleSource, createHostDocsAiRunner(ctx))
   ctx.effect(() => () => { commands.dispose() }, 'client-ui-docs: controller')
   ctx.effect(() => {
     commands.start()

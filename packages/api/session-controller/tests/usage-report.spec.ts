@@ -82,7 +82,40 @@ describe('usage report', () => {
       },
       readTitle: async () => { throw new Error('title') },
     }, 100, signal)
-    expect(report.points).toEqual([expect.objectContaining({ sessionId: 'kept', title: 'kept', output: 6 })])
+    expect(report.points).toEqual([expect.objectContaining({ sessionId: 'kept', output: 6 })])
+    expect(report.points[0]?.title).toBeUndefined()
+  })
+
+  it('never leaks raw UUIDs or resident-* ids as titles and resolves readable resident metadata', async () => {
+    const signal = new AbortController().signal
+    const uuidId = '550e8400-e29b-41d4-a716-446655440000' as SessionId
+    const residentNamed = 'resident-11111111-1111-4111-8111-111111111111' as SessionId
+    const residentAnonymous = 'resident-22222222-2222-4222-8222-222222222222' as SessionId
+    const report = await collectUsage({
+      listSessions: async () => [
+        { header: { version: SESSION_FORMAT_VERSION, id: uuidId, createdAt: 3, isSeeded: false }, live: true, persisted: true },
+        { header: { version: SESSION_FORMAT_VERSION, id: residentNamed, createdAt: 2, isSeeded: false }, live: true, persisted: true },
+        { header: { version: SESSION_FORMAT_VERSION, id: residentAnonymous, createdAt: 1, isSeeded: false }, live: true, persisted: true },
+      ],
+      readSession: async sessionId => ({
+        session: { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, isSeeded: false },
+        inheritedEventCount: SessionLogOffset(0),
+        events: [assistant(80, 'orsus', { outputTokens: 5 })],
+      }),
+      readTitle: async sessionId => sessionId === uuidId
+        ? { title: uuidId, messageSeqs: [], source: { kind: 'user' }, eventSeq: seq(1), updatedAt: 1 }
+        : undefined,
+    }, 100, signal, {
+      resolveTitle: (sessionId) => {
+        if (sessionId === residentNamed) return 'Nova · Release Ops'
+        if (sessionId === residentAnonymous) return residentAnonymous
+        return undefined
+      },
+    })
+    const byId = new Map(report.points.map(point => [point.sessionId, point]))
+    expect(byId.get(uuidId)?.title).toBeUndefined()
+    expect(byId.get(residentNamed)?.title).toBe('Nova · Release Ops')
+    expect(byId.get(residentAnonymous)?.title).toBeUndefined()
   })
 
   it('rethrows an aborted log or title read', async () => {

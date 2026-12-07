@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import {
   EntityEmbedShell,
   EntityHoverFrame,
+  EntityRichText,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -18,7 +19,7 @@ import type {
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { KindName, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Translate } from './locales.ts'
-import { formatDay } from './model.ts'
+import { formatDay, isActiveWorkTask } from './model.ts'
 import type {
   AutomationEntity,
   BlockEntity,
@@ -62,6 +63,7 @@ interface ProjectSnapshotData {
   readonly done: number
   readonly total: number
   readonly dueLabel?: string | undefined
+  readonly excerpt?: string | undefined
   readonly archived: boolean
 }
 
@@ -307,13 +309,14 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     if (project.status === 'trashed') {
       return { status: 'deleted', kind: 'project', id: project.id, title, icon: 'project' }
     }
-    const projectTasks = readItems(store, 'task').filter(
-      task => task.project === project.id && task.trashed !== true && task.archived !== true,
-    )
-    const done = projectTasks.filter(task => task.status === 'done').length
-    const total = projectTasks.length
+    const loadedTasks = readItems(store, 'task')
+    const projectTasks = loadedTasks.filter(task => task.project === project.id && isActiveWorkTask(task))
+    const hasLoadedTasks = loadedTasks.length > 0 || isKindReady(store, 'task')
+    const done = hasLoadedTasks ? projectTasks.filter(task => task.status === 'done').length : (project.doneTaskCount ?? 0)
+    const total = hasLoadedTasks ? projectTasks.length : (project.taskCount ?? 0)
     const healthLabel = project.status === 'archived' ? t('entity.archived') : projectHealthLabel(t, project.health)
     const dueLabel = project.due > 0 ? t('project.due', { date: formatDay(project.due, getLocale(), { month: 'short', day: 'numeric' }) }) : undefined
+    const excerpt = trimText(project.description, 160)
     const progressText = t('project.progress', { done, total })
     const subtitleParts = [progressText, dueLabel].filter((part): part is string => part !== undefined && part !== '')
     const data: ProjectSnapshotData = {
@@ -321,6 +324,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
       done,
       total,
       dueLabel,
+      excerpt,
       archived: project.status === 'archived',
     }
     return {
@@ -330,6 +334,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
       title,
       badge: healthLabel,
       subtitle: subtitleParts.join(' · '),
+      ...(excerpt === undefined ? {} : { excerpt }),
       statusTone: project.status === 'archived' ? 'neutral' : projectHealthTone(project.health),
       icon: 'project',
       data,
@@ -488,7 +493,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
             {data.dueLabel !== undefined && <span className={css.metaPill}>{data.dueLabel}</span>}
           </div>
         )}
-        {data?.excerpt !== undefined && <p className={css.excerpt}>{data.excerpt}</p>}
+        {data?.excerpt !== undefined && <p className={css.excerpt}><EntityRichText text={data.excerpt} interactive={false} /></p>}
       </EntityHoverFrame>
     )
   }
@@ -527,7 +532,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
             </span>
           </div>
         )}
-        {data?.excerpt !== undefined && <p className={css.excerpt}>{data.excerpt}</p>}
+        {data?.excerpt !== undefined && <p className={css.excerpt}><EntityRichText text={data.excerpt} interactive={false} /></p>}
       </EntityEmbedShell>
     )
   }
@@ -560,6 +565,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
             </span>
           </div>
         )}
+        {data?.excerpt !== undefined && <p className={css.excerpt}><EntityRichText text={data.excerpt} interactive={false} /></p>}
       </EntityEmbedShell>
     )
   }

@@ -281,7 +281,9 @@ export class TakeoverRecorder {
       const endpoint = await this.deps.browsers.open(agent, signal)
       signal.throwIfAborted()
       if (this.deps.bindings.current(agent) !== binding) return undefined
-      return await this.deps.probes(endpoint.endpoint, signal)
+      return endpoint.bearerSecret === undefined
+        ? await this.deps.probes(endpoint.endpoint, signal)
+        : await this.deps.probes(endpoint.endpoint, signal, endpoint.bearerSecret)
     } catch (_attachFailed) {
       // Endpoint failures can include private diagnostic data.
       this.deps.warn('A takeover recorder could not attach to the browser. Page and cookie changes are unknown.')

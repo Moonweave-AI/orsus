@@ -1,6 +1,7 @@
 /**
- * Docs sidebar navigation replacing legacy SpaceSidebar: Space section, Favorites, recursive doc/database tree,
- * row hover actions, and Trash entry.
+ * Docs sidebar navigation replacing legacy SpaceSidebar: Space section, Favorites, recursive doc/database tree
+ * with strictly monotonic indentation (`8 + depth * 16` px), permanent 16px chevron gutter, fixed 18px icon column,
+ * stable floating row hover actions, and Trash entry.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DocsSidebar
  */
 
@@ -17,6 +18,12 @@ import type { DocEntity } from './types.ts'
 import css from './Docs.module.css'
 
 const { I, Menu } = lab
+
+/** Base horizontal left padding in px for depth-0 sidebar rows. */
+export const SIDEBAR_BASE_INDENT_PX = 8
+
+/** Per-level indentation increment in px for nested sidebar rows. */
+export const SIDEBAR_DEPTH_STEP_PX = 16
 
 /** Props of {@link DocsSidebar}. */
 export interface DocsSidebarProps extends Pick<PropsRuntime<'sidebar.navigation'>, 'wide'> {
@@ -70,32 +77,35 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
     setExpanded(prev => ({ ...prev, [id]: !(prev[id] ?? true) }))
   }
 
-  const renderNode = (node: TreeNode, depth: number, reserveChev: boolean): ReactNode => {
+  const renderNode = (node: TreeNode, depth: number): ReactNode => {
     const { doc, children } = node
     const hasKids = children.length > 0
-    const childReserveChev = children.some(child => child.children.length > 0)
     const isOpen = expanded[doc.id] ?? (depth < 2)
     const selected = activeId === doc.id && !(favSelected && doc.fav === true)
     const isRenaming = renaming?.id === doc.id
     return (
-      <div key={doc.id} role="treeitem" aria-expanded={hasKids ? isOpen : undefined} aria-selected={selected}>
+      <div key={doc.id} role="treeitem" aria-expanded={hasKids ? isOpen : undefined} aria-selected={selected} data-depth={depth}>
         <div
           className={css.sideRow}
           data-sel={selected || undefined}
-          style={{ paddingLeft: 8 + depth * 14 }}
+          data-depth={depth}
+          style={{ paddingLeft: SIDEBAR_BASE_INDENT_PX + depth * SIDEBAR_DEPTH_STEP_PX }}
           onClick={() => { if (!isRenaming) { setFavSelected(false); openDoc(doc.id) } }}
         >
-          {(hasKids || reserveChev) && (
+          {hasKids ? (
             <button
               type="button"
               className={css.sideChev}
-              data-has={hasKids || undefined}
-              tabIndex={hasKids ? 0 : -1}
+              data-has="true"
+              data-chev-slot=""
               aria-label={doc.title}
-              onClick={(event) => { event.stopPropagation(); if (hasKids) toggleExpand(doc.id) }}
+              aria-expanded={isOpen}
+              onClick={(event) => { event.stopPropagation(); toggleExpand(doc.id) }}
             >
-              {hasKids ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}
+              {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             </button>
+          ) : (
+            <span className={css.sideChev} data-chev-slot="" aria-hidden="true" />
           )}
           <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
           {isRenaming ? (
@@ -177,7 +187,7 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
             </span>
           )}
         </div>
-        {hasKids && isOpen && <div role="group">{children.map(child => renderNode(child, depth + 1, childReserveChev))}</div>}
+        {hasKids && isOpen && <div role="group">{children.map(child => renderNode(child, depth + 1))}</div>}
       </div>
     )
   }
@@ -226,10 +236,12 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
                   key={`fav:${doc.id}`}
                   type="button"
                   className={css.sideRow}
+                  data-fav-row=""
                   data-sel={(favSelected && activeId === doc.id) || undefined}
-                  style={{ paddingLeft: 8 }}
+                  style={{ paddingLeft: SIDEBAR_BASE_INDENT_PX }}
                   onClick={() => { setFavSelected(true); openDoc(doc.id) }}
                 >
+                  <span className={css.sideChev} data-chev-slot="" aria-hidden="true" />
                   <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
                   <span className={`${css.sideLabel} ${css.trunc}`}>{doc.title}</span>
                 </button>
@@ -237,7 +249,7 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
             </div>
           )}
           <div role="tree" className={css.sideTree}>
-            {tree.map(node => renderNode(node, 0, tree.some(item => item.children.length > 0)))}
+            {tree.map(node => renderNode(node, 0))}
           </div>
         </div>
       )}

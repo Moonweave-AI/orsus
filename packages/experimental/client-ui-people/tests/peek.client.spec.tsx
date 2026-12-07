@@ -2,14 +2,16 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** Side peek of a person, an agent, and a vacant role, with the agent profile it opens. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PersonPeek } from '../src/client/Peek.tsx'
 import { applied, controller, model, t, useModelOf } from './support.client.tsx'
 
 afterEach(cleanup)
 
-const peek = (id: string, commands = controller(), value = model) => render(<PersonPeek t={t} id={id} commands={commands} useModel={useModelOf(value)} />)
+const peek = (id: string, commands = controller(), value = model, extra: { openMessages?: (personId?: string) => void; openPeek?: (id: string) => void } = {}) => render(
+  <PersonPeek t={t} id={id} commands={commands} useModel={useModelOf(value)} openMessages={extra.openMessages} openPeek={extra.openPeek} />,
+)
 
 describe('PersonPeek', () => {
   it('shows a notice when the entity is gone', () => {
@@ -94,52 +96,80 @@ describe('PersonPeek', () => {
     expect(await screen.findByText('Pixel deleted')).toBeTruthy()
   })
 
-  it('opens the agent profile and saves each tab in place', async () => {
+  it('holds edits in a transactional draft without blur auto-save, supports discard, and commits atomically on Save changes', async () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     const dlg = await screen.findByRole('dialog')
+    expect(screen.getByText('All changes synced')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true)
+
     const about = await screen.findByLabelText('About', { exact: false })
     fireEvent.change(about, { target: { value: 'New about' } })
     fireEvent.blur(about)
-    await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { about: 'New about' }) })
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false)
+
+    // Discard reverts without calling RPCs
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect((about as HTMLTextAreaElement).value).toBe('Checks prices')
+    expect(screen.getByText('All changes synced')).toBeTruthy()
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+
+    // Edit across multiple tabs: About, Model, Permission mode
+    fireEvent.change(about, { target: { value: 'Updated brief' } })
     fireEvent.click(screen.getByRole('button', { name: 'Model' }))
     fireEvent.click(await screen.findByRole('option', { name: 'p/opus' }))
-    await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { model: 'p/opus' }) })
-    fireEvent.blur(about)
-    // Per-agent plugin matrix and allowances tabs are removed in favor of the unified 3-mode Permission mode selector.
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+
     expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Allowances' })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
     fireEvent.click(screen.getByText('Ask for approval'))
-    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'ask') })
-    fireEvent.click(screen.getByText('Approve for me'))
-    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'auto') })
-    fireEvent.click(screen.getAllByText('Full access').at(-1)!)
-    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenLastCalledWith('scout', 'full') })
+    expect(commands.setAutonomy).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', { about: 'Updated brief', model: 'p/opus' })
+      expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'ask')
+    })
+    expect(await screen.findByText('All changes synced')).toBeTruthy()
+
     fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
     await waitFor(() => { expect(commands.activity).toHaveBeenCalledWith('scout', undefined) })
     expect(dlg).toBeTruthy()
   })
 
-  it('edits duties and shows only the 3 unified permission mode options', async () => {
+  it('edits duties in draft, commits on Save changes, and displays space defaultAutonomy on inherited agents', async () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     const dlg = await screen.findByRole('dialog')
     fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
     fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-1)!)
-    await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { duties: [{ id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: false }] }) })
+    expect(commands.updateAgent).not.toHaveBeenCalled()
     fireEvent.change(screen.getAllByPlaceholderText('What this duty does').at(-1)!, { target: { value: 'Daily scan' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Duties' }).at(-1)!)
     fireEvent.click(await screen.findByRole('option', { name: 'Monthly' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'Add duty' }).at(-1)!)
-    await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledTimes(2) })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove duty' }).at(-1)!)
-    await waitFor(() => { expect(commands.updateAgent).toHaveBeenLastCalledWith('scout', { duties: [] }) })
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', {
+        duties: [
+          { id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: false },
+          expect.objectContaining({ text: 'Daily scan', cadence: 'monthly', on: true }),
+        ],
+      })
+    })
     expect(dlg).toBeTruthy()
     cleanup()
-    peek('relay', commands)
+
+    // Inherited null autonomy resolves from model.defaultAutonomy ('ask'), not hardcoded 'auto'
+    peek('relay', commands, { ...model, defaultAutonomy: 'ask' })
+    expect(screen.getByText('Ask for approval')).toBeTruthy()
+    expect(screen.getByText(/workspace default/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
     expect(screen.getAllByText('No duties yet.')).toHaveLength(2)
@@ -147,14 +177,13 @@ describe('PersonPeek', () => {
     expect(screen.getAllByText('Ask for approval').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Full access').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Workspace default')).toBeNull()
-    expect(screen.getByText(/Customize/)).toBeTruthy()
+    expect(screen.getByText(/Following workspace default \(Ask for approval\)/)).toBeTruthy()
     expect(screen.queryByRole('tab', { name: 'Allowances' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('tab', { name: 'Permission mode' })).toBeNull()
   })
 
-  it('covers paused agents, missing team, unassigned active human, vacant role description, toast dismiss, and profile fallbacks', async () => {
+  it('covers paused agents, missing team, unassigned active human, vacant role description, and toast dismiss', async () => {
     const commands = controller()
     const extraModel = {
       ...model,
@@ -183,11 +212,12 @@ describe('PersonPeek', () => {
     expect(commands.updateAgent).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
     expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Workspace default')).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Duties' }))
     vi.useFakeTimers()
     try {
       fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-2)!)
+      expect(commands.updateAgent).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
       await act(async () => { await Promise.resolve() })
       expect(commands.updateAgent).toHaveBeenCalled()
       act(() => { vi.advanceTimersByTime(10_000) })
@@ -223,28 +253,75 @@ describe('PersonPeek', () => {
     expect(screen.queryByRole('group', { name: 'Bash' })).toBeNull()
   })
 
-  it('commits rename on blur (never per keystroke) and edits avatar and role in AgentProfile', async () => {
+  it('commits rename, avatar, and role atomically on Save changes, confirms before discarding on close, and preserves draft on error', async () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     const titleInput = await screen.findByLabelText('Rename agent')
     fireEvent.change(titleInput, { target: { value: 'Scout X' } })
-    expect(commands.renameAgent).not.toHaveBeenCalled()
     fireEvent.blur(titleInput)
-    await waitFor(() => { expect(commands.renameAgent).toHaveBeenCalledTimes(1) })
-    expect(commands.renameAgent).toHaveBeenCalledWith('scout', 'Scout X')
+    expect(commands.renameAgent).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
-    await waitFor(() => {
-      const crownAvatar: unknown = expect.stringMatching(/^crown:/)
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: crownAvatar }))
-    })
+    expect(commands.updateAgent).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Role' }))
     fireEvent.click(await screen.findByRole('option', { name: /Release captain/ }))
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+
+    // Attempting to close while dirty prompts confirmation instead of stealth-saving
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(await screen.findByText('Discard unsaved changes?')).toBeTruthy()
+    expect(commands.renameAgent).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByText('Discard unsaved changes?')).toBeNull()
+
+    // Save commits all changed fields atomically
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', { roleId: 'r-release' })
+      expect(commands.renameAgent).toHaveBeenCalledWith('scout', 'Scout X')
+      const crownAvatar: unknown = expect.stringMatching(/^crown:/)
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: crownAvatar, roleId: 'r-release' }))
     })
+    cleanup()
+
+    // Failure shows inline error alert and retains unsaved draft
+    const failCommands = controller({
+      updateAgent: vi.fn(async () => ({ ok: false as const, key: 'reason.generic' as const, message: 'Save rejected' })),
+    })
+    peek('scout', failCommands)
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    const about = await screen.findByLabelText('About', { exact: false })
+    fireEvent.change(about, { target: { value: 'Keep my draft' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByRole('alert')).toBeTruthy()
+    expect((about as HTMLTextAreaElement).value).toBe('Keep my draft')
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+  })
+
+  it('passes exact entity id into openMessages from both Agent and Human peeks, and renders Team peek details', async () => {
+    const openMessages = vi.fn()
+    const commands = controller()
+    peek('scout', commands, model, { openMessages })
+    fireEvent.click(screen.getByRole('button', { name: 'Message' }))
+    expect(openMessages).toHaveBeenCalledWith('scout')
+    // Zero Pin/Fullscreen buttons in Peek chrome
+    expect(screen.queryByRole('button', { name: /Pin|Fullscreen/i })).toBeNull()
+    cleanup()
+
+    peek('ming', commands, model, { openMessages })
+    fireEvent.click(screen.getByRole('button', { name: 'Message' }))
+    expect(openMessages).toHaveBeenCalledWith('ming')
+    cleanup()
+
+    const openPeek = vi.fn()
+    peek('team:product', commands, model, { openPeek })
+    expect(screen.getByText('Product')).toBeTruthy()
+    expect(screen.getByText('Designer')).toBeTruthy()
+    expect(screen.getByText('Release captain')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Designer/ }))
+    expect(openPeek).toHaveBeenCalledWith('ming')
   })
 
   it('offers Delete permanently in active agent More menu and Danger Zone Deactivate/Delete in AgentProfile', async () => {

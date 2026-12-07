@@ -96,18 +96,22 @@ describe('states', () => {
     await waitFor(() => { expect(screen.queryByText(en['bar.conflict'])).toBeNull() })
   })
 
-  it('shows a database and a folder page, and switches pages when the open one is deleted', async () => {
+  it('shows a database and opens legacy folder docs as full editable pages with a subpages strip, switching when deleted', async () => {
     const s = setup([doc('db', { kind: 'db' }), doc('dir', { kind: 'folder' }), doc('kid', { parent: 'dir' }), doc('p')])
     mount(s)
     expect(await screen.findByText(en['db.noRowsTitle'])).toBeTruthy()
     s.controller.select('dir')
+    await screen.findByLabelText('dir')
+    expect(screen.getByRole('region', { name: en['subpages.title'] })).toBeTruthy()
     fireEvent.click(await screen.findByText('kid'))
     await screen.findByLabelText('kid')
     s.set('doc', 'ready', [doc('db', { kind: 'db' }), doc('p')])
     expect(await screen.findByText(en['notice.deleted'])).toBeTruthy()
-    s.controller.select('dir')
     s.set('doc', 'ready', [doc('dir', { kind: 'folder' })])
-    expect(await screen.findByText(en['folder.empty.title'])).toBeTruthy()
+    s.controller.select('dir')
+    await screen.findByLabelText('dir')
+    expect(screen.queryByText(en['folder.empty.title'])).toBeNull()
+    expect(document.querySelector('[data-be-row]')).toBeTruthy()
   })
 })
 
@@ -331,11 +335,13 @@ describe('dialogs', () => {
     await screen.findByLabelText('plan')
     s.controller.openDialog('share')
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByLabelText(en['share.add']), { target: { value: 'zzz' } })
-    expect(within(dialog).getByText(en['share.noMatch'])).toBeTruthy()
-    fireEvent.change(within(dialog).getByLabelText(en['share.add']), { target: { value: 'an' } })
-    expect(within(dialog).queryByText('Ana')).toBeTruthy()
-    fireEvent.change(within(dialog).getByLabelText(en['share.add']), { target: { value: '' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: en['share.add'] }))
+    const shareSearch = await screen.findByPlaceholderText(en['share.add'])
+    fireEvent.change(shareSearch, { target: { value: 'zzz' } })
+    expect(screen.getByText(en['share.noMatch'])).toBeTruthy()
+    fireEvent.change(shareSearch, { target: { value: 'an' } })
+    expect(screen.getAllByText('Ana').length).toBeGreaterThan(0)
+    fireEvent.keyDown(shareSearch, { key: 'Escape' })
     fireEvent.click(within(dialog).getAllByRole('button', { name: en['role.canView'] })[0]!)
     fireEvent.click(await menuItem(en['role.canEdit']))
     expect(s.store.act).toHaveBeenCalledWith('shareDoc', { doc: 'plan', who: 'bob', role: 'edit' }, {})
@@ -512,10 +518,11 @@ describe('remaining paths', () => {
     await screen.findByLabelText('plan')
     s.controller.openDialog('share')
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByLabelText(en['share.add']), { target: { value: 'ana' } })
-    fireEvent.click(within(dialog).getByText('Ana'))
+    fireEvent.click(within(dialog).getByRole('button', { name: en['share.add'] }))
+    const shareSearch = await screen.findByPlaceholderText(en['share.add'])
+    fireEvent.change(shareSearch, { target: { value: 'ana' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Ana/ }))
     await waitFor(() => { expect(s.store.act).toHaveBeenCalledWith('shareDoc', { doc: 'plan', who: 'ana', role: 'view' }, {}) })
-    fireEvent.change(within(dialog).getByLabelText(en['share.add']), { target: { value: 'bob' } })
     fireEvent.click(within(dialog).getByRole('button', { name: en['role.canEdit'] }))
     fireEvent.click(await menuItem(en['role.canView']))
     expect(s.store.act).toHaveBeenCalledWith('shareDoc', { doc: 'plan', who: 'agent-scout', role: 'view' }, {})
@@ -585,8 +592,11 @@ describe('last paths', () => {
     await screen.findByLabelText('plan')
     s.controller.openDialog('share')
     const share = await screen.findByRole('dialog')
-    fireEvent.change(within(share).getByLabelText(en['share.add']), { target: { value: 'sc' } })
-    expect(within(share).getByText(en['person.agent'])).toBeTruthy()
+    fireEvent.click(within(share).getByRole('button', { name: en['share.add'] }))
+    const shareSearch = await screen.findByPlaceholderText(en['share.add'])
+    fireEvent.change(shareSearch, { target: { value: 'sc' } })
+    expect(screen.getAllByText(en['person.agent']).length).toBeGreaterThan(0)
+    fireEvent.keyDown(shareSearch, { key: 'Escape' })
     s.controller.openDialog('trash')
     await screen.findByText(en['trash.title'])
     const trash = screen.getByRole('dialog')
@@ -840,15 +850,15 @@ describe('last paths', () => {
     expect(portal.textContent).toContain(en['picker.pages'])
     expect(portal.textContent).toContain(en['picker.dates'])
 
-    // Picking Roadmap inserts an atomic page chip directly without raw markdown explosion
+    // Picking Roadmap inserts a canonical orsus://doc/<id> atomic page chip directly without raw markdown explosion
     fireEvent.mouseDown(within(portal).getByRole('option', { name: /Roadmap/ }))
     await waitFor(() => {
-      const inserted = newText.querySelector<HTMLElement>('[data-inline-raw="[Roadmap](page:roadmap)"]')
+      const inserted = newText.querySelector<HTMLElement>('[data-inline-raw="[Roadmap](orsus://doc/roadmap)"]')
       expect(inserted).toBeTruthy()
     })
 
     // Backspace right after the atomic chip removes the entire chip in one keypress
-    const chipNode = newText.querySelector<HTMLElement>('[data-inline-raw="[Roadmap](page:roadmap)"]')!
+    const chipNode = newText.querySelector<HTMLElement>('[data-inline-raw="[Roadmap](orsus://doc/roadmap)"]')!
     const afterChip = document.createRange()
     const idx = Array.from(newText.childNodes).indexOf(chipNode)
     afterChip.setStart(newText, idx + 1)
@@ -857,7 +867,7 @@ describe('last paths', () => {
     getSelection()!.addRange(afterChip)
     fireEvent.keyDown(newText, { key: 'Backspace' })
     await waitFor(() => {
-      expect(newText.querySelector('[data-inline-raw="[Roadmap](page:roadmap)"]')).toBeNull()
+      expect(newText.querySelector('[data-inline-raw="[Roadmap](orsus://doc/roadmap)"]')).toBeNull()
     })
 
     // Agent owner selection, clearable owner, and interactive Agents share row

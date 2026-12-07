@@ -1,15 +1,15 @@
 /** Goal detail side peek: inline properties, KR CRUD/reorder, linked projects, check-ins, and activity log. */
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  ConfirmDialog, IconArchiveOutlineRegular, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
-  IconCopyOutlineRegular, IconEllipsisOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular,
-  IconTrashOutlineRegular, IconWarningOutlineRegular, QuietArea, QuietField, lab,
+  ConfirmDialog, EntityRichText, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
+  IconLinkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
+  QuietArea, QuietField, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
 import { IconCircleDot } from './icons.tsx'
 import {
-  agoText, daysLeft, fmtNumber, fmtShortDate, goalFraction, goalHealth, isoDateOf, keyResultFraction,
-  type GoalCardHealth, type GoalsTranslate,
+  agoText, daysLeft, fmtNumber, fmtShortDate, goalHealth, goalProgress, isoDateOf, keyResultFraction,
+  normalizeKeyResultDisplay, type GoalCardHealth, type GoalsTranslate,
 } from './model.ts'
 import type { GoalPersonOption } from './NewGoalDialog.tsx'
 import css from './Goals.module.css'
@@ -32,6 +32,7 @@ export interface GoalApprovalItem {
   readonly goalId?: string | undefined
   readonly actorName: string
   readonly actorId?: string | undefined
+  readonly actorAvatar?: string | undefined
 }
 
 /** One activity log entry shown in the Goal peek. */
@@ -133,7 +134,7 @@ export function GoalBanners({
     <div className={css.banners}>
       {matched.slice(0, goalId === undefined ? 1 : 3).map(item => (
         <lab.ApprovalBanner key={item.id} itemId={item.id}
-          actor={{ name: item.actorName, avatar: <lab.Avatar kind="agent" name={item.actorName} size={20} /> }}
+          actor={{ name: item.actorName, avatar: <lab.PersonAvatar id={item.actorId} kind="agent" name={item.actorName} avatar={item.actorAvatar} size={20} /> }}
           text={item.title} />
       ))}
     </div>
@@ -153,7 +154,7 @@ function ActorLine({
   const label = person?.name ?? nameOf(id)
   return (
     <span className={`${css.row} ${css.gap2}`}>
-      <lab.Avatar kind={person?.kind ?? 'human'} name={label} size={16} />
+      <lab.PersonAvatar id={id} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
       <span>{label}</span>
       {person?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
     </span>
@@ -175,6 +176,7 @@ function KRCard({
   const [rev, setRev] = useState(0)
   const [asking, setAsking] = useState(false)
   const fraction = keyResultFraction(kr)
+  const display = normalizeKeyResultDisplay(kr)
   const locked = readOnly || kr.auto === true
   const commitNumber = (field: 'current' | 'target') => (raw: string): void => {
     const parsed = Number.parseFloat(raw)
@@ -216,16 +218,16 @@ function KRCard({
         <i style={{ width: pct(fraction) }} />
       </div>
       <div className={`${css.row} ${css.caption} ${css.c3} ${css.tnum}`} style={{ gap: 6 }}>
-        <span>{fmtNumber(kr.start)}{kr.unit}</span>
+        <span>{display.isPercentScale ? fmtNumber(display.start) : `${fmtNumber(display.start)}${display.unit}`}</span>
         <span>→</span>
-        <lab.InlineText key={`t${rev}`} value={String(kr.target)} onCommit={commitNumber('target')}
+        <lab.InlineText key={`t${rev}`} value={fmtNumber(display.target)} onCommit={commitNumber('target')}
           ariaLabel={t('result.target')} className={css.krEditNum} readOnly={locked} />
-        {kr.unit !== '' && <span>{kr.unit}</span>}
+        {display.unit !== '' && <span>{display.unit}</span>}
         <span className={css.grow} />
         <span>{t('result.now')}</span>
-        <lab.InlineText key={`c${rev}`} value={String(kr.current)} onCommit={commitNumber('current')}
+        <lab.InlineText key={`c${rev}`} value={fmtNumber(display.current)} onCommit={commitNumber('current')}
           ariaLabel={t('result.current')} className={`${css.krEditNum} ${css.ui} ${css.c1}`} readOnly={locked} />
-        {kr.unit !== '' && <span>{kr.unit}</span>}
+        {display.unit !== '' && <span>{display.unit}</span>}
       </div>
       <div className={`${css.caption} ${css.c3}`}>{updatedLine}</div>
       {asking && (
@@ -258,6 +260,7 @@ export function GoalPeek({
   const [krUnit, setKrUnit] = useState('')
   const [krErr, setKrErr] = useState<string | null>(null)
   const [projectQuery, setProjectQuery] = useState('')
+  const [editingDesc, setEditingDesc] = useState(false)
 
   useEffect(() => {
     setText('')
@@ -269,6 +272,7 @@ export function GoalPeek({
     setKrUnit('')
     setKrErr(null)
     setProjectQuery('')
+    setEditingDesc(false)
   }, [goal.id])
 
   const submitKr = (): void => {
@@ -292,7 +296,8 @@ export function GoalPeek({
   }
 
   const h = goalHealth(goal)
-  const fraction = goalFraction(goal)
+  const progress = goalProgress(goal, projects)
+  const fraction = progress.fraction
   const owner = personOf(goal.owner)
   const ownerName = goal.owner === null ? t('owner.none') : (owner?.name ?? nameOf(goal.owner))
   const remaining = daysLeft(goal.endsAt, now)
@@ -310,7 +315,7 @@ export function GoalPeek({
     const authorName = author?.name ?? nameOf(item.who)
     return (
       <div key={item.id} className={css.ci} data-draft={item.draft === true ? 'true' : undefined}>
-        <lab.Avatar kind={author?.kind ?? 'human'} name={authorName} size={20} />
+        <lab.PersonAvatar id={item.who} kind={author?.kind ?? 'human'} name={authorName} avatar={author?.avatar} online={author?.online} size={20} />
         <div className={`${css.grow} ${css.col}`} style={{ gap: 4 }}>
           <div className={`${css.row} ${css.gap2}`}>
             <span className={`${css.ui} ${css.c1}`}>{authorName}</span>
@@ -319,7 +324,7 @@ export function GoalPeek({
             <span className={css.grow} />
             <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{agoText(t, item.at, now)}</span>
           </div>
-          <p className={`${css.uiReg} ${css.c2}`}>{item.text}</p>
+          <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={item.text} /></p>
           {!readOnly && (
             item.draft === true
               ? (
@@ -349,37 +354,43 @@ export function GoalPeek({
             const trimmed = value.trim().slice(0, 120)
             if (trimmed !== '' && trimmed !== goal.title) ops.updateGoal({ title: trimmed })
           }} />
-        {!readOnly && (
-          <lab.Dropdown align="end" width={210} label={t('moreActions')}
-            trigger={({ ref, onClick, open, ...aria }) => (
-              <lab.IconButton {...aria} ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={t('moreActions')} aria-expanded={open} onClick={onClick} />
-            )}>
-            {close => (
-              <>
-                <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); ops.duplicate() }}>
-                  <IconCopyOutlineRegular size={14} /><span className={css.grow}>{t('duplicate')}</span>
-                </button>
-                <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); ops.toggleArchive() }}>
-                  <IconArchiveOutlineRegular size={14} /><span className={css.grow}>{goal.archived === true ? t('restore') : t('archive')}</span>
-                </button>
-                <div className={css.menuSep} />
-                <button type="button" className={`${css.menuItem} ${css.menuDanger}`} role="menuitem" onClick={() => { close(); ops.requestDelete() }}>
-                  <IconTrashOutlineRegular size={14} /><span className={css.grow}>{t('deleteEllipsis')}</span>
-                </button>
-              </>
-            )}
-          </lab.Dropdown>
-        )}
       </div>
 
       {readOnly && <div className={css.roBanner} role="status">{t('readonly.banner')}</div>}
 
-      <lab.InlineText multiline className={`${css.desc} ${css.uiReg} ${css.c2}`} key={`${goal.id}:desc`} readOnly={readOnly}
-        value={goal.desc ?? ''} placeholder={t('goalDesc.placeholder')} ariaLabel={t('goalDesc')}
-        onCommit={(value) => {
-          const trimmed = value.trim()
-          if (trimmed !== (goal.desc ?? '')) ops.updateGoal({ desc: trimmed })
-        }} />
+      {editingDesc && !readOnly ? (
+        <lab.InlineText autoFocus multiline className={`${css.desc} ${css.uiReg} ${css.c2}`} key={`${goal.id}:desc`}
+          value={goal.desc ?? ''} placeholder={t('goalDesc.placeholder')} ariaLabel={t('goalDesc')}
+          onCancel={() => { setEditingDesc(false) }}
+          onCommit={(value) => {
+            setEditingDesc(false)
+            const trimmed = value.trim()
+            if (trimmed !== (goal.desc ?? '')) ops.updateGoal({ desc: trimmed })
+          }} />
+      ) : (
+        <div
+          className={`${css.desc} ${css.descRich} ${css.uiReg} ${css.c2}`}
+          role={readOnly ? undefined : 'button'}
+          tabIndex={readOnly ? undefined : 0}
+          aria-label={t('goalDesc')}
+          onClick={(event) => {
+            if (readOnly) return
+            if ((event.target as HTMLElement).closest('button, a, [data-entity-chip]') !== null) return
+            setEditingDesc(true)
+          }}
+          onKeyDown={(event) => {
+            if (readOnly) return
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setEditingDesc(true)
+            }
+          }}
+        >
+          {(goal.desc ?? '').trim() !== ''
+            ? <EntityRichText text={goal.desc ?? ''} />
+            : <span className={css.c3}>{t('goalDesc.placeholder')}</span>}
+        </div>
+      )}
 
       <lab.PropertyGrid>
         <lab.InlineProperty kind="select" label={t('filter.health')}
@@ -388,24 +399,88 @@ export function GoalPeek({
           options={(['on', 'risk', 'off'] as const).map(value => ({ id: value, label: t(`health.${value}`) }))}
           onChange={(value) => { ops.updateGoal({ confidence: value as GoalHealth }) }}
           display={<HealthBadge t={t} health={h} />} />
-        <lab.InlineProperty kind="select" label={t('owner')} value={goal.owner ?? ''} readOnly={readOnly}
-          options={[{ id: '', label: t('owner.none') }, ...people.map(person => ({ id: person.id, label: person.name, sub: person.kind === 'agent' ? t('agent') : undefined }))]}
-          onChange={(value) => {
-            const nextOwner = value.trim() === '' ? null : value
-            ops.updateGoal({ owner: nextOwner, people: nextOwner === null ? goal.people : goal.people.filter(id => id !== nextOwner) })
-          }}
-          display={goal.owner !== null
-            ? (
-              <span className={`${css.row} ${css.gap2}`}>
-                <lab.Avatar kind={owner?.kind ?? 'human'} name={ownerName} size={20} />
-                <span>{ownerName}</span>
-                {owner?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
-              </span>
+        <lab.PropertyRow label={t('owner')}>
+          <lab.PersonPicker
+            people={people}
+            value={goal.owner}
+            allowUnassigned
+            unassignedLabel={t('owner.none')}
+            ariaLabel={t('owner')}
+            agentBadgeLabel={t('agent')}
+            disabled={readOnly}
+            onChange={(nextOwner) => {
+              ops.updateGoal({
+                owner: nextOwner,
+                people: nextOwner === null ? goal.people : goal.people.filter(id => id !== nextOwner),
+              })
+            }}
+            trigger={({ ref, onClick, open }) => (
+              <button
+                ref={ref}
+                type="button"
+                className={css.propPickerBtn}
+                disabled={readOnly}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={onClick}
+              >
+                {goal.owner !== null
+                  ? (
+                    <span className={`${css.row} ${css.gap2}`}>
+                      <lab.PersonAvatar id={goal.owner} kind={owner?.kind ?? 'human'} name={ownerName} avatar={owner?.avatar} online={owner?.online} size={20} />
+                      <span className={css.trunc}>{ownerName}</span>
+                      {owner?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
+                    </span>
+                  )
+                  : <span className={css.c3}>{t('owner.none')}</span>}
+              </button>
+            )}
+          />
+        </lab.PropertyRow>
+        <lab.PropertyRow label={t('participants')}>
+          {(() => {
+            const participantIds = goal.people.filter(id => id !== goal.owner)
+            return (
+              <lab.PersonPicker
+                multiple
+                people={people.filter(person => person.id !== goal.owner)}
+                value={participantIds}
+                ariaLabel={t('participants')}
+                agentBadgeLabel={t('agent')}
+                disabled={readOnly}
+                onChange={(value) => { ops.updateGoal({ people: value }) }}
+                trigger={({ ref, onClick, open }) => (
+                  <button
+                    ref={ref}
+                    type="button"
+                    className={css.propPickerBtn}
+                    disabled={readOnly}
+                    aria-haspopup="listbox"
+                    aria-expanded={open}
+                    onClick={onClick}
+                  >
+                    {participantIds.length > 0
+                      ? (
+                        <span className={css.propChips}>
+                          {participantIds.map((personId) => {
+                            const person = personOf(personId)
+                            const label = person?.name ?? nameOf(personId)
+                            return (
+                              <span key={personId} className={css.propChip}>
+                                <lab.PersonAvatar id={personId} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
+                                <span>{label}</span>
+                              </span>
+                            )
+                          })}
+                        </span>
+                      )
+                      : <span className={css.c3}>{t('owner.none')}</span>}
+                  </button>
+                )}
+              />
             )
-            : <span className={css.c3}>{t('owner.none')}</span>} />
-        <lab.InlineProperty kind="person" multiple label={t('participants')} value={goal.people} readOnly={readOnly}
-          options={people.filter(person => person.id !== goal.owner).map(person => ({ id: person.id, label: person.name, sub: person.kind === 'agent' ? t('agent') : undefined }))}
-          onChange={(value) => { ops.updateGoal({ people: value }) }} />
+          })()}
+        </lab.PropertyRow>
         <lab.InlineProperty kind="date" label={t('due')} value={isoDateOf(goal.endsAt)} readOnly={readOnly || goal.state === 'achieved'}
           onChange={(value) => { if (value !== null) ops.updateGoal({ end: value }) }}
           display={(
@@ -426,7 +501,13 @@ export function GoalPeek({
         </div>
       </div>
       <div className={`${css.caption} ${css.c3}`}>
-        {goal.krs.length > 0 ? t('progress.avg', { count: goal.krs.length }) : t('progress.none')}
+        {progress.source === 'projects'
+          ? t('progress.projects', { done: progress.doneTasks, total: progress.totalTasks })
+          : progress.source === 'combined'
+            ? t('progress.combined', { count: progress.krCount, done: progress.doneTasks, total: progress.totalTasks })
+            : goal.krs.length > 0
+              ? t('progress.avg', { count: goal.krs.length })
+              : t('progress.none')}
       </div>
 
       {ops.openAgentSession !== undefined && (!readOnly || sessionId !== undefined) && (() => {
@@ -438,7 +519,7 @@ export function GoalPeek({
         return (
           <section className={css.agentCard} aria-label={t('agentSession.title')}>
             <div className={`${css.row} ${css.gap2}`}>
-              {targetAgent !== undefined && <lab.Avatar kind="agent" name={targetAgent.name} size={24} />}
+              {targetAgent !== undefined && <lab.PersonAvatar id={targetAgent.id} kind="agent" name={targetAgent.name} avatar={targetAgent.avatar} online={targetAgent.online} size={24} />}
               <div className={`${css.col} ${css.grow}`} style={{ gap: 2 }}>
                 <span className={`${css.ui} ${css.c1}`}>{t('agentSession.title')}</span>
                 <span className={`${css.caption} ${css.c3}`}>
@@ -547,7 +628,7 @@ export function GoalPeek({
                 </span>
                 <span className={css.bar}><i style={{ width: info.total > 0 ? pct(info.done / info.total) : '0%' }} /></span>
                 <span className={`${css.caption} ${css.c3} ${css.tnum}`} style={{ width: 36, textAlign: 'right' }}>{info.done}/{info.total}</span>
-                {leadName !== undefined && <lab.Avatar kind={lead?.kind ?? 'human'} name={leadName} size={20} />}
+                {leadName !== undefined && <lab.PersonAvatar id={info.lead} kind={lead?.kind ?? 'human'} name={leadName} avatar={lead?.avatar} online={lead?.online} size={20} />}
               </button>
               {!readOnly && (
                 <span className={css.unlink}>
@@ -606,7 +687,7 @@ export function GoalPeek({
             <div key={entry.id} className={`${css.row} ${css.gap2} ${css.caption} ${css.c2}`} style={{ alignItems: 'flex-start' }}>
               <ActorLine t={t} id={entry.actorId} personOf={personOf} nameOf={nameOf} />
               <span className={css.grow}>
-                {entry.text}
+                <EntityRichText text={entry.text} />
                 {entry.pending === true && <span className={css.c3}> · {t('activity.pending')}</span>}
               </span>
               <span className={`${css.c3} ${css.tnum}`}>{agoText(t, entry.at, now)}</span>

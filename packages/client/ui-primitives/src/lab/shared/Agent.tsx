@@ -184,11 +184,14 @@ export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', an
 /**
  * Agent avatar bound to the shared activity. `live` (default `true`) requests the animated open-bot-avatar renderer (granted for at most 24 avatars at once, waking waiting avatars as slots free up; otherwise a static frame with the same ring and reactions).
  * With `live={false}` the avatar does not subscribe to the shared activity store and renders a calm static SVG face with zero animation or reactions. With `live={true}` it animates only while active or reacting.
+ * @param props - agent id, display name, explicit avatar override, size, live/activity/presence/online flags.
+ * @returns the rendered agent avatar element.
  */
-export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, activity: forced, presence = true }: { agentId: string; name?: string | undefined; avatar?: string | undefined; size?: number | undefined; live?: boolean | undefined; activity?: Activity | undefined; presence?: boolean | undefined }) {
+export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, activity: forced, presence = true, online = false }: { agentId: string; name?: string | undefined; avatar?: string | undefined; size?: number | undefined; live?: boolean | undefined; activity?: Activity | undefined; presence?: boolean | undefined; online?: boolean | undefined }) {
   const snap = useAgentActivity(live ? agentId : '')
-  const storedAvatar = useAgentLook(avatar === undefined ? agentId : '')
-  const effectiveAvatar = avatar !== undefined ? (avatar.trim() === '' ? undefined : avatar) : storedAvatar
+  const explicitAvatar = avatar !== undefined && avatar.trim() !== '' ? avatar.trim() : undefined
+  const storedAvatar = useAgentLook(explicitAvatar === undefined ? agentId : '')
+  const effectiveAvatar = explicitAvatar ?? storedAvatar
   const theme = useLabTheme()
   const botAccent = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar).color
   const a: Activity = live ? (forced ?? snap.activity) : (forced ?? 'idle')
@@ -200,7 +203,7 @@ export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, act
   const look = live && isAnimating ? (snap.look ?? spec.look ?? null) : null
   const still = !live || spec.still === true || reduced || !isAnimating
   return (
-    <span className={css.agav} data-live={live || undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
+    <span className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
         <Bot name={name ?? agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={live ? granted : false} />
       </span>

@@ -1,6 +1,7 @@
 /** Cache ordering, reload, reconnect, action results, undo, projections, and disposal against a scripted Remote. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ActivityId, ApprovalItemId, EntityId, type ActResult, type EntityPatch, type WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ActivityId, ApprovalItemId, EntityId, type ActResult, type EntityPatch, type WorkspaceChange, type WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { createWorkspaceStore, type WorkspaceStore } from '../src/client/store.ts'
 import type { LabelEntity } from '../src/client/types.ts'
 import { batch, CarrierDrop, entity, failure, FakeRemote, label } from './fake-remote.client.ts'
@@ -564,5 +565,74 @@ describe('dispose', () => {
     await store.attach(new AbortController().signal)
     expect(remote.generations).toHaveLength(1)
     await store.dispose()
+  })
+})
+
+describe('agent avatar look sync', () => {
+  const person = (id: string, rev: number, kind: 'human' | 'agent', avatar?: string): WorkspaceEntity => ({
+    id: EntityId(id),
+    rev,
+    name: id,
+    kind,
+    ...(avatar === undefined ? {} : { avatar }),
+  })
+
+  it('syncs loaded agent avatars, updates on patches, and clears on drop or Space switch', async () => {
+    const spy = vi.spyOn(lab, 'syncAgentLooks')
+    try {
+      const remote = new FakeRemote()
+      remote.lists.set('person', [
+        person('a-atlas', 1, 'agent', 'orb:#2563eb'),
+        person('a-plain', 1, 'agent'),
+        person('u-maya', 1, 'human', 'ignored'),
+      ])
+      const store = createWorkspaceStore(remote, () => 'req-1', { preloadKinds: ['person'] })
+      stores.push(store)
+
+      const firstLease = await attach(store)
+      await settled(store)
+      expect(spy).toHaveBeenCalledWith([
+        { id: 'a-atlas', avatar: 'orb:#2563eb' },
+        { id: 'a-plain', avatar: undefined },
+      ])
+
+      spy.mockClear()
+      applied(remote, 0, batch(1, [
+        { kind: 'person', id: EntityId('a-atlas'), rev: 2, op: 'put', value: person('a-atlas', 2, 'agent', 'spark:#16a34a') },
+      ]))
+      await vi.waitFor(() => {
+        expect(spy).toHaveBeenCalledWith([
+          { id: 'a-atlas', avatar: 'spark:#16a34a' },
+          { id: 'a-plain', avatar: undefined },
+        ])
+      })
+
+      spy.mockClear()
+      applied(remote, 0, batch(2, [
+        { kind: 'person', id: EntityId('a-atlas'), rev: 3, op: 'drop' },
+      ]))
+      await vi.waitFor(() => {
+        expect(spy).toHaveBeenCalledWith([
+          { id: 'a-plain', avatar: undefined },
+          { id: 'a-atlas', avatar: undefined },
+        ])
+      })
+
+      // Space switch: repopulate space A agent, then attach new Space B lease and verify A is cleared and B synced.
+      applied(remote, 0, batch(3, [
+        { kind: 'person', id: EntityId('a-space-a'), rev: 1, op: 'put', value: person('a-space-a', 1, 'agent', 'hex:#ea580c') },
+      ]))
+      await vi.waitFor(() => { expect(spy).toHaveBeenCalledWith(expect.arrayContaining([{ id: 'a-space-a', avatar: 'hex:#ea580c' }])) })
+
+      spy.mockClear()
+      remote.lists.set('person', [person('a-space-b', 1, 'agent', 'cube:#7c3aed')])
+      firstLease.abort()
+      await attach(store)
+      await settled(store)
+      expect(spy).toHaveBeenCalledWith([{ id: 'a-space-a', avatar: undefined }])
+      expect(spy).toHaveBeenCalledWith([{ id: 'a-space-b', avatar: 'cube:#7c3aed' }])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

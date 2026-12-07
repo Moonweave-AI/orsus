@@ -17,6 +17,12 @@ import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { apply, type WorkspaceSpaceScope } from '../src/client/index.ts'
+import {
+  filterSessionsForSpace,
+  formatWorkspaceDisplayLabel,
+  isSessionAdmittedInSpace,
+} from '../src/client/space-scope.ts'
+import { workspaceLabel } from '../src/client/tree.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import { SessionManager, type SessionManagerProps } from '../src/client/manager/SessionManager.tsx'
 import type { WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
@@ -357,5 +363,50 @@ describe('Workspace Space Isolation (#16a)', () => {
 
     unregister()
     await ctx.fiber.dispose()
+  })
+
+  it('excludes blank/untitled unowned legacy stubs and resident-* sessions while mapping opaque workspace names cleanly', () => {
+    const wsPrimary = ws('ws-primary', '/home/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000', ['sess-owned'], '550e8400-e29b-41d4-a716-446655440000')
+    const sessions: SessionListState = {
+      ids: [
+        sid('sess-owned'),
+        sid('legacy-titled'),
+        sid('legacy-blank'),
+        sid('legacy-untitled'),
+        sid('resident-11111111-1111-4111-8111-111111111111'),
+      ],
+      byId: {
+        [sid('sess-owned')]: summary('sess-owned', 500, { displayTitle: 'Owned', title: 'Owned', cwd: wsPrimary.path }),
+        [sid('legacy-titled')]: summary('legacy-titled', 400, { displayTitle: 'Legacy Chat', title: 'Legacy Chat', cwd: '/Users/me/old' }),
+        [sid('legacy-blank')]: summary('legacy-blank', 300, { displayTitle: '', blank: true, cwd: '/Users/me/old' }),
+        [sid('legacy-untitled')]: summary('legacy-untitled', 200, { displayTitle: '', blank: false, cwd: '/Users/me/old' }),
+        [sid('resident-11111111-1111-4111-8111-111111111111')]: summary(
+          'resident-11111111-1111-4111-8111-111111111111', 100, { displayTitle: 'Duty', title: 'Duty', cwd: wsPrimary.path },
+        ),
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    }
+    const primaryScope: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-personal',
+      activeSpaceTitle: 'Personal',
+      primarySpaceId: 'space-personal',
+      allowedWorkspaceIds: new Set([wid('ws-primary')]),
+      foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set([sid('sess-owned')]),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: wid('ws-primary'),
+    }
+
+    const filtered = filterSessionsForSpace(sessions, [wsPrimary], primaryScope)
+    expect(filtered.ids).toEqual([sid('sess-owned'), sid('legacy-titled')])
+    expect(isSessionAdmittedInSpace(sid('legacy-blank'), sessions, [wsPrimary], primaryScope)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('legacy-untitled'), sessions, [wsPrimary], primaryScope)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('resident-11111111-1111-4111-8111-111111111111'), sessions, [wsPrimary], primaryScope)).toBe(false)
+
+    expect(formatWorkspaceDisplayLabel('default-workspace', '默认工作区')).toBe('默认工作区')
+    expect(formatWorkspaceDisplayLabel('550e8400-e29b-41d4-a716-446655440000', '默认工作区', '个人空间')).toBe('个人空间')
+    expect(workspaceLabel('/Users/me/.orsus/workspaces/default-workspace')).toBe('')
+    expect(workspaceLabel('/Users/me/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000')).toBe('')
   })
 })

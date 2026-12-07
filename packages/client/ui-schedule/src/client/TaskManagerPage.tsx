@@ -6,6 +6,7 @@ import {
   IconListPenOutlineRegular, IconPlusOutlineRegular,
   IconSearchOutlineRegular, Input, PageFrame, Sheet, StateDot, Switch, Tag, Toast,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: the `plugins.tab` slot declaration this page is registered into.
@@ -284,9 +285,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const editInSheet = onCreateSchedule !== undefined
   const scheduleSessions = scheduleEditorOpen ? sessions.ids.flatMap((id) => {
     const session = sessions.byId[id]
-    return session === undefined || session.origin === 'subagent' || session.blank
+    return session === undefined || session.origin === 'subagent' || session.blank || id.startsWith('resident-')
       || sessionLinkState(id, sessions, workspaces) !== 'available'
-      ? [] : [{ id, title: session.displayTitle }]
+      ? [] : [{ id, title: formatReadableSessionTitle(session.displayTitle, t('catalog.subjectUntitled')) }]
   }) : []
   const taskDetail = selected === undefined ? null : <TaskDetail
     {...detail.props}

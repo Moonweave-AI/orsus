@@ -5,6 +5,7 @@
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ActivityFilter, ActivityId, ActivityPage, ActResult, EntityId, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -16,6 +17,22 @@ import type {
 } from './types.ts'
 
 const IDLE: KindView = Object.freeze({ status: 'idle', refreshing: false, items: [], byId: new Map() })
+const PERSON_KIND = 'person'
+
+/** Options for {@link createWorkspaceStore}. */
+export interface WorkspaceStoreOptions {
+  /** Entity kinds requested automatically whenever a member lease attaches. */
+  readonly preloadKinds?: readonly string[]
+}
+
+function extractAgentLook(entity: EntityBase): { readonly id: string; readonly avatar?: string | undefined } | undefined {
+  const kind = 'kind' in entity && typeof entity.kind === 'string' ? entity.kind : undefined
+  if (kind === 'human') return undefined
+  const rawAvatar = 'avatar' in entity && typeof entity.avatar === 'string' ? entity.avatar.trim() : ''
+  const avatar = rawAvatar === '' ? undefined : rawAvatar
+  if (kind !== 'agent' && avatar === undefined) return undefined
+  return { id: entity.id, avatar }
+}
 
 /** One kind load in progress. `touched` holds entities that a patch changed after the load started. */
 interface Flight {
@@ -81,7 +98,8 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   private readonly state: SnapshotStore<WorkspaceState> = createSnapshotStore<WorkspaceState>({ link: 'idle', kinds: {} })
   private readonly lifetime = new AbortController()
   private readonly seen = new Map<string, Map<string, number>>()
-  private readonly wanted = new Set<KindName>()
+  private readonly wanted = new Set<string>()
+  private readonly syncedAgentIds = new Set<string>()
   private readonly loads = new Map<string, Flight>()
   private readonly overlays = new Map<object, readonly OptimisticEdit[]>()
   private readonly undos = new Map<string, Promise<StoreResult<null>>>()
@@ -101,8 +119,15 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   /**
    * @param remote - the Client Remote carrying the `workspace` namespace.
    * @param newRequestId - mints the retry identity of one undo.
+   * @param options - optional store initialization settings such as preloaded kinds.
    */
-  constructor(private readonly remote: WorkspaceRemote, private readonly newRequestId: () => string) {}
+  constructor(
+    private readonly remote: WorkspaceRemote,
+    private readonly newRequestId: () => string,
+    options?: WorkspaceStoreOptions,
+  ) {
+    for (const kind of options?.preloadKinds ?? []) this.wanted.add(kind)
+  }
 
   /**
    * Read the state for an external-store consumer.
@@ -371,6 +396,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     for (const flight of this.loads.values()) flight.controller.abort()
     this.loads.clear()
     this.kinds = {}
+    this.syncPersonLooks()
     this.seen.clear()
     this.position = undefined
     this.link = this.disposed ? 'closed' : 'idle'
@@ -452,7 +478,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     return again
   }
 
-  private runLoad(kind: KindName): Promise<void> {
+  private runLoad(kind: string): Promise<void> {
     const session = this.session
     if (session === undefined) return Promise.resolve()
     this.loads.get(kind)?.controller.abort()
@@ -466,7 +492,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     return flight.promise
   }
 
-  private async fetchKind(kind: KindName, flight: Flight, signal: AbortSignal): Promise<void> {
+  private async fetchKind(kind: string, flight: Flight, signal: AbortSignal): Promise<void> {
     const incoming: WorkspaceEntity[] = []
     let cursor: string | undefined
     let failure: StoreFailure | undefined
@@ -489,6 +515,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
         ? { status: 'ready', refreshing: false, ...viewOf(this.merge(kind, before, incoming, flight.touched)) }
         : { ...before, status: 'error', refreshing: false, error: failure },
     }
+    if (kind === PERSON_KIND && failure === undefined) this.syncPersonLooks()
     this.publish()
   }
 
@@ -522,6 +549,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     const missing: EntityPatch[] = []
     const next = { ...this.kinds }
     let changed = false
+    let personChanged = false
     for (const patch of patches) {
       const view = next[patch.kind]
       if (view === undefined) continue
@@ -535,9 +563,11 @@ export class WorkspaceStore implements Source<WorkspaceState> {
       this.loads.get(patch.kind)?.touched.add(patch.id)
       next[patch.kind] = carriesEntity(patch) ? upsert(view, patch.value) : remove(view, patch.id)
       changed = true
+      if (patch.kind === PERSON_KIND) personChanged = true
     }
     if (changed) {
       this.kinds = next
+      if (personChanged) this.syncPersonLooks()
       this.publish()
     }
     return missing
@@ -568,6 +598,26 @@ export class WorkspaceStore implements Source<WorkspaceState> {
 
   private handle(undo: UndoHandle): StoreUndo {
     return { id: undo.id, label: undo.label, undo: () => this.undo(undo.id) }
+  }
+
+  private syncPersonLooks(): void {
+    const items = this.kinds[PERSON_KIND]?.items ?? []
+    const entries: Array<{ readonly id: string; readonly avatar?: string | undefined }> = []
+    const seenIds = new Set<string>()
+    const nextSynced = new Set<string>()
+    for (const item of items) {
+      const look = extractAgentLook(item)
+      if (look === undefined) continue
+      seenIds.add(look.id)
+      entries.push(look)
+      if (look.avatar !== undefined) nextSynced.add(look.id)
+    }
+    for (const prevId of this.syncedAgentIds) {
+      if (!seenIds.has(prevId)) entries.push({ id: prevId, avatar: undefined })
+    }
+    this.syncedAgentIds.clear()
+    for (const id of nextSynced) this.syncedAgentIds.add(id)
+    if (entries.length > 0) lab.syncAgentLooks(entries)
   }
 
   private kindView(kind: string): KindView {
@@ -614,8 +664,13 @@ function viewIn<K extends KindName>(state: WorkspaceState, kind: K): KindView<En
  * Create a store over a Client Remote.
  * @param remote - the Client Remote carrying the `workspace` namespace.
  * @param newRequestId - mints the retry identity of one undo.
+ * @param options - optional store initialization settings such as preloaded kinds.
  * @returns the store; call `attach` with a member lease to start it.
  */
-export function createWorkspaceStore(remote: WorkspaceRemote, newRequestId: () => string): WorkspaceStore {
-  return new WorkspaceStore(remote, newRequestId)
+export function createWorkspaceStore(
+  remote: WorkspaceRemote,
+  newRequestId: () => string,
+  options?: WorkspaceStoreOptions,
+): WorkspaceStore {
+  return new WorkspaceStore(remote, newRequestId, options)
 }

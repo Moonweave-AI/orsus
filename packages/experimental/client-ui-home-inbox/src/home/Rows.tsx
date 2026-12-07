@@ -23,7 +23,7 @@ export function NeedRow({ t, need, now, onOpen, onLater }: NeedRowProps): ReactN
   return (
     <div className={css.needw} role="listitem">
       <button type="button" className={css.need} onClick={() => { onOpen(need.id) }}>
-        <lab.Avatar kind={need.from.kind} name={need.from.name} size={28} />
+        <lab.PersonAvatar id={need.from.id} kind={need.from.kind} name={need.from.name} size={28} />
         <span className={css.col} style={{ gap: 1, flex: 1 }}>
           <span className={`${css.ui} ${css.c1} ${css.trunc}`}>{need.title}</span>
           <span className={`${css.caption} ${css.c3} ${css.trunc}`}>{t(kindKey(need.kind))} · {agoText(t, need.at, now)}</span>
@@ -58,7 +58,7 @@ export function AgendaItem({ t, row, now, onToggle, menu }: AgendaItemProps): Re
   return (
     <div className={css.today} role="listitem" data-status={status}>
       <span className={`${css.time} ${css.uiReg} ${css.tnum}`}>{timeText(t, row, now)}</span>
-      <lab.Avatar kind={row.who?.kind ?? 'human'} name={row.who?.name ?? '?'} size={20} />
+      <lab.PersonAvatar id={row.who?.id} kind={row.who?.kind ?? 'human'} name={row.who?.name ?? '?'} size={20} />
       <span className={css.col} style={{ flex: 1 }}>
         <span className={`${css.ui} ${css.c1} ${css.trunc} ${css.title}`}>{row.title}</span>
         <span className={`${css.caption} ${css.c3} ${css.trunc}`}>{sourceText(t, row)}</span>

@@ -245,17 +245,22 @@
 
     - id: computer-use-env
       name: '@moonweaveai/orsus-experimental-computer-use-env'
-      disabled: !!js "process.platform === 'darwin' && !process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? false) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false) && (process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
 
     - id: cua-macos
       name: '@moonweaveai/orsus-experimental-cua-macos'
-      disabled: !!js "process.platform !== 'darwin' || Boolean(process.env.DOCKER_HOST) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock')) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock')) || !(process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
+      disabled: !!js "process.platform !== 'darwin' || !(process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
 
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'
 
     - id: taint
       name: '@moonweaveai/orsus-experimental-taint'
+
+    - id: auto-review
+      name: '@moonweaveai/orsus-experimental-auto-review'
+      config:
+        registerAutoPreset: false
+        contextualTimeoutMs: 15000
 
     - id: user-model
       name: '@moonweaveai/orsus-experimental-user-model'
@@ -594,7 +599,7 @@
 # Unified 3-mode permission presets across Work Sessions and Residents.
 - id: approval
   config:
-    policy: ask
+    policy: auto
 - id: permission
   config:
     defaultPreset: workspace-write
@@ -603,15 +608,15 @@
         sandbox: workspace-write
         approval: ask
         name: Ask for approval
-        description: Always ask when editing external files or using the internet
+        description: Always ask when editing files, running commands, or using the internet
       workspace-write:
         sandbox: workspace-write
-        approval: ask
+        approval: auto
         name: Approve for me
-        description: Agent judges and approves on its own, asking only when risky actions are detected
+        description: Agent judges and approves safe actions on its own, asking only when risky or ambiguous actions are detected
       danger-full-access:
         sandbox: danger-full-access
-        approval: ask
+        approval: never
         name: Full access
         description: Unrestricted access to the internet and any file on your computer
 - id: ui-sidebar-browser

@@ -4,12 +4,12 @@ import { Button, IconButton, I, SkeletonRows, ErrorState, EmptyState, Segmented,
 
 import { runtime, useT, useToasts } from './runtime.tsx'
 import { useMemo, useState } from 'react'
-import { Download, Grid2x2, LayoutList, MoreHorizontal, Plus, Search, Folder, Trash2, Upload, X } from 'lucide-react'
+import { Download, FilePlus2, Folder, FolderOpen, FolderPlus, Grid2x2, LayoutList, MoreHorizontal, Search, Trash2, Upload, X } from 'lucide-react'
 
 import { fmtSize, kids, pathStr, type FNode } from './data.ts'
-import { FIcon, copyText } from './parts.tsx'
-import { agentDisplayName, createNode, deleteNode, duplicateNode, nameProblem, renameNode, restoreNode, setFsState, isDirty, type FsState } from './store.ts'
-import { useProblemText } from './Extra.tsx'
+import { FIcon, copyText, downloadBlob, mimeOf } from './parts.tsx'
+import { agentDisplayName, deleteNode, duplicateNode, nameProblem, renameNode, restoreNode, setFsState, isDirty, type FsState } from './store.ts'
+import { CreateNodeDialog, useMountFolder, useProblemText } from './Extra.tsx'
 
 const PAGE = 200
 
@@ -17,10 +17,40 @@ type Sort = 'name' | 'mod' | 'size'
 
 /** Folder view as an editor tab: list or grid, sort and filter. Double-click or Enter opens a file (pinned) or enters a folder; rows have the same actions as the explorer. */
 export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUpload }: { s: FsState; dir: string | null; phase: 'ok' | 'loading' | 'error'; onOpenFile: (id: string) => void; onEnter: (id: string) => void; onRetry: () => void; onUpload?: () => void }) {
-  const t = useT(); const lang = runtime().locale(); const { push } = useToasts()
+  const t = useT(); const rt = runtime(); const lang = rt.locale(); const { push } = useToasts()
+  const mountFolder = useMountFolder()
   const [view, setView] = useState<'list' | 'grid'>('list'); const [sort, setSort] = useState<Sort>('name'); const [q, setQ] = useState('')
   const [sel, setSel] = useState<string | null>(null); const [ren, setRen] = useState<string | null>(null)
+  const [createKind, setCreateKind] = useState<'file' | 'folder' | null>(null)
   const ro = s.role === 'viewer'; const ptext = useProblemText(); const [rerr, setRerr] = useState<string | null>(null); const [chk, setChk] = useState<string[]>([]); const [shownN, setShownN] = useState(PAGE)
+  const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
+  const downloadSelected = async () => {
+    const seen = new Set<string>()
+    const filesToDownload: FNode[] = []
+    const collect = (id: string) => {
+      const node = s.fs.find(f => f.id === id)
+      if (!node || seen.has(node.id)) return
+      seen.add(node.id)
+      if (node.kind === 'folder') {
+        for (const child of kids(s.fs, node.id)) collect(child.id)
+      } else {
+        filesToDownload.push(node)
+      }
+    }
+    for (const id of chk) collect(id)
+    let downloaded = 0
+    for (const target of filesToDownload) {
+      const content = s.drafts[target.id] ?? target.body ?? await rt.readBody(target.id)
+      if (content !== undefined && downloadBlob(target.name, content, mimeOf(target))) {
+        downloaded++
+      }
+    }
+    if (downloaded > 0) {
+      push({ v: 'success', title: t('downloadedFiles', { length: downloaded }) })
+    } else {
+      push({ v: 'warning', title: t('downloadUnavailable') })
+    }
+  }
   const loc = lang === 'zh' ? 'zh-CN' : 'en-US'
   const ago = (ms: number) => { const d = Math.round((ms - Date.now()) / 86400000); return d === 0 ? t('today') : new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(d, 'day') }
   const items = useMemo(() => kids(s.fs, dir).filter(f => f.name.toLowerCase().includes(q.toLowerCase()))
@@ -49,14 +79,29 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
         <Segmented collapse value={view} onChange={setView} items={[{ id: 'list', label: t('list'), icon: LayoutList }, { id: 'grid', label: t('grid'), icon: Grid2x2 }]} />
         <IconButton icon={Trash2} size="xs" label={t('recentlyDeleted')} onClick={() => setFsState({ dlg: { kind: 'trash', id: '' } })} />
         <Button size="sm" v="secondary" icon={Upload} disabled={ro} onClick={onUpload}>{t('upload2')}</Button>
-        <Button size="sm" v="secondary" icon={Plus} disabled={ro} onClick={() => { let n = 1; let nm = 'untitled.md'; while (nameProblem(s.fs, dir, nm)) nm = `untitled ${++n}.md`; void createNode('file', nm, dir).then(setRen) }}>{t('new')}</Button>
+        {canMountFolder && <Button size="sm" v="secondary" icon={FolderOpen} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
+        <Button size="sm" v="secondary" icon={FolderPlus} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
+        <Button size="sm" v="secondary" icon={FilePlus2} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
       </div>
       {phase === 'loading' ? <div className={k('fl-pad')} aria-busy="true"><SkeletonRows n={7} avatar={20} delay={0} label={t('loading')} /></div>
         : phase === 'error' ? <div className={k('fl-pad')}><ErrorState title={t('cannotReadThisFolder')} desc={t('theFileServiceDidNot')} onRetry={onRetry} retryLabel={t('retry')} /></div>
-          : items.length === 0 ? <EmptyState icon={q ? Search : Folder} title={q ? t('noMatchingFiles') : t('thisFolderIsEmpty')} desc={q ? t('tryAnotherWordOrClear') : t('createAMarkdownFileTo')} action={q ? <Button onClick={() => setQ('')}>{t('clearFilter')}</Button> : <Button v="primary" icon={Plus} onClick={() => { void createNode('file', 'untitled.md', dir).then(setRen) }}>{t('newFile')}</Button>} />
+          : items.length === 0 ? (
+            <EmptyState
+              icon={q ? Search : Folder}
+              title={q ? t('noMatchingFiles') : t('thisFolderIsEmpty')}
+              desc={q ? t('tryAnotherWordOrClear') : t('emptyFolderDesc')}
+              action={q ? <Button onClick={() => setQ('')}>{t('clearFilter')}</Button> : (
+                <div className={k('row gap2')}>
+                  <Button v="primary" icon={FilePlus2} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
+                  <Button v="secondary" icon={FolderPlus} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
+                  {canMountFolder && <Button v="secondary" icon={FolderOpen} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
+                </div>
+              )}
+            />
+          )
             : view === 'list' ? (
               <div className={k('fl-list')} role="list">
-                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" v="secondary" icon={Download} onClick={() => push({ v: 'success', title: t('downloadingItemsAsAZip', { length: chk.length }) })}>{t('download')}</Button><Button size="xs" v="danger" icon={Trash2} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
+                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" v="secondary" icon={Download} onClick={() => { void downloadSelected() }}>{t('download')}</Button><Button size="xs" v="danger" icon={Trash2} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
                 {rerr && <div className={k('fl-tr-err')} role="alert">{rerr}</div>}
                 <div className={k('fl-row fl-head t-caption c3')}><span className={k('grow')}>{t('name')}</span><span className={k('fl-c-mod')}>{t('modified')}</span><span className={k('fl-c-size')}>{t('size')}</span><span style={{ width: 28 }} /></div>
                 {page.map(f => (
@@ -73,6 +118,18 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
                   <span className={k('fl-thumb')}><FIcon file={f} size={28} /></span><span className={k('trunc fl-cn')}>{f.name}</span><span className={k('t-caption c3 trunc')}>{size(f)}</span>
                 </button>))}</div>
             )}
+      {createKind !== null && (
+        <CreateNodeDialog
+          s={s}
+          type={createKind}
+          dir={dir}
+          onClose={() => { setCreateKind(null) }}
+          onCreated={(id, kind) => {
+            if (kind === 'file') onOpenFile(id)
+            else setSel(id)
+          }}
+        />
+      )}
     </div>
   )
 }

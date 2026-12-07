@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Dialogs over the Docs page: share, new page/templates, save/manage templates, history, import/export, move, delete, and trash. */
+/** Dialogs over the Docs page: share (canonical PersonPicker/PersonAvatar), new page/templates, save/manage templates, history, import/export, move, delete, and trash. */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Download, FileText, History, RotateCcw, Trash2, Upload } from 'lucide-react'
 import {
@@ -14,7 +14,7 @@ import { backlinksOf, buildTree, descendantsOf, docIcon, flatten, type TreeNode 
 import type { DocEntity, DocRevision, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { AgentAvatar, Avatar, Badge, EmptyState, I, Menu, Segmented, SelectMenu } = lab
+const { Badge, EmptyState, I, Menu, PersonAvatar, PersonPicker, Segmented, SelectMenu } = lab
 
 /** Props every dialog shares. */
 export interface DialogProps {
@@ -43,6 +43,15 @@ function setCustomTemplates(next: readonly CustomTemplate[]): void {
   customTemplates = next
   for (const listener of templateListeners) listener()
 }
+
+/**
+ * Read the saved custom templates currently registered in this session.
+ * @returns custom templates list.
+ */
+export function getCustomTemplates(): readonly CustomTemplate[] {
+  return customTemplates
+}
+
 function useCustomTemplates(): readonly CustomTemplate[] {
   return useSyncExternalStore(
     (listener) => { templateListeners.add(listener); return () => { templateListeners.delete(listener) } },
@@ -75,17 +84,24 @@ function RoleMenu({
 }
 
 /**
- * Share dialog: people and agents with access, Copy link, Can comment, and interactive General access & Public link.
+ * Share dialog: people and agents with access via canonical {@link PersonPicker} & {@link PersonAvatar},
+ * Copy link, Can comment, and interactive General access & Public link.
  * @param props - doc, commands, and people.
  * @returns the dialog.
  */
 export function ShareDialog({ t, commands, doc, people, report, onClose }: DialogProps & { readonly doc: DocEntity }): ReactNode {
-  const [query, setQuery] = useState('')
   const [general, setGeneral] = useState<'restricted' | 'workspace' | 'link'>('workspace')
   const [linkRole, setLinkRole] = useState<'view' | 'comment'>('view')
   const owner = doc.by === undefined ? undefined : personOf(people, doc.by)
-  const candidates = query === '' ? [] : people.filter(person => person.id !== doc.by && !doc.shares.some(share => share.who === person.id)
-    && person.name.toLowerCase().includes(query.toLowerCase()))
+  const shareCandidates: readonly lab.PersonPickerItem[] = people
+    .filter(person => person.id !== doc.by && !doc.shares.some(share => share.who === person.id))
+    .map(person => ({
+      id: person.id,
+      name: person.name,
+      kind: person.kind,
+      ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+      ...(person.online === undefined ? {} : { online: person.online }),
+    }))
   const share = async (who: string, role: 'edit' | 'view'): Promise<void> => { report(await commands.run('shareDoc', { doc: doc.id, who, role })) }
   const copyLink = (): void => {
     const url = typeof window === 'undefined' ? doc.id : `${window.location.origin}${window.location.pathname}#/docs/${doc.id}`
@@ -95,18 +111,26 @@ export function ShareDialog({ t, commands, doc, people, report, onClose }: Dialo
   return (
     <SettingsDialog title={t('share.title', { title: doc.title })} size="md" onClose={onClose} closeLabel={t('close')}
       footer={<><Button variant="ghost" icon={<IconCopyOutlineRegular size={14} />} onClick={copyLink}>{t('share.copyLink')}</Button><span className={css.grow} /><Button variant="primary" onClick={onClose}>{t('done')}</Button></>}>
-      <QuietField value={query} onChange={setQuery} label={t('share.add')} placeholder={t('share.add')} width="100%" autoFocus />
-      {query === '' ? null : candidates.length > 0
-        ? candidates.map(person => <SettingRow key={person.id} label={person.name} desc={person.kind === 'agent' ? t('person.agent') : undefined}
-          leading={<Avatar kind={person.kind} name={person.name} size={22} />} onClick={() => { void share(person.id, 'view'); setQuery('') }}
-          control={<span className={css.caption}>{t('share.addAction')}</span>} />)
-        : <p className={css.caption}>{t('share.noMatch')}</p>}
-      {owner === undefined ? null : <SettingRow leading={<Avatar kind={owner.kind} name={owner.name} size={24} />}
+      <PersonPicker
+        people={shareCandidates}
+        value={null}
+        onChange={(who) => { if (who !== null) void share(who, 'view') }}
+        placeholder={t('share.add')}
+        searchPlaceholder={t('share.add')}
+        emptyLabel={t('share.noMatch')}
+        ariaLabel={t('share.add')}
+        agentBadgeLabel={t('person.agent')}
+        matchWidth
+      />
+      {owner === undefined ? null : <SettingRow
+        leading={<PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} online={owner.online} size={24} />}
         label={<>{owner.name}{owner.self ? <span className={css.dim}> {t('share.you')}</span> : null}</>}
         control={<span className={css.caption}>{t('role.owner')}</span>} />}
       {doc.shares.map((entry) => {
         const person = personOf(people, entry.who)
-        return <SettingRow key={entry.who} leading={<Avatar kind={person.kind} name={person.name} size={24} />} label={person.name}
+        return <SettingRow key={entry.who}
+          leading={<PersonAvatar id={person.id} kind={person.kind} name={person.name} avatar={person.avatar} online={person.online} size={24} />}
+          label={person.name}
           desc={person.kind === 'agent' ? t('share.agentNote') : undefined}
           control={<RoleMenu t={t} value={entry.role} onChange={(role) => { void share(entry.who, role) }}
             onRemove={() => { void commands.run('unshareDoc', { doc: doc.id, who: entry.who }).then((outcome) => { report(outcome, t('share.removed', { name: person.name })) }) }} />} />
@@ -162,7 +186,8 @@ export function ShareDialog({ t, commands, doc, people, report, onClose }: Dialo
   )
 }
 
-type BuiltinTemplateId = 'blank' | 'meeting' | 'brief' | 'runbook' | 'decision' | 'db' | 'checklist'
+/** Built-in document template identifiers. */
+export type BuiltinTemplateId = 'blank' | 'meeting' | 'brief' | 'runbook' | 'decision' | 'db' | 'checklist'
 
 const STARTERS: readonly { readonly id: BuiltinTemplateId; readonly icon: typeof IconListPenOutlineRegular }[] = [
   { id: 'blank', icon: IconListPenOutlineRegular },
@@ -174,7 +199,13 @@ const STARTERS: readonly { readonly id: BuiltinTemplateId; readonly icon: typeof
   { id: 'checklist', icon: IconListPenOutlineRegular },
 ]
 
-function templateBody(id: BuiltinTemplateId, t: DocsT): string {
+/**
+ * Resolve the Markdown starter body for one built-in template id.
+ * @param id - built-in template identifier.
+ * @param t - localized Docs translator.
+ * @returns template Markdown string.
+ */
+export function templateBody(id: BuiltinTemplateId, t: DocsT): string {
   switch (id) {
     case 'blank':
     case 'db':
@@ -436,9 +467,7 @@ export function HistoryDialog({ t, lang, now, commands, doc, people, report, onC
                   className={css.histRow}
                   onClick={() => { setSelectedId(rev.id) }}
                 >
-                  {who.kind === 'agent'
-                    ? <AgentAvatar agentId={who.id} name={who.name} size={20} presence={false} />
-                    : <Avatar kind="human" name={who.name} size={20} />}
+                  <PersonAvatar id={who.id} name={who.name} kind={who.kind} avatar={who.avatar} size={20} />
                   <span className={`${css.trashText} ${css.trunc}`}>
                     <span className={css.trunc}>{`${t('history.version', { seq: rev.sequence })}${rev.current ? ` · ${t('history.current')}` : ''}`}</span>
                     <span className={css.caption}>{`${who.name} · ${ago(lang, rev.createdAt, now)}`}</span>
@@ -736,7 +765,7 @@ export function TrashDialog({ t, lang, now, commands, docs, people, report, onCl
                 <div className={css.trashText}><span className={css.trunc}>{doc.title}</span>
                   <span className={css.caption}>{from === undefined ? t('trash.fromTop') : t(orphan(doc) ? 'trash.fromDeleted' : 'trash.from', { title: from.title })}
                     {doc.trashedAt === undefined ? '' : ` · ${ago(lang, doc.trashedAt, now)}`}</span></div>
-                {doc.trashedBy === undefined && doc.by === undefined ? null : <Avatar kind={person.kind} name={person.name} size={20} />}
+                {doc.trashedBy === undefined && doc.by === undefined ? null : <PersonAvatar id={person.id} kind={person.kind} name={person.name} avatar={person.avatar} size={20} />}
                 <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { void restore(doc) }}>{orphan(doc) ? t('trash.restoreTop') : t('trash.restore')}</Button>
                 <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('trash.forever')} onClick={() => { setAsking(doc) }} />
               </div>

@@ -339,9 +339,9 @@ describe('lab RightPanelHost and useRightPanel', () => {
     fireEvent.dragEnd(tabs[0] as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: 'move-missing' }))
 
-    // Dock toggle & collapse
-    fireEvent.click(screen.getByRole('button', { name: lab.en.pinBesidePage }))
-    fireEvent.click(screen.getByRole('button', { name: lab.en.unpinFloatOverPage }))
+    // No Pin button in RightPanelHost header; collapse still works.
+    expect(screen.queryByRole('button', { name: lab.en.pinBesidePage })).toBeNull()
+    expect(screen.queryByRole('button', { name: lab.en.unpinFloatOverPage })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: lab.en.collapsePanel }))
     expect(onCollapse).toHaveBeenCalledOnce()
 

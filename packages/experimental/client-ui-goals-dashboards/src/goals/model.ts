@@ -11,7 +11,66 @@ export type GoalsTranslate = TranslateNS<typeof NS>
 /** Health shown on a goal row; `done` follows the goal state and is never stored. */
 export type GoalCardHealth = GoalHealth | 'done'
 
+/** Linked project task counts used when rolling up live goal progress. */
+export interface GoalProjectTaskCounts {
+  readonly id?: string | undefined
+  readonly done: number
+  readonly total: number
+}
+
+/** Real-time progress calculation summary for a goal. */
+export interface GoalProgressSummary {
+  readonly fraction: number
+  readonly source: 'achieved' | 'krs' | 'projects' | 'combined' | 'none'
+  readonly krCount: number
+  readonly doneTasks: number
+  readonly totalTasks: number
+}
+
+/** Normalized display values for a key result, converting legacy 0..1 percentage rates to 0..100%. */
+export interface KeyResultDisplayValues {
+  readonly start: number
+  readonly current: number
+  readonly target: number
+  readonly unit: string
+  readonly isPercentScale: boolean
+}
+
 const DAY_MS = 86_400_000
+
+/**
+ * Normalize key result numeric values for display so 0..1 `task-rate` percentages render on a 0..100% scale.
+ * @param kr - key result fields.
+ * @returns normalized start, current, target, unit, and percentage-scale indicator.
+ */
+export function normalizeKeyResultDisplay(
+  kr: Pick<GoalKeyResultEntity, 'start' | 'current' | 'target' | 'unit'>,
+): KeyResultDisplayValues {
+  const isLegacyRate = kr.unit === '%' && kr.start === 0 && kr.target === 1 && kr.current >= 0 && kr.current <= 1
+  const start = isLegacyRate ? 0 : kr.start
+  const target = isLegacyRate ? 100 : kr.target
+  const current = isLegacyRate ? Math.round(kr.current * 1000) / 10 : kr.current
+  return {
+    start,
+    current,
+    target,
+    unit: kr.unit,
+    isPercentScale: kr.unit === '%' && start === 0 && target === 100,
+  }
+}
+
+/**
+ * Format a key result's current/target metric concisely (`75%` for 0..100% KRs, otherwise `current / target[unit]`).
+ * @param kr - key result fields.
+ * @returns formatted metric label.
+ */
+export function formatKeyResultMetric(
+  kr: Pick<GoalKeyResultEntity, 'start' | 'current' | 'target' | 'unit'>,
+): string {
+  const display = normalizeKeyResultDisplay(kr)
+  if (display.isPercentScale) return `${fmtNumber(display.current)}%`
+  return `${fmtNumber(display.current)} / ${fmtNumber(display.target)}${display.unit}`
+}
 
 /**
  * Progress of one key result between its start and target values.
@@ -24,15 +83,90 @@ export function keyResultFraction(kr: Pick<GoalKeyResultEntity, 'start' | 'curre
   return Math.min(1, Math.max(0, (kr.current - kr.start) / span))
 }
 
+function sumLinkedProjectTasks(
+  projectIds: readonly string[] | undefined,
+  projects: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts> | undefined,
+): { readonly doneTasks: number; readonly totalTasks: number } {
+  if (projectIds === undefined || projectIds.length === 0 || projects === undefined) {
+    return { doneTasks: 0, totalTasks: 0 }
+  }
+  const byId: ReadonlyMap<string, GoalProjectTaskCounts> = Array.isArray(projects)
+    ? new Map(
+      (projects as readonly GoalProjectTaskCounts[])
+        .filter((project): project is GoalProjectTaskCounts & { readonly id: string } => typeof project.id === 'string')
+        .map(project => [project.id, project] as const),
+    )
+    : (projects as ReadonlyMap<string, GoalProjectTaskCounts>)
+  let doneTasks = 0
+  let totalTasks = 0
+  for (const projectId of new Set(projectIds)) {
+    const info = byId.get(projectId)
+    if (info === undefined || info.total <= 0) continue
+    doneTasks += Math.min(info.total, Math.max(0, info.done))
+    totalTasks += info.total
+  }
+  return { doneTasks, totalTasks }
+}
+
 /**
- * Progress of a goal: the mean of its key results, or 1 once the goal is achieved.
- * @param goal - goal fields.
- * @returns a fraction in 0..1; 0 while there is no key result.
+ * Compute honest, real-time goal progress from key results and active linked-project tasks.
+ * @param goal - goal fields including state, key results, and optional linked project ids.
+ * @param projects - optional lookup of active task counts per linked project.
+ * @returns progress fraction in 0..1 along with the contributing source and counts.
  */
-export function goalFraction(goal: Pick<GoalFields, 'krs' | 'state'>): number {
-  if (goal.state === 'achieved') return 1
-  if (goal.krs.length === 0) return 0
-  return goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr), 0) / goal.krs.length
+export function goalProgress(
+  goal: Pick<GoalFields, 'krs' | 'state'> & { readonly projects?: readonly string[] | undefined },
+  projects?: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts>,
+): GoalProgressSummary {
+  const { doneTasks, totalTasks } = sumLinkedProjectTasks(goal.projects, projects)
+  const krCount = goal.krs.length
+  if (goal.state === 'achieved') {
+    return { fraction: 1, source: 'achieved', krCount, doneTasks, totalTasks }
+  }
+  if (krCount === 0) {
+    if (totalTasks > 0) {
+      return {
+        fraction: Math.min(1, Math.max(0, doneTasks / totalTasks)),
+        source: 'projects',
+        krCount: 0,
+        doneTasks,
+        totalTasks,
+      }
+    }
+    return { fraction: 0, source: 'none', krCount: 0, doneTasks: 0, totalTasks: 0 }
+  }
+  const krSum = goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr), 0)
+  const hasAutoKr = goal.krs.some(kr => kr.auto === true)
+  if (totalTasks > 0 && !hasAutoKr) {
+    const projectFraction = Math.min(1, Math.max(0, doneTasks / totalTasks))
+    return {
+      fraction: (krSum + projectFraction) / (krCount + 1),
+      source: 'combined',
+      krCount,
+      doneTasks,
+      totalTasks,
+    }
+  }
+  return {
+    fraction: krSum / krCount,
+    source: 'krs',
+    krCount,
+    doneTasks,
+    totalTasks,
+  }
+}
+
+/**
+ * Progress of a goal: achieved goals are 1, otherwise computed from key results and active linked-project tasks.
+ * @param goal - goal fields.
+ * @param projects - optional lookup of active task counts per linked project.
+ * @returns a fraction in 0..1; 0 while there are neither key results nor linked active tasks.
+ */
+export function goalFraction(
+  goal: Pick<GoalFields, 'krs' | 'state'> & { readonly projects?: readonly string[] | undefined },
+  projects?: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts>,
+): number {
+  return goalProgress(goal, projects).fraction
 }
 
 /**

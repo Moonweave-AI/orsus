@@ -14,12 +14,13 @@ import type {
 import {
   EntityEmbedShell,
   EntityHoverFrame,
+  EntityRichText,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GoalFields, GoalKeyResultEntity } from '../goals/entity.ts'
-import type { GoalCardHealth, GoalsTranslate } from '../goals/model.ts'
-import { fmtNumber, goalFraction, goalHealth, isLive, keyResultFraction } from '../goals/model.ts'
+import type { GoalCardHealth, GoalProjectTaskCounts, GoalsTranslate } from '../goals/model.ts'
+import { fmtNumber, goalFraction, goalHealth, isLive, keyResultFraction, normalizeKeyResultDisplay } from '../goals/model.ts'
 import css from './entity-adapter.module.css'
 
 /** One goal record with its id. */
@@ -88,20 +89,53 @@ function isGoalEntity(value: unknown): value is GoalEntity {
     && Array.isArray(rec['krs'])
 }
 
+function projectTaskCountsOf(state: WorkspaceState): ReadonlyMap<string, GoalProjectTaskCounts> {
+  const kinds = state.kinds as Readonly<
+    Record<string, { readonly status?: string; readonly items?: readonly Record<string, unknown>[] } | undefined>
+  >
+  const projects = kinds['project']?.items ?? []
+  if (projects.length === 0) return new Map()
+  const taskView = kinds['task']
+  const tasksReady = taskView !== undefined && (taskView.status === 'ready' || (taskView.items?.length ?? 0) > 0)
+  const activeTasks = (taskView?.items ?? []).filter((task) => {
+    if (task['trashed'] === true || task['archived'] === true) return false
+    const status = task['status']
+    return status !== 'canceled' && status !== 'cancelled'
+  })
+  const counts = new Map<string, GoalProjectTaskCounts>()
+  for (const row of projects) {
+    const id = row['id']
+    if (typeof id !== 'string' || row['status'] === 'trashed') continue
+    if (tasksReady) {
+      const owned = activeTasks.filter(task => task['project'] === id)
+      counts.set(id, { id, done: owned.filter(task => task['status'] === 'done').length, total: owned.length })
+    } else {
+      const total = typeof row['taskCount'] === 'number' ? row['taskCount'] : 0
+      const done = typeof row['doneTaskCount'] === 'number' ? row['doneTaskCount'] : 0
+      counts.set(id, { id, done, total })
+    }
+  }
+  return counts
+}
+
 function GoalCardBody({
   goal,
   t,
   maxKrs,
   showValues,
+  interactive,
+  projectCounts,
 }: {
   readonly goal: GoalEntity
   readonly t: GoalsTranslate
   readonly maxKrs: number
   readonly showValues: boolean
+  readonly interactive: boolean
+  readonly projectCounts?: ReadonlyMap<string, GoalProjectTaskCounts> | undefined
 }): ReactNode {
   const health = goalHealth(goal)
   const tone = healthToTone(health)
-  const percent = Math.round(goalFraction(goal) * 100)
+  const percent = Math.round(goalFraction(goal, projectCounts) * 100)
   const pctLabel = t('progress', { percent })
   const desc = goal.desc?.trim()
   const visibleKrs = goal.krs.slice(0, maxKrs)
@@ -109,7 +143,9 @@ function GoalCardBody({
 
   return (
     <div className={css.body}>
-      {desc !== undefined && desc !== '' && <p className={css.desc}>{desc}</p>}
+      {desc !== undefined && desc !== '' && (
+        <p className={css.desc}><EntityRichText text={desc} interactive={interactive} /></p>
+      )}
       <div className={css.summaryRow}>
         <span className={toneBadgeClass(tone)}>{t(`health.${health}`)}</span>
         <span className={css.track} aria-hidden="true">
@@ -123,10 +159,11 @@ function GoalCardBody({
         <div className={css.krList}>
           {visibleKrs.map((kr: GoalKeyResultEntity) => {
             const krPct = Math.round(keyResultFraction(kr) * 100)
-            const metric = `${fmtNumber(kr.current)}/${fmtNumber(kr.target)}${kr.unit}`
+            const display = normalizeKeyResultDisplay(kr)
+            const metric = `${fmtNumber(display.current)}/${fmtNumber(display.target)}${display.unit}`
             return (
               <div key={kr.id} className={css.krRow}>
-                <span className={css.krName}>{kr.name}</span>
+                <span className={css.krName}><EntityRichText text={kr.name} interactive={interactive} /></span>
                 <span className={css.krTrack} aria-hidden="true">
                   <span className={toneFillClass(tone)} style={{ width: `${krPct}%` }} />
                 </span>
@@ -147,11 +184,13 @@ function GoalCardBody({
 }
 
 function buildGoalSnapshot(store: WorkspaceStore, goal: GoalEntity, t: GoalsTranslate): EntitySnapshot {
+  const state = store.getSnapshot()
+  const projectCounts = projectTaskCountsOf(state)
   const health = goalHealth(goal)
   const tone = healthToTone(health)
-  const percent = Math.round(goalFraction(goal) * 100)
+  const percent = Math.round(goalFraction(goal, projectCounts) * 100)
   const badge = t('progress', { percent })
-  const ownerName = ownerNameOf(store.getSnapshot(), goal.owner) ?? t('owner.none')
+  const ownerName = ownerNameOf(state, goal.owner) ?? t('owner.none')
   const subtitleParts = [
     goal.archived === true ? t('group.archived') : undefined,
     t(`health.${health}`),
@@ -199,6 +238,7 @@ export function registerGoalEntityAdapter(
       const view = readGoalView()
       if (view === undefined) return []
       const state = store.getSnapshot()
+      const projectCounts = projectTaskCountsOf(state)
       const out: EntitySearchCandidate[] = []
       for (const goal of view.items) {
         if (!isLive(goal)) continue
@@ -206,7 +246,7 @@ export function registerGoalEntityAdapter(
         const krNames = goal.krs.map(kr => kr.name)
         if (!matchesQuery(query, [goal.title, goal.desc, ownerName, goal.id, ...krNames])) continue
         const health = goalHealth(goal)
-        const percent = Math.round(goalFraction(goal) * 100)
+        const percent = Math.round(goalFraction(goal, projectCounts) * 100)
         out.push({
           kind: 'goal',
           id: goal.id,
@@ -224,6 +264,7 @@ export function registerGoalEntityAdapter(
     },
     renderHover: ({ snapshot }: EntityRenderProps): ReactNode => {
       if (snapshot.status !== 'ready' || !isGoalEntity(snapshot.data)) return undefined
+      const projectCounts = projectTaskCountsOf(store.getSnapshot())
       return (
         <EntityHoverFrame
           kind="goal"
@@ -233,12 +274,20 @@ export function registerGoalEntityAdapter(
           statusTone={snapshot.statusTone}
           footer={<span>{t('hint.open')}</span>}
         >
-          <GoalCardBody goal={snapshot.data} t={t} maxKrs={HOVER_KR_LIMIT} showValues={false} />
+          <GoalCardBody
+            goal={snapshot.data}
+            t={t}
+            maxKrs={HOVER_KR_LIMIT}
+            showValues={false}
+            interactive={false}
+            projectCounts={projectCounts}
+          />
         </EntityHoverFrame>
       )
     },
     renderEmbed: ({ snapshot, open }: EntityRenderProps): ReactNode => {
       if (snapshot.status !== 'ready' || !isGoalEntity(snapshot.data)) return undefined
+      const projectCounts = projectTaskCountsOf(store.getSnapshot())
       return (
         <EntityEmbedShell
           kind="goal"
@@ -251,7 +300,7 @@ export function registerGoalEntityAdapter(
             open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
           }}
         >
-          <GoalCardBody goal={snapshot.data} t={t} maxKrs={EMBED_KR_LIMIT} showValues />
+          <GoalCardBody goal={snapshot.data} t={t} maxKrs={EMBED_KR_LIMIT} showValues interactive projectCounts={projectCounts} />
         </EntityEmbedShell>
       )
     },

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import { hasOpenTurn, setApprovalPolicy, type ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { SessionSeq, type Session } from '@moonweaveai/orsus-session'
 import { InboxItemId, argumentsHashOf } from '@moonweaveai/orsus-experimental-human-inbox'
@@ -17,11 +17,13 @@ import {
   type ToolExecution,
 } from '@moonweaveai/orsus-tools'
 import { isStage2ActionClass, stage2ClassOf, type Stage2ActionClass } from './action-classes.ts'
-import { isInternetToolCall, isRiskyShellCommand, isWithinRoots } from './classifier.ts'
 import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'
 import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
+import type {
+  ContextualRiskReviewer, LocalizedRiskReason, PermissionMode, RiskPolicyDecision,
+} from './risk-policy.ts'
 import type { AutonomyServiceImpl } from './service.ts'
 import type {
   ActionClass, ActionClassification, AutonomyActionClass, AutonomyActionRecord, AutonomyActivation, AutonomyApprovalDecision,
@@ -240,72 +242,28 @@ function keepsDefaultClassLevel(
   return definition !== undefined && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
 }
 
-/** Unified 3-mode permission stance shared across Work Sessions and Resident sessions. */
-type PermissionMode = 'ask' | 'auto' | 'full'
-
-/** Category explaining why an in-flight approval prompt is requested. */
-type PromptReasonKind = 'external-file' | 'internet' | 'risky-shell' | 'risky-action'
-
-const ORDINARY_FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
-const ORDINARY_SHELL_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
-
-function stringArgOf(input: unknown, key: string): string | undefined {
-  if (typeof input !== 'object' || input === null) return undefined
-  const value = (input as Readonly<Record<string, unknown>>)[key]
-  return typeof value === 'string' ? value : undefined
-}
-
-/** Check whether an ordinary-session file or shell call targets a path outside the workspace roots. */
-function ordinaryExternalEditOf(exec: ToolExecution, roots: readonly string[]): string | undefined {
-  if (ORDINARY_FILE_WRITE_TOOLS.has(exec.name)) {
-    const path = stringArgOf(exec.arguments, 'file_path')
-    if (path === undefined) return 'Write target path is missing'
-    if (!isWithinRoots(roots, path)) return `Write target '${path}' is outside the workspace`
-    return undefined
-  }
-  if (exec.name === 'str_replace_editor') {
-    const command = stringArgOf(exec.arguments, 'command')
-    if (command === 'view') return undefined
-    const path = stringArgOf(exec.arguments, 'path')
-    if (path === undefined) return 'Write target path is missing'
-    if (!isWithinRoots(roots, path)) return `Write target '${path}' is outside the workspace`
-    return undefined
-  }
-  if (ORDINARY_SHELL_TOOLS.has(exec.name)) {
-    const workdir = stringArgOf(exec.arguments, 'workdir')
-    if (workdir !== undefined && !isWithinRoots(roots, workdir)) {
-      return `Shell working directory '${workdir}' is outside the workspace`
+/** Structural seam for optional `ctx.autoReview` mounted by `@moonweaveai/orsus-experimental-auto-review`. */
+interface OptionalAutoReviewFace {
+  reviewContextualAction?(request: {
+    readonly agent: Agent
+    readonly exec: ToolExecution
+    readonly riskHint?: {
+      readonly tier?: number
+      readonly impactScope?: string
+      readonly reason?: string
     }
-  }
-  return undefined
+    readonly signal?: AbortSignal
+  }): Promise<{
+    readonly decision: 'allow' | 'ask' | 'uncertain'
+    readonly risk: 'low' | 'medium' | 'high'
+    readonly reason?: string
+  }>
 }
 
-/** Build localized approval copy for a 3-mode prompt without internal level or draft jargon. */
-function promptCopyOf(
-  kind: PromptReasonKind,
-  toolName: string,
-  actorName?: string,
-): { readonly reason: string; readonly displayReason: { readonly en: string; readonly zh: string; readonly 'zh-CN': string } } {
-  const prefixEn = actorName === undefined ? '' : `${actorName}: `
-  const prefixZh = actorName === undefined ? '' : `${actorName} `
-  if (kind === 'external-file') {
-    const zh = `${prefixZh}请求批准编辑工作区外部文件（${toolName}）。`
-    const en = `${prefixEn}Approval needed to edit files outside the workspace (${toolName}).`
-    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
-  }
-  if (kind === 'internet') {
-    const zh = `${prefixZh}请求批准使用互联网（${toolName}）。`
-    const en = `${prefixEn}Approval needed to use the internet (${toolName}).`
-    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
-  }
-  if (kind === 'risky-shell') {
-    const zh = `${prefixZh}检测到风险命令，请求批准执行（${toolName}）。`
-    const en = `${prefixEn}Risky command detected; approval needed to run (${toolName}).`
-    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
-  }
-  const zh = `${prefixZh}检测到风险操作，请求批准执行「${toolName}」。`
-  const en = `${prefixEn}Risky action detected; approval needed to run '${toolName}'.`
-  return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
+/** Format an approval prompt reason that preserves the canonical "approval needed" phrase alongside the risk detail. */
+function escalationReasonOf(toolName: string, decision: RiskPolicyDecision, actorName?: string): string {
+  const prefix = actorName === undefined ? '' : `${actorName}: `
+  return `${prefix}approval needed to run '${toolName}' (${decision.impactScope}) — ${decision.reason}`
 }
 
 /**
@@ -322,6 +280,57 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
   const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
   const activeWaits = config.activeWaits ?? new Set<string>()
+
+  /** Resolve the active contextual reviewer: explicitly registered on `ctx.autonomy`, else mounted `ctx.autoReview`. */
+  function contextualReviewerOf(): ContextualRiskReviewer | undefined {
+    const registered = service.contextualReviewer()
+    if (registered !== undefined) return registered
+    const autoReview = (ctx as { get?: (key: string) => OptionalAutoReviewFace | undefined }).get?.('autoReview')
+    if (autoReview?.reviewContextualAction === undefined) return undefined
+    const reviewFn = autoReview.reviewContextualAction.bind(autoReview)
+    return {
+      async review(request) {
+        const result = await reviewFn({
+          agent: request.agent,
+          exec: request.exec,
+          riskHint: {
+            tier: request.assessment.tier,
+            impactScope: request.assessment.impactScope,
+            reason: request.assessment.reason,
+          },
+          signal: request.signal,
+        })
+        if (result.decision === 'allow') {
+          return {
+            decision: 'allow',
+            risk: result.risk === 'low' ? 'low' : 'medium',
+            ...(result.reason === undefined ? {} : { reason: result.reason }),
+          }
+        }
+        return {
+          decision: result.decision,
+          risk: result.risk,
+          reason: result.reason ?? 'Contextual auto-review requested human confirmation.',
+        }
+      },
+    }
+  }
+
+  /** Record an elevated Tier 2 smart auto-approval in the Session audit trail when an open turn exists. */
+  function recordAutoApproval(agent: Agent, exec: ToolExecution, decision: RiskPolicyDecision): void {
+    const approval = ctx.get('approval')
+    if (approval === undefined || !hasOpenTurn(agent.session)) return
+    try {
+      approval.record(agent, {
+        toolName: exec.name,
+        callId: exec.callId,
+        reason: `[tier ${decision.assessment.tier} / ${decision.rule}] ${decision.reason}`,
+        origin: { source: decision.source === 'auto-review' ? 'auto-review' : 'auto-policy' },
+      })
+    } catch (_error: unknown) {
+      // Structured in-memory and event audit already captured this auto-approval; log write is best-effort.
+    }
+  }
 
   /** Whether a charter's autonomy matrix represents Full access (current or legacy full vector). */
   function isFullAutonomy(autonomy: Charter['autonomy']): boolean {
@@ -503,15 +512,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return ctx.get('approval') !== undefined && ctx.get('approval')?.effectivePolicy(session) !== 'never'
   }
 
-  /** Build localized presentation copy naming the resident, tool, and prompt reason without level/draft jargon. */
-  function displayReasonOf(
-    actorName: string,
-    toolName: string,
-    promptKind: PromptReasonKind,
-  ): { readonly en: string; readonly zh: string; readonly 'zh-CN': string } {
-    return promptCopyOf(promptKind, toolName, actorName).displayReason
-  }
-
   /** Store what the human's decision scope asks for, after the call itself was approved. */
   async function applyDecisionScope(
     decision: AutonomyApprovalDecision, exec: ToolExecution, agent: Agent, resident: ResidentId, access: Access, grant: Grant,
@@ -637,7 +637,15 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
     resident: ResidentId, grant: Grant, actionClass: AutonomyActionClass, pluginEscalation: PluginEscalation | undefined,
-    promptKind: PromptReasonKind, sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
+    riskMeta: {
+      readonly displayReason: LocalizedRiskReason
+      readonly riskLevel: ApprovalRiskLevel
+      readonly riskReason: string
+      readonly impactScope: string
+      readonly tier: number
+      readonly patternKey?: string | undefined
+    },
+    sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
   ): Promise<PreToolDecision | undefined> {
     // A sink decision is made on this call's own arguments, and an untrusted L1 escalation does not reuse non-draft allowances.
     const covered = sinkAsk === undefined && !(levelEscalated && untrusted)
@@ -681,8 +689,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         toolName: exec.name,
         callId: exec.callId,
         reason,
-        displayReason: sinkAsk?.displayReason ?? displayReasonOf(actorName, exec.name, promptKind),
+        displayReason: sinkAsk?.displayReason ?? riskMeta.displayReason,
         actorName,
+        riskLevel: riskMeta.riskLevel,
+        riskReason: riskMeta.riskReason,
+        impactScope: riskMeta.impactScope,
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
         ...(sinkAsk === undefined ? { capability: exec.name } : { freshApproval: true }),
@@ -707,6 +718,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           if (decision !== undefined && sinkAsk === undefined) {
             const charterClass = service.actionClassPolicy(actionClass).charterClass
             await applyDecisionScope(decision, exec, agent, resident, access, grant, charterClass, pluginEscalation)
+            if ((decision.scope === 'session' || decision.scope === 'always') && riskMeta.tier === 2 && riskMeta.patternKey !== undefined) {
+              service.rememberSessionPattern(agent.id, riskMeta.patternKey)
+            }
           }
           return undefined
         }
@@ -728,7 +742,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
   }
 
-  /** Enforce the unified 3-mode rules for ordinary (non-resident) Work Sessions when `permissionPresets` is mounted. */
+  /** Enforce the unified 3-mode 4-tier smart policy for ordinary (non-resident) Work Sessions when `permissionPresets` is mounted. */
   async function gateOrdinarySession(
     exec: ToolExecution,
     agent: Agent,
@@ -753,35 +767,92 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${stage2}) is never done by an agent; the owner completes it.`)
     }
 
+    const approvalService = ctx.get('approval')
     const mode: PermissionMode = presetModeOf(agent.session)
-      ?? (sandboxModeOf(agent.session) === 'danger-full-access' ? 'full' : sandboxModeOf(agent.session) === 'read-only' ? 'ask' : 'auto')
-    if (mode === 'full') return next()
+      ?? (sandboxModeOf(agent.session) === 'danger-full-access'
+        ? 'full'
+        : sandboxModeOf(agent.session) === 'read-only'
+          ? 'ask'
+          : approvalService?.effectivePolicy(agent.session) === 'auto'
+            ? 'auto'
+            : 'ask')
+
+    const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
+    if (agent.session.header.cwd !== undefined) roots.add(agent.session.header.cwd)
+    const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    const isMcp = definition?.mcpServer !== undefined || exec.name.startsWith('mcp__') || exec.name.startsWith('connector_')
+    const readOnlyUnattested = isMcp
+      && definition !== undefined
+      && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true })
+
+    const decision = await service.riskPolicy.evaluate({
+      sessionId: agent.id,
+      callId: exec.callId,
+      mode,
+      input: {
+        toolName: exec.name,
+        arguments: exec.arguments,
+        writeRoots: [...roots],
+        tool: definition,
+        actionClass: stage2,
+        stage2PolicyKind: stage2Policy?.kind,
+        isReadOnlyUnattested: readOnlyUnattested,
+        unattested: isMcp,
+      },
+      agent,
+      exec,
+      reviewer: mode === 'auto' ? contextualReviewerOf() : undefined,
+      signal: exec.signal,
+    })
+
+    if (decision.action === 'deny') {
+      return deny(
+        decision.rule.startsWith('safety-floor:')
+          ? 'AUTONOMY_SAFETY_FLOOR'
+          : decision.rule.startsWith('never-class:')
+            ? 'AUTONOMY_NEVER_CLASS'
+            : 'AUTONOMY_POLICY_DENIED',
+        decision.reason,
+      )
+    }
+
+    if (decision.action === 'allow') {
+      if (decision.assessment.tier === 2 && mode === 'auto') {
+        recordAutoApproval(agent, exec, decision)
+      }
+      return next()
+    }
 
     const downstream = await next()
     if (downstream.kind !== 'allow') return downstream
 
-    const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
-    if (agent.session.header.cwd !== undefined) roots.add(agent.session.header.cwd)
-    const externalEdit = ordinaryExternalEditOf(exec, [...roots])
-    const riskyShell = isRiskyShellCommand(shellCommand)
-    const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
-    const internet = isInternetToolCall(exec.name, exec.arguments, definition)
-    const unattestedExternalMutation = definition?.mcpServer !== undefined
-      && !isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true })
-    const riskyAction = riskyShell || stage2Policy?.kind === 'sensitive' || unattestedExternalMutation
-
-    const promptKind: PromptReasonKind | undefined = externalEdit !== undefined
-      ? 'external-file'
-      : riskyShell
-        ? 'risky-shell'
-        : riskyAction
-          ? 'risky-action'
-          : mode === 'ask' && internet
-            ? 'internet'
-            : undefined
-    if (promptKind === undefined) return downstream
-    const copy = promptCopyOf(promptKind, exec.name)
-    return { kind: 'ask', reason: copy.reason, displayReason: copy.displayReason }
+    const promptReason = escalationReasonOf(exec.name, decision)
+    if (approvalService !== undefined && hasOpenTurn(agent.session)) {
+      const outcome = await approvalService.request({
+        agent,
+        toolName: exec.name,
+        callId: exec.callId,
+        reason: promptReason,
+        displayReason: decision.displayReason,
+        riskLevel: decision.riskLevel,
+        riskReason: decision.reason,
+        impactScope: decision.impactScope,
+        capability: exec.name,
+        signal: exec.signal,
+      })
+      if (outcome === 'allowed-once') return { kind: 'allow' }
+      if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
+      const policyRejected = outcome === 'rejected' && approvalService.effectivePolicy(agent.session) === 'never'
+      const refusal = {
+        rejected: policyRejected
+          ? `approval policy "never" rejected tool "${exec.name}" without prompting (${promptReason})`
+          : `the user rejected tool "${exec.name}"`,
+        cancelled: `approval for tool "${exec.name}" was cancelled`,
+        unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
+      }
+      return { kind: 'deny', reason: refusal[outcome] }
+    }
+    return { kind: 'ask', reason: promptReason, displayReason: decision.displayReason }
   }
 
   const disposeGate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
@@ -870,8 +941,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const unattended = isUnattendedActivation(agent.session, evaluation.residentId)
     const stage2Workspace = ctx.get('workspaceDomain' as string) !== undefined
     const approvalService = ctx.get('approval')
-    if (!unattended && stage2Workspace && approvalService?.effectivePolicy(agent.session) === 'never') {
-      setApprovalPolicy(agent.session, 'ask')
+    if (mode !== 'full' && !unattended && stage2Workspace && approvalService?.effectivePolicy(agent.session) === 'never') {
+      setApprovalPolicy(agent.session, mode === 'auto' ? 'auto' : 'ask')
     }
     const interactive = canPromptOnDemand(agent.session)
     let scopeApprovalReason: string | undefined
@@ -960,29 +1031,84 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
     const access = attested ?? unattestedAccessOf(exec.name, definition as Readonly<ToolDefinition>, readOnlyUnattested)
     const fullBypass = mode === 'full' && exec.origin !== 'mcp-app'
-    const riskyShell = isRiskyShellCommand(shellCommand)
-    const internetCall = isInternetToolCall(exec.name, exec.arguments, definition)
     const isFallbackRead = unattested && readOnlyUnattested && classification.kind === 'class' && classification.fallback === true
-    const explicitExternalSend = classification.actionClass === 'external-send'
-      && !(classification.kind === 'class' && classification.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, classification))
-    const riskyByClass = riskyShell
-      || classification.actionClass === 'merge-deploy'
-      || classification.actionClass === 'spend'
-      || sensitiveClass !== undefined
-      || explicitExternalSend
     const unattestedMutation = unattested && !readOnlyUnattested
+    const actorName = ctx.residents.get(evaluation.residentId)?.name ?? evaluation.residentId
+
+    const riskDecision = await service.riskPolicy.evaluate({
+      sessionId: agent.id,
+      residentId: evaluation.residentId,
+      callId: exec.callId,
+      mode,
+      actorName,
+      input: {
+        toolName: exec.name,
+        arguments: exec.arguments,
+        writeRoots: service.writeRootsOf(agent, charter),
+        tool: definition,
+        actionClass: classification.actionClass,
+        actionClassFallback: classification.kind === 'class' && classification.fallback === true,
+        stage2PolicyKind: sensitiveClass === undefined ? undefined : 'sensitive',
+        scopeViolationReason: scopeApprovalReason,
+        effect: attested?.effect,
+        isReadOnlyUnattested: readOnlyUnattested,
+        unattested,
+      },
+      agent,
+      exec,
+      reviewer: mode === 'auto' && ownAsk === undefined && !levelEscalated ? contextualReviewerOf() : undefined,
+      signal: exec.signal,
+    })
+    if (riskDecision.action === 'deny') {
+      return deny(
+        riskDecision.rule.startsWith('safety-floor:')
+          ? 'AUTONOMY_SAFETY_FLOOR'
+          : riskDecision.rule.startsWith('never-class:')
+            ? 'AUTONOMY_NEVER_CLASS'
+            : 'AUTONOMY_POLICY_DENIED',
+        riskDecision.reason,
+      )
+    }
+
+    const autoApprovedTier2 = !fullBypass
+      && mode === 'auto'
+      && riskDecision.action === 'allow'
+      && riskDecision.assessment.tier === 2
+      && (riskDecision.source === 'auto-review'
+        || riskDecision.rule.startsWith('session-remembered:')
+        || riskDecision.rule.startsWith('static-allow:'))
+
+    const tier0LocalRead = !unattested
+      && riskDecision.action === 'allow'
+      && riskDecision.assessment.tier === 0
+      && !riskDecision.assessment.usesInternet
+      && charter.autonomy.read >= 4
+      && evaluation.dutyLevel === undefined
+      && evaluation.taskLevel === undefined
+      && evaluation.capLevel === undefined
+
+    const askNeedsRiskPrompt = !tier0LocalRead
+      && (riskDecision.assessment.tier > 0 || riskDecision.assessment.usesInternet || (!isFallbackRead && level === 2))
     const askByMode = fullBypass
       ? false
-      : mode === 'ask'
-        ? (scopeApprovalReason !== undefined || internetCall || riskyByClass || unattestedMutation || (!isFallbackRead && level === 2))
-        : (scopeApprovalReason !== undefined || riskyByClass || unattestedMutation || (!isFallbackRead && level === 2))
+      : autoApprovedTier2
+        ? false
+        : riskDecision.action === 'ask'
+          ? true
+          : mode === 'ask'
+            ? (scopeApprovalReason !== undefined || askNeedsRiskPrompt)
+            : (scopeApprovalReason !== undefined || unattestedMutation || (!isFallbackRead && level === 2))
+
     const approve = !byApprovedContinuation && (ownAsk !== undefined || (preCovered
       ? false
       : fullBypass
         ? false
         : (levelEscalated || askByMode)))
     const report = !preCovered && level === 3 && !fullBypass && (!stage2Workspace || unattended) && (mode !== 'ask' || service.inbox() !== undefined)
-    if (!approve && !report && !unattested && !fullBypass && !preCovered) return next()
+    if (autoApprovedTier2 && !approve) {
+      recordAutoApproval(agent, exec, riskDecision)
+    }
+    if (!approve && !report && !unattested && !fullBypass && !preCovered && !autoApprovedTier2 && !tier0LocalRead) return next()
     if (report && service.inbox() === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
     }
@@ -994,18 +1120,19 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const refusal = await refusalBeforeAsk(argumentsJson, where)
       if (refusal !== undefined) return refusal
       const sinkAsk = sinkAskNow()
-      const promptKind: PromptReasonKind = scopeApprovalReason !== undefined
-        ? 'external-file'
-        : riskyShell
-          ? 'risky-shell'
-          : (mode === 'ask' && internetCall && !riskyByClass)
-            ? 'internet'
-            : 'risky-action'
-      const actorName = ctx.residents.get(evaluation.residentId)?.name ?? evaluation.residentId
-      const reason = sinkAsk?.reason ?? promptCopyOf(promptKind, exec.name, actorName).reason
+      const reason = sinkAsk?.reason ?? escalationReasonOf(exec.name, riskDecision, actorName)
       const refused = await requestApproval(
         exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass,
-        pluginEscalation, promptKind, sinkAsk, evaluation.untrusted, levelEscalated)
+        pluginEscalation,
+        {
+          displayReason: riskDecision.displayReason,
+          riskLevel: riskDecision.riskLevel,
+          riskReason: riskDecision.reason,
+          impactScope: riskDecision.impactScope,
+          tier: riskDecision.assessment.tier,
+          patternKey: riskDecision.assessment.patternKey,
+        },
+        sinkAsk, evaluation.untrusted, levelEscalated)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }
@@ -1017,7 +1144,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       execute: definition?.execute,
       call,
       report,
-      approved: approve || preCovered,
+      approved: approve || preCovered || autoApprovedTier2 || tier0LocalRead,
       pluginEscalation,
       levelEscalated: levelEscalated || preCovered,
       consumed: false,

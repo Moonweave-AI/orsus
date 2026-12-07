@@ -9,6 +9,8 @@ const KEYLEN = 32
 const DUMMY_SALT = Buffer.alloc(16, 7)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const DIRECTORY_KEY = credentialKey('orsus-account-platform', 'identity')
+/** Non-UUID sentinel tagging sessions created while signed out so they never cross into a later sign-in. */
+const PRE_LOGIN_SESSION_OWNER = 'pre-login'
 
 const providerLink = z.string().min(1).optional()
 const userRecord = z.object({
@@ -281,7 +283,9 @@ export class AccountDirectory {
   }
 
   /**
-   * Sessions the active person may see. The first signed-in person owns sessions that have no owner yet.
+   * Sessions the active person may see. The first signed-in person adopts
+   * unowned legacy user sessions created before ownership tracking, excluding
+   * pre-login stubs and unowned internal `resident-*` sessions.
    * @param ids - session ids being listed.
    * @returns the ids that belong to the active person. An unused directory shows every id. After any person exists, signing out shows none.
    */
@@ -294,21 +298,26 @@ export class AccountDirectory {
       const visible = new Set<string>()
       for (const id of ids) {
         const owner = owners[id]
-        if (owner === active || (owner === undefined && directory.legacyOwnerId === active)) visible.add(id)
+        if (owner === active || (owner === undefined && directory.legacyOwnerId === active && !id.startsWith('resident-'))) {
+          visible.add(id)
+        }
       }
       return visible
     })
   }
 
   /**
-   * Remember that the active person created a session.
+   * Remember who created a session. Sessions created while signed out are tagged
+   * with a pre-login sentinel so they do not leak across a subsequent sign-in.
    * @param id - new session id.
    */
   async noteSession(id: string): Promise<void> {
-    const directory = await this.read()
-    if (directory.activeUserId === null) return
     await this.update((current) => {
-      if (current.activeUserId === null) return undefined
+      if (current.activeUserId === null) {
+        if (current.owners?.[id] !== undefined) return undefined
+        current.owners = { ...current.owners, [id]: PRE_LOGIN_SESSION_OWNER }
+        return undefined
+      }
       current.owners = { ...current.owners, [id]: current.activeUserId }
       return undefined
     })

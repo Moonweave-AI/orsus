@@ -33,13 +33,16 @@ export function ApprovalRequestId(id: string): ApprovalRequestId {
 export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
 /** Every {@link ApprovalDecisionSource}, for validation of untrusted source strings. */
-export const APPROVAL_DECISION_SOURCES = ['inbox', 'allowance', 'autonomy-level', 'policy'] as const
+export const APPROVAL_DECISION_SOURCES = ['inbox', 'allowance', 'autonomy-level', 'policy', 'auto-policy', 'auto-review'] as const
 
 /**
  * What produced an approval decision: a human deciding an inbox item, a stored allowance, the agent's autonomy
- * level, or the session approval policy.
+ * level, the session approval policy, the deterministic smart auto-approval policy, or contextual auto-review.
  */
 export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number]
+
+/** Risk severity level attached when smart auto-approval escalates an action for human confirmation. */
+export type ApprovalRiskLevel = 'low' | 'medium' | 'high' | 'critical'
 
 /** Who or what decided an approval; logged on `approval/decided` when the answerer reports it. */
 export interface ApprovalDecisionOrigin {
@@ -106,6 +109,12 @@ export interface PendingApprovalSnapshot {
   readonly capability?: string
   /** True when the call requires a fresh human decision of this exact call and cannot be unblocked by policy widening. */
   readonly freshApproval?: boolean
+  /** Structured risk severity explaining why smart auto-approval paused for confirmation. */
+  readonly riskLevel?: ApprovalRiskLevel
+  /** Concise human-readable explanation of the detected risk factor. */
+  readonly riskReason?: string
+  /** Impact scope label describing the affected surface (for example `workspace`, `protected-path`, or `external-send`). */
+  readonly impactScope?: string
 }
 
 /** Client-safe payload declared for the approval answerer waterfall. */
@@ -137,6 +146,12 @@ export interface ApprovalRequestEvent {
    * standing grant.
    */
   readonly freshApproval?: boolean
+  /** Structured risk severity explaining why smart auto-approval paused for confirmation; wire-ephemeral. */
+  readonly riskLevel?: ApprovalRiskLevel
+  /** Concise human-readable explanation of the detected risk factor; wire-ephemeral. */
+  readonly riskReason?: string
+  /** Impact scope label describing the affected surface; wire-ephemeral. */
+  readonly impactScope?: string
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

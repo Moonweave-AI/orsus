@@ -40,7 +40,8 @@ export function placementOf(bindings: Context['environmentBindings'], agent: Age
   }
   if (binding.data.isolation === 'same-world') {
     throw new ComputerEnvironmentError(
-      'Computer use runs only inside an isolated environment; the Agent is bound to the Host environment.', 'COMPUTER_ENV_UNSUPPORTED',
+      'No Host computer-use provider is registered for this Host-bound Agent. Enable or build a Host CUA driver (for example `@moonweaveai/orsus-experimental-cua-macos` via `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native` on macOS), or bind the Agent to an isolated desktop container environment.',
+      'COMPUTER_ENV_UNSUPPORTED',
     )
   }
   return {

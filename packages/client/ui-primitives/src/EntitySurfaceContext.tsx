@@ -6,9 +6,10 @@
  * @module @moonweaveai/orsus-client-ui-primitives/EntitySurfaceContext
  */
 
-import { createContext, useContext } from 'react'
+import { createContext, Fragment, useContext } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
+import { scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
 import { ReferenceIconRegular, type ReferenceIconKind } from './ReferenceIcon.tsx'
 import css from './EntitySurface.module.css'
 
@@ -160,6 +161,9 @@ export interface EntityHoverFrameProps {
 export function EntityHoverFrame({
   kind, title, subtitle, badge, statusTone, children, footer,
 }: EntityHoverFrameProps): ReactNode {
+  const body = typeof children === 'string'
+    ? <EntityRichText text={children} interactive={false} />
+    : children
   return (
     <div className={css.hoverCard} data-entity-hover="" data-entity-kind={kind}>
       <div className={css.hoverHeader}>
@@ -172,10 +176,14 @@ export function EntityHoverFrame({
             <span className={css.hoverTitle}>{title}</span>
             {badge !== undefined && badge !== '' && <span className={css.metaBadge}>{badge}</span>}
           </div>
-          {subtitle !== undefined && subtitle !== '' && <div className={css.hoverSubtitle}>{subtitle}</div>}
+          {subtitle !== undefined && subtitle !== '' && (
+            <div className={css.hoverSubtitle}>
+              <EntityRichText text={subtitle} interactive={false} />
+            </div>
+          )}
         </div>
       </div>
-      {children !== undefined && <div className={css.hoverBody}>{children}</div>}
+      {body !== undefined && <div className={css.hoverBody}>{body}</div>}
       {footer !== undefined && <div className={css.hoverFooter}>{footer}</div>}
     </div>
   )
@@ -203,6 +211,9 @@ export interface EntityEmbedShellProps {
 export function EntityEmbedShell({
   kind, title, subtitle, badge, statusTone, deleted = false, className, actions, children, onOpen,
 }: EntityEmbedShellProps): ReactNode {
+  const body = typeof children === 'string'
+    ? <EntityRichText text={children} interactive={false} />
+    : children
   return (
     <div
       className={clsx(css.embedCard, deleted && css.embedDeleted, className)}
@@ -225,12 +236,16 @@ export function EntityEmbedShell({
               <span className={clsx(css.embedTitle, deleted && css.deletedLabel)}>{title}</span>
               {badge !== undefined && badge !== '' && <span className={css.metaBadge}>{badge}</span>}
             </span>
-            {subtitle !== undefined && subtitle !== '' && <span className={css.embedSubtitle}>{subtitle}</span>}
+            {subtitle !== undefined && subtitle !== '' && (
+              <span className={css.embedSubtitle}>
+                <EntityRichText text={subtitle} interactive={false} />
+              </span>
+            )}
           </span>
         </button>
         {actions !== undefined && <div className={css.embedActions}>{actions}</div>}
       </div>
-      {children !== undefined && <div className={css.embedBody}>{children}</div>}
+      {body !== undefined && <div className={css.embedBody}>{body}</div>}
     </div>
   )
 }
@@ -255,9 +270,69 @@ export function EntityChip(props: EntityChipProps): ReactNode {
       title={fallbackTitle}
       size={props.size}
       className={props.className}
-      onClick={host?.open !== undefined ? (e) => { host.open?.(props, e.metaKey || e.ctrlKey ? 'main' : 'peek') } : undefined}
+      onClick={props.interactive !== false && host?.open !== undefined ? (e) => { host.open?.(props, e.metaKey || e.ctrlKey ? 'main' : 'peek') } : undefined}
     />
   )
+}
+
+/** Props of {@link EntityRichText}. */
+export interface EntityRichTextProps {
+  /** Source text that may contain `[label](orsus://...)` links, bare `orsus://<kind>/<id>` URIs, wikilinks, or shorthand refs. */
+  readonly text: string
+  /** Whether rendered entity chips allow click navigation and hover previews (default `true`; pass `false` inside HoverCards). */
+  readonly interactive?: boolean | undefined
+  /** Chip size forwarded to {@link EntityChip} (default `'sm'`). */
+  readonly size?: 'sm' | 'md' | undefined
+  /** Whether to also match built-in shorthand prefixes such as `CAN-42` (default `true`). */
+  readonly includeShorthand?: boolean | undefined
+  /** Optional class name applied to a wrapping `<span>` when supplied. */
+  readonly className?: string | undefined
+}
+
+/**
+ * Render prose with embedded Orsus entity references converted into inline {@link EntityChip} pills.
+ * Preserves unmatched text verbatim and respects code spans and backslash escapes.
+ * @param props - source text, interactivity flag, chip size, shorthand toggle, and optional class name.
+ * @returns rendered text and entity chips.
+ */
+export function EntityRichText({
+  text,
+  interactive = true,
+  size = 'sm',
+  includeShorthand = true,
+  className,
+}: EntityRichTextProps): ReactNode {
+  if (text === '') return className === undefined ? null : <span className={className} />
+  const matches = scanEntityRefs(text, { includeShorthand })
+  if (matches.length === 0) {
+    return className === undefined ? text : <span className={className}>{text}</span>
+  }
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (let idx = 0; idx < matches.length; idx += 1) {
+    const match = matches[idx]
+    if (match === undefined) continue
+    if (match.start > cursor) {
+      parts.push(<Fragment key={`t-${idx}`}>{text.slice(cursor, match.start)}</Fragment>)
+    }
+    parts.push(
+      <EntityChip
+        key={`e-${idx}-${match.ref.kind}-${match.ref.id}`}
+        kind={match.ref.kind}
+        id={match.ref.id}
+        spaceId={match.ref.spaceId}
+        anchor={match.ref.anchor}
+        label={match.ref.label}
+        size={size}
+        interactive={interactive}
+      />,
+    )
+    cursor = match.end
+  }
+  if (cursor < text.length) {
+    parts.push(<Fragment key="t-end">{text.slice(cursor)}</Fragment>)
+  }
+  return className === undefined ? <>{parts}</> : <span className={className}>{parts}</span>
 }
 
 /**

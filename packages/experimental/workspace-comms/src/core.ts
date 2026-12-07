@@ -25,6 +25,7 @@ import type { FloorController } from './floor-controller.ts'
 import type { MissionScheduler } from './mission-scheduler.ts'
 import type { RevisionBook } from './revisions.ts'
 import type { workspaceCommsSpec } from './schema.ts'
+import type { SwarmHistoryService } from './swarm-history.ts'
 import type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity } from './types.ts'
 
 /** Deployment settings the kinds read. */
@@ -61,6 +62,8 @@ export interface CommsContext {
   readonly floorController?: FloorController | undefined
   /** Cybernetic blackboard mission scheduler, when mounted. */
   readonly missionScheduler?: MissionScheduler | undefined
+  /** Durable Space-partitioned Swarm history index, when mounted. */
+  readonly swarmHistory?: SwarmHistoryService | undefined
   /** Wait for an in-flight assistant message write on `sessionId` to commit to SpaceChat before advancing turns. */
   readonly awaitPendingReply?: (sessionId: string) => Promise<void> | undefined
   /** Sync Resident autonomy presets onto any open `chat:<channelId>` sessions before delivering a turn. */

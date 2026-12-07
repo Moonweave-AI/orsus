@@ -1,15 +1,18 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit, Agent badge, and @ mention autocomplete. */
+/** Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit, canonical PersonAvatar, `orsus://` EntityRichText rendering, and `@` mention autocomplete. */
 import { useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
-import { IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  EntityRichText, IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular,
+  QuietField, lab,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { ago, personOf } from './people.ts'
 import type { CommentAnchor, CommentEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { AgentAvatar, Avatar, Badge, Button, EmptyState, IconButton, Segmented } = lab
+const { Badge, Button, EmptyState, IconButton, PersonAvatar, Segmented } = lab
 
 /** Props of {@link CommentsPanel}. */
 export interface CommentsPanelProps {
@@ -24,7 +27,7 @@ export interface CommentsPanelProps {
   readonly report: (outcome: Outcome, done?: string) => void
 }
 
-/** One input row: text field, optional @ mention autocomplete, and send on Enter. */
+/** One input row: text field, optional `@` mention autocomplete inserting canonical `orsus://` links, and send on Enter. */
 function Composer({
   t,
   label,
@@ -60,11 +63,12 @@ function Composer({
               role="option"
               aria-selected={false}
               className={css.mentionItem}
-              onClick={() => { setText(prev => prev.replace(/@[^\s@]*$/, `@${person.name} `)) }}
+              onClick={() => {
+                const uriKind = person.kind === 'agent' ? 'agent' : 'person'
+                setText(prev => prev.replace(/@[^\s@]*$/, `[${person.name}](orsus://${uriKind}/${encodeURIComponent(person.id)}) `))
+              }}
             >
-              {person.kind === 'agent'
-                ? <AgentAvatar agentId={person.id} name={person.name} size={18} presence={false} />
-                : <Avatar kind="human" name={person.name} size={18} />}
+              <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} online={person.online} size={18} />
               <span className={css.grow}>{person.name}</span>
               {person.kind === 'agent' ? <Badge>{t('person.agent')}</Badge> : null}
             </button>
@@ -110,9 +114,7 @@ export function CommentsPanel({ t, lang, now, commands, docId, comments, people,
     const isEditing = editing?.id === comment.id
     return (
       <div key={comment.id} className={css.comment}>
-        {who.kind === 'agent'
-          ? <AgentAvatar agentId={who.id} name={who.name} size={24} presence={false} />
-          : <Avatar kind="human" name={who.name} size={24} />}
+        <PersonAvatar id={who.id} name={who.name} kind={who.kind} avatar={who.avatar} online={who.online} size={24} />
         <div className={css.commentBody}>
           <div className={css.commentHead}>
             <span className={css.name}>{who.name}</span>
@@ -138,7 +140,7 @@ export function CommentsPanel({ t, lang, now, commands, docId, comments, people,
               onBlur={() => { void commitEdit(comment, editing.value) }}
             />
           ) : (
-            <p className={css.commentText}>{comment.text}</p>
+            <p className={css.commentText}><EntityRichText text={comment.text} size="sm" /></p>
           )}
         </div>
       </div>
@@ -147,7 +149,9 @@ export function CommentsPanel({ t, lang, now, commands, docId, comments, people,
   const thread = (comment: CommentEntity): ReactNode => (
     <div key={comment.id} className={css.thread} data-resolved={comment.resolved === true || undefined}>
       {comment.anchor === undefined ? null : <blockquote className={css.quoteRef} data-detached={comment.detached === true || undefined}>
-        <span className={css.caption}>{comment.detached === true ? t('comments.detached', { quote: comment.anchor.quote }) : comment.anchor.quote}</span></blockquote>}
+        <span className={css.caption}>
+          <EntityRichText text={comment.detached === true ? t('comments.detached', { quote: comment.anchor.quote }) : comment.anchor.quote} size="sm" />
+        </span></blockquote>}
       {entry(comment, true)}
       {mine.filter(reply => reply.parent === comment.id).map(reply => entry(reply, false))}
       {comment.resolved === true ? null : <Composer t={t} label={t('comments.reply')} placeholder={t('comments.reply')} people={people} onSend={text => send(text, { parent: comment.id })} />}
@@ -177,7 +181,7 @@ export function CommentsPanel({ t, lang, now, commands, docId, comments, people,
           : shown.map(thread)}
       </div>
       <footer className={css.commentsFoot}>
-        {anchor === null ? null : <div className={css.quoteRef}><span className={css.caption}>{anchor.quote}</span>
+        {anchor === null ? null : <div className={css.quoteRef}><span className={css.caption}><EntityRichText text={anchor.quote} size="sm" /></span>
           <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('comments.clearAnchor')} onClick={() => { commands.setAnchor(null) }} /></div>}
         <Composer t={t} label={t('comments.add')} placeholder={anchor === null ? t('comments.mentionPlaceholder') : t('comments.addAnchored')} people={people}
           onSend={async (text) => {

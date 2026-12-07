@@ -8,14 +8,6 @@ import { PLOT, activityTotals, activityWeeks, axisTicks, axisTop, lifetimeStats,
 import dialogCss from './SignInDialog.module.css'
 import css from './ProfileHome.module.css'
 
-const LEVELS = [
-  'var(--dsw-alias-bg-skeleton)',
-  'var(--dsw-static-orsus-200)',
-  'var(--dsw-static-orsus-300)',
-  'var(--dsw-static-orsus-400)',
-  'var(--dsw-static-orsus-500)',
-  'var(--dsw-static-orsus-600)',
-]
 const WEEKS = 53
 const FRAME = 240
 type Heat = 'day' | 'week' | 'total'
@@ -228,7 +220,7 @@ function Heatmap({ days, tip, setTip, t, now }: {
     <div className={css.plot} onMouseLeave={() => { setTip(null) }}>
       <div className={css.grid}>
         {columns.map(column => <div key={column.time} className={css.column}>
-          {column.cells.map(cell => <button key={cell.time} type="button" className={css.cell} style={{ background: LEVELS[level(cell.value, max)] }}
+          {column.cells.map(cell => <button key={cell.time} type="button" className={css.cell} data-level={level(cell.value, max)}
             onMouseEnter={() => { show(cell) }}
             onFocus={() => { show(cell) }}
             onBlur={() => { setTip(null) }} />)}

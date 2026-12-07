@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntitySurfaceContext, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
@@ -141,6 +142,49 @@ describe('reading pane and item actions', () => {
     const again = setup([item('d', { kind: 'decision', category: 'project', task: undefined, project: 'p1', title: 'Project risk review' })], {}, 'd')
     fireEvent.click(screen.getByRole('button', { name: /No, hold off/ }))
     await waitFor(() => { expect(again.onAnswer).toHaveBeenCalledWith('d', { choice: 'rejected' }) })
+  })
+
+  it('renders orsus:// links in Reading body and consequence via EntityRichText and uses persisted PersonAvatar looks', () => {
+    lab.syncAgentLooks([{ id: 'atlas', avatar: 'crown:amber' }])
+    const opened: string[] = []
+    const richItem = item('rich', {
+      kind: 'info',
+      category: 'task',
+      title: 'Check linked deliverable',
+      consequence: 'Updates [Roadmap](orsus://page/p-10)',
+      body: 'Inspect [Deploy Checklist](orsus://task/t-77) before merging.',
+    })
+    render(
+      <EntitySurfaceContext.Provider
+        value={{
+          renderChip: () => null,
+          renderEmbed: () => null,
+          open: (ref) => { opened.push(`${ref.kind}:${ref.id}`) },
+        }}
+      >
+        <InboxPage
+          t={t}
+          status="ready"
+          items={[richItem]}
+          people={PEOPLE}
+          now={NOW}
+          selectedId="rich"
+          onSelect={vi.fn()}
+          onAllow={vi.fn(ok)}
+          onDeny={vi.fn(ok)}
+          onAnswer={vi.fn(ok)}
+          onRead={vi.fn(ok)}
+          onSnooze={vi.fn(ok)}
+          onDismiss={vi.fn(ok)}
+          onRestore={vi.fn(ok)}
+        />
+      </EntitySurfaceContext.Provider>,
+    )
+    expect(screen.getByText('Roadmap')).toBeTruthy()
+    expect(screen.getByText('Deploy Checklist')).toBeTruthy()
+    expect(screen.queryByText(/orsus:\/\//)).toBeNull()
+    fireEvent.click(screen.getByText('Deploy Checklist'))
+    expect(opened).toEqual(['task:t-77'])
   })
 
   it('marks domain updates done and restores them', async () => {

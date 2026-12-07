@@ -46,6 +46,54 @@ function frameToString(raw: RawData): string {
   return Buffer.from(raw).toString('utf8')
 }
 
+async function readHttpErrorDetail(response: Response): Promise<string> {
+  try {
+    const raw = (await response.text()).trim()
+    if (raw === '') return ''
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed === 'object' && parsed !== null) {
+        const record = parsed as { readonly error?: unknown; readonly code?: unknown; readonly detail?: unknown }
+        const errorText = typeof record.error === 'string' ? record.error.trim() : ''
+        const codeText = typeof record.code === 'string' ? record.code.trim() : ''
+        const detailText = typeof record.detail === 'string' ? record.detail.trim() : ''
+        if (errorText !== '' && detailText !== '' && !errorText.includes(detailText)) {
+          return `${errorText} (${detailText})`
+        }
+        if (errorText !== '') return errorText
+        if (codeText !== '' && detailText !== '') return `${codeText}: ${detailText}`
+        if (detailText !== '') return detailText
+        if (codeText !== '') return codeText
+      }
+    } catch (_notJson) {
+      // Non-JSON response body is reported as plain text below.
+    }
+    return raw.slice(0, 500)
+  } catch (_readFailed) {
+    // Unreadable error body leaves the HTTP status diagnostic intact.
+    return ''
+  }
+}
+
+const RECOVERABLE_CDP_PATTERNS: readonly RegExp[] = [
+  /CDP HTTP (?:502|503)\b/u,
+  /Browser CDP socket closed|Unexpected server response: 50[23]/iu,
+  /ECONNREFUSED|ECONNRESET|EPIPE|socket hang up|lost its connection/iu,
+  /WebSocket is not open|Target closed|Session closed|fetch failed/iu,
+]
+
+function isRecoverableCdpError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  if (
+    /BROWSER_ENV_(?:NOT_BOUND|UNSUPPORTED|POLICY|CLOSED|OWNER)/u.test(message)
+    || /CDP HTTP (?:401|403|404)\b/u.test(message)
+    || /Element not found|timed out|no answer within|aborted/iu.test(message)
+  ) {
+    return false
+  }
+  return RECOVERABLE_CDP_PATTERNS.some(pattern => pattern.test(message))
+}
+
 async function fetchVersionWsUrl(endpoint: BrowserEndpoint, signal: AbortSignal): Promise<{
   readonly wsUrl: string
   readonly headers: Record<string, string>
@@ -55,7 +103,12 @@ async function fetchVersionWsUrl(endpoint: BrowserEndpoint, signal: AbortSignal)
     ? {}
     : { authorization: `Bearer ${endpoint.bearerSecret}` }
   const response = await fetch(`${base}/json/version`, { headers, signal })
-  if (!response.ok) throw new Error(`CDP HTTP ${response.status} for ${base}/json/version`)
+  if (!response.ok) {
+    const detail = await readHttpErrorDetail(response)
+    throw new Error(detail === ''
+      ? `CDP HTTP ${response.status} for ${base}/json/version`
+      : `CDP HTTP ${response.status} for ${base}/json/version: ${detail}`)
+  }
   const body = await response.json() as { readonly webSocketDebuggerUrl?: unknown }
   if (typeof body.webSocketDebuggerUrl !== 'string' || body.webSocketDebuggerUrl === '') {
     throw new Error('Browser CDP endpoint did not return webSocketDebuggerUrl.')
@@ -124,38 +177,50 @@ async function withPageCdp<R>(
   fn: (pageCall: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>) => Promise<R>,
 ): Promise<R> {
   return await service.run(agent, signal, async (endpoint, runSignal) => {
-    const ws = await openBrowserCdpSocket(endpoint, runSignal)
-    let nextId = 1
-    const browserCall: CdpCallFn = (method, params = {}, sessionId) =>
-      sendCdpRequest(ws, nextId++, method, params, sessionId, runSignal)
-    try {
-      const targetsResult = await browserCall('Target.getTargets')
-      const targetInfos = Array.isArray(targetsResult['targetInfos'])
-        ? targetsResult['targetInfos'] as readonly { readonly targetId?: unknown; readonly type?: unknown }[]
-        : []
-      let targetId = targetInfos.find(
-        t => t.type === 'page' && typeof t.targetId === 'string' && t.targetId !== '',
-      )?.targetId as string | undefined
-      if (targetId === undefined) {
-        const created = await browserCall('Target.createTarget', { url: 'about:blank' })
-        if (typeof created['targetId'] === 'string' && created['targetId'] !== '') {
-          targetId = created['targetId']
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let ws: WebSocket | undefined
+      try {
+        ws = await openBrowserCdpSocket(endpoint, runSignal)
+        let nextId = 1
+        const activeWs = ws
+        const browserCall: CdpCallFn = (method, params = {}, sessionId) =>
+          sendCdpRequest(activeWs, nextId++, method, params, sessionId, runSignal)
+        const targetsResult = await browserCall('Target.getTargets')
+        const targetInfos = Array.isArray(targetsResult['targetInfos'])
+          ? targetsResult['targetInfos'] as readonly { readonly targetId?: unknown; readonly type?: unknown }[]
+          : []
+        let targetId = targetInfos.find(
+          t => t.type === 'page' && typeof t.targetId === 'string' && t.targetId !== '',
+        )?.targetId as string | undefined
+        if (targetId === undefined) {
+          const created = await browserCall('Target.createTarget', { url: 'about:blank' })
+          if (typeof created['targetId'] === 'string' && created['targetId'] !== '') {
+            targetId = created['targetId']
+          }
         }
+        if (targetId === undefined) throw new Error('No attachable browser page target found.')
+        const attached = await browserCall('Target.attachToTarget', { targetId, flatten: true })
+        const sessionId = typeof attached['sessionId'] === 'string' ? attached['sessionId'] : undefined
+        if (sessionId === undefined || sessionId === '') {
+          throw new Error('Failed to attach CDP session to browser page target.')
+        }
+        const pageCall = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
+          browserCall(method, params, sessionId)
+        await pageCall('Page.enable')
+        await pageCall('Runtime.enable')
+        return await fn(pageCall)
+      } catch (error) {
+        if (attempt === 0 && !runSignal.aborted && isRecoverableCdpError(error)) {
+          await endpoint.recover?.()
+          continue
+        }
+        throw error
+      } finally {
+        ws?.close()
       }
-      if (targetId === undefined) throw new Error('No attachable browser page target found.')
-      const attached = await browserCall('Target.attachToTarget', { targetId, flatten: true })
-      const sessionId = typeof attached['sessionId'] === 'string' ? attached['sessionId'] : undefined
-      if (sessionId === undefined || sessionId === '') {
-        throw new Error('Failed to attach CDP session to browser page target.')
-      }
-      const pageCall = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
-        browserCall(method, params, sessionId)
-      await pageCall('Page.enable')
-      await pageCall('Runtime.enable')
-      return await fn(pageCall)
-    } finally {
-      ws.close()
     }
+    /* v8 ignore next -- loop returns or throws within two attempts */
+    throw new Error('Browser CDP operation failed after recovery retry.')
   })
 }
 

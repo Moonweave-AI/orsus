@@ -332,7 +332,7 @@ export function registerRuns(
             if (task !== undefined && sessionId !== undefined) {
               const latestTask = ACCESS.task.get(domain, actor.spaceId, task.id)
               if (latestTask !== undefined && latestTask.spaceId === actor.spaceId) {
-                changes.put('task', ACCESS.task, latestTask, { ...latestTask, sessionId, rev: latestTask.rev + 1 })
+                changes.put('task', ACCESS.task, latestTask, { ...latestTask, sessionId, lastBy: actor.id, rev: latestTask.rev + 1 })
               }
             }
             const outcome = await changes.apply(entityOf(run))
@@ -394,7 +394,7 @@ export function registerRuns(
               const nextTask = patch.session === null
                 ? applyPatch(taskRow, { sessionId: null })
                 : { ...taskRow, sessionId: patch.session }
-              changes.put('task', ACCESS.task, taskRow, { ...nextTask, rev: taskRow.rev + 1 })
+              changes.put('task', ACCESS.task, taskRow, { ...nextTask, lastBy: actor.id, rev: taskRow.rev + 1 })
             }
             return changes.apply(entityOf(after))
           },

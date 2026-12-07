@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
-import type { AllowanceEntity, PersonEntity } from '../kinds.ts'
+import type { AllowanceEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import type { SessionTranslate } from '../session/translate.ts'
@@ -25,7 +25,7 @@ function KeyGlyph({ size = 14 }: { readonly size?: number }) {
 
 /** Enriched person shape carrying optional autonomy and plugin permissions projected by `workspace-people`. */
 interface EnrichedChannelPerson extends PersonEntity {
-  readonly autonomy?: UnifiedPermissionMode | undefined
+  readonly autonomy?: UnifiedPermissionMode | null | undefined
   readonly perms?: Readonly<Record<string, PluginAccessLevel>> | undefined
 }
 
@@ -37,19 +37,65 @@ export interface ChannelPermissionsMenuProps {
   readonly allowances: readonly AllowanceEntity[]
   /** Installed Customize plugins and connectors available to toggle. */
   readonly plugins: readonly SessionPluginItem[]
-  /** Workspace action runner (`setAutonomy`, `setAccess`, `grantCapability`, `revokeAllowance`). */
+  /** Workspace action runner (`setAutonomy`, `setAccess`, `grantAllowance`, `revokeAllowance`). */
   readonly act: ActFn
   /** Translator for the `comms-messages` namespace. */
   readonly t: MessagesT
   /** Translator for the `comms-session` namespace (passed directly to {@link GrantsPopover}). */
   readonly sessionT: SessionTranslate
+  /** Active Space default autonomy inherited when an agent has no individual override (`null`). */
+  readonly defaultAutonomy?: UnifiedPermissionMode | undefined
+  /** Active conversation id, used to derive a session scope for session-scoped allowances when no work session is open. */
+  readonly channelId?: string | undefined
+  /** Cached work sessions used to attach a session target to session-scoped allowances. */
+  readonly workSessions?: readonly SessionEntity[] | undefined
   /** Optional navigation callback to open Org & Agents permissions. */
   readonly onOpenAgentPermissions?: (() => void) | undefined
 }
 
-function readAutonomy(person: EnrichedChannelPerson | undefined): UnifiedPermissionMode {
+/**
+ * Build the workspace action name and payload for granting an agent capability allowance.
+ * Attaches the owning session identifier whenever `scope === 'session'`.
+ * @param agentId - target agent id.
+ * @param capability - capability or tool identifier.
+ * @param scope - allowance lifetime scope.
+ * @param session - resolved work session or channel session scope when `scope === 'session'`.
+ * @returns action name (`'grantAllowance'`) and payload.
+ */
+export function buildGrantAllowanceInput(
+  agentId: string,
+  capability: string,
+  scope: 'session' | 'hour' | 'once' | 'always',
+  session?: string | undefined,
+): {
+  readonly action: 'grantAllowance'
+  readonly input: {
+    readonly agent: string
+    readonly capability: string
+    readonly scope: 'session' | 'hour' | 'once' | 'always'
+    readonly session?: string
+  }
+} {
+  return {
+    action: 'grantAllowance',
+    input: {
+      agent: agentId,
+      capability,
+      scope,
+      ...(scope === 'session' && session !== undefined ? { session } : {}),
+    },
+  }
+}
+
+function readAutonomy(
+  person: EnrichedChannelPerson | undefined,
+  spaceDefaultAutonomy?: UnifiedPermissionMode | undefined,
+): UnifiedPermissionMode {
   const raw = person?.autonomy
   if (raw === 'ask' || raw === 'auto' || raw === 'full') return raw
+  if (spaceDefaultAutonomy === 'ask' || spaceDefaultAutonomy === 'auto' || spaceDefaultAutonomy === 'full') {
+    return spaceDefaultAutonomy
+  }
   return 'auto'
 }
 
@@ -72,6 +118,9 @@ export function ChannelPermissionsMenu({
   act,
   t,
   sessionT,
+  defaultAutonomy,
+  channelId,
+  workSessions,
   onOpenAgentPermissions,
 }: ChannelPermissionsMenuProps): ReactNode {
   const activeAgents = useMemo(
@@ -105,10 +154,19 @@ export function ChannelPermissionsMenu({
   if (firstAgent === undefined) return null
 
   const targetAgent = activeAgents.find(agent => agent.id === selectedId) ?? firstAgent
-  const targetMode = readAutonomy(targetAgent)
-  const allSameMode = activeAgents.every(agent => readAutonomy(agent) === targetMode)
+  const targetMode = readAutonomy(targetAgent, defaultAutonomy)
+  const allSameMode = activeAgents.every(agent => readAutonomy(agent, defaultAutonomy) === targetMode)
   const headerMode: UnifiedPermissionMode = allSameMode ? targetMode : 'auto'
   const targetAllowances = allowances.filter(item => item.agent === targetAgent.id && item.status === 'active')
+
+  const resolveAllowanceSession = (agentId: string): string | undefined => {
+    const openWork = (workSessions ?? [])
+      .filter(session => session.agent === agentId && session.status !== 'closed')
+      .sort((left, right) => right.created - left.created)[0]
+    if (openWork !== undefined) return openWork.sessionId ?? openWork.id
+    const trimmedChannel = channelId?.trim()
+    return trimmedChannel !== undefined && trimmedChannel !== '' ? `chat:${trimmedChannel}` : undefined
+  }
 
   const runAction = (name: string, input: Parameters<ActFn>[1]): void => {
     void Promise.resolve(act(name, input)).then((outcome) => {
@@ -178,11 +236,7 @@ export function ChannelPermissionsMenu({
             t={sessionT}
             permissionMode={targetMode}
             onSelectMode={(mode) => {
-              if (activeAgents.length > 1 && allSameMode) {
-                applyModeToAll(mode)
-              } else {
-                runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
-              }
+              runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
             }}
             onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
               setOpen(false)
@@ -190,11 +244,9 @@ export function ChannelPermissionsMenu({
             }}
             onRevoke={(id) => { runAction('revokeAllowance', { id }) }}
             onGrant={(choice) => {
-              runAction('grantCapability', {
-                agent: targetAgent.id,
-                capability: choice.capability,
-                scope: choice.scope,
-              })
+              const session = choice.scope === 'session' ? resolveAllowanceSession(targetAgent.id) : undefined
+              const grant = buildGrantAllowanceInput(targetAgent.id, choice.capability, choice.scope, session)
+              runAction(grant.action, grant.input)
             }}
             onClose={() => { setOpen(false) }}
           />

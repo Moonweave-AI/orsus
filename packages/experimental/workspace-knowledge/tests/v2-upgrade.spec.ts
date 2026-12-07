@@ -34,8 +34,7 @@ describe('kind descriptors and reference resolution', () => {
     })
     expect(domain.summarizeEntity('doc', EntityId(folderId), actor)).toEqual({
       title: 'Engineering',
-      badge: 'folder',
-      icon: 'folder',
+      icon: 'doc',
       href: `orsus://doc/${folderId}`,
     })
     expect(domain.summarizeEntity('doc', EntityId(dbId), actor)).toEqual({

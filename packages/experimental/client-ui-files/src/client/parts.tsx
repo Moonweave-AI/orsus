@@ -15,9 +15,57 @@ export function FIcon({ file, open, pv, size = 14 }: { file?: FNode | undefined;
 }
 export const isRich = (f?: FNode) => f?.kind === 'md' || f?.kind === 'html'
 
-/** Clipboard write that never throws (blocked in some contexts). Returns whether it worked. */
-export async function copyText(s: string) {
+/**
+ * Clipboard write that never throws (blocked in some contexts).
+ * @param s - text to copy to the system clipboard.
+ * @returns whether the clipboard write succeeded.
+ */
+export async function copyText(s: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(s); return true } catch (error) { void error; return false }
+}
+
+/**
+ * Resolve a browser download MIME type for a workspace file node.
+ * @param file - target file node.
+ * @returns MIME type string.
+ */
+export function mimeOf(file: FNode): string {
+  switch (file.kind) {
+    case 'md': return 'text/markdown;charset=utf-8'
+    case 'html': return 'text/html;charset=utf-8'
+    case 'csv': return 'text/csv;charset=utf-8'
+    default: return /\.json$/i.test(file.name) ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8'
+  }
+}
+
+/**
+ * Trigger a real browser Blob download for one file.
+ * @param name - downloaded filename.
+ * @param content - UTF-8 text payload.
+ * @param mime - content MIME type.
+ * @returns true when the browser download anchor was dispatched.
+ */
+export function downloadBlob(name: string, content: string, mime = 'text/plain;charset=utf-8'): boolean {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return false
+  }
+  try {
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    if (typeof URL.revokeObjectURL === 'function') {
+      window.setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+    }
+    return true
+  } catch (_downloadFailed) {
+    return false
+  }
 }
 
 /** Minimal Markdown renderer for the live preview: headings, lists, code, bold and paragraphs. */

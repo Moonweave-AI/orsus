@@ -38,7 +38,17 @@ import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { PRIVACY_NAMESPACE, PrivacySection, type PrivacySectionInjected } from './PrivacySection.tsx'
-import { WeekStartRow, type WeekStartRowFace } from './WeekStartRow.tsx'
+import {
+  fromMemberWeekStart,
+  readWeekStartFromSettings,
+  toMemberWeekStart,
+  WeekStartRow,
+  weekStartToIsoWeekday,
+  type MemberWeekStartState,
+  type WeekStartDay,
+  type WeekStartPreference,
+  type WeekStartRowFace,
+} from './WeekStartRow.tsx'
 import { InboxNotificationsRow } from './InboxNotificationsRow.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
 import { CurrentVersionRow } from './CurrentVersionRow.tsx'
@@ -58,6 +68,8 @@ export type {
 export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.tsx'
 export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
+export { fromMemberWeekStart, toMemberWeekStart, weekStartToIsoWeekday } from './WeekStartRow.tsx'
+export type { MemberWeekStart, MemberWeekStartState, WeekStartDay, WeekStartPreference } from './WeekStartRow.tsx'
 export type { SettingsKey } from './locales.ts'
 
 /** Lets another page send the person to a settings section. */
@@ -73,6 +85,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Settings pages, present while the settings shell is mounted; read it with `ctx.get`. */
     settingsNavigation: SettingsNavigation
+    /** Reactive week-start preference synced with Host profile and member preferences. */
+    weekStartPreference: WeekStartPreference
   }
 }
 
@@ -372,15 +386,110 @@ export function apply(ctx: ClientContext): void {
     children: { 'settings.general.item': { kind: 'list', scope: 'root' } },
   }, GeneralSection))
   const settings = ctx.configForms.describe()
+  const weekStartStore = createSnapshotStore<WeekStartDay>(readWeekStartFromSettings(settings.getSnapshot()) ?? 'monday')
+  const memberWeekStartStore = createSnapshotStore<MemberWeekStartState>({ writable: false })
+  const publishWeekStart = (day: WeekStartDay): void => {
+    if (weekStartStore.getSnapshot() !== day) weekStartStore.set(day)
+    if (typeof document !== 'undefined') document.documentElement.dataset.weekStart = day
+  }
+  publishWeekStart(weekStartStore.getSnapshot())
+  ctx.effect(() => {
+    const syncFromSettings = (): void => {
+      if (memberWeekStartStore.getSnapshot().value !== undefined) return
+      const fromSettings = readWeekStartFromSettings(settings.getSnapshot())
+      if (fromSettings !== undefined) publishWeekStart(fromSettings)
+    }
+    const stop = settings.subscribe(syncFromSettings)
+    syncFromSettings()
+    return () => {
+      stop()
+      if (typeof document !== 'undefined') delete document.documentElement.dataset.weekStart
+    }
+  }, 'ui-settings-general: week start mirror')
+  const weekStartPreference: WeekStartPreference = {
+    value: weekStartStore,
+    isoWeekday: () => weekStartToIsoWeekday(weekStartStore.getSnapshot()),
+    startsOnSunday: () => weekStartStore.getSnapshot() === 'sunday',
+  }
+  ctx.effect(() => ctx.provide('weekStartPreference', weekStartPreference), 'ui-settings-general: week start preference')
+  type MemberPreferencesViewLike = {
+    readonly revision: number
+    readonly region?: { readonly weekStart?: string }
+  }
+  type MemberPreferencesRemoteLike = {
+    get(): Promise<{ readonly ok: true; readonly value: MemberPreferencesViewLike } | { readonly ok: false }>
+    update(
+      patch: { readonly region: { readonly weekStart: 'mon' | 'sun' } },
+      expectedRevision?: number,
+    ): Promise<{ readonly ok: true; readonly value: MemberPreferencesViewLike } | { readonly ok: false }>
+  }
+  let syncMemberWeekStart: ((day: WeekStartDay) => Promise<boolean>) | undefined
+  ctx.inject(['remote.memberPreferences'], (scope) => {
+    const remoteNamespace = (scope.remote as Partial<Record<'memberPreferences', MemberPreferencesRemoteLike>>).memberPreferences
+    if (remoteNamespace === undefined) return
+    let active = true
+    let memberRevision: number | undefined
+    const applyMemberView = (view: MemberPreferencesViewLike): void => {
+      memberRevision = view.revision
+      const mapped = fromMemberWeekStart(view.region?.weekStart)
+      memberWeekStartStore.set({ value: mapped, writable: true })
+      if (mapped !== undefined) publishWeekStart(mapped)
+    }
+    const loadMember = async (): Promise<void> => {
+      try {
+        const result = await remoteNamespace.get()
+        if (!active || !result.ok) return
+        applyMemberView(result.value)
+      } catch (_error) {
+        // Member preferences are optional on hosts without Space membership; keep profile fallback.
+      }
+    }
+    const writeMember = async (day: WeekStartDay): Promise<boolean> => {
+      const patch = { region: { weekStart: toMemberWeekStart(day) } }
+      let result = await remoteNamespace.update(patch, memberRevision)
+      if (!result.ok) {
+        const refreshed = await remoteNamespace.get()
+        if (refreshed.ok) {
+          memberRevision = refreshed.value.revision
+          result = await remoteNamespace.update(patch, memberRevision)
+        }
+      }
+      if (!result.ok) return false
+      if (active) applyMemberView(result.value)
+      return true
+    }
+    syncMemberWeekStart = writeMember
+    memberWeekStartStore.set({ ...memberWeekStartStore.getSnapshot(), writable: true })
+    const unsubscribeChanged = (scope.remote as {
+      $on(event: string, listener: () => void): () => void
+    }).$on('member-preferences/changed', () => { void loadMember() })
+    void loadMember()
+    return () => {
+      active = false
+      unsubscribeChanged()
+      if (syncMemberWeekStart === writeMember) syncMemberWeekStart = undefined
+      memberWeekStartStore.set({ writable: false })
+    }
+  })
   const savePreference = async (key: string, value: string | boolean, revision: number): Promise<void> => {
     const result = await ctx.remote.settings.update(PRIVACY_NAMESPACE, { [key]: value }, revision)
     if (!result.ok) throw new Error('profile preference update failed')
     settings.acceptView(result.value)
   }
   const weekStart: WeekStartRowFace = {
-    hooks: { weekStartSettings: settings },
+    hooks: { weekStartSettings: settings, memberWeekStart: memberWeekStartStore },
     ensureSettings: () => settings.ensure(),
-    saveWeekStart: (day, revision) => savePreference('weekStartsOn', day, revision),
+    saveWeekStart: async (day, revision) => {
+      const hasProfileTarget = revision !== undefined && settings.getSnapshot().view?.writable === true
+      if (hasProfileTarget) await savePreference('weekStartsOn', day, revision)
+      if (syncMemberWeekStart !== undefined) {
+        const saved = await syncMemberWeekStart(day)
+        if (!saved && !hasProfileTarget) throw new Error('member preference update failed')
+      } else if (!hasProfileTarget) {
+        throw new Error('week start preference is not writable')
+      }
+      publishWeekStart(day)
+    },
   }
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'week-start', order: -25, locale: NS, inject: () => weekStart,

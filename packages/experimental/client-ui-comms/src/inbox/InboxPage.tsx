@@ -383,7 +383,7 @@ export function InboxPage(props: InboxPageProps) {
                 <div key={item.id} data-row={item.id}>
                   <lab.ListRow selected={current?.id === item.id} unread={item.unread} onClick={() => { onSelect(item.id) }}
                     check={{ checked: checked.includes(item.id), anyChecked: checked.length > 0, onChange: () => { toggle(item.id) }, label: t('select') }}
-                    leading={<lab.Avatar kind={agent?.kind ?? 'agent'} name={agent?.name ?? '?'} size={28} />}
+                    leading={<lab.PersonAvatar id={agent?.id ?? item.agent} kind={agent?.kind ?? 'agent'} name={agent?.name ?? '?'} size={28} />}
                     title={<Highlight text={item.title} needle={needle} />}
                     subtitle={`${personName(byId, item.agent, t)} · ${itemCategory === undefined ? kindLabel(item.kind, t) : categoryLabel(itemCategory, t)}`}
                     meta={agoLabel(item.at, now, t)}

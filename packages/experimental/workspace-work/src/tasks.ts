@@ -11,9 +11,11 @@ import {
 import { scopedKey, scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { freshId, slug } from './ids.ts'
 import { liveBlocks, PROJECT_KIND } from './projects.ts'
-import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
+import { ACCESS, Changes, adapterOf, applyPatch, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain, type WorkTaskActivityFields } from './kernel.ts'
 import { cleanHumanTitle } from './runs.ts'
 import { TASK_STATUS, type ProjectRecord, type TaskRecord } from './schema.ts'
+
+export { isActiveWorkTask, type WorkTaskActivityFields }
 
 /** Kind name of a task. */
 export const TASK_KIND = 'task'
@@ -124,6 +126,8 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       subs: sk.optional(sk.array(subtaskField)),
       milestone: sk.optional(milestoneField),
       desc: sk.optional(descField),
+      originChannelId: sk.optional(sk.string({ min: 1, max: 120, aliases: ['channelId'], description: 'Originating Comms channel id when converted from a message.' })),
+      originMessageId: sk.optional(sk.string({ min: 1, max: 120, aliases: ['messageId'], description: 'Originating Comms message id when converted from a message.' })),
       rev: sk.optional(sk.number({ int: true, min: 1 })),
     },
     {
@@ -157,6 +161,8 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       milestone: sk.optional(sk.nullable(milestoneField)),
       canceledReason: sk.optional(sk.nullable(sk.string({ max: 500 }))),
       sessionId: sk.optional(sk.nullable(idStr)),
+      originChannelId: sk.optional(sk.nullable(idStr)),
+      originMessageId: sk.optional(sk.nullable(idStr)),
     },
     {
       description: 'Update fields on an existing task (accepts nested patch or flat fields).',
@@ -308,7 +314,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           id: key, spaceId: actor.spaceId, title: input.title, status: input.status ?? 'todo', prio: input.prio ?? 3,
           assignee: input.assignee ?? null, project: projectId, labels: input.labels ?? [], start: input.start ?? null,
           due: input.due ?? null,
-          created: Math.floor(clock() / 86_400_000), by: actor.id, rev: input.rev ?? 1,
+          created: Math.floor(clock() / 86_400_000), by: actor.id, lastBy: actor.id, rev: input.rev ?? 1,
           ...input.est === undefined ? {} : { est: input.est },
           ...input.blocked === undefined ? {} : { blocked: input.blocked },
           ...input.blockedBy === undefined ? {} : { blockedBy: input.blockedBy },
@@ -317,6 +323,8 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           ...input.subs === undefined ? {} : { subs: input.subs },
           ...input.milestone === undefined ? {} : { milestone: input.milestone },
           ...input.desc === undefined ? {} : { desc: input.desc },
+          ...input.originChannelId === undefined ? {} : { originChannelId: input.originChannelId },
+          ...input.originMessageId === undefined ? {} : { originMessageId: input.originMessageId },
         }
         const nextCounter = Math.max(counter?.rev ?? 0, next)
         return {
@@ -434,7 +442,11 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           apply: () => {
             const { milestone: _milestone, ...rest } = before
             const after: TaskRecord = {
-              ...rest, project: input.project, rev: before.rev + 1, ...input.milestone === undefined ? {} : { milestone: input.milestone },
+              ...rest,
+              project: input.project,
+              lastBy: actor.id,
+              rev: before.rev + 1,
+              ...input.milestone === undefined ? {} : { milestone: input.milestone },
             }
             const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, after)
             for (const block of spaceRows(domain, ACCESS.block, actor)) {
@@ -463,7 +475,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           ask: { key: 'task.delete-ask', params: { id: before.id } },
           bindings: taskBindings(before, actor),
           apply: () => {
-            const trashed = { ...before, trashed: true, trashedAt: clock(), trashedBy: actor.id, rev: before.rev + 1 }
+            const trashed = { ...before, trashed: true, trashedAt: clock(), trashedBy: actor.id, lastBy: actor.id, rev: before.rev + 1 }
             const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, trashed)
             for (const block of spaceRows(domain, ACCESS.block, actor)) {
               if (block.task !== before.id || block.kind === 'run') continue
@@ -473,7 +485,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.blockedBy?.includes(before.id) !== true) continue
               const blockedBy = task.blockedBy.filter(other => other !== before.id)
-              changes.put(TASK_KIND, ACCESS.task, task, { ...task, blockedBy, rev: task.rev + 1 })
+              changes.put(TASK_KIND, ACCESS.task, task, { ...task, blockedBy, lastBy: actor.id, rev: task.rev + 1 })
             }
             return changes.apply(null)
           },
@@ -497,7 +509,9 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           text: { key: 'task.restored', params: { id: before.id } },
           apply: () => {
             const { trashedWith: _with, trashedAt: _at, trashedBy: _by, ...rest } = before
-            return new Changes(domain).put(TASK_KIND, ACCESS.task, before, { ...rest, trashed: false, rev: before.rev + 1 }).apply(null)
+            return new Changes(domain)
+              .put(TASK_KIND, ACCESS.task, before, { ...rest, trashed: false, lastBy: actor.id, rev: before.rev + 1 })
+              .apply(null)
           },
           inverse: () => ({ action: 'deleteTask', input: { id: before.id } }),
         }
@@ -513,7 +527,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       input: cancelInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
-        const after: TaskRecord = { ...before, status: 'canceled', rev: before.rev + 1, ...input.reason === undefined ? {} : { canceledReason: input.reason } }
+        const after: TaskRecord = { ...before, status: 'canceled', lastBy: actor.id, rev: before.rev + 1, ...input.reason === undefined ? {} : { canceledReason: input.reason } }
         return {
           target: target(before),
           text: { key: 'task.canceled', params: { id: before.id } },
@@ -538,7 +552,9 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         return {
           target: target(before),
           text: { key: archived ? 'task.archived' : 'task.unarchived', params: { id: before.id } },
-          apply: () => new Changes(domain).put(TASK_KIND, ACCESS.task, before, { ...before, archived, rev: before.rev + 1 }).apply(null),
+          apply: () => new Changes(domain)
+            .put(TASK_KIND, ACCESS.task, before, { ...before, archived, lastBy: actor.id, rev: before.rev + 1 })
+            .apply(null),
           inverse: () => ({ action: 'archiveTask', input: { id: before.id, archived: before.archived === true } }),
         }
       },
@@ -566,18 +582,24 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           text: { key: 'task.merged', params: { from: from.id, into: into.id } },
           apply: () => {
             const merged: TaskRecord = {
-              ...into, rev: into.rev + 1, labels: unique([...into.labels, ...from.labels]),
+              ...into, lastBy: actor.id, rev: into.rev + 1, labels: unique([...into.labels, ...from.labels]),
               subs: [...into.subs ?? [], ...from.subs ?? []],
               relates: unique([...into.relates ?? [], ...from.relates ?? []]).filter(other => other !== into.id && other !== from.id),
             }
             const changes = new Changes(domain)
               .put(TASK_KIND, ACCESS.task, into, merged)
-              .put(TASK_KIND, ACCESS.task, from, { ...from, trashed: true, trashedAt: clock(), trashedBy: actor.id, rev: from.rev + 1 })
+              .put(TASK_KIND, ACCESS.task, from, {
+                ...from, trashed: true, trashedAt: clock(), trashedBy: actor.id, lastBy: actor.id, rev: from.rev + 1,
+              })
             const relink = (items: readonly string[] | undefined, self: string) =>
               unique((items ?? []).map(other => other === from.id ? into.id : other)).filter(other => other !== self)
             for (const task of relinked) {
               changes.put(TASK_KIND, ACCESS.task, task, {
-                ...task, rev: task.rev + 1, blockedBy: relink(task.blockedBy, task.id), relates: relink(task.relates, task.id),
+                ...task,
+                lastBy: actor.id,
+                rev: task.rev + 1,
+                blockedBy: relink(task.blockedBy, task.id),
+                relates: relink(task.relates, task.id),
               })
             }
             for (const block of movedBlocks) {
@@ -614,10 +636,12 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           apply: () => {
             const restoredInto: TaskRecord = {
               ...applyPatch(into, { labels: input.into.labels, subs: input.into.subs, relates: input.into.relates }),
+              lastBy: actor.id,
               rev: into.rev + 1,
             }
             const restoredFrom: TaskRecord = {
               ...applyPatch(from, { trashed: input.from.trashed, trashedAt: input.from.trashedAt, trashedBy: input.from.trashedBy }),
+              lastBy: actor.id,
               rev: from.rev + 1,
             }
             const changes = new Changes(domain)
@@ -627,6 +651,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
               const current = ownTask(entry.id, actor)
               const restored: TaskRecord = {
                 ...applyPatch(current, { blockedBy: entry.blockedBy, relates: entry.relates }),
+                lastBy: actor.id,
                 rev: current.rev + 1,
               }
               changes.put(TASK_KIND, ACCESS.task, current, restored)

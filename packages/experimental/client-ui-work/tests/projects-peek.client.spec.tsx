@@ -104,4 +104,17 @@ describe('Task peek', () => {
     fireEvent.click(within(peek()).getByRole('button', { name: 'Close' }))
     await waitFor(() => { expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull() })
   })
+
+  it('keeps only non-inline lifecycle actions in the drawer more menu (P1-10)', () => {
+    const { peek } = mount()
+    fireEvent.click(within(peek()).getByRole('button', { name: 'More' }))
+    const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
+    expect(labels.some(text => text.includes('Copy link'))).toBe(true)
+    expect(labels.some(text => text.includes('Duplicate'))).toBe(true)
+    expect(labels.some(text => text.includes('Cancel task'))).toBe(true)
+    expect(labels.some(text => text.includes('Delete'))).toBe(true)
+    for (const forbidden of ['Open details', 'Status', 'Assignee', 'Priority', 'Due date', 'Project', 'Labels']) {
+      expect(labels.some(text => text.includes(forbidden)), `drawer menu must omit "${forbidden}"`).toBe(false)
+    }
+  })
 })

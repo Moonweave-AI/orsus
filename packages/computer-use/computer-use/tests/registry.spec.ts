@@ -5,6 +5,9 @@ import { ComputerUseProviderName } from '../src/brand.ts'
 
 const MCP = ComputerUseProviderName('cua-driver-mcp')
 const NATIVE = ComputerUseProviderName('cua-driver-native')
+const HOST_MACOS = ComputerUseProviderName('dsh-cua')
+const ISOLATED_ENV = ComputerUseProviderName('dsh-computer-use-env')
+const HOST_FALLBACK = ComputerUseProviderName('dsh-host-fallback')
 
 describe('computer-use provider registration', () => {
   it('rejects a second provider and permits registration after disposal', async () => {
@@ -43,6 +46,84 @@ describe('computer-use provider registration', () => {
       expect(ctx.computerUse.providerName).toBeUndefined()
       ctx.computerUse.register(NATIVE)
       expect(ctx.computerUse.providerName).toBe(NATIVE)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('allows host and isolated providers to coexist and routes by isolation target', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(ComputerUseRegistry)
+      expect(ctx.computerUse.hasHostProvider()).toBe(false)
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(false)
+      expect(ctx.computerUse.resolveFor('same-world')).toBeUndefined()
+      expect(ctx.computerUse.resolveFor('isolated')).toBeUndefined()
+
+      const hostExec = async () => ({ target: 'host' })
+      const isolatedExec = async () => ({ target: 'isolated' })
+
+      const disposeIsolated = ctx.computerUse.register(ISOLATED_ENV, { scope: 'isolated', execute: isolatedExec })
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(true)
+      expect(ctx.computerUse.hasHostProvider()).toBe(false)
+      expect(ctx.computerUse.resolveFor('same-world')).toBeUndefined()
+      expect(ctx.computerUse.resolveFor('isolated')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('container')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('vm')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('remote')?.name).toBe(ISOLATED_ENV)
+
+      // Host provider registers alongside isolated provider with zero duplicate-provider conflict.
+      const disposeHost = ctx.computerUse.register(HOST_MACOS, { scope: 'host', execute: hostExec })
+      expect(ctx.computerUse.hasHostProvider()).toBe(true)
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(true)
+      expect(ctx.computerUse.providers().map(p => p.name)).toEqual([ISOLATED_ENV, HOST_MACOS])
+      expect(ctx.computerUse.resolveFor('same-world')?.name).toBe(HOST_MACOS)
+      expect(ctx.computerUse.resolveFor(undefined)?.name).toBe(HOST_MACOS)
+      expect(ctx.computerUse.resolveFor('isolated')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('container')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('same-world')?.execute).toBe(hostExec)
+      expect(ctx.computerUse.resolveFor('isolated')?.execute).toBe(isolatedExec)
+
+      // Equal-priority same-scope collision fails loud; higher-priority same-scope provider wins resolution.
+      expect(() => ctx.computerUse.register(HOST_FALLBACK, { scope: 'host' })).toThrow('already registered')
+      const disposeHigher = ctx.computerUse.register(HOST_FALLBACK, { scope: 'host', priority: 10 })
+      expect(ctx.computerUse.resolveFor('same-world')?.name).toBe(HOST_FALLBACK)
+      expect(ctx.computerUse.providerName).toBe(HOST_FALLBACK)
+      await disposeHigher()
+      expect(ctx.computerUse.resolveFor('same-world')?.name).toBe(HOST_MACOS)
+
+      // A legacy `scope: 'any'` provider still conflicts with scoped providers.
+      expect(() => ctx.computerUse.register(MCP)).toThrow('already registered')
+
+      await disposeHost()
+      expect(ctx.computerUse.hasHostProvider()).toBe(false)
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(true)
+      await disposeIsolated()
+      expect(ctx.computerUse.hasIsolatedProvider()).toBe(false)
+      expect(ctx.computerUse.providerName).toBeUndefined()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('hands off shared cua tool slot ownership cleanly when the active claimant unloads', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(ComputerUseRegistry)
+      const events: string[] = []
+      const releaseFirst = ctx.computerUse.claimToolSlot(() => {
+        events.push('mount-1')
+        return () => { events.push('unmount-1') }
+      })
+      const releaseSecond = ctx.computerUse.claimToolSlot(() => {
+        events.push('mount-2')
+        return () => { events.push('unmount-2') }
+      })
+      expect(events).toEqual(['mount-1'])
+      await releaseFirst()
+      expect(events).toEqual(['mount-1', 'unmount-1', 'mount-2'])
+      await releaseSecond()
+      expect(events).toEqual(['mount-1', 'unmount-1', 'mount-2', 'unmount-2'])
     } finally {
       await ctx.fiber.dispose()
     }

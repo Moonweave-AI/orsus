@@ -393,6 +393,15 @@ export interface CheckInOptions {
   readonly authorize?: ObjectiveWriteCheck
 }
 
+/** Committed objective mutation observed through {@link ObjectivesService.onChange}. */
+export type ObjectiveChange =
+  | { readonly type: 'created'; readonly objective: Objective }
+  | { readonly type: 'updated'; readonly before: Objective; readonly after: Objective }
+  | { readonly type: 'removed'; readonly objective: Objective }
+
+/** Listener notified after an objective is created, updated, or removed. */
+export type ObjectiveChangeListener = (change: ObjectiveChange) => void
+
 /** Provides `ctx.objectives`: the objective tree and key results with bound values. */
 export interface ObjectivesService {
   /**
@@ -567,4 +576,10 @@ export interface ObjectivesService {
    * @throws ObjectivesClosed.
    */
   notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]>
+  /**
+   * Subscribe to committed objective creations, updates (including linked project changes), and removals.
+   * @param listener - callback invoked after each objective transaction commits.
+   * @returns a disposer that removes the listener.
+   */
+  onChange(listener: ObjectiveChangeListener): () => void
 }

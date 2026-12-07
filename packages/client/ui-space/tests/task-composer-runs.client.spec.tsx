@@ -56,6 +56,7 @@ it('continues an existing conversation, reports a session feed failure, and send
   const sessions = [
     { sessionId: 'abcdef123456', title: 'Earlier chat', activeRunId: null, running: false },
     { sessionId: 'fedcba654321', title: '', activeRunId: null, running: false },
+    { sessionId: '550e8400-e29b-41d4-a716-446655440000', title: '550e8400-e29b-41d4-a716-446655440000', activeRunId: null, running: false },
     { sessionId: 'elsewhere0001', title: 'Other folder', activeRunId: null, running: false, directoryMismatch: true },
   ] as object as Sessions
   const base = await taskComposerFixture()
@@ -84,7 +85,8 @@ it('continues an existing conversation, reports a session feed failure, and send
   const review = screen.getByRole<HTMLButtonElement>('button', { name: en['execution.review'] })
   fireEvent.click(screen.getByRole('button', { name: en['execution.session'] }))
   expect(screen.queryByRole('menuitem', { name: 'Other folder' })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: t('execution.untitledSession', { id: 'fedcba65' }) })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: /fedcba65|550e8400/ })).toBeNull()
+  expect(screen.getAllByRole('menuitem', { name: t('execution.untitledSession') })).toHaveLength(2)
   fireEvent.click(screen.getByRole('menuitem', { name: 'Earlier chat' }))
   expect(review.disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: en['execution.session'] }))

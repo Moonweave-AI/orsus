@@ -1,7 +1,20 @@
 /** Local usage totals folded from session logs for the account usage page. */
-import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
 import type SessionQuery from '@moonweaveai/orsus-session-query'
+import { formatReadableSessionTitle } from './readable-names.ts'
 import type { UsageCall, UsageMessage, UsagePoint, UsageReport } from './types.ts'
+
+/** Optional visibility filter and readable title resolver for {@link collectUsage}. */
+export interface CollectUsageOptions {
+  /** Authorization filter checked before reading each session log. */
+  readonly visible?: (sessionId: string) => Promise<boolean>
+  /** Fallback readable title resolver used when `query.readTitle` yields no human-readable title. */
+  readonly resolveTitle?: (
+    sessionId: string,
+    header: SessionHeader,
+    events: readonly SessionEvent[],
+  ) => Promise<string | undefined> | string | undefined
+}
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_SESSIONS = 60
@@ -17,18 +30,19 @@ export function emptyUsageReport(): UsageReport {
 /**
  * Fold one session log into a report.
  * @param sessionId - session that owns the events.
- * @param title - display title, or the session id when the log has none.
+ * @param title - human-readable display title, or `undefined` when unavailable.
  * @param events - raw log in ascending order.
  * @param into - report being accumulated.
  * @param earliest - events before this time are ignored.
  * @param parentId - parent session for a subagent child; empty otherwise.
  * @returns longest observed turn duration and daily token totals.
  */
-export function foldUsage(sessionId: string, title: string, events: readonly SessionEvent[], into: {
+export function foldUsage(sessionId: string, title: string | undefined, events: readonly SessionEvent[], into: {
   points: UsagePoint[]
   calls: UsageCall[]
   messages: UsageMessage[]
 }, earliest: number, parentId: string): { longestTaskMs: number; days: Map<number, number> } {
+  const readableTitle = formatReadableSessionTitle(title)
   let tools: string[] = []
   let turnStart: number | undefined
   let turnEnd: number | undefined
@@ -63,7 +77,9 @@ export function foldUsage(sessionId: string, title: string, events: readonly Ses
         const plugin = tools.some(name => name !== 'skill')
         const purpose = skill ? 'skill' : plugin ? 'plugin' : 'output'
         into.points.push({
-          time: event.time, sessionId, parentId, title, model: event.data.message.source.model,
+          time: event.time, sessionId, parentId,
+          ...(readableTitle === '' ? {} : { title: readableTitle }),
+          model: event.data.message.source.model,
           output: purpose === 'output' ? output : 0,
           plugin: purpose === 'plugin' ? output : 0,
           skill: purpose === 'skill' ? output : 0,
@@ -97,10 +113,17 @@ export function foldUsage(sessionId: string, title: string, events: readonly Ses
  * @param query - live-preferred session corpus.
  * @param now - window end, Unix milliseconds.
  * @param signal - cancellation for the listing and each read.
- * @param visible - optional authorization check before reading each session.
+ * @param visibleOrOptions - optional authorization check or {@link CollectUsageOptions}.
  * @returns points, tool calls, and messages from the last 30 days.
  */
-export async function collectUsage(query: Pick<SessionQuery, 'listSessions' | 'readSession' | 'readTitle'>, now: number, signal: AbortSignal, visible?: (sessionId: string) => Promise<boolean>): Promise<UsageReport> {
+export async function collectUsage(
+  query: Pick<SessionQuery, 'listSessions' | 'readSession' | 'readTitle'>,
+  now: number,
+  signal: AbortSignal,
+  visibleOrOptions?: ((sessionId: string) => Promise<boolean>) | CollectUsageOptions,
+): Promise<UsageReport> {
+  const visible = typeof visibleOrOptions === 'function' ? visibleOrOptions : visibleOrOptions?.visible
+  const resolveTitle = typeof visibleOrOptions === 'function' ? undefined : visibleOrOptions?.resolveTitle
   const earliest = now - WINDOW_MS
   const listed = await query.listSessions(signal)
   const sessions = listed
@@ -122,11 +145,20 @@ export async function collectUsage(query: Pick<SessionQuery, 'listSessions' | 'r
       if (signal.aborted) throw error
       continue
     }
-    let title: string = sessionId
+    let title: string | undefined
     try {
-      title = (await query.readTitle(sessionId, signal))?.title ?? sessionId
+      const read = formatReadableSessionTitle((await query.readTitle(sessionId, signal))?.title)
+      if (read !== '') title = read
     } catch (error) {
       if (signal.aborted) throw error
+    }
+    if (title === undefined && resolveTitle !== undefined) {
+      try {
+        const resolved = formatReadableSessionTitle(await resolveTitle(sessionId, record.header, snapshot.events))
+        if (resolved !== '') title = resolved
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
     }
     const parentId = record.header.origin === 'subagent' ? record.header.parentSession ?? '' : ''
     const folded = foldUsage(sessionId, title, snapshot.events, { points, calls, messages }, earliest, parentId)

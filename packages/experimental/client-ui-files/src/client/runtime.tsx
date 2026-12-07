@@ -22,6 +22,13 @@ export interface FilesToast extends lab.LabToast {
   readonly id: number
 }
 
+/** Mounted local directory metadata returned after linking a folder into the active Space. */
+export interface MountedLocalFolder {
+  readonly id: string
+  readonly title: string
+  readonly path: string
+}
+
 /** Services bound for the lifetime of the mounted plugin. */
 export interface FilesRuntime {
   readonly ws: WorkspaceStore
@@ -31,6 +38,12 @@ export interface FilesRuntime {
   readonly openFilesPage: () => void
   /** Open Space folder/mount settings so the member can link a local folder. */
   readonly openFolderSettings?: (() => void) | undefined
+  /** Open the real Directory Picker and link the chosen folder directly into the active Space. */
+  readonly mountLocalFolder?: (() => Promise<MountedLocalFolder | null>) | undefined
+  /** Reveal a relative file or folder path inside the Host file manager (Finder / Explorer). */
+  readonly revealInSystem?: ((relativePath: string) => Promise<boolean>) | undefined
+  /** Open a relative file path with the Host OS default application. */
+  readonly openWithSystemApp?: ((relativePath: string) => Promise<boolean>) | undefined
   /** Check whether the active Space currently has at least one mounted local folder. */
   readonly hasMounts?: (() => Promise<boolean | undefined>) | undefined
   /** Active space id used to scope remembered browser state. */

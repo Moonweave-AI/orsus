@@ -348,3 +348,34 @@ test('navigates setup project, selects Files panel on mount reference, runs befo
   const loadLinks = injectedFunction<SpaceInjected, 'loadProjectLinks'>(panel, 'loadProjectLinks')
   await expect(loadLinks(new AbortController().signal)).resolves.toBeDefined()
 }, 90_000)
+
+test('routes mounts and settings-folders to Space settings without looping to Files, and mounts via directoryBrowserPicker', async ({ mock, start }) => {
+  const f = await fixture(mock)
+  const createdWorkspaces: string[] = []
+  mock.load({ unary: {
+    'workspace/list': () => ok({ workspaces: [] }),
+    'workspace/create': (req: { path: string }) => {
+      createdWorkspaces.push(req.path)
+      return ok({ workspace: { workspaceId: 'ws-picked', title: 'Picked Repo', path: req.path } })
+    },
+    'space/attachMount': () => ok({ mount: { id: 'm-picked', directoryWorkspaceId: 'ws-picked', label: 'Picked Repo', status: 'active' } }),
+  } })
+  const client = await start()
+  const { screen } = await ready(client, f.space.id)
+  const disposeFilesSlot = client.ctx.slots.register({ name: 'main', key: FILES_PANEL_ID }, () => null)
+  onTestFinished(() => { disposeFilesSlot() })
+
+  const select = vi.spyOn(client.ctx.layout, 'selectPanel')
+  client.ctx.uiSpaceNavigateSetup('mounts')
+  expect(select).toHaveBeenCalledWith('spaces')
+  expect(select).not.toHaveBeenCalledWith(FILES_PANEL_ID)
+  expect(screen()).toMatchObject({ surface: 'settings-folders' })
+
+  select.mockClear()
+  const browsePick = vi.fn(async () => '/work/picked-repo')
+  client.ctx.provide('directoryBrowserPicker' as never, { pick: browsePick } as never)
+  const mounted = await client.ctx.uiSpaceMountDirectory()
+  expect(browsePick).toHaveBeenCalledOnce()
+  expect(createdWorkspaces).toEqual(['/work/picked-repo'])
+  expect(mounted).toEqual({ id: 'ws-picked', title: 'Picked Repo', path: '/work/picked-repo' })
+}, 90_000)

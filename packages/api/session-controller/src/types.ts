@@ -776,7 +776,8 @@ export interface UsagePoint {
   readonly sessionId: string
   /** Parent session when this session is a subagent child; empty for a top-level session. */
   readonly parentId: string
-  readonly title: string
+  /** Human-readable session title; omitted when no readable title is available. */
+  readonly title?: string | undefined
   readonly model: string
   readonly output: number
   readonly plugin: number

@@ -70,12 +70,31 @@ describe('QuickDialog', () => {
     await waitFor(() => { expect(refuse).toHaveBeenLastCalledWith({ name: 'Care', owner: 'yuki' }) })
   })
 
-  it('refuses a role while there is no team to hold it', () => {
+  it('allows creating a role immediately even when no teams exist yet (auto-assigned to Default team)', async () => {
     const commands = controller()
-    render(<QuickDialog t={t} kind="role" teams={[]} roles={[]} people={active} commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    const onClose = vi.fn()
+    const onDone = vi.fn()
+    render(<QuickDialog t={t} kind="role" teams={[]} roles={[]} people={active} commands={commands} onClose={onClose} onDone={onDone} />)
+    expect(screen.getByText('Default')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Scribe' } })
     fireEvent.click(screen.getByRole('button', { name: /^Create role/ }))
-    expect(commands.createRole).not.toHaveBeenCalled()
+    await waitFor(() => { expect(onClose).toHaveBeenCalled() })
+    expect(commands.createRole).toHaveBeenCalledWith({ name: 'Scribe' })
+    expect(onDone).toHaveBeenCalledWith(applied, 'Scribe')
+  })
+
+  it('auto-selects the isDefault team when opening New role without an explicit defaultTeam', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    const teamsWithDefault = [
+      { ...teams[0]!, id: teams[0]!.id, isDefault: false },
+      { ...teams[1]!, id: teams[1]!.id, isDefault: true },
+    ]
+    render(<QuickDialog t={t} kind="role" teams={teamsWithDefault} roles={roles} people={active} commands={commands} onClose={onClose} onDone={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Analyst' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create role/ }))
+    await waitFor(() => { expect(onClose).toHaveBeenCalled() })
+    expect(commands.createRole).toHaveBeenCalledWith({ name: 'Analyst', team: 'growth' })
   })
 })
 

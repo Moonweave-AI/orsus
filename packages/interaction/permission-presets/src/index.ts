@@ -117,7 +117,7 @@ const permissionStateSchema: zod.ZodType<PermissionProjectionState> = zod.object
     zod.literal('workspace-write'),
     zod.literal('danger-full-access'),
   ]).nullable(),
-  approval: zod.union([zod.literal('ask'), zod.literal('never')]).nullable(),
+  approval: zod.union([zod.literal('ask'), zod.literal('auto'), zod.literal('never')]).nullable(),
   seeded: zod.boolean(),
 }).strict()
 
@@ -478,11 +478,11 @@ export class PermissionPresetService extends TypertRemoteService {
     if (
       configuredPreset !== undefined
       && session.header.parentSession === undefined
-      && approval === 'never'
       && configuredPreset.sandbox === sandbox
-      && configuredPreset.approval === 'ask'
+      && approval !== null
+      && approval !== configuredPreset.approval
     ) {
-      setApprovalPolicy(session, 'ask')
+      setApprovalPolicy(session, configuredPreset.approval)
       return
     }
     const effective = this.derive(state)

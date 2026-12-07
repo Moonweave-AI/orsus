@@ -145,6 +145,12 @@
 
 .legendItem[aria-pressed='false'] .dot { opacity: 0.35; }
 
+.legendReset {
+  padding: 0 4px;
+  color: var(--dsw-accent-text);
+  font-weight: var(--dsw-font-weight-medium);
+}
+
 .percent { font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 
 .lines { width: 100%; height: 168px; }

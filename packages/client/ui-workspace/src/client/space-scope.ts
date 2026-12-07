@@ -1,15 +1,73 @@
 /** Domain-agnostic Space isolation scope seam and pure Workspace/Session filters for `ui-workspace`. */
 
-import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+
+const OPAQUE_ID_RE = new RegExp(
+  '^(?:'
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}'
+  + '|(?:resident|session|ses|sess|local-owner|account)-.+'
+  + '|chat:.+'
+  + '|default-workspace'
+  + ')$',
+  'iu',
+)
+
+/**
+ * Check whether a display candidate is a raw internal identifier (UUID,
+ * resident/session/account/chat prefix, or `default-workspace`).
+ * @param value - raw title or directory segment.
+ * @returns true when `value` should be replaced with a readable fallback.
+ */
+export function isOpaqueWorkspaceOrSessionLabel(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed !== '' && OPAQUE_ID_RE.test(trimmed)
+}
+
+/**
+ * Sanitize a raw session title so opaque identifiers never render in workspace UI.
+ * @param title - stored or projected session title.
+ * @returns trimmed human-readable title, or empty string for localization.
+ */
+export function formatSessionDisplayLabel(title: string | undefined): string {
+  if (title === undefined) return ''
+  const trimmed = title.trim()
+  return trimmed === '' || isOpaqueWorkspaceOrSessionLabel(trimmed) ? '' : trimmed
+}
+
+/**
+ * Format a Workspace title for UI presentation, mapping `default-workspace` and
+ * opaque Space workspace UUIDs to the owning Space title or localized fallback.
+ * @param title - stored Workspace title or leaf directory name.
+ * @param defaultName - localized default Workspace label.
+ * @param spaceTitle - optional active Space title.
+ * @returns human-readable Workspace label.
+ */
+export function formatWorkspaceDisplayLabel(
+  title: string | undefined,
+  defaultName: string,
+  spaceTitle?: string | null,
+): string {
+  const cleanSpace = formatSessionDisplayLabel(spaceTitle ?? undefined)
+  const fallback = cleanSpace || defaultName
+  if (title === undefined) return fallback
+  const trimmed = title.trim()
+  if (trimmed === '') return fallback
+  const mapped = workspaceDisplayTitle(trimmed, fallback)
+  return isOpaqueWorkspaceOrSessionLabel(mapped) ? fallback : mapped
+}
 
 /** Active Space isolation projection contributed by a domain plugin without coupling `ui-workspace` to `ui-space`. */
 export interface WorkspaceSpaceScope {
   /** Active Space identifier, or null when Space isolation is inactive. */
   readonly activeSpaceId: string | null
+  /** Optional display title of the active Space for internal workspace labeling. */
+  readonly activeSpaceTitle?: string | null
   /** Primary/first Space id (legacy unowned sessions outside any Space workspace only appear here). */
   readonly primarySpaceId?: string | null
   /** Workspace IDs mounted to the active Space. */
@@ -27,6 +85,7 @@ export interface WorkspaceSpaceScope {
 /** Default unscoped projection active when no Space scope provider is registered or no Space is selected. */
 export const UNSCOPED_WORKSPACE_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({
   activeSpaceId: null,
+  activeSpaceTitle: null,
   primarySpaceId: null,
   allowedWorkspaceIds: new Set<WorkspaceId>(),
   foreignWorkspaceIds: new Set<WorkspaceId>(),
@@ -71,6 +130,40 @@ export class WorkspaceSpaceScopeRegistry {
     }
   }
 
+  /**
+   * Filter Host Workspaces using the registry's active Space scope.
+   * @param workspaces - unfiltered Host Workspaces.
+   * @returns Workspaces admitted in the active Space.
+   */
+  filterWorkspaces(workspaces: readonly WorkspaceView[]): readonly WorkspaceView[] {
+    return filterWorkspacesForSpace(workspaces, this.state.getSnapshot())
+  }
+
+  /**
+   * Filter a Session catalog snapshot using the registry's active Space scope.
+   * @param list - unfiltered Session catalog snapshot.
+   * @param allWorkspaces - unfiltered Host Workspaces.
+   * @returns Space-scoped Session catalog snapshot.
+   */
+  filterSessions(list: SessionListState, allWorkspaces: readonly WorkspaceView[]): SessionListState {
+    return filterSessionsForSpace(list, allWorkspaces, this.state.getSnapshot())
+  }
+
+  /**
+   * Check whether a Session is admitted under the registry's active Space scope.
+   * @param sessionId - Session identifier to test.
+   * @param list - unfiltered Session catalog snapshot.
+   * @param allWorkspaces - unfiltered Host Workspaces.
+   * @returns true when the Session is visible in the active Space.
+   */
+  isSessionAdmitted(
+    sessionId: SessionId,
+    list: SessionListState,
+    allWorkspaces: readonly WorkspaceView[],
+  ): boolean {
+    return isSessionAdmittedInSpace(sessionId, list, allWorkspaces, this.state.getSnapshot())
+  }
+
   private publish(): void {
     if (this.sources.size === 0) {
       this.state.set(UNSCOPED_WORKSPACE_SPACE_SCOPE)
@@ -82,6 +175,7 @@ export class WorkspaceSpaceScopeRegistry {
       return
     }
     let activeSpaceId: string | null = null
+    let activeSpaceTitle: string | null = null
     let primarySpaceId: string | null = null
     let defaultWorkspaceId: WorkspaceId | null = null
     const allowedWorkspaceIds = new Set<WorkspaceId>()
@@ -91,6 +185,7 @@ export class WorkspaceSpaceScopeRegistry {
     for (const source of this.sources.values()) {
       const value = source.getSnapshot()
       activeSpaceId ??= value.activeSpaceId
+      activeSpaceTitle ??= value.activeSpaceTitle ?? null
       primarySpaceId ??= value.primarySpaceId ?? null
       defaultWorkspaceId ??= value.defaultWorkspaceId
       for (const wsId of value.allowedWorkspaceIds) allowedWorkspaceIds.add(wsId)
@@ -102,6 +197,7 @@ export class WorkspaceSpaceScopeRegistry {
     for (const sid of boundSessionIds) foreignSessionIds.delete(sid)
     this.state.set({
       activeSpaceId,
+      activeSpaceTitle,
       primarySpaceId,
       allowedWorkspaceIds,
       foreignWorkspaceIds,
@@ -226,9 +322,18 @@ function classifySessionForSpace(
   return 'legacy'
 }
 
+function isLegacyStubSession(summary: SessionSummary | undefined): boolean {
+  if (summary === undefined) return false
+  if ((summary.retainedBy.mainView ?? 0) > 0) return false
+  if (summary.blank) return true
+  if (summary.running) return false
+  return formatSessionDisplayLabel(summary.title ?? summary.displayTitle) === ''
+}
+
 /**
  * Determine whether one Session is visible in the active Space.
- * When `scope.activeSpaceId === null`, every Session is admitted.
+ * Internal `resident-*` sessions are always excluded. Blank or untitled
+ * unowned legacy stubs are excluded from flooding the primary Space.
  * @param sessionId - Session identifier to test.
  * @param list - complete Session catalog snapshot.
  * @param allWorkspaces - unfiltered Host Workspaces (needed to match foreign and allowed root paths).
@@ -241,17 +346,19 @@ export function isSessionAdmittedInSpace(
   allWorkspaces: readonly WorkspaceView[],
   scope: WorkspaceSpaceScope,
 ): boolean {
+  if (sessionId.startsWith('resident-')) return false
   if (scope.activeSpaceId === null) return true
   const index = buildSpaceScopeIndex(allWorkspaces, scope)
   const classification = classifySessionForSpace(sessionId, list, index, scope, new Set())
   if (classification === 'admitted') return true
   if (classification === 'foreign') return false
-  return scope.primarySpaceId != null && scope.primarySpaceId === scope.activeSpaceId
+  if (scope.primarySpaceId == null || scope.primarySpaceId !== scope.activeSpaceId) return false
+  return !isLegacyStubSession(list.byId[sessionId])
 }
 
 /**
  * Filter a {@link SessionListState} to Sessions admitted in the active Space.
- * Returns `list` unchanged when `scope.activeSpaceId === null`.
+ * Excludes internal `resident-*` sessions and blank/untitled unowned legacy stubs.
  * @param list - Session catalog snapshot to filter.
  * @param allWorkspaces - unfiltered Host Workspaces (needed to match foreign and allowed root paths).
  * @param scope - active Space isolation scope.
@@ -262,15 +369,29 @@ export function filterSessionsForSpace(
   allWorkspaces: readonly WorkspaceView[],
   scope: WorkspaceSpaceScope,
 ): SessionListState {
-  if (scope.activeSpaceId === null) return list
+  if (scope.activeSpaceId === null) {
+    const hasResident = list.ids.some(id => id.startsWith('resident-'))
+      || Object.keys(list.byId).some(id => id.startsWith('resident-'))
+    if (!hasResident) return list
+    const ids = list.ids.filter(id => !id.startsWith('resident-'))
+    const byId = Object.fromEntries(
+      Object.entries(list.byId).filter(([id]) => !id.startsWith('resident-')),
+    )
+    return { ...list, ids, byId }
+  }
   const index = buildSpaceScopeIndex(allWorkspaces, scope)
   const allowLegacy = scope.primarySpaceId != null && scope.primarySpaceId === scope.activeSpaceId
   const cache = new Map<SessionId, boolean>()
   const admitted = (id: SessionId): boolean => {
     const cached = cache.get(id)
     if (cached !== undefined) return cached
+    if (id.startsWith('resident-')) {
+      cache.set(id, false)
+      return false
+    }
     const classification = classifySessionForSpace(id, list, index, scope, new Set())
-    const ok = classification === 'admitted' || (classification === 'legacy' && allowLegacy)
+    const ok = classification === 'admitted'
+      || (classification === 'legacy' && allowLegacy && !isLegacyStubSession(list.byId[id]))
     cache.set(id, ok)
     return ok
   }

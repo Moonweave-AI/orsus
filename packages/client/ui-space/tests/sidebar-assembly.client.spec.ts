@@ -1419,17 +1419,13 @@ test('previews a database card beside its database with a shell path, saving and
     await (await table()).findByRole('button', { name: 'Calibrated sample' }, { timeout: 5000 })
 
     peek = await preview('Calibrated sample')
-    fireEvent.click(peek.getByRole('button', { name: 'Open as full page' }))
-    await expect.poll(path, { timeout: 5000 }).toContain('Calibrated sample')
-    expect(web.queryByRole('button', { name: 'Close preview' })).toBeNull()
-
-    fireEvent.click(sidebar.getByRole('button', { name: database.title }))
-    peek = await preview('Calibrated sample')
+    expect(peek.queryByRole('button', { name: 'Open as full page' })).toBeNull()
+    expect(peek.getByRole('button', { name: 'Close preview' })).toBeDefined()
     fireEvent.click(peek.getByRole('button', { name: en.trash }))
     await expect.poll(() => web.queryByRole('button', { name: 'Close preview' }), { timeout: 5000 }).toBeNull()
     await expect.poll(() => host.space.getPage(card.id)?.lifecycle, { timeout: 5000 }).toBe('trashed')
 
-    // A card removed elsewhere is withdrawn from the open preview, which then cannot expand.
+    // A card removed elsewhere is withdrawn from the open preview and can be dismissed cleanly.
     const { page: other } = await controller.createPage({ ...record, kind: 'content', title: 'Second sample', parentId: database.id })
     const announce = (reason: string) => {
       mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [{ spaceId: space.id, reason }] })
@@ -1439,8 +1435,9 @@ test('previews a database card beside its database with a shell path, saving and
     await host.space.trashPage(other.id)
     announce('page-trashed')
     await within(document.body).findByText(en['space.cardUnavailable'], {}, { timeout: 5000 })
-    fireEvent.click(within(document.body).getByRole('button', { name: 'Open as full page' }))
-    expect(await within(document.body).findByText('Could not open the full page', {}, { timeout: 5000 })).toBeDefined()
+    expect(within(document.body).queryByRole('button', { name: 'Open as full page' })).toBeNull()
+    fireEvent.click(within(document.body).getByRole('button', { name: 'Close preview' }))
+    await expect.poll(() => web.queryByRole('button', { name: 'Close preview' }), { timeout: 5000 }).toBeNull()
   } finally {
     await host.dispose()
   }

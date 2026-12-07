@@ -14,8 +14,8 @@ export { PageHeader } from './PageHeader.tsx'
 export { Spin } from './Spin.tsx'
 export type { LabForcedState, LabIcon } from './types.ts'
 export { I, Tooltip } from './Icon.tsx'
-export { Avatar, AvatarStack, hueOf, initials } from './Avatar.tsx'
-export type { AvState, AvatarProps } from './Avatar.tsx'
+export { Avatar, AvatarStack, PersonAvatar, hueOf, initials } from './Avatar.tsx'
+export type { AvState, AvatarProps, AvatarStackPerson, PersonAvatarProps } from './Avatar.tsx'
 export {
   BOT_COLOR_PRESETS, BOT_PRESETS, Bot, botLook, BrandMark, encodeBotAvatar, LabThemeContext, parseBotAvatar, useLabTheme,
 } from './Bot.tsx'

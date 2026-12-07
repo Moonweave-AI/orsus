@@ -368,6 +368,7 @@ describe('ApprovalService.request', () => {
 describe('approval policy (the approval/policy fold)', () => {
   const NEVER_SENTENCE = 'Approval prompts are disabled in this session: actions that require approval are rejected automatically — do not request sandbox escalation (do not set `sandbox_permissions`).'
   const ASK_SENTENCE = 'Approval policy: ask. Operations that require approval may ask through the configured answerers; without an available answerer, the request fails closed.'
+  const AUTO_SENTENCE = 'Approval policy: auto. Routine low-risk workspace operations are approved automatically; risky, destructive, out-of-workspace, or ambiguous operations ask through the configured answerers and fail closed without an available answerer.'
 
   /**
    * An agent stand-in over a REAL Session — gate and context fold real events;
@@ -395,7 +396,7 @@ describe('approval policy (the approval/policy fold)', () => {
     const session: Partial<Session> = { append: append as Session['append'] }
 
     expect(() => { setApprovalPolicy(session as Session, 'sometimes' as Parameters<typeof setApprovalPolicy>[1]) })
-      .toThrow('approval policy must be one of "ask" or "never"')
+      .toThrow('approval policy must be one of "ask", "auto", or "never"')
     expect(append).not.toHaveBeenCalled()
   })
 
@@ -486,19 +487,47 @@ describe('approval policy (the approval/policy fold)', () => {
     })
   })
 
-  it('contributes the complete current ask or never policy as cache-safe context', async () => {
+  it('contributes the complete current ask, auto, or never policy as cache-safe context', async () => {
     const ctx = new Context()
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ApprovalService)
     const askAgent = sessionAgent('sess-sect-ask').agent
+    const { agent: autoAgent, session: autoSession } = sessionAgent('sess-sect-auto')
+    setApprovalPolicy(autoSession, 'auto')
     const { agent: neverAgent, session } = sessionAgent('sess-sect-never')
     setApprovalPolicy(session, 'never')
     const contextFor = async (context: object) =>
       (await ctx.systemPrompt.assemble(context)).contexts.find(entry => entry.name === 'approval:policy')?.text
     expect(await contextFor({ agent: askAgent })).toBe(ASK_SENTENCE)
+    expect(await contextFor({ agent: autoAgent })).toBe(AUTO_SENTENCE)
     expect(await contextFor({ agent: neverAgent })).toBe(NEVER_SENTENCE)
     // A bare assemble (no agent) has no session to state.
     expect(await contextFor({})).toBe('')
+  })
+
+  it('delegates escalated requests to answerers under the auto policy and records auto-policy/auto-review sources', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService, { policy: 'auto' })
+    const { agent, appended } = fakeAgent()
+    ctx.on('approval/request', (req) => {
+      ctx.approval.noteDecision(req, { source: 'auto-review' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+
+    await expect(ctx.approval.request(requestOf(agent, {
+      toolName: 'bash',
+      riskLevel: 'high',
+      riskReason: 'Destructive recursive deletion detected',
+      impactScope: 'destructive-shell',
+    }))).resolves.toBe('allowed-once')
+    expect(appended[1]?.data).toMatchObject({ outcome: 'allowed-once', source: 'auto-review' })
+
+    ctx.approval.record(agent, {
+      toolName: 'bash',
+      reason: 'Tier 1 dev command auto-approved',
+      origin: { source: 'auto-policy' },
+    })
+    expect(appended.at(-1)?.data).toMatchObject({ outcome: 'allowed-once', source: 'auto-policy' })
   })
 
   it('reflects the latest durable switch in cache-safe context and stays byte-stable while unchanged', async () => {
@@ -756,6 +785,9 @@ describe('pending approval presentation and multi-level routing', () => {
       actorName: 'Ada',
       pluginId: 'plugin-x',
       capability: 'fs.write',
+      riskLevel: 'high',
+      riskReason: 'Modifies protected file .git/config',
+      impactScope: 'protected-path',
     }))
 
     expect(ctx.approval.listPending(agent.id)).toMatchObject([{
@@ -766,6 +798,9 @@ describe('pending approval presentation and multi-level routing', () => {
       actorName: 'Ada',
       pluginId: 'plugin-x',
       capability: 'fs.write',
+      riskLevel: 'high',
+      riskReason: 'Modifies protected file .git/config',
+      impactScope: 'protected-path',
     }])
   })
 

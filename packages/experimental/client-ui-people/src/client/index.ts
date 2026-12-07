@@ -16,10 +16,17 @@ import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
 import { Org, type InviteTrigger } from './Org.tsx'
-import { PersonPeek, ROLE_PEEK_PREFIX } from './Peek.tsx'
+import { PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
 import './types.ts'
 export type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Optional Comms DM opener that locates or creates the exact direct message with `personId`. */
+    uiCommsOpenDm?: (personId: string) => void
+  }
+}
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -37,6 +44,25 @@ export const PEOPLE_PEEK = brandString<PeekKind>('people-entity')
 /** Browser services required before the panel is mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'sidePeek', 'remote']
 
+function resolveActiveSpaceId(ctx: Context): string | undefined {
+  if (typeof ctx.get !== 'function') return undefined
+  for (const key of ['uiSpace', 'uiSpaceMembers'] as const) {
+    const svc: unknown = lab.optionalService(ctx, key)
+    if (typeof svc !== 'object' || svc === null) continue
+    if ('getSnapshot' in svc && typeof svc.getSnapshot === 'function') {
+      const snap: unknown = (svc as { getSnapshot(): unknown }).getSnapshot()
+      if (typeof snap === 'object' && snap !== null && 'spaceId' in snap && typeof snap.spaceId === 'string' && snap.spaceId !== '') {
+        return snap.spaceId
+      }
+    }
+    if ('spaceId' in svc && typeof (svc as { spaceId?: unknown }).spaceId === 'string') {
+      const id = (svc as { spaceId: string }).spaceId
+      if (id !== '') return id
+    }
+  }
+  return undefined
+}
+
 /**
  * Register the Org & agents panel, its path, and its sidebar entry.
  * @param ctx - browser context with the declared services.
@@ -51,7 +77,7 @@ export function apply(ctx: Context): void {
     if (session === undefined) return { ok: false }
     return await session.modelCatalog()
   }
-  const commands = new OrgController(ctx.workspaceStore, loadCatalog)
+  const commands = new OrgController(ctx.workspaceStore, loadCatalog, () => resolveActiveSpaceId(ctx))
   ctx.effect(() => {
     commands.start()
     const refreshModels = (): void => { void commands.refreshModels() }
@@ -111,7 +137,17 @@ export function apply(ctx: Context): void {
     }
     ctx.layout.selectPanel('settings' as MainPanelId)
   }
-  const openMessages = (): void => { ctx.layout.selectPanel('comms-messages' as MainPanelId) }
+  const openMessages = (personId?: string): void => {
+    if (personId !== undefined && personId !== '') {
+      const openDm = typeof ctx.get === 'function' ? ctx.get('uiCommsOpenDm') : undefined
+      if (typeof openDm === 'function') {
+        if (typeof ctx.sidePeek.close === 'function') ctx.sidePeek.close()
+        openDm(personId)
+        return
+      }
+    }
+    ctx.layout.selectPanel('comms-messages' as MainPanelId)
+  }
   const openInbox = (): void => { ctx.layout.selectPanel('comms-inbox' as MainPanelId) }
   const launchSwarm = (detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }): void => {
     if (typeof window !== 'undefined') {
@@ -136,7 +172,8 @@ export function apply(ctx: Context): void {
   const nameOf = (id: string): string => {
     const store = ctx.workspaceStore
     const role = id.startsWith(ROLE_PEEK_PREFIX) ? store.view('role').byId.get(id.slice(ROLE_PEEK_PREFIX.length)) : undefined
-    return role?.name ?? store.view('person').byId.get(id)?.name ?? id
+    const team = id.startsWith(TEAM_PEEK_PREFIX) ? store.view('team').byId.get(id.slice(TEAM_PEEK_PREFIX.length)) : undefined
+    return role?.name ?? team?.name ?? store.view('person').byId.get(id)?.name ?? id
   }
   ctx.effect(() => ctx.sidePeek.register(PEOPLE_PEEK, {
     crumbs: (id) => {

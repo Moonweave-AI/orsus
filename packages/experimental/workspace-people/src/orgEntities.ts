@@ -4,8 +4,26 @@
  */
 
 import { RoleId, type Circle, type CircleId, type MemberRef, type Role } from '@moonweaveai/orsus-experimental-org'
+import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { EntityId, type EntityPatch, type WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { ROLE_KIND, TEAM_KIND, bump, putPatch, revOf, type PeopleContext, type PeopleEnv } from './support.ts'
+import { ROLE_KIND, TEAM_KIND, bump, putPatch, revOf, type PeopleContext, type PeopleDomain, type PeopleEnv } from './support.ts'
+
+/** Canonical storage key inside the Space-scoped `default_team` table. */
+export const DEFAULT_TEAM_KEY = 'default'
+
+/** Default display name assigned when provisioning a Space's initial team. */
+export const DEFAULT_TEAM_NAME = '默认'
+
+/**
+ * Whether `teamId` is recorded as the default team of `spaceId`.
+ * @param domain - people storage domain.
+ * @param spaceId - Space owning the team.
+ * @param teamId - organization circle id.
+ * @returns true when `teamId` is the Space's default team.
+ */
+export function isDefaultTeam(domain: PeopleDomain, spaceId: string, teamId: string): boolean {
+  return scopedTable(domain.table('default_team'), spaceId).get(DEFAULT_TEAM_KEY)?.teamId === teamId
+}
 
 /**
  * The open holder of a role.
@@ -49,6 +67,7 @@ export function teamEntity({ ctx, domain }: PeopleEnv, spaceId: string, circle: 
     purpose: circle.purpose,
     domains: [...circle.domains],
     coordinatorRole: circle.coordinatorRole,
+    isDefault: isDefaultTeam(domain, spaceId, circle.id),
     ...circle.parent === undefined ? {} : { parent: circle.parent },
     ...owner === undefined ? {} : { owner },
   }

@@ -2,6 +2,7 @@
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -44,19 +45,29 @@ describe('person kind', () => {
 })
 
 describe('agent waiting', () => {
-  it('lists the open answers an agent waits for and ignores acknowledgements and closed items', async () => {
-    const { domain, human, owner, member, inbox } = await fixture()
-    const post = (kind: string, title: string, to: string[], resident = 'ask') => inbox.post({ kind, title, to, from: { kind: 'agent', resident } } as never)
-    const first = await post('approval', 'Run the deploy', [owner, member])
-    const second = await post('proposal', 'Ship v2', [owner])
-    const decided = await post('question', 'Which region?', [owner])
-    await post('brief', 'Daily summary', [owner])
-    await post('approval', 'Other agent', [owner], 'full')
-    await inbox.decide(decided.id, 'done')
+  it('lists Inbox-visible open items in the same Space and excludes runtime inline approvals, questions, deferred items, other Spaces, and closed items', async () => {
+    const { domain, human, owner, member, inbox, space, registry } = await fixture()
+    const otherSpace = await registry.createSpace('Other')
+    const post = (item: Record<string, unknown>, resident = 'ask') =>
+      inbox.post({ to: [owner], from: { kind: 'agent', resident }, spaceId: space.id, ...item } as never)
+    const proposal = await post({ kind: 'proposal', title: 'Ship v2', to: [owner, member] })
+    const requisition = await post({ kind: 'requisition', title: 'Budget request' })
+    const deferred = await post({ kind: 'proposal', title: 'Snoozed proposal', deferredFor: [owner] })
+    await post({ kind: 'proposal', title: 'Foreign Space proposal', spaceId: otherSpace.id })
+    await post({ kind: 'approval', title: 'Run the deploy', to: [owner, member] })
+    await post({ kind: 'question', title: 'Which region?' })
+    await post({ kind: 'proposal', title: 'Inline tool proposal', toolCall: { sessionId: 's1', toolName: 'shell' } })
+    await post({ kind: 'draft', title: 'Draft: Send email' })
+    await post({ kind: 'draft', title: 'Internal lifecycle', section: 'resident-lifecycle' })
+    const decided = await post({ kind: 'proposal', title: 'Already decided' })
+    await post({ kind: 'brief', title: 'Daily summary' })
+    await post({ kind: 'proposal', title: 'Other agent proposal' }, 'full')
+    await inbox.decide(decided.id, 'approved')
+    void deferred
     const waiting = domain.get('person', EntityId('ask'), human(owner))?.['waiting']
     expect(waiting).toEqual([
-      { id: first.id, title: 'Run the deploy', at: 1 },
-      { id: second.id, title: 'Ship v2', at: 1 },
+      { id: proposal.id, title: 'Ship v2', at: 1 },
+      { id: requisition.id, title: 'Budget request', at: 1 },
     ])
     expect(domain.get('person', EntityId('full'), human(owner))?.['waiting']).toHaveLength(1)
     expect(domain.get('person', EntityId(owner), human(owner))?.['waiting']).toBeUndefined()
@@ -399,9 +410,9 @@ describe('profile fields', () => {
 })
 
 describe('autonomy', () => {
-  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 4, 'merge-deploy': 4, spend: 2, workforce: 4 }
-  const AUTO = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, spend: 2, workforce: 4 }
-  const ASK = { ...AUTO, workforce: 3 }
+  const FULL = AUTONOMY_VECTORS.full
+  const AUTO = AUTONOMY_VECTORS.auto
+  const ASK = AUTONOMY_VECTORS.ask
 
   it('sets an agent override to the full, auto, or ask vector, clears it to the default, and undoes each step', async () => {
     const { act, undo, domain, human, owner, residents, amendCharter } = await fixture()

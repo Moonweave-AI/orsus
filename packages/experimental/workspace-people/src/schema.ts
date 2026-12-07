@@ -17,7 +17,7 @@ export const LEGACY_LOCAL_SPACE_ID = 'local'
 
 /** All KV table names declared by {@link peopleDomainSpec}. */
 export const PEOPLE_DOMAIN_TABLES = [
-  'rev', 'invitation', 'profile', 'setting', 'connector',
+  'rev', 'invitation', 'profile', 'setting', 'default_team', 'connector',
   'connector_config', 'skill', 'credential', 'purged', 'removed',
 ] as const
 
@@ -100,6 +100,15 @@ export const settingSchema = z.object({
 
 /** Stored value of {@link settingSchema}. */
 export type SettingRecord = z.infer<typeof settingSchema>
+
+/** Per-Space pointer to the real, renameable default organization team. */
+export const defaultTeamSchema = z.object({
+  spaceId: spaceIdSchema,
+  teamId: z.string().min(1),
+})
+
+/** Stored value of {@link defaultTeamSchema}. */
+export type DefaultTeamRecord = z.infer<typeof defaultTeamSchema>
 
 /** A connector whose authorization the lab marked expired, with the Inbox alert that asks a member to renew it. */
 export const connectorSchema = z.object({
@@ -197,6 +206,7 @@ export const peopleDomainSpec = defineDomain({
     invitation: domainTable<string, InvitationRecord>(invitationSchema),
     profile: domainTable<string, ProfileRecord>(profileSchema),
     setting: domainTable<string, SettingRecord>(settingSchema),
+    default_team: domainTable<string, DefaultTeamRecord>(defaultTeamSchema),
     connector: domainTable<string, ConnectorRecord>(connectorSchema),
     connector_config: domainTable<string, ConnectorConfigRecord>(connectorConfigSchema),
     skill: domainTable<string, SkillRecord>(skillSchema),

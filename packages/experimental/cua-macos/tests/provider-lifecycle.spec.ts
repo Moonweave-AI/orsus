@@ -698,3 +698,43 @@ it('uses configured signed application grants without requesting a human answer'
   expect(native.instances).toHaveLength(1)
   expect(native.request).toHaveBeenCalledTimes(2)
 })
+
+it('registers cua-macos with scope host, coexists with an isolated provider, and delegates isolated-bound Agents', async () => {
+  const f = await setup()
+  expect(f.ctx.computerUse.hasHostProvider()).toBe(true)
+  expect(f.ctx.computerUse.hasIsolatedProvider()).toBe(false)
+  expect(f.ctx.computerUse.resolveFor('same-world')?.name).toBe('dsh-cua')
+
+  const isolatedCalls: Array<Record<string, unknown>> = []
+  const disposeIsolated = f.ctx.computerUse.register(
+    (await import('@moonweaveai/orsus-computer-use/brand')).ComputerUseProviderName('dsh-computer-use-env'),
+    {
+      scope: 'isolated',
+      execute: async (args) => {
+        isolatedCalls.push(args)
+        return [{ pid: 77, name: 'ContainerBrowser' }]
+      },
+    },
+  )
+  let currentIsolation: 'same-world' | 'container' = 'container'
+  f.ctx.provide('environmentBindings' as never, {
+    current: () => ({ data: { isolation: currentIsolation } }),
+  } as never)
+  try {
+    expect(f.ctx.computerUse.hasHostProvider()).toBe(true)
+    expect(f.ctx.computerUse.hasIsolatedProvider()).toBe(true)
+
+    const isolatedResult = await f.execute('listApps', {})
+    expect(isolatedResult.isError).toBe(false)
+    expect(isolatedResult.value).toEqual([{ pid: 77, name: 'ContainerBrowser' }])
+    expect(isolatedCalls).toEqual([{ method: 'listApps', params: {} }])
+    expect(native.request).not.toHaveBeenCalled()
+
+    currentIsolation = 'same-world'
+    const hostResult = await f.execute('listApps', {})
+    expect(hostResult.isError).toBe(false)
+    expect(native.request).toHaveBeenCalledTimes(1)
+  } finally {
+    await disposeIsolated()
+  }
+})

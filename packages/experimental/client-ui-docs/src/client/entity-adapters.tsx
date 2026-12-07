@@ -8,6 +8,7 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import {
   EntityEmbedShell,
   EntityHoverFrame,
+  EntityRichText,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -71,9 +72,16 @@ function findDbRow(store: WorkspaceStore, id: string): { readonly dbDoc: DocEnti
 
 function stripMarkdownExcerpt(body: string | undefined): string | undefined {
   if (body === undefined) return undefined
+  const entityTokens: string[] = []
+  const stash = (token: string): string => {
+    const idx = entityTokens.push(token) - 1
+    return `\u0000ENT${idx}\u0000`
+  }
   const plain = body
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[[^\]]*\]\((?:orsus|cantilune|dsh):\/\/[^)\s]+\)/gu, match => stash(match))
+    .replace(/(?:orsus|cantilune|dsh):\/\/[^\s)\]}"'`,;]+/gu, match => stash(match))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) => alias ?? target)
     .replace(/^#{1,6}\s+/gm, '')
@@ -81,8 +89,17 @@ function stripMarkdownExcerpt(body: string | undefined): string | undefined {
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(/\u0000ENT(\d+)\u0000/g, (_m, i: string) => entityTokens[Number(i)] ?? '')
   if (plain === '') return undefined
-  return plain.length > MAX_EXCERPT_CHARS ? `${plain.slice(0, MAX_EXCERPT_CHARS - 1)}…` : plain
+  if (plain.length <= MAX_EXCERPT_CHARS) return plain
+  const clipped = plain.slice(0, MAX_EXCERPT_CHARS - 1)
+  const openBracket = clipped.lastIndexOf('[')
+  const closeParen = clipped.lastIndexOf(')')
+  if (openBracket > closeParen && plain.slice(openBracket).includes('orsus://')) {
+    const safeEnd = clipped.slice(0, openBracket).trimEnd()
+    if (safeEnd.length > 0) return `${safeEnd}…`
+  }
+  return `${clipped}…`
 }
 
 function docStatusTone(status: DocEntity['status']): EntityStatusTone | undefined {
@@ -273,6 +290,40 @@ function buildDbRowSnapshot(
   }
 }
 
+function renderDocHover(props: EntityRenderProps, t: DocsT): ReactNode {
+  const { snapshot } = props
+  return (
+    <EntityHoverFrame
+      kind={snapshot.icon ?? 'doc'}
+      title={snapshot.title}
+      subtitle={snapshot.subtitle}
+      badge={snapshot.badge}
+      statusTone={snapshot.status === 'deleted' ? undefined : snapshot.statusTone}
+    >
+      {snapshot.excerpt !== undefined && snapshot.excerpt !== ''
+        ? <p className={css.entityExcerpt}><EntityRichText text={snapshot.excerpt} interactive={false} /></p>
+        : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
+    </EntityHoverFrame>
+  )
+}
+
+function renderDbRowHover(props: EntityRenderProps): ReactNode {
+  const { snapshot } = props
+  return (
+    <EntityHoverFrame
+      kind={snapshot.icon ?? 'db'}
+      title={snapshot.title}
+      subtitle={snapshot.subtitle}
+      badge={snapshot.badge}
+      statusTone={snapshot.status === 'deleted' ? undefined : snapshot.statusTone}
+    >
+      {snapshot.excerpt !== undefined && snapshot.excerpt !== '' ? (
+        <p className={css.entityExcerpt}><EntityRichText text={snapshot.excerpt} interactive={false} /></p>
+      ) : null}
+    </EntityHoverFrame>
+  )
+}
+
 function renderDocEmbed(props: EntityRenderProps, t: DocsT): ReactNode {
   const { snapshot, open } = props
   const isDeleted = snapshot.status === 'deleted'
@@ -303,7 +354,7 @@ function renderDocEmbed(props: EntityRenderProps, t: DocsT): ReactNode {
       }}
     >
       {snapshot.excerpt !== undefined && snapshot.excerpt !== ''
-        ? <p className={css.entityExcerpt}>{snapshot.excerpt}</p>
+        ? <p className={css.entityExcerpt}><EntityRichText text={snapshot.excerpt} interactive={false} /></p>
         : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
     </EntityEmbedShell>
   )
@@ -518,6 +569,9 @@ export function registerDocsEntityAdapters({
     open(ref, mode) {
       openDoc(ref.id, mode)
     },
+    renderHover(props) {
+      return renderDocHover(props, t)
+    },
     renderEmbed(props) {
       return renderDocEmbed(props, t)
     },
@@ -606,6 +660,9 @@ export function registerDocsEntityAdapters({
         : found.dbDoc.id
       openDoc(targetId, mode)
     },
+    renderHover(props) {
+      return renderDbRowHover(props)
+    },
   })
 
   return () => {
@@ -657,7 +714,9 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
         ? renderDbEmbed({ ref: { kind: 'db', id: doc.id }, snapshot: buildDbSnapshot(doc, t), open: () => { openFullPage(doc.id) } }, people, t, (targetId) => { openFullPage(targetId) })
         : (
           <div className={css.entityPeekContent}>
-            {excerpt ?? <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
+            {excerpt !== undefined
+              ? <EntityRichText text={excerpt} />
+              : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
           </div>
         )}
     </div>

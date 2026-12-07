@@ -22,7 +22,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
   delete document.documentElement.dataset.dsThemeSource
   document.body.removeAttribute(DARK_ATTRIBUTE)
-  for (const name of ['--dsh-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size']) document.body.style.removeProperty(name)
+  for (const name of ['--dsh-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size', '--dsh-font-scale']) document.body.style.removeProperty(name)
+  document.documentElement.style.removeProperty('--dsh-font-scale')
   for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsh-font-family-${kind}`)
 })
 
@@ -80,10 +81,13 @@ describe('theme bootstrap row', () => {
     mockSystemDark(false)
     executeBootstrap('light', { text: 22, code: 15, terminal: 18 })
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('22px')
+    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1.5714')
+    expect(document.body.style.getPropertyValue('--dsh-font-scale')).toBe('1.5714')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('15px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('18px')
     executeBootstrap('light')
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('14px')
+    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('11px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('13px')
   })

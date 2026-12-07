@@ -15,6 +15,10 @@ export interface Opt<T extends string> {
   sub?: string | undefined
   /** Leading art replacing `icon`: logo, monogram or avatar node (16 to 20px). */
   art?: ReactNode | undefined
+  /** Typed person kind (`'human'` or `'agent'`) for person options without relying on localized `sub` copy. */
+  personKind?: 'human' | 'agent' | undefined
+  /** Optional persisted agent avatar specification (`"<shape>:<color>"`) for person options. */
+  avatar?: string | undefined
   /** Group heading the option is listed under; options with the same group must be adjacent. */
   group?: string | undefined
   /** Render the label in the monospace face (model ids, paths, commands). */

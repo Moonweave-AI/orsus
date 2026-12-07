@@ -325,7 +325,6 @@ export function TeamPanel({
   setOpen,
   setDrawerMode: setDrawerModeProp,
   openTeammate,
-  openSwarmPage,
   decideApproval,
   t,
 }: TeamPanelProps) {
@@ -451,18 +450,6 @@ export function TeamPanel({
               </button>
             </div>
             <div className={css.drawerActions}>
-              {openSwarmPage !== undefined && (
-                <button
-                  type="button"
-                  className={workbenchCss.btnQuiet}
-                  onClick={() => {
-                    setOpen(false)
-                    openSwarmPage()
-                  }}
-                >
-                  ↗ {t('header.openFull')}
-                </button>
-              )}
               <button
                 type="button"
                 className={css.drawerCloseBtn}

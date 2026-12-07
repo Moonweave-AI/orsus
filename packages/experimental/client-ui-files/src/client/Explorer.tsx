@@ -4,9 +4,9 @@ import { Button, ContextMenu, Collapse, type MenuEntry } from './kit.ts'
 import { Dialog, ConfirmDialog } from './dialogs.tsx'
 import { runtime, useT, useToasts } from './runtime.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, Columns2, Copy, CopyPlus, ExternalLink, FilePlus2, FolderInput, FolderPlus, FolderSearch, LayoutList, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Columns2, Copy, CopyPlus, ExternalLink, FilePlus2, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutList, Pencil, Trash2 } from 'lucide-react'
 import { ancestors, kids, pathStr, type FNode } from './data.ts'
-import { FilesTrash, useProblemText } from './Extra.tsx'
+import { FilesTrash, useMountFolder, useProblemText } from './Extra.tsx'
 import { FIcon, copyText } from './parts.tsx'
 import { type DeleteBindings, createNode, deleteNode, duplicateNode, nameProblem, undoDelete, isDirty, moveNode, openFileOp, openRight, openTab, renameNode, setFsState, tabOf, useFs, useOpenDirs, useWb } from './store.ts'
 
@@ -33,6 +33,7 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
   const toggle = (id: string) => setDirs(d => (d.includes(id) ? d.filter(x => x !== id) : [...d, id]))
   const say = (title: string) => push({ v: 'success', title })
   const ro = s.role === 'viewer'; const ptext = useProblemText(); const [err, setErr] = useState<string | null>(null)
+  const mountFolder = useMountFolder()
   const go = () => { runtime().openFilesPage() }
 
   const visibleIds = useMemo(() => {
@@ -79,11 +80,30 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
   const startNew = (type: 'file' | 'folder', parent: string | null) => { if (parent && !open.has(parent)) setDirs(d => [...d, parent]); setFsState({ edit: { kind: 'new', type, parent } }) }
   const copyPath = async (id: string) => { const p = pathStr(s.fs, id); say((await copyText(p)) ? t('pathCopied') : t('clipboardBlocked') + p) }
 
+  const revealInSystem = async (id: string) => {
+    const rt = runtime()
+    const ok = rt.revealInSystem === undefined ? false : await rt.revealInSystem(pathStr(s.fs, id))
+    if (ok) say(t('revealedInFinder'))
+    else push({ v: 'warning', title: t('revealUnavailable') })
+  }
+  const openWithSystem = async (id: string) => {
+    const rt = runtime()
+    const ok = rt.openWithSystemApp === undefined ? false : await rt.openWithSystemApp(pathStr(s.fs, id))
+    if (ok) say(t('handedToTheSystemTo'))
+    else push({ v: 'warning', title: t('openInAppUnavailable') })
+  }
+
   const menuFor = (el: HTMLElement): MenuEntry[] => {
+    const rt = runtime()
     const id = el.closest('[data-fid]')?.getAttribute('data-fid'); const n = id ? s.fs.find(f => f.id === id) : undefined
     const parent = n ? (n.kind === 'folder' ? n.id : n.parent) : null
     const news: MenuEntry[] = [{ id: 'nf', label: t('newFile'), icon: FilePlus2, disabled: ro, onSelect: () => startNew('file', parent) }, { id: 'nd', label: t('newFolder'), icon: FolderPlus, disabled: ro, onSelect: () => startNew('folder', parent) }]
-    if (!n) return news
+    if (!n) {
+      const canMount = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
+      return canMount
+        ? [...news, { type: 'sep' }, { id: 'mount', label: t('mountFolder'), icon: FolderOpen, disabled: ro, onSelect: () => { void mountFolder() } }]
+        : news
+    }
     return [
       ...(n.kind === 'folder'
         ? [{ id: 'view', label: t('openFolderView'), icon: LayoutList, onSelect: () => folderView(n.id) } as MenuEntry, { type: 'sep' } as MenuEntry]
@@ -94,8 +114,8 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
       { id: 'move', label: t('moveTo'), icon: FolderInput, disabled: ro, onSelect: () => setFsState({ dlg: { kind: 'move', id: n.id } }) },
       { type: 'sep' },
       { id: 'copy', label: t('copyPath'), icon: Copy, onSelect: () => void copyPath(n.id) },
-      { id: 'reveal', label: t('revealInFinder'), icon: FolderSearch, onSelect: () => say(t('revealedInFinder')) },
-      ...(n.kind === 'folder' ? [] : [{ id: 'sys', label: t('openWithSystemApp'), icon: ExternalLink, onSelect: () => say(t('handedToTheSystemTo')) } as MenuEntry]),
+      { id: 'reveal', label: t('revealInFinder'), icon: FolderSearch, onSelect: () => { void revealInSystem(n.id) } },
+      ...(n.kind === 'folder' ? [] : [{ id: 'sys', label: t('openWithSystemApp'), icon: ExternalLink, onSelect: () => { void openWithSystem(n.id) } } as MenuEntry]),
       { type: 'sep' },
       { id: 'delete', label: t('delete'), icon: Trash2, danger: true, disabled: ro, onSelect: () => setFsState({ dlg: { kind: 'delete', id: n.id } }) },
     ]

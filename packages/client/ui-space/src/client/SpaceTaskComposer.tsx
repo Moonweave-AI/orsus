@@ -1,5 +1,6 @@
 /** Explicit instructions, input pages, and conversation choice for one task attempt. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
 import { Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
   IconDeliverDocRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
@@ -151,7 +152,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
             options={[{ id: '', label: t('execution.chooseSession'), icon: <IconNewChatOutlineRegular /> },
               { id: 'new', label: t('execution.newSession'), icon: <IconPlusOutlineRegular /> },
               ...matchingSessions.map(item => ({
-                id: `session:${item.sessionId}`, label: item.title || t('execution.untitledSession', { id: item.sessionId.slice(0, 8) }), icon: <IconNewChatOutlineRegular />,
+                id: `session:${item.sessionId}`, label: formatReadableSessionTitle(item.title, t('execution.untitledSession')), icon: <IconNewChatOutlineRegular />,
               }))]}
             onSelect={(id) => {
               if (id === '') setSessionChoice(null)

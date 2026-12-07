@@ -4,6 +4,7 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
+import { isInboxDeferred, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { RoleId, type MemberRef } from '@moonweaveai/orsus-experimental-org'
 import {
   prioritizeProviders, resolvePluginPermissions, resolveResidentModel, resolveResidentModelAsync,
@@ -97,20 +98,65 @@ function heldRole(ctx: PeopleContext, member: MemberRef, spaceId: string): strin
   return undefined
 }
 
-/** Item kinds that wait for a human answer; acknowledgement-only kinds do not make an agent wait. */
-const AWAITED_KINDS: ReadonlySet<string> = new Set(['approval', 'draft', 'requisition', 'proposal', 'question'])
+/**
+ * Inbox-visible item kinds that wait for a human answer.
+ * Runtime `approval`/`question`/`toolCall` items live in inline conversation bars rather than the domain Inbox.
+ */
+const AWAITED_KINDS: ReadonlySet<string> = new Set(['draft', 'requisition', 'proposal'])
+
+/** Internal or inline-runtime sections excluded from the domain Inbox. */
+const HIDDEN_INBOX_SECTIONS: ReadonlySet<string> = new Set([
+  'resident-lifecycle', 'approvals', 'autonomy', 'workspace-action',
+])
+
+function validInboxSpaceId(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed !== undefined && trimmed !== '' && trimmed !== '$local' ? trimmed : undefined
+}
+
+function inboxItemSpaceId(ctx: PeopleContext, item: HumanInboxItem): string | undefined {
+  const direct = validInboxSpaceId(item.spaceId)
+  if (direct !== undefined) return direct
+  const reviewSpace = validInboxSpaceId(item.review?.spaceId)
+  if (reviewSpace !== undefined) return reviewSpace
+  if (item.from.kind === 'agent') {
+    const residentSpace = validInboxSpaceId(ctx.residents.get(item.from.resident)?.charter.personaPage.spaceId)
+    if (residentSpace !== undefined) return residentSpace
+  }
+  return undefined
+}
+
+function isHiddenFromInbox(item: HumanInboxItem): boolean {
+  if (item.kind === 'approval' || item.kind === 'question') return true
+  if (item.toolCall !== undefined || item.mirrored === true) return true
+  if (HIDDEN_INBOX_SECTIONS.has(item.section)) return true
+  if (item.kind === 'draft' && item.title.startsWith('Draft: ')) return true
+  const trigger = item.basis?.trigger
+  if (trigger !== undefined && (
+    trigger.startsWith('session-approval:')
+    || trigger.startsWith('autonomy:')
+    || trigger.startsWith('workspace-action:')
+  )) return true
+  return false
+}
 
 /**
- * Open Inbox items an agent posted that wait for a human.
+ * Open, Inbox-visible, non-deferred Inbox items an agent posted in its own Space that wait for a human.
  * @param ctx - Host services.
  * @param resident - the agent.
  * @returns id, title, and creation time of each item, oldest first.
  */
 function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; title: string; at: number }[] {
+  const spaceId = resident.charter.personaPage.spaceId
+  const now = Date.now()
   const seen = new Map<string, { id: string; title: string; at: number }>()
-  for (const member of ctx.spaceRegistry.listMembers(resident.charter.personaPage.spaceId)) {
+  for (const member of ctx.spaceRegistry.listMembers(spaceId)) {
     for (const item of ctx.humanInbox.list(member.principalId, undefined, { limit: 200, states: ['open'] }).items) {
-      if (item.from.kind === 'agent' && item.from.resident === resident.id && AWAITED_KINDS.has(item.kind)) seen.set(item.id, { id: item.id, title: item.title, at: item.createdAt })
+      if (item.from.kind !== 'agent' || item.from.resident !== resident.id) continue
+      if (!AWAITED_KINDS.has(item.kind) || isHiddenFromInbox(item)) continue
+      if (inboxItemSpaceId(ctx, item) !== spaceId) continue
+      if (isInboxDeferred(item, member.principalId, now)) continue
+      seen.set(item.id, { id: item.id, title: item.title, at: item.createdAt })
     }
   }
   return [...seen.values()].sort((a, b) => a.at - b.at)
@@ -198,6 +244,12 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
   }
 }
 
+function withSelf(entity: WorkspaceEntity, actor: WorkspaceActor): WorkspaceEntity {
+  const isSelf = entity.id === actor.id
+    && (actor.kind === 'human' ? entity['kind'] === 'human' && entity['status'] !== 'removed' : entity['kind'] === 'agent')
+  return { ...entity, self: isSelf }
+}
+
 /**
  * Read one person as the actor's Space holds it.
  * @param ctx - Host services.
@@ -205,17 +257,19 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
  * @param id - resident id or Space principal id.
  * @param spaceId - Space the person must belong to.
  * @param catalog - optional live plugin catalog used to project bundle/capability grant levels.
+ * @param viewer - optional acting viewer used to stamp authoritative `self: true | false`.
  * @returns the entity, or undefined when no such person is in the Space.
  */
 export function personEntity(
-  ctx: PeopleContext, domain: PeopleDomain, id: string, spaceId: string, catalog?: Catalog,
+  ctx: PeopleContext, domain: PeopleDomain, id: string, spaceId: string, catalog?: Catalog, viewer?: WorkspaceActor,
 ): WorkspaceEntity | undefined {
   if (scopedTable(domain.table('purged'), spaceId).get(id) !== undefined) return undefined
   const resident = ctx.residents.get(ResidentId(id))
-  if (resident !== undefined) {
-    return resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident, catalog) : undefined
-  }
-  return humanEntity(ctx, domain, spaceId, id)
+  const projected = resident !== undefined
+    ? (resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident, catalog) : undefined)
+    : humanEntity(ctx, domain, spaceId, id)
+  if (projected === undefined) return undefined
+  return viewer === undefined ? projected : withSelf(projected, viewer)
 }
 
 function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilter, actor: WorkspaceActor, catalog?: Catalog): EntityPage {
@@ -1341,12 +1395,9 @@ export function registerPeople(
       },
       list: (filter, actor) => {
         const page = listPeople(ctx, domain, filter, actor, catalog)
-        return { ...page, items: page.items.map(entity => ({ ...entity, self: entity.id === actor.id })) }
+        return { ...page, items: page.items.map(entity => withSelf(entity, actor)) }
       },
-      get: (id, actor) => {
-        const entity = personEntity(ctx, domain, id, actor.spaceId, catalog)
-        return entity === undefined ? undefined : { ...entity, self: entity.id === actor.id }
-      },
+      get: (id, actor) => personEntity(ctx, domain, id, actor.spaceId, catalog, actor),
     }),
     ...registerAgentActions(ctx, domain, settings, catalog, inFlightPersons),
     ...registerMemberActions(ctx, domain),

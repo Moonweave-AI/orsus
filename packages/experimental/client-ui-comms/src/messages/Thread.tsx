@@ -133,6 +133,8 @@ export interface ThreadBodyProps {
   readonly all: readonly MessageEntity[]
   /** Id of the message being edited. */
   readonly editing: string | undefined
+  /** Id of a message momentarily highlighted after a deep-link jump. */
+  readonly highlightedMessageId?: string | undefined
   /** Conversation of the agent that needs the viewer, opened from the strip. */
   readonly needsDm: string | undefined
   readonly onOpenConv: (id: string) => void
@@ -227,7 +229,7 @@ export function ThreadBody(props: ThreadBodyProps) {
       <div className={css.scroll} data-thread-scroll>
         <div className={css.chat}>
           {group.readOnly && <div className={css.tomb}>{t('readOnlyHistoryAMember')}</div>}
-          {(group.sessionLinks ?? []).map(link => (
+          {(group.sessionLinks ?? []).filter(link => isUserWorkSessionId(link.sessionId)).map(link => (
             <div key={link.sessionId} className={css.handoffRow}>
               <span className={css.c3}>{t('linkedSession')}</span>
               <EntityChip kind="session" id={link.sessionId} size="sm" label={t('entity.sessionFallback')} />
@@ -238,7 +240,13 @@ export function ThreadBody(props: ThreadBodyProps) {
             const attachedSteps = elicitationByMessage.get(message.id)
             return (
               <Fragment key={message.id}>
-                <Bubble {...props} message={message} replies={repliesOf(all, message.id)} mine={message.from === self} />
+                <Bubble
+                  {...props}
+                  message={message}
+                  replies={repliesOf(all, message.id)}
+                  mine={message.from === self}
+                  highlighted={props.highlightedMessageId === message.id}
+                />
                 {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
                   <ElicitationGateCard
                     key={`${activeWave.waveId}:${step.stepId}`}
@@ -294,20 +302,27 @@ interface BubbleProps extends ThreadBodyProps {
   readonly message: MessageEntity
   readonly replies: readonly MessageEntity[]
   readonly mine: boolean
+  readonly highlighted?: boolean | undefined
+}
+
+function isUserWorkSessionId(sessionId: string): boolean {
+  const trimmed = sessionId.trim()
+  return trimmed !== '' && !trimmed.startsWith('resident-')
 }
 
 function MessageSteps({ t, dir, runs }: { readonly t: MessagesT; readonly dir: Directory; readonly runs: NonNullable<MessageEntity['runs']> }) {
   const [open, setOpen] = useState(false)
-  if (runs.length === 0) return null
+  const workSessionRuns = runs.filter(run => isUserWorkSessionId(run.sessionId))
+  if (workSessionRuns.length === 0) return null
   return (
     <div className={css.stepsBox}>
       <button type="button" className={css.stepsToggle} aria-expanded={open} onClick={() => { setOpen(!open) }}>
         <IconChevronDownOutlineRegular size={12} className={css.chev} />
-        <span>{t('stepsCount', { n: runs.length })}</span>
+        <span>{t('stepsCount', { n: workSessionRuns.length })}</span>
       </button>
       {open && (
         <div className={css.stepsList}>
-          {runs.map(run => (
+          {workSessionRuns.map(run => (
             <div key={`${run.resident}:${run.sessionId}`} className={`${css.row} ${css.gap1}`}>
               <PersonAvatar dir={dir} id={run.resident} size={16} />
               <span>{dir.name(run.resident)}</span>
@@ -388,7 +403,7 @@ function renderMessageContent(
 }
 
 function Bubble(props: BubbleProps) {
-  const { t, dir, self, message, replies, mine, editing, onReact, onPin, onEdit, onSaveEdit } = props
+  const { t, dir, self, message, replies, mine, highlighted, editing, onReact, onPin, onEdit, onSaveEdit } = props
   const { onCancelEdit, onDelete, onRestore, onThread } = props
   const mdLabels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
@@ -409,7 +424,7 @@ function Bubble(props: BubbleProps) {
   if (mine) {
     const editingThis = editing === message.id
     return (
-      <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id}>
+      <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined}>
         {editingThis
           ? <EditBox t={t} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />
           : (
@@ -422,7 +437,7 @@ function Bubble(props: BubbleProps) {
     )
   }
   return (
-    <div className={css.msg} data-mid={message.id}>
+    <div className={css.msg} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined}>
       <PersonAvatar dir={dir} id={message.from} size={28} live={false} />
       <div className={css.msgBody}>
         <div className={css.msgMeta}>
@@ -452,6 +467,8 @@ export interface ThreadComposerProps {
   readonly approvalBar?: ReactNode | undefined
   /** Optional floor-queue bar rendered inside `.footIn` directly above the progress capsule and composer. */
   readonly floorBar?: ReactNode | undefined
+  /** Optional centered floating control anchored directly above the footer stack (including any open approval bar). */
+  readonly floatingControl?: ReactNode | undefined
 }
 
 interface MountedMentionChip {
@@ -595,7 +612,9 @@ function isSingleSpaceTextNode(node: Node | null): node is Text {
  * @param props - conversation, viewer and send callback.
  * @returns the composer.
  */
-export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar }: ThreadComposerProps) {
+export function ThreadComposer({
+  t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar, floatingControl,
+}: ThreadComposerProps) {
   const [serialized, setSerialized] = useState<SerializedComposer>({ text: '', mentionedIds: [], hasChips: false })
   const [mountedChips, setMountedChips] = useState<readonly MountedMentionChip[]>([])
   const [mentionMatch, setMentionMatch] = useState<MentionMatch | null>(null)
@@ -897,6 +916,7 @@ export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAl
 
   return (
     <div className={css.foot}>
+      {floatingControl}
       <div className={css.footIn}>
         {approvalBar}
         {floorBar}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ChatViewSlotProps, CommandRowOwnerProps } from '../contract/slots.ts'
 import { DisclosureRow, IconApiOutlineRegular, TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
 import a11yCss from './accessibility.module.css'
@@ -19,14 +19,16 @@ export interface GenericCommandCardProps extends CommandRowOwnerProps {
   t: ChatViewSlotProps['t']
   /** Command-specific running copy; absent uses the generic command label. */
   runningSummary?: string | undefined
+  /** Optional leading icon override; absent uses the generic command icon. */
+  icon?: ReactNode | undefined
 }
 
 /**
  * Render a command summary and its lazily mounted multiline output.
- * @param props - command, locale, and optional running label.
+ * @param props - command, locale, optional running label, and optional icon override.
  * @returns the command disclosure.
  */
-export const GenericCommandCard = memo(function GenericCommandCard({ node, t, runningSummary }: GenericCommandCardProps) {
+export const GenericCommandCard = memo(function GenericCommandCard({ node, t, runningSummary, icon }: GenericCommandCardProps) {
   const [expanded, setExpanded] = useState(false)
   const text = node.outcome?.text
   const summary = node.outcome === null
@@ -58,7 +60,7 @@ export const GenericCommandCard = memo(function GenericCommandCard({ node, t, ru
       <DisclosureRow
         leadingClassName={css.leading}
         titleClassName={css.title}
-        icon={COMMAND_ICON}
+        icon={icon ?? COMMAND_ICON}
         title={title}
         running={running}
         open={open}

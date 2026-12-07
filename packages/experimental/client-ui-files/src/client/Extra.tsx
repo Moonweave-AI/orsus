@@ -2,12 +2,12 @@
 import { k } from './cx.ts'
 import { Button, IconButton, I, EmptyState, Chip, SelectMenu, AgentAvatar } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
-import { useT, useToasts } from './runtime.tsx'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Check as CheckIcon, FileUp, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
+import { runtime, useT, useToasts } from './runtime.tsx'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check as CheckIcon, FilePlus2, FileUp, FolderPlus, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
 import { MAX_EDIT, fmtSize, pathStr, type FNode } from './data.ts'
-import { FIcon } from './parts.tsx'
-import { createNode, ensureBody, purgeNode, restoreNode, setFsState, useFs, useTrash, writeNode, type FsState } from './store.ts'
+import { FIcon, downloadBlob, mimeOf } from './parts.tsx'
+import { createNode, ensureBody, nameProblem, purgeNode, restoreNode, setFsState, useFs, useTrash, writeNode, type FsState } from './store.ts'
 
 /** Message for a name problem returned by `nameProblem`. */
 export function useProblemText() {
@@ -143,10 +143,147 @@ export function UploadDialog({ s, dir, onClose }: { s: FsState; dir: string | nu
 }
 const freeName = (fs: FNode[], dir: string | null, name: string) => { const dot = name.lastIndexOf('.'); let n = 2; let out = name; while (fs.some(f => f.parent === dir && f.name === out)) { out = dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`; n++ } return out }
 
-/** Placeholder for files too large to edit in the browser. */
+/**
+ * Return an action that opens the real Directory Picker to link a local folder into the active Space, falling back to Space folder settings when no direct picker is bound.
+ * @param onMounted - optional callback invoked after a folder is mounted.
+ * @returns async trigger function returning whether a folder was mounted.
+ */
+export function useMountFolder(onMounted?: () => void): () => Promise<boolean> {
+  const t = useT()
+  const { push } = useToasts()
+  return useCallback(async () => {
+    const rt = runtime()
+    if (rt.mountLocalFolder !== undefined) {
+      try {
+        const mounted = await rt.mountLocalFolder()
+        if (mounted !== null) {
+          setFsState({ noDirectory: false })
+          onMounted?.()
+          push({ v: 'success', title: t('folderMounted', { name: mounted.title || mounted.path }) })
+          return true
+        }
+        return false
+      } catch (error) {
+        void error
+        push({ v: 'warning', title: t('folderMountFailed') })
+        return false
+      }
+    }
+    rt.openFolderSettings?.()
+    return false
+  }, [onMounted, push, t])
+}
+
+/**
+ * Modal dialog to create either a new file or a new folder inside a specific directory with name validation.
+ * @param props.s - current file store snapshot.
+ * @param props.type - node kind to create (`'file'` or `'folder'`).
+ * @param props.dir - destination parent folder id, or `null` for the Space files root.
+ * @param props.onClose - closes the dialog.
+ * @param props.onCreated - optional callback receiving the created node id and kind.
+ * @returns modal dialog element.
+ */
+export function CreateNodeDialog({
+  s,
+  type,
+  dir,
+  onClose,
+  onCreated,
+}: {
+  s: FsState
+  type: 'file' | 'folder'
+  dir: string | null
+  onClose: () => void
+  onCreated?: (id: string, type: 'file' | 'folder') => void
+}) {
+  const t = useT()
+  const { push } = useToasts()
+  const ptext = useProblemText()
+  const [name, setName] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const dest = dir ? pathStr(s.fs, dir) : t('theFilesRoot')
+  const submit = async () => {
+    if (busy) return
+    const trimmed = name.trim()
+    const problem = nameProblem(s.fs, dir, trimmed)
+    if (problem !== null) {
+      setErr(ptext(problem))
+      return
+    }
+    setBusy(true)
+    try {
+      const id = await createNode(type, trimmed, dir)
+      if (id !== null) {
+        if (type === 'folder') {
+          push({ v: 'success', title: t('createdFolder', { name: trimmed }) })
+        }
+        onClose()
+        onCreated?.(id, type)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog
+      title={type === 'folder' ? t('newFolder') : t('newFile')}
+      description={dest}
+      size="sm"
+      onClose={onClose}
+      onSubmit={() => { void submit() }}
+      footer={(
+        <>
+          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button v="primary" icon={type === 'folder' ? FolderPlus : FilePlus2} disabled={busy} onClick={() => { void submit() }}>{t('create')}</Button>
+        </>
+      )}
+    >
+      <div className={k('col gap2')}>
+        <label className={k('input')}>
+          <I icon={type === 'folder' ? FolderPlus : FilePlus2} size={15} />
+          <input
+            data-autofocus
+            autoFocus
+            value={name}
+            spellCheck={false}
+            placeholder={type === 'folder' ? t('newFolderPlaceholder') : t('newFilePlaceholder')}
+            aria-label={type === 'folder' ? t('folderName') : t('fileName')}
+            aria-invalid={err !== null}
+            onChange={(e) => { setName(e.target.value); if (err !== null) setErr(null) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit() } }}
+          />
+        </label>
+        {err !== null && <div className={k('fl-tr-err')} role="alert">{err}</div>}
+      </div>
+    </Dialog>
+  )
+}
+
+/**
+ * Placeholder for files too large to edit in the browser.
+ * @param props.f - file node exceeding the inline edit limit.
+ * @returns centered empty state with a real download or system-open action.
+ */
 export function TooLarge({ f }: { f: FNode }) {
-  const t = useT(); const { push } = useToasts()
-  return <div className={k('fl-center')}><EmptyState icon={FileUp} title={t('isTooLargeToEdit', { name: f.name })} desc={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })} action={<Button onClick={() => push({ v: 'success', title: t('downloadStarted') })}>{t('download')}</Button>} /></div>
+  const t = useT(); const { push } = useToasts(); const s = useFs()
+  const onDownload = async () => {
+    const rt = runtime()
+    const body = s.drafts[f.id] ?? f.body ?? await rt.readBody(f.id)
+    if (body !== undefined && downloadBlob(f.name, body, mimeOf(f))) {
+      push({ v: 'success', title: t('downloadedFiles', { length: 1 }) })
+      return
+    }
+    if (rt.openWithSystemApp !== undefined) {
+      const opened = await rt.openWithSystemApp(pathStr(s.fs, f.id))
+      if (opened) {
+        push({ v: 'success', title: t('handedToTheSystemTo') })
+        return
+      }
+    }
+    push({ v: 'warning', title: t('downloadUnavailable') })
+  }
+  return <div className={k('fl-center')}><EmptyState icon={FileUp} title={t('isTooLargeToEdit', { name: f.name })} desc={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })} action={<Button onClick={() => { void onDownload() }}>{t('download')}</Button>} /></div>
 }
 
 /** Recently deleted files and folders: restore (routine) or delete for good (sensitive: asks a person for an agent unless it has Full autonomy). */

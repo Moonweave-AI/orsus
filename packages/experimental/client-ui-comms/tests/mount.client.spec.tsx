@@ -10,20 +10,24 @@ import { apply as applyClient, INBOX_PANEL, inject, MESSAGES_PANEL } from '../sr
 import { createInboxContainer } from '../src/inbox/container.ts'
 import { createMessagesContainer } from '../src/messages/container.ts'
 import { createSessionContainer } from '../src/session/container.ts'
-import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
+import type { GroupEntity, InboxEntity, PersonEntity } from '../src/kinds.ts'
 
 afterEach(cleanup)
 
-function createMockStore(people: readonly PersonEntity[] = [], inboxItems: readonly InboxEntity[] = []) {
+function createMockStore(
+  people: readonly PersonEntity[] = [],
+  inboxItems: readonly InboxEntity[] = [],
+  groups: readonly GroupEntity[] = [],
+) {
   const load = vi.fn(() => Promise.resolve())
   const refetch = vi.fn(() => Promise.resolve())
-  const act = vi.fn(() => Promise.resolve({ ok: true as const }))
+  const act = vi.fn((_name: string, _input?: unknown) => Promise.resolve({ ok: true as const, value: 'dm-created-1' }))
   const inboxById = new Map(inboxItems.map(item => [item.id, item]))
   const selectKind = vi.fn((kind: string) => ({
     getSnapshot: () => ({
       status: 'ready' as const,
       refreshing: false,
-      items: kind === 'inbox' ? [...inboxItems] : [],
+      items: kind === 'inbox' ? [...inboxItems] : kind === 'group' ? [...groups] : [],
       byId: kind === 'inbox' ? inboxById : new Map(),
     }),
     subscribe: () => () => undefined,
@@ -40,10 +44,10 @@ function createMockStore(people: readonly PersonEntity[] = [], inboxItems: reado
   const view = vi.fn((kind: string) => ({
     status: 'ready' as const,
     refreshing: false,
-    items: kind === 'inbox' ? [...inboxItems] : [],
+    items: kind === 'inbox' ? [...inboxItems] : kind === 'group' ? [...groups] : [],
     byId: kind === 'inbox' ? inboxById : new Map(),
   }))
-  const all = vi.fn((kind: string) => (kind === 'person' ? people : kind === 'inbox' ? inboxItems : []))
+  const all = vi.fn((kind: string) => (kind === 'person' ? people : kind === 'inbox' ? inboxItems : kind === 'group' ? groups : []))
   const store = { load, refetch, act, selectKind, project, selectList, all, view }
   return { store: store as never as WorkspaceStore, load, refetch, act, selectKind, project, selectList, all, view }
 }
@@ -62,18 +66,20 @@ interface SlotRecord {
 function createMockContext(options: {
   people?: readonly PersonEntity[]
   inboxItems?: readonly InboxEntity[]
+  groups?: readonly GroupEntity[]
   hasSettingsNavigation?: boolean
   configFormsMode?: 'present' | 'undefined'
   environmentViewTab?: { open: (options: { sessionId?: string; surface: 'browser' }) => Promise<void> }
   sessionsById?: Readonly<Record<string, { readonly origin?: string; readonly parentId?: string } | undefined>>
 } = {}) {
-  const { store } = createMockStore(options.people, options.inboxItems)
+  const { store, act, load } = createMockStore(options.people, options.inboxItems, options.groups)
   const cleanups: (() => void)[] = []
   const registeredLocales: string[] = []
   const breadcrumbs: { id: string; label: () => string }[] = []
   const slotRecords: SlotRecord[] = []
   const provided = new Map<string, unknown>()
   const selectPanel = vi.fn()
+  const closeSidePeek = vi.fn()
   const openSection = vi.fn()
   const openSession = vi.fn()
   let notificationsEnabled: boolean | undefined = true
@@ -120,6 +126,7 @@ function createMockContext(options: {
     },
     get: (key: string) => {
       if (key === 'layout') return { selectPanel }
+      if (key === 'sidePeek') return { close: closeSidePeek }
       if (key === 'settingsNavigation') return options.hasSettingsNavigation ? { openSection } : undefined
       if (key === 'environmentViewTab') return options.environmentViewTab
       if (key === 'configForms') return options.configFormsMode === 'undefined' ? undefined : configForms
@@ -135,12 +142,15 @@ function createMockContext(options: {
   return {
     ctx: ctx as never as ClientContext,
     store,
+    act,
+    load,
     cleanups,
     registeredLocales,
     breadcrumbs,
     slotRecords,
     provided,
     selectPanel,
+    closeSidePeek,
     openSection,
     openSession,
     configForms,
@@ -385,5 +395,61 @@ describe('client mount', () => {
     openInboxItem('in-task')
     expect(env.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
     expect(focusedInbox).toEqual(['in-task'])
+  })
+
+  it('provides uiCommsOpenChannel with messageId deep-link and uiCommsOpenDm finding or creating a DM', async () => {
+    const existingDm: GroupEntity = {
+      id: 'dm-existing' as never,
+      rev: 1,
+      kind: 'dm',
+      name: 'Nova',
+      members: ['u1', 'a-existing'],
+      left: [],
+      trashed: false,
+      readOnly: false,
+      sec: 'direct',
+      unread: 0,
+      muted: false,
+      needs: false,
+    }
+    const env = createMockContext({
+      people: [
+        { id: 'u1' as never, rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
+        { id: 'a-existing' as never, rev: 1, kind: 'agent', name: 'Nova', status: 'active', self: false },
+        { id: 'a-new' as never, rev: 1, kind: 'agent', name: 'Echo', status: 'active', self: false },
+      ],
+      groups: [existingDm],
+    })
+    applyClient(env.ctx)
+
+    const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
+    const messagesInjected = mainMessages?.meta.inject?.() as {
+      onFocusChannel: (l: (id: string, opts?: { messageId?: string }) => void) => () => void
+    }
+    const received: Array<{ readonly id: string; readonly messageId?: string | undefined }> = []
+    messagesInjected.onFocusChannel((id, opts) => { received.push({ id, messageId: opts?.messageId }) })
+
+    const openChannel = env.provided.get('uiCommsOpenChannel') as (id: string, opts?: { messageId?: string }) => void
+    const openDm = env.provided.get('uiCommsOpenDm') as (personId: string) => Promise<void>
+
+    // Deep-link channel + messageId
+    openChannel('ch-1', { messageId: 'm-99' })
+    expect(env.closeSidePeek).toHaveBeenCalledTimes(1)
+    expect(env.selectPanel).toHaveBeenLastCalledWith(MESSAGES_PANEL)
+    expect(received).toEqual([{ id: 'ch-1', messageId: 'm-99' }])
+
+    // Existing DM: opens without calling createDM
+    received.length = 0
+    await openDm('a-existing')
+    expect(env.load).toHaveBeenCalledWith('group')
+    expect(env.act).not.toHaveBeenCalledWith('createDM', expect.anything())
+    expect(received).toEqual([{ id: 'dm-existing', messageId: undefined }])
+
+    // Missing DM: calls createDM and opens the returned channel id
+    received.length = 0
+    await openDm('a-new')
+    expect(env.act).toHaveBeenCalledWith('createDM', { with: 'a-new' })
+    expect(env.closeSidePeek).toHaveBeenCalled()
+    expect(received).toEqual([{ id: 'dm-created-1', messageId: undefined }])
   })
 })

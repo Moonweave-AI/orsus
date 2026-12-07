@@ -1,5 +1,5 @@
 /** Local usage charts for the signed-in account page. */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import {
@@ -135,9 +135,14 @@ function ChatRank({ item, open, setOpen, t }: {
   setOpen: (id: string | null) => void
   t: (key: AccountKey) => string
 }) {
+  const displayTitle = item.title !== ''
+    ? item.title
+    : item.id.startsWith('resident-')
+      ? t('usageAgentChat')
+      : t('usageUntitledChat')
   return <div className={css.rank}>
     <button type="button" aria-expanded={open === item.id} onClick={() => { setOpen(open === item.id ? null : item.id) }}>
-      <span>{item.title}</span><span>{item.tokens.toLocaleString()}</span>
+      <span>{displayTitle}</span><span>{item.tokens.toLocaleString()}</span>
     </button>
     {open === item.id && <div className={css.rankMeta}>
       {percents(item.models).map(part => <span key={part.key}>{part.key} {part.percent}%</span>)}
@@ -188,17 +193,35 @@ function Lines({ series, times, grain, t, named }: {
   named: boolean
 }) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
-  const shown = series.filter(row => !hidden.has(row.name))
+  const restoredFromSolo = useRef<{ readonly name: string; readonly at: number } | null>(null)
+  const names = series.map(row => row.name)
+  const activeHidden = new Set(names.filter(name => hidden.has(name)))
+  const shown = series.filter(row => !activeHidden.has(row.name))
   const peak = Math.max(1, ...shown.flatMap(row => row.values))
   const top = axisTop(peak)
   const labels = axisLabels(times, grain)
   const choose = (name: string, detail: number) => {
+    const isSoleVisible = names.length > 1 && activeHidden.size === names.length - 1 && !activeHidden.has(name)
     if (detail >= 2) {
-      setHidden(new Set(series.map(row => row.name).filter(item => item !== name)))
+      const justRestored = restoredFromSolo.current !== null
+        && restoredFromSolo.current.name === name
+        && Date.now() - restoredFromSolo.current.at < 500
+      restoredFromSolo.current = null
+      if (isSoleVisible || justRestored || names.length <= 1) {
+        setHidden(new Set())
+        return
+      }
+      setHidden(new Set(names.filter(item => item !== name)))
       return
     }
+    if (isSoleVisible || names.length <= 1) {
+      restoredFromSolo.current = { name, at: Date.now() }
+      setHidden(new Set())
+      return
+    }
+    restoredFromSolo.current = null
     setHidden((current) => {
-      const next = new Set(current)
+      const next = new Set(names.filter(item => current.has(item)))
       if (next.has(name)) next.delete(name)
       else next.add(name)
       return next
@@ -210,16 +233,22 @@ function Lines({ series, times, grain, t, named }: {
         <line x1={PLOT.left} x2={PLOT.width - PLOT.right} y1={plotY(tick, top)} y2={plotY(tick, top)} stroke="var(--dsw-alias-border-l2)" strokeWidth="1" />
         <text x={PLOT.left - 8} y={plotY(tick, top)} className={css.tick}>{tick.toLocaleString()}</text>
       </g>)}
-      {series.map((row, index) => hidden.has(row.name) ? null : <polyline key={row.name} fill="none" stroke={color(index)} strokeWidth="1.5"
+      {series.map((row, index) => activeHidden.has(row.name) ? null : <polyline key={row.name} fill="none" stroke={color(index)} strokeWidth="1.5"
         points={row.values.map((value, position) => `${plotX(position, row.values.length)},${plotY(value, top)}`).join(' ')} />)}
       {labels.map(item => <text key={item.index} x={plotX(item.index, times.length)}
         y={PLOT.height - 8} className={css.date}>{item.text}</text>)}
     </svg>
-    {series.length === 0 ? null : <div className={css.legend}>{series.map((row, index) => <button key={row.name} type="button" className={css.legendItem}
-      aria-pressed={!hidden.has(row.name)} onClick={(event) => { choose(row.name, event.detail) }}>
-      <i className={css.dot} style={{ background: color(index) }} />
-      {named ? row.name : legendLabel(row.name, t)}
-    </button>)}</div>}
+    {series.length === 0 ? null : <div className={css.legend}>
+      {series.map((row, index) => <button key={row.name} type="button" className={css.legendItem}
+        aria-pressed={!activeHidden.has(row.name)} onClick={(event) => { choose(row.name, event.detail) }}>
+        <i className={css.dot} style={{ background: color(index) }} />
+        {named ? row.name : legendLabel(row.name, t)}
+      </button>)}
+      {activeHidden.size > 0 && <button type="button" className={css.legendReset} onClick={() => {
+        restoredFromSolo.current = null
+        setHidden(new Set())
+      }}>{t('usageShowAll')}</button>}
+    </div>}
   </>
 }
 

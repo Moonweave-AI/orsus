@@ -709,4 +709,29 @@ describe('calendar helpers', () => {
       sessionId: 'ses-from-task-9',
     }))
   })
+
+  it('reactively updates calendar weekday headers and grid start when data-week-start changes between monday and sunday (P1-36)', async () => {
+    delete document.documentElement.dataset['weekStart']
+    try {
+      const { props } = mount()
+      void props
+      const monthHeaders = () => Array.from(document.querySelectorAll('[class*="cal-h"]')).map(el => el.textContent)
+      expect(monthHeaders()[0]).toBe('Mon')
+      expect(monthHeaders()[6]).toBe('Sun')
+
+      document.documentElement.dataset['weekStart'] = 'sunday'
+      await waitFor(() => { expect(monthHeaders()[0]).toBe('Sun') })
+      expect(monthHeaders()[6]).toBe('Sat')
+
+      // Switch to Week view and confirm the first column starts on Sunday, then switch back to Monday reactively.
+      fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+      const weekHeaders = () => Array.from(document.querySelectorAll('[class*="pj-tg-dh"] > span:first-child')).map(el => el.textContent)
+      expect(weekHeaders()[0]).toBe('Sun')
+
+      document.documentElement.dataset['weekStart'] = 'monday'
+      await waitFor(() => { expect(weekHeaders()[0]).toBe('Mon') })
+    } finally {
+      delete document.documentElement.dataset['weekStart']
+    }
+  })
 })

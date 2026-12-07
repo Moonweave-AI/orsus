@@ -27,6 +27,12 @@ export type {
 export { createScope, scopeOf } from './scope.ts'
 export type { AgentContext, AgentScopeHandle } from './scope.ts'
 export { SessionCreateError, SessionForkError } from './sessions/service.ts'
+export {
+  formatReadableSessionTitle,
+  formatReadableWorkspaceName,
+  isOpaqueIdentifier,
+} from '../readable-names.ts'
+export type { ReadableWorkspaceNameOptions } from '../readable-names.ts'
 export type { SessionBinding, SessionListState, SessionSummary } from './sessions/service.ts'
 export type {
   SessionListPhase,

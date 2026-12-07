@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { IconChevronDownOutlineRegular, IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import type { AllowanceEntity, InboxEntity } from '../kinds.ts'
+import type { AllowanceEntity, InboxEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
+import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import type { SessionTranslate } from '../session/translate.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
@@ -37,12 +38,18 @@ export interface MessagesPageProps {
   readonly useAllowances?: (<T>(select: (items: readonly AllowanceEntity[]) => T) => T) | undefined
   /** Optional renderer-bound hook over installed Customize plugins for unified channel permission popovers. */
   readonly usePlugins?: (<T>(select: (items: readonly SessionPluginItem[]) => T) => T) | undefined
+  /** Optional renderer-bound hook over cached work sessions for session-scoped channel allowances. */
+  readonly useWorkSessions?: UseKindView<SessionEntity> | undefined
+  /** Optional renderer-bound hook reading the active Space default autonomy stance (`ask` | `auto` | `full`). */
+  readonly useSpaceDefaultAutonomy?: (<T>(select: (mode: UnifiedPermissionMode | undefined) => T) => T) | undefined
   /** Optional Session namespace translator passed to the unified GrantsPopover. */
   readonly sessionT?: SessionTranslate | undefined
   /** Optional navigation callback to open Org & Agents permissions. */
   readonly onOpenAgentPermissions?: (() => void) | undefined
-  /** Subscribe to an external request to open a specific channel id (e.g. from an approval notification). */
-  readonly onFocusChannel?: ((listener: (channelId: string) => void) => () => void) | undefined
+  /** Subscribe to an external request to open a specific channel id (and optional message anchor). */
+  readonly onFocusChannel?: (
+    (listener: (channelId: string, options?: { readonly messageId?: string | undefined }) => void) => () => void
+  ) | undefined
   /** Run a workspace action by name. */
   readonly act: ActFn
   /** Reload the kinds after a failed load. */
@@ -114,8 +121,8 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
  * @returns the page.
  */
 export function MessagesPage({
-  t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, sessionT, onOpenAgentPermissions, onFocusChannel,
-  act, reload, externalSources, cards,
+  t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
+  sessionT, onOpenAgentPermissions, onFocusChannel, act, reload, externalSources, cards,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -123,12 +130,36 @@ export function MessagesPage({
   const inboxItems = useInbox === undefined ? [] : useInbox(view => view.items)
   const allowances = useAllowances === undefined ? [] : useAllowances(items => items)
   const plugins = usePlugins === undefined ? [] : usePlugins(items => items)
+  const workSessions = useWorkSessions === undefined ? [] : useWorkSessions(view => view.items)
+  const spaceDefaultAutonomy = useSpaceDefaultAutonomy === undefined ? undefined : useSpaceDefaultAutonomy(mode => mode)
   const agentNames = useMemo(
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
     [peopleView.items],
   )
   const [sel, setSel] = useState('')
-  useEffect(() => onFocusChannel?.((channelId) => { setSel(channelId) }), [onFocusChannel])
+  const [pendingAnchor, setPendingAnchor] = useState<{ readonly channelId: string; readonly messageId: string } | null>(null)
+  const pendingAnchorRef = useRef<{ readonly channelId: string; readonly messageId: string } | null>(null)
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | undefined>(undefined)
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [showScrollToLatest, setShowScrollToLatest] = useState(false)
+  useEffect(() => onFocusChannel?.((channelId, options) => {
+    setSel(channelId)
+    setDrawerOpen(false)
+    setDialog(undefined)
+    const messageId = options?.messageId?.trim()
+    if (messageId !== undefined && messageId !== '') {
+      const nextAnchor = { channelId, messageId }
+      pendingAnchorRef.current = nextAnchor
+      stickToBottomRef.current = false
+      setPendingAnchor(nextAnchor)
+    } else {
+      pendingAnchorRef.current = null
+      setPendingAnchor(null)
+    }
+  }), [onFocusChannel])
+  useEffect(() => () => {
+    if (highlightTimerRef.current !== undefined) clearTimeout(highlightTimerRef.current)
+  }, [])
   const [details, setDetails] = useState(false)
   const [railOff, setRailOff] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -203,26 +234,75 @@ export function MessagesPage({
   )
   const stickToBottomRef = useRef(true)
   const lastConvIdRef = useRef<string | undefined>(undefined)
+  const flashHighlightedMessage = useCallback((messageId: string): void => {
+    if (highlightTimerRef.current !== undefined) clearTimeout(highlightTimerRef.current)
+    setHighlightedMessageId(messageId)
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedMessageId(current => (current === messageId ? undefined : current))
+    }, 1800)
+  }, [])
+  const jumpToMessage = useCallback((messageId: string): boolean => {
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(messageId)
+      : messageId.replace(/["\\]/gu, '\\$&')
+    const el = root.current?.querySelector<HTMLElement>(`[data-mid="${escaped}"]`)
+    if (el === null || el === undefined) return false
+    stickToBottomRef.current = false
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+    flashHighlightedMessage(messageId)
+    return true
+  }, [flashHighlightedMessage])
+  const scrollToLatest = useCallback((): void => {
+    const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
+    if (el === null || el === undefined) return
+    stickToBottomRef.current = true
+    setShowScrollToLatest(false)
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    } else {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [])
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
     if (el === null || el === undefined) return undefined
     const onScroll = (): void => {
-      stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+      const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      const atBottom = distFromBottom <= 80
+      stickToBottomRef.current = atBottom
+      setShowScrollToLatest(!atBottom && el.scrollHeight > el.clientHeight + 80)
     }
+    onScroll()
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => { el.removeEventListener('scroll', onScroll) }
   }, [mounted])
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
     if (el === null || el === undefined) return
+    const activeAnchor = pendingAnchorRef.current
+    if (activeAnchor !== null && activeAnchor.channelId === live?.id) {
+      lastConvIdRef.current = live?.id
+      stickToBottomRef.current = false
+      return
+    }
     if (live?.id !== lastConvIdRef.current) {
       lastConvIdRef.current = live?.id
       stickToBottomRef.current = true
+      setShowScrollToLatest(false)
       el.scrollTop = el.scrollHeight
       return
     }
     if (stickToBottomRef.current) el.scrollTop = el.scrollHeight
   }, [live?.id, messages.length, liveStreamStamp, live?.activeWave?.updatedAt])
+  useEffect(() => {
+    if (pendingAnchor === null || live?.id !== pendingAnchor.channelId) return
+    if (jumpToMessage(pendingAnchor.messageId)) {
+      pendingAnchorRef.current = null
+      setPendingAnchor(null)
+    }
+  }, [pendingAnchor, live?.id, messages, jumpToMessage])
   const keydownStateRef = useRef({ act, live, t })
   keydownStateRef.current = { act, live, t }
   useEffect(() => {
@@ -364,15 +444,6 @@ export function MessagesPage({
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
-  const jumpToMessage = (messageId: string): void => {
-    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-      ? CSS.escape(messageId)
-      : messageId.replace(/["\\]/gu, '\\$&')
-    const el = root.current?.querySelector<HTMLElement>(`[data-mid="${escaped}"]`)
-    if (el !== null && el !== undefined && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ block: 'center' })
-    }
-  }
   const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
   const threadParent = threadOf === undefined ? undefined : byId(threadOf)
   const peer = dmPeer(live, effectiveSelf)
@@ -389,6 +460,9 @@ export function MessagesPage({
         act={act}
         t={t}
         sessionT={sessionT}
+        defaultAutonomy={spaceDefaultAutonomy}
+        channelId={live.id}
+        workSessions={workSessions}
         onOpenAgentPermissions={onOpenAgentPermissions}
       />
     )
@@ -429,7 +503,8 @@ export function MessagesPage({
           permissionControl={permissionControl} />
         {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}
         {notice !== '' && <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">{notice}</div>}
-        <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing} needsDm={needsDm}
+        <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing}
+          highlightedMessageId={highlightedMessageId} needsDm={needsDm}
           onOpenConv={open} onReact={(id, emoji) => { void run('toggleReaction', { id, emoji }) }} onPin={togglePin}
           onEdit={setEditing} onCancelEdit={() => { setEditing(undefined) }}
           onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
@@ -443,8 +518,20 @@ export function MessagesPage({
               verdict,
               ...(note === undefined ? {} : { note }),
             })} />
-        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={jumpToMessage} onClose={close} />}
+        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
         <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
+          floatingControl={showScrollToLatest ? (
+            <div className={css.toBottomSlot} data-comms-to-bottom="">
+              <button
+                type="button"
+                className={css.toBottom}
+                aria-label={t('scrollToLatest')}
+                onClick={scrollToLatest}
+              >
+                <IconChevronDownOutlineRegular size={16} />
+              </button>
+            </div>
+          ) : undefined}
           approvalBar={(
             <ChannelApprovalBar
               channelId={live.id}

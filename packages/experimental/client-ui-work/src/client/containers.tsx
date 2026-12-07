@@ -1,6 +1,6 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-store'
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -8,9 +8,11 @@ import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/orsus-e
 import { CalendarPage } from './calendar/Calendar.tsx'
 import type { Translate } from './locales.ts'
 import { dayOf } from './model.ts'
+import { CancelTaskDialog } from './projects/Dialogs.tsx'
+import { DeleteTaskDialog, taskDrawerMenuItems } from './projects/Flows.tsx'
 import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
-import { WorkProvider, actions, buildModel, toHostInput, type Call, type Task, type WorkModel } from './projects/model.tsx'
+import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, type Call, type Task, type WorkModel } from './projects/model.tsx'
 import type { PageState } from './types.ts'
 import entityCss from './entity-cards.module.css'
 
@@ -54,6 +56,24 @@ export interface ContainerProps {
   readonly openDoc?: ((ref: string) => void) | undefined
   /** Optional callback to create/bind and open a Conversation Session for a task run. */
   readonly openTaskSession?: WorkModel['openTaskSession'] | undefined
+  /** Optional reactive selector hook reading whether the workspace week starts on Sunday. */
+  readonly useWeekStartsOnSunday?: SnapshotSelectorHook<boolean> | undefined
+}
+
+function readDocumentWeekStartsSunday(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.dataset['weekStart'] === 'sunday'
+}
+
+function useDocumentWeekStartsSunday(): boolean {
+  const [sunday, setSunday] = useState<boolean>(readDocumentWeekStartsSunday)
+  useEffect(() => {
+    setSunday(readDocumentWeekStartsSunday())
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined
+    const observer = new MutationObserver(() => { setSunday(readDocumentWeekStartsSunday()) })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-week-start'] })
+    return () => { observer.disconnect() }
+  }, [])
+  return sunday
 }
 
 /**
@@ -84,7 +104,13 @@ export function useKinds(
  * @returns the page element.
  */
 function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildModel>[0]) {
-  const { act, t, locale, now, activity, undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
+  const {
+    act, t, locale, now, activity, undo,
+    openInboxItem, openProjects, openCalendar, openDoc, openTaskSession, useWeekStartsOnSunday,
+  } = props
+  const docWeekStartsSunday = useDocumentWeekStartsSunday()
+  const injectedWeekStartsSunday = useWeekStartsOnSunday?.(value => value)
+  const weekStartsOnSunday = injectedWeekStartsSunday ?? docWeekStartsSunday
   const run = useCallback(
     (call: Call, force: boolean): Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined),
     [act],
@@ -93,19 +119,23 @@ function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildMo
     () => buildModel(snapshot, dayOf(now()), run, t, locale, {
       activity,
       undo,
+      weekStartsOnSunday,
       ...(openInboxItem === undefined ? {} : { openInboxItem }),
       ...(openProjects === undefined ? {} : { openProjects }),
       ...(openCalendar === undefined ? {} : { openCalendar }),
       ...(openDoc === undefined ? {} : { openDoc }),
       ...(openTaskSession === undefined ? {} : { openTaskSession }),
     }),
-    [snapshot, now, run, t, locale, activity, undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession],
+    [
+      snapshot, now, run, t, locale, activity, undo, weekStartsOnSunday,
+      openInboxItem, openProjects, openCalendar, openDoc, openTaskSession,
+    ],
   )
 }
 
 export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal'])
   const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
@@ -129,12 +159,67 @@ export function ProjectsContainer(props: ContainerProps) {
  */
 export function CalendarContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc'])
+  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal'])
   const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
       <CalendarPage state={state} onRetry={props.refetch} openDoc={props.openDoc} />
     </WorkProvider>
+  )
+}
+
+function WorkTaskPeekBody({
+  task, tasks, onClose, onNav, onOpen, openDoc,
+}: {
+  readonly task: Task
+  readonly tasks: readonly Task[]
+  readonly onClose: () => void
+  readonly onNav: (dir: 1 | -1) => void
+  readonly onOpen: (id: string) => void
+  readonly openDoc?: ((ref: string) => void) | undefined
+}) {
+  const t = useT()
+  const d = useDo()
+  const personOf = usePersonOf()
+  const [del, setDel] = useState(false)
+  const [cancel, setCancel] = useState(false)
+  const menu = taskDrawerMenuItems(task, {
+    run: () => {
+      const runTitle = `${task.id}: ${task.title[0]}`
+      void d.act(() => actions.startRun({ agent: task.assignee ?? undefined, task: task.id, project: task.project, title: runTitle }), { ok: t('runStarted') })
+      if (task.status === 'todo' || task.status === 'backlog') void d.patch(task.id, { status: 'progress' })
+    },
+    dup: () => {
+      void d.create(t('p1Copy', { p1: task.title[0] }), { project: task.project, status: task.status, assignee: task.assignee, labels: task.labels, prio: task.prio, due: task.due, start: task.start }, { quiet: true })
+    },
+    cancel: () => { setCancel(true) },
+    archive: () => { void d.act(() => actions.archiveTask({ id: task.id }), { ok: t('taskArchived') }) },
+    del: () => { setDel(true) },
+  }, { t, personOf })
+  return (
+    <>
+      <Peek
+        key={task.id}
+        embedded
+        task={task}
+        all={[...tasks]}
+        onPatch={patch => d.patch(task.id, patch)}
+        onClose={onClose}
+        onNav={onNav}
+        onOpen={onOpen}
+        menu={menu}
+        openDoc={openDoc}
+      />
+      {del && (
+        <DeleteTaskDialog
+          tasks={[task]}
+          onClose={() => { setDel(false) }}
+          onConfirm={() => { void d.remove([task.id]); onClose() }}
+        />
+      )}
+      {cancel && <CancelTaskDialog tasks={[task]} onClose={() => { setCancel(false) }} />}
+      {d.node}
+    </>
   )
 }
 
@@ -145,15 +230,10 @@ export function CalendarContainer(props: ContainerProps) {
  */
 export function WorkTaskPeekContainer(props: ContainerProps & { readonly id: PeekId }) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['task', 'project', 'label', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
+  const state = useKinds(props, snapshot, ['task', 'project', 'label', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal'])
   const model = useWorkModel(props, snapshot)
   const tasks = useMemo(() => model.tasks.filter(item => item.archived !== true && item.trashed !== true), [model.tasks])
   const task = tasks.find(item => item.id === String(props.id))
-  const onPatch = useCallback((patch: Partial<Task>) => {
-    if (task === undefined) return
-    const call = actions.updateTask({ id: task.id, patch })
-    void props.act(call.action, toHostInput(call.input, model.today))
-  }, [model.today, props, task])
   const onNav = useCallback((dir: 1 | -1) => {
     if (task === undefined || tasks.length === 0) return
     const idx = tasks.findIndex(item => item.id === task.id)
@@ -169,11 +249,9 @@ export function WorkTaskPeekContainer(props: ContainerProps & { readonly id: Pee
   }
   return (
     <WorkProvider model={model}>
-      <Peek
-        key={task.id}
+      <WorkTaskPeekBody
         task={task}
-        all={[...tasks]}
-        onPatch={onPatch}
+        tasks={tasks}
         onClose={() => { props.closePeek?.() }}
         onNav={onNav}
         onOpen={(nextId) => { props.openTaskPeek?.(nextId) }}

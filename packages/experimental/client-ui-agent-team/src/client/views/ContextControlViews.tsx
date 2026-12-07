@@ -1,15 +1,18 @@
 /** Context & Control Affect-UI views: Agent Handoff, Memory Graph, Agent Overlap Map, Agent Queue, and Agent Flame Graph. */
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
+  SwarmHandoffSnapshot,
   SwarmInsightKind,
   SwarmSpanKind,
   SwarmSpanSnapshot,
   TeamTaskView,
 } from '@moonweaveai/orsus-experimental-agent-team/client'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
-import type { TeamKey } from '../locales.ts'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { NS, TeamKey } from '../locales.ts'
 import { resolveSwarmAgent, type SwarmAgentNode, type SwarmViewModel } from '../swarm-data.ts'
+import { useVirtualWindow } from '../virtual-window.ts'
 import { formatCubicBezier, type SwarmViewProps } from './LiveFlowViews.tsx'
 import css from '../SwarmWorkbench.module.css'
 
@@ -51,6 +54,13 @@ function resolveAgent(model: SwarmViewModel, name: string): SwarmAgentNode | und
  */
 export function AgentHandoffView({ model, t }: SwarmViewProps) {
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
+  const virtual = useVirtualWindow({
+    count: model.handoffs.length,
+    itemHeight: 164,
+    overscan: 6,
+    maxViewportHeight: 560,
+    threshold: 30,
+  })
 
   const toggleObjective = (id: string): void => {
     setExpandedIds((prev) => {
@@ -71,9 +81,19 @@ export function AgentHandoffView({ model, t }: SwarmViewProps) {
     )
   }
 
+  const visibleHandoffs = model.handoffs.slice(virtual.startIndex, virtual.endIndex)
+
   return (
-    <div className={css.handoffStack} data-swarm-view="handoff">
-      {model.handoffs.map((handoff) => {
+    <div
+      ref={virtual.containerRef}
+      onScroll={virtual.onScroll}
+      style={virtual.containerStyle}
+      className={css.handoffStack}
+      data-swarm-view="handoff"
+      data-virtualized={virtual.virtualized ? 'true' : undefined}
+    >
+      {virtual.topSpacerHeight > 0 && <div style={{ height: `${virtual.topSpacerHeight}px` }} aria-hidden="true" />}
+      {visibleHandoffs.map((handoff) => {
         const pct = Math.round(handoff.packet.compressionRatio * 100)
         const fromAgent = resolveAgent(model, handoff.fromAgent)
         const toAgent = resolveAgent(model, handoff.toAgent)
@@ -176,6 +196,7 @@ export function AgentHandoffView({ model, t }: SwarmViewProps) {
           </article>
         )
       })}
+      {virtual.bottomSpacerHeight > 0 && <div style={{ height: `${virtual.bottomSpacerHeight}px` }} aria-hidden="true" />}
     </div>
   )
 }
@@ -230,9 +251,24 @@ function sameHorizontalStage(
 function observeStageResize(stage: HTMLElement, measure: () => void): (() => void) | undefined {
   measure()
   if (typeof ResizeObserver === 'undefined') return undefined
-  const observer = new ResizeObserver(measure)
+  let rafId: number | null = null
+  const scheduleMeasure = (): void => {
+    if (rafId !== null) return
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        measure()
+      })
+    } else {
+      measure()
+    }
+  }
+  const observer = new ResizeObserver(scheduleMeasure)
   observer.observe(stage)
-  return () => { observer.disconnect() }
+  return () => {
+    observer.disconnect()
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
+  }
 }
 
 /**
@@ -247,16 +283,31 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
   const [search, setSearch] = useState('')
   const [kindFilter, setKindFilter] = useState<SwarmInsightKind | 'all'>('all')
   const stageRef = useRef<HTMLDivElement>(null)
+  const centerRef = useRef<HTMLDivElement>(null)
+  const leftCardRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const rightCardRefs = useRef<Map<string, HTMLElement>>(new Map())
   const [svgStage, setSvgStage] = useState<MeasuredHorizontalStage | null>(null)
+
+  const bindLeftRef = useCallback((key: string) => (el: HTMLElement | null) => {
+    if (el === null) leftCardRefs.current.delete(key)
+    else leftCardRefs.current.set(key, el)
+  }, [])
+  const bindRightRef = useCallback((key: string) => (el: HTMLElement | null) => {
+    if (el === null) rightCardRefs.current.delete(key)
+    else rightCardRefs.current.set(key, el)
+  }, [])
 
   const activeAgent = model.agents.find(a => a.id === selectedAgentId) ?? model.agents[0]
   const query = search.trim().toLowerCase()
-  const filteredInsights = model.insights.filter((node) => {
-    if (kindFilter !== 'all' && node.kind !== kindFilter) return false
-    if (query.length === 0) return true
-    const hay = `${node.key} ${node.summary} ${node.tags.join(' ')} ${node.authorAgent}`.toLowerCase()
-    return hay.includes(query)
-  })
+  const filteredInsights = useMemo(
+    () => model.insights.filter((node) => {
+      if (kindFilter !== 'all' && node.kind !== kindFilter) return false
+      if (query.length === 0) return true
+      const hay = `${node.key} ${node.summary} ${node.tags.join(' ')} ${node.authorAgent}`.toLowerCase()
+      return hay.includes(query)
+    }),
+    [model.insights, kindFilter, query],
+  )
 
   const tools = activeAgent?.tools ?? []
   const measureKey = `${activeAgent?.id ?? ''}:${filteredInsights.map(i => i.id).join(',')}:${tools.map(tool => tool.id).join(',')}`
@@ -267,7 +318,7 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
 
     const measure = (): void => {
       const stageRect = stage.getBoundingClientRect()
-      const centerEl = stage.querySelector('[data-memory-center]')
+      const centerEl = centerRef.current
       if (stageRect.width <= 0 || stageRect.height <= 0 || centerEl === null) {
         setSvgStage(prev => (prev === null ? prev : null))
         return
@@ -278,34 +329,36 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
       const centerMidY = c.top - stageRect.top + c.height / 2
       const edges: MeasuredHorizontalEdge[] = []
 
-      const leftCards = [...stage.querySelectorAll('[data-memory-item]')]
-      leftCards.forEach((el, idx) => {
+      let leftIdx = 0
+      for (const el of leftCardRefs.current.values()) {
         const r = el.getBoundingClientRect()
         const rightX = r.right - stageRect.left
         if (rightX < centerLeftX - 4) {
           const midY = r.top - stageRect.top + r.height / 2
           edges.push({
-            key: `mem-${idx}`,
+            key: `mem-${leftIdx}`,
             d: horizontalCurve(rightX, midY, centerLeftX, centerMidY),
             stroke: 'var(--aui-border-strong)',
           })
         }
-      })
+        leftIdx += 1
+      }
 
-      const rightCards = [...stage.querySelectorAll('[data-memory-tool]')]
-      rightCards.forEach((el, idx) => {
+      let rightIdx = 0
+      for (const el of rightCardRefs.current.values()) {
         const r = el.getBoundingClientRect()
         const leftX = r.left - stageRect.left
         if (leftX > centerRightX + 4) {
           const midY = r.top - stageRect.top + r.height / 2
           edges.push({
-            key: `tool-${idx}`,
+            key: `tool-${rightIdx}`,
             d: horizontalCurve(centerRightX, centerMidY, leftX, midY),
             stroke: 'var(--aui-teal)',
             opacity: 0.65,
           })
         }
-      })
+        rightIdx += 1
+      }
 
       const nextStage: MeasuredHorizontalStage = { width: stageRect.width, height: stageRect.height, edges }
       setSvgStage(prev => (sameHorizontalStage(prev, nextStage) ? prev : nextStage))
@@ -365,12 +418,12 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
           <div className={css.memoryCol}>
             <span className={css.muted}>{t('memory.memoriesCol')} ({filteredInsights.length})</span>
             {filteredInsights.length === 0 && (
-              <div data-memory-item="empty" className={css.memoryCard}>
+              <div ref={bindLeftRef('empty')} data-memory-item="empty" className={css.memoryCard}>
                 <span className={css.muted}>{t('memory.empty')}</span>
               </div>
             )}
             {filteredInsights.map(node => (
-              <div key={node.id} data-memory-item={node.id} className={css.memoryCard}>
+              <div key={node.id} ref={bindLeftRef(node.id)} data-memory-item={node.id} className={css.memoryCard}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                   <span className={insightPillClass(node.kind)}>{t(insightKindKey(node.kind))}</span>
                   <span className={`${css.mono} ${css.muted}`}>{Math.round(node.confidence * 100)}%</span>
@@ -382,7 +435,7 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
             ))}
           </div>
 
-          <div className={css.auiTray} style={{ zIndex: 2 }} data-memory-center="">
+          <div ref={centerRef} className={css.auiTray} style={{ zIndex: 2 }} data-memory-center="">
             <div className={`${css.auiCard} ${css.memoryCenter}`}>
               {activeAgent !== undefined && (
                 <>
@@ -411,13 +464,13 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
           <div className={css.memoryCol}>
             <span className={css.muted}>{t('memory.toolsCol')} ({tools.length})</span>
             {tools.length === 0 ? (
-              <div data-memory-tool="workspace-tools" className={css.memoryCard}>
+              <div ref={bindRightRef('workspace-tools')} data-memory-tool="workspace-tools" className={css.memoryCard}>
                 <span className={css.mono}>workspace-tools</span>
                 <span className={`${css.pill} ${css.pillTeal}`}>{t('memory.accessRead')}</span>
               </div>
             ) : (
               tools.map(tool => (
-                <div key={tool.id} data-memory-tool={tool.id} className={css.memoryCard}>
+                <div key={tool.id} ref={bindRightRef(tool.id)} data-memory-tool={tool.id} className={css.memoryCard}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                     <span className={css.mono}>{tool.label}</span>
                     <span className={tool.access === 'write'
@@ -452,19 +505,39 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
  */
 export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
+  const leftRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const rightRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const scopeRefs = useRef<Map<string, HTMLElement>>(new Map())
   const [svgStage, setSvgStage] = useState<MeasuredHorizontalStage | null>(null)
-  const half = Math.ceil(model.agents.length / 2)
-  const leftAgents = model.agents.slice(0, half)
-  const rightAgents = model.agents.slice(half)
 
-  const sortedScopes = [...model.scopeMatrix].toSorted((a, b) => Number(b.conflict) - Number(a.conflict))
-  const involvedAgentIds = new Set<string>()
-  for (const entry of sortedScopes) {
-    for (const owner of entry.owners) {
-      const resolved = resolveAgent(model, owner)
-      if (resolved !== undefined) involvedAgentIds.add(resolved.id)
+  const bindLeftRef = useCallback((id: string) => (el: HTMLElement | null) => {
+    if (el === null) leftRefs.current.delete(id)
+    else leftRefs.current.set(id, el)
+  }, [])
+  const bindRightRef = useCallback((id: string) => (el: HTMLElement | null) => {
+    if (el === null) rightRefs.current.delete(id)
+    else rightRefs.current.set(id, el)
+  }, [])
+  const bindScopeRef = useCallback((scope: string) => (el: HTMLElement | null) => {
+    if (el === null) scopeRefs.current.delete(scope)
+    else scopeRefs.current.set(scope, el)
+  }, [])
+
+  const { leftAgents, rightAgents, sortedScopes, involvedAgentIds } = useMemo(() => {
+    const half = Math.ceil(model.agents.length / 2)
+    const left = model.agents.slice(0, half)
+    const right = model.agents.slice(half)
+    const scopes = [...model.scopeMatrix].toSorted((a, b) => Number(b.conflict) - Number(a.conflict))
+    const involved = new Set<string>()
+    for (const entry of scopes) {
+      for (const owner of entry.owners) {
+        const resolved = resolveAgent(model, owner)
+        if (resolved !== undefined) involved.add(resolved.id)
+      }
     }
-  }
+    return { leftAgents: left, rightAgents: right, sortedScopes: scopes, involvedAgentIds: involved }
+  }, [model])
+
   const measureKey = [
     leftAgents.map(a => a.id).join(','),
     rightAgents.map(a => a.id).join(','),
@@ -485,7 +558,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
         return
       }
 
-      const rel = (el: Element) => {
+      const rel = (el: HTMLElement) => {
         const r = el.getBoundingClientRect()
         return {
           left: r.left - stageRect.left,
@@ -494,21 +567,13 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
         }
       }
 
+      // Single batched read pass from ref maps — eliminates querySelectorAll reflow loops.
       const leftRects = new Map<string, ReturnType<typeof rel>>()
-      for (const el of stage.querySelectorAll('[data-overlap-left]')) {
-        const id = el.getAttribute('data-overlap-left')
-        if (id !== null) leftRects.set(id, rel(el))
-      }
+      for (const [id, el] of leftRefs.current) leftRects.set(id, rel(el))
       const rightRects = new Map<string, ReturnType<typeof rel>>()
-      for (const el of stage.querySelectorAll('[data-overlap-right]')) {
-        const id = el.getAttribute('data-overlap-right')
-        if (id !== null) rightRects.set(id, rel(el))
-      }
+      for (const [id, el] of rightRefs.current) rightRects.set(id, rel(el))
       const scopeRects = new Map<string, ReturnType<typeof rel>>()
-      for (const el of stage.querySelectorAll('[data-overlap-scope]')) {
-        const scope = el.getAttribute('data-overlap-scope')
-        if (scope !== null) scopeRects.set(scope, rel(el))
-      }
+      for (const [scope, el] of scopeRefs.current) scopeRects.set(scope, rel(el))
 
       const edges: MeasuredHorizontalEdge[] = []
       for (const entry of sortedScopes) {
@@ -571,6 +636,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
         return (
           <div
             key={agent.id}
+            ref={side === 'left' ? bindLeftRef(agent.id) : bindRightRef(agent.id)}
             {...sideAttr}
             data-overlap-involved={involved ? 'true' : 'false'}
             className={involved ? css.graphPillNode : `${css.graphPillNode} ${css.overlapAgentDim}`}
@@ -640,6 +706,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
                 return (
                   <div
                     key={entry.scope}
+                    ref={bindScopeRef(entry.scope)}
                     data-overlap-scope={entry.scope}
                     data-overlap-ownership={isShared ? 'shared' : 'single'}
                     className={css.memoryCard}
@@ -670,18 +737,26 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
   )
 }
 
-function deriveTaskProgressPct(model: SwarmViewModel, task: TeamTaskView, completedTaskCount: number): number {
+function deriveTaskProgressPct(
+  model: SwarmViewModel,
+  task: TeamTaskView,
+  completedTaskCount: number,
+  spansByAgentId: ReadonlyMap<string, readonly SwarmSpanSnapshot[]>,
+  handoffByTaskId: ReadonlyMap<string, SwarmHandoffSnapshot>,
+): number {
   const owner = task.ownerName === undefined ? undefined : resolveAgent(model, task.ownerName)
   if (owner !== undefined) {
-    const ownerSpans = model.spans.filter(span =>
-      span.agentId === owner.id || span.agentName === owner.name || span.agentName === owner.displayName)
+    const ownerSpans = spansByAgentId.get(owner.id) ?? []
     if (ownerSpans.length > 1) {
-      const doneSpans = ownerSpans.filter(span => span.status !== 'running').length
+      let doneSpans = 0
+      for (const span of ownerSpans) {
+        if (span.status !== 'running') doneSpans += 1
+      }
       if (doneSpans > 0) {
         return Math.min(95, Math.max(10, Math.round((doneSpans / ownerSpans.length) * 100)))
       }
     }
-    const matchingHandoff = model.handoffs.find(ho => ho.taskId === task.id)
+    const matchingHandoff = handoffByTaskId.get(task.id)
     if (matchingHandoff !== undefined && matchingHandoff.packet.tokenBudget > 0 && owner.tokenIn + owner.tokenOut > 0) {
       return Math.min(95, Math.max(8, Math.round(((owner.tokenIn + owner.tokenOut) / matchingHandoff.packet.tokenBudget) * 100)))
     }
@@ -700,40 +775,39 @@ function deriveTaskProgressPct(model: SwarmViewModel, task: TeamTaskView, comple
   return Math.min(95, Math.max(5, Math.round((completedTaskCount / Math.max(1, model.tasks.length)) * 100)))
 }
 
-/**
- * View 12: Agent Queue — top mini area-sparkline showing queue depth over time plus
- * 3 Affect-UI tray columns (`Queued` with `blockedBy`, `Worker Slots` with derived progress bars, `Completed / Failed`).
- * @param props - unified model and translator.
- * @returns Affect-UI queue monitor view.
- */
-export function AgentQueueView({ model, t }: SwarmViewProps) {
-  const swarmEnded = model.sessionEnded || model.orgCounts.activeRuns === 0
-  const effectiveStatus = (task: TeamTaskView): TeamTaskView['status'] =>
-    swarmEnded && task.status === 'in_progress' ? 'completed' : task.status
-
-  const queued = model.tasks.filter(task => effectiveStatus(task) === 'pending')
-  const running = model.tasks.filter(task => effectiveStatus(task) === 'in_progress')
-  const done = model.tasks.filter(task => effectiveStatus(task) === 'completed')
-
-  const depthPoints = [
-    Math.max(1, model.tasks.length),
-    Math.max(1, queued.length + running.length),
-    Math.max(0, queued.length + Math.ceil(running.length / 2)),
-    queued.length,
-  ]
-  const maxD = Math.max(2, ...depthPoints)
-  const polyline = depthPoints
-    .map((val, i) => `${(i / Math.max(1, depthPoints.length - 1)) * 180},${32 - (val / maxD) * 26}`)
-    .join(' ')
-
-  const renderColumn = (
-    columnKey: 'queued' | 'running' | 'completed',
-    title: string,
-    items: readonly TeamTaskView[],
-    accent: string,
-    showProgress: boolean,
-  ) => (
-    <section className={css.auiTray} data-queue-column={columnKey}>
+function QueueColumn({
+  columnKey,
+  title,
+  items,
+  accent,
+  showProgress,
+  model,
+  doneCount,
+  spansByAgentId,
+  handoffByTaskId,
+  t,
+}: {
+  readonly columnKey: 'queued' | 'running' | 'completed'
+  readonly title: string
+  readonly items: readonly TeamTaskView[]
+  readonly accent: string
+  readonly showProgress: boolean
+  readonly model: SwarmViewModel
+  readonly doneCount: number
+  readonly spansByAgentId: ReadonlyMap<string, readonly SwarmSpanSnapshot[]>
+  readonly handoffByTaskId: ReadonlyMap<string, SwarmHandoffSnapshot>
+  readonly t: TranslateNS<typeof NS>
+}) {
+  const virtual = useVirtualWindow({
+    count: items.length,
+    itemHeight: 84,
+    overscan: 6,
+    maxViewportHeight: 460,
+    threshold: 40,
+  })
+  const visibleItems = items.slice(virtual.startIndex, virtual.endIndex)
+  return (
+    <section className={css.auiTray} data-queue-column={columnKey} data-virtualized={virtual.virtualized ? 'true' : undefined}>
       <div className={css.auiCard}>
         <div className={css.flameHeader}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
@@ -742,10 +816,16 @@ export function AgentQueueView({ model, t }: SwarmViewProps) {
           </span>
           <span className={css.mono}>{items.length}</span>
         </div>
-        <div className={css.queueList}>
+        <div
+          ref={virtual.containerRef}
+          onScroll={virtual.onScroll}
+          style={virtual.containerStyle}
+          className={css.queueList}
+        >
           {items.length === 0 && <span className={css.muted}>{t('queue.emptyColumn')}</span>}
-          {items.map((task) => {
-            const pct = showProgress ? deriveTaskProgressPct(model, task, done.length) : 0
+          {virtual.topSpacerHeight > 0 && <div style={{ height: `${virtual.topSpacerHeight}px` }} aria-hidden="true" />}
+          {visibleItems.map((task) => {
+            const pct = showProgress ? deriveTaskProgressPct(model, task, doneCount, spansByAgentId, handoffByTaskId) : 0
             return (
               <div key={task.id} className={css.queueTaskCard}>
                 <strong style={{ fontSize: 12 }}>{task.subject}</strong>
@@ -766,10 +846,63 @@ export function AgentQueueView({ model, t }: SwarmViewProps) {
               </div>
             )
           })}
+          {virtual.bottomSpacerHeight > 0 && <div style={{ height: `${virtual.bottomSpacerHeight}px` }} aria-hidden="true" />}
         </div>
       </div>
     </section>
   )
+}
+
+/**
+ * View 12: Agent Queue — top mini area-sparkline showing queue depth over time plus
+ * 3 Affect-UI tray columns (`Queued` with `blockedBy`, `Worker Slots` with derived progress bars, `Completed / Failed`).
+ * @param props - unified model and translator.
+ * @returns Affect-UI queue monitor view.
+ */
+export function AgentQueueView({ model, t }: SwarmViewProps) {
+  const swarmEnded = model.sessionEnded || model.orgCounts.activeRuns === 0
+
+  const { queued, running, done, spansByAgentId, handoffByTaskId } = useMemo(() => {
+    const q: TeamTaskView[] = []
+    const r: TeamTaskView[] = []
+    const d: TeamTaskView[] = []
+    for (const task of model.tasks) {
+      const status = swarmEnded && task.status === 'in_progress' ? 'completed' : task.status
+      if (status === 'pending') q.push(task)
+      else if (status === 'in_progress') r.push(task)
+      else d.push(task)
+    }
+    const agentKeyToId = new Map<string, string>()
+    for (const agent of model.agents) {
+      agentKeyToId.set(agent.id, agent.id)
+      agentKeyToId.set(agent.name, agent.id)
+      agentKeyToId.set(agent.displayName, agent.id)
+    }
+    const byAgent = new Map<string, SwarmSpanSnapshot[]>()
+    for (const span of model.spans) {
+      const ownerId = agentKeyToId.get(span.agentId) ?? agentKeyToId.get(span.agentName)
+      if (ownerId === undefined) continue
+      const list = byAgent.get(ownerId)
+      if (list === undefined) byAgent.set(ownerId, [span])
+      else list.push(span)
+    }
+    const byTask = new Map<string, SwarmHandoffSnapshot>()
+    for (const ho of model.handoffs) {
+      if (ho.taskId !== undefined && !byTask.has(ho.taskId)) byTask.set(ho.taskId, ho)
+    }
+    return { queued: q, running: r, done: d, spansByAgentId: byAgent, handoffByTaskId: byTask }
+  }, [model.tasks, model.agents, model.spans, model.handoffs, swarmEnded])
+
+  const depthPoints = [
+    Math.max(1, model.tasks.length),
+    Math.max(1, queued.length + running.length),
+    Math.max(0, queued.length + Math.ceil(running.length / 2)),
+    queued.length,
+  ]
+  const maxD = Math.max(2, ...depthPoints)
+  const polyline = depthPoints
+    .map((val, i) => `${(i / Math.max(1, depthPoints.length - 1)) * 180},${32 - (val / maxD) * 26}`)
+    .join(' ')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-swarm-view="queue">
@@ -796,12 +929,20 @@ export function AgentQueueView({ model, t }: SwarmViewProps) {
       </div>
 
       <div className={css.queueColumns}>
-        {renderColumn('queued', t('queue.blocked'), queued, 'var(--aui-amber)', false)}
-        {renderColumn('running', t('queue.inProgress'), running, 'var(--aui-blue)', true)}
-        {renderColumn('completed', t('queue.completed'), done, 'var(--aui-green)', false)}
+        <QueueColumn columnKey="queued" title={t('queue.blocked')} items={queued} accent="var(--aui-amber)" showProgress={false} model={model} doneCount={done.length} spansByAgentId={spansByAgentId} handoffByTaskId={handoffByTaskId} t={t} />
+        <QueueColumn columnKey="running" title={t('queue.inProgress')} items={running} accent="var(--aui-blue)" showProgress model={model} doneCount={done.length} spansByAgentId={spansByAgentId} handoffByTaskId={handoffByTaskId} t={t} />
+        <QueueColumn columnKey="completed" title={t('queue.completed')} items={done} accent="var(--aui-green)" showProgress={false} model={model} doneCount={done.length} spansByAgentId={spansByAgentId} handoffByTaskId={handoffByTaskId} t={t} />
       </div>
     </div>
   )
+}
+
+const MAX_FLAME_BARS_PER_ROW = 80
+
+interface FlameBarEntry {
+  readonly span: SwarmSpanSnapshot
+  readonly durationMs: number
+  readonly groupedCount: number
 }
 
 /**
@@ -816,6 +957,86 @@ export function AgentFlameGraphView({ model, t }: SwarmViewProps) {
   const [search, setSearch] = useState('')
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
+  const spanById = useMemo(
+    () => new Map<string, SwarmSpanSnapshot>(model.spans.map(span => [span.id, span])),
+    [model.spans],
+  )
+
+  const zoomedId = zoomStack[zoomStack.length - 1]
+  const zoomedSpan = zoomedId === undefined ? undefined : spanById.get(zoomedId)
+  const query = search.trim().toLowerCase()
+
+  const { scopedSpans, depthRows, totalDuration } = useMemo(() => {
+    const scoped: SwarmSpanSnapshot[] = zoomedSpan === undefined
+      ? [...model.spans]
+      : model.spans.filter((span) => {
+        if (span.id === zoomedSpan.id) return true
+        let cursor = span.parentSpanId
+        let hops = 0
+        while (cursor !== undefined && hops < 64) {
+          if (cursor === zoomedSpan.id) return true
+          cursor = spanById.get(cursor)?.parentSpanId
+          hops += 1
+        }
+        return false
+      })
+
+    let minDepth = Number.POSITIVE_INFINITY
+    let maxDepth = Number.NEGATIVE_INFINITY
+    let sumDuration = 0
+    const byDepth = new Map<number, SwarmSpanSnapshot[]>()
+    for (const span of scoped) {
+      if (span.depth < minDepth) minDepth = span.depth
+      if (span.depth > maxDepth) maxDepth = span.depth
+      sumDuration += span.durationMs ?? 1
+      const list = byDepth.get(span.depth)
+      if (list === undefined) byDepth.set(span.depth, [span])
+      else list.push(span)
+    }
+
+    const rows: { readonly depth: number; readonly bars: readonly FlameBarEntry[]; readonly rowTotal: number }[] = []
+    if (Number.isFinite(minDepth) && Number.isFinite(maxDepth)) {
+      for (let depth = minDepth; depth <= maxDepth; depth += 1) {
+        const raw = byDepth.get(depth) ?? []
+        let rowTotal = 0
+        for (const s of raw) rowTotal += s.durationMs ?? 100
+        rowTotal = Math.max(1, rowTotal)
+
+        if (raw.length <= MAX_FLAME_BARS_PER_ROW) {
+          rows.push({
+            depth,
+            rowTotal,
+            bars: raw.map(span => ({ span, durationMs: span.durationMs ?? 100, groupedCount: 1 })),
+          })
+          continue
+        }
+
+        // Keep top/matching bars and aggregate minor tail spans into bounded summary bars.
+        const ranked = [...raw].sort((a, b) => (b.durationMs ?? 100) - (a.durationMs ?? 100))
+        const kept = ranked.slice(0, MAX_FLAME_BARS_PER_ROW - 1)
+        const tail = ranked.slice(MAX_FLAME_BARS_PER_ROW - 1)
+        let tailDuration = 0
+        for (const item of tail) tailDuration += item.durationMs ?? 100
+        const bars: FlameBarEntry[] = kept.map(span => ({
+          span,
+          durationMs: span.durationMs ?? 100,
+          groupedCount: 1,
+        }))
+        const headTail = tail[0]
+        if (headTail !== undefined) {
+          bars.push({ span: headTail, durationMs: tailDuration, groupedCount: tail.length })
+        }
+        rows.push({ depth, rowTotal, bars })
+      }
+    }
+
+    return {
+      scopedSpans: scoped,
+      depthRows: rows,
+      totalDuration: Math.max(1, zoomedSpan?.durationMs ?? sumDuration),
+    }
+  }, [model.spans, zoomedSpan, spanById])
+
   if (model.spans.length === 0) {
     return (
       <div className={css.auiTray} data-swarm-view="flame">
@@ -826,32 +1047,7 @@ export function AgentFlameGraphView({ model, t }: SwarmViewProps) {
     )
   }
 
-  const zoomedId = zoomStack[zoomStack.length - 1]
-  const zoomedSpan = zoomedId === undefined ? undefined : model.spans.find(s => s.id === zoomedId)
-
-  const isDescendantOrSelf = (span: SwarmSpanSnapshot, ancestorId: string): boolean => {
-    if (span.id === ancestorId) return true
-    let cursor = span.parentSpanId
-    while (cursor !== undefined) {
-      if (cursor === ancestorId) return true
-      cursor = model.spans.find(s => s.id === cursor)?.parentSpanId
-    }
-    return false
-  }
-
-  const scopedSpans = zoomedSpan === undefined
-    ? model.spans
-    : model.spans.filter(s => isDescendantOrSelf(s, zoomedSpan.id))
-
-  const minDepth = Math.min(...scopedSpans.map(s => s.depth))
-  const maxDepth = Math.max(...scopedSpans.map(s => s.depth))
-  const totalDuration = Math.max(
-    1,
-    zoomedSpan?.durationMs ?? scopedSpans.reduce((sum, s) => sum + (s.durationMs ?? 1), 0),
-  )
-
-  const query = search.trim().toLowerCase()
-  const activeSpan = model.spans.find(s => s.id === hoveredId) ?? zoomedSpan ?? scopedSpans[0]
+  const activeSpan = (hoveredId === null ? undefined : spanById.get(hoveredId)) ?? zoomedSpan ?? scopedSpans[0]
 
   const zoomInto = (span: SwarmSpanSnapshot): void => {
     if (span.id === zoomedId) return
@@ -871,7 +1067,7 @@ export function AgentFlameGraphView({ model, t }: SwarmViewProps) {
               {t('flame.all')}
             </button>
             {zoomStack.map((id, idx) => {
-              const target = model.spans.find(s => s.id === id)
+              const target = spanById.get(id)
               if (target === undefined) return null
               return (
                 <span key={id} className={css.breadcrumbZoomItem}>
@@ -900,40 +1096,38 @@ export function AgentFlameGraphView({ model, t }: SwarmViewProps) {
         </div>
 
         <div className={css.flameRows}>
-          {Array.from({ length: maxDepth - minDepth + 1 }, (_, offset) => {
-            const depth = minDepth + offset
-            const rowSpans = scopedSpans.filter(s => s.depth === depth)
-            const rowTotal = Math.max(1, rowSpans.reduce((sum, s) => sum + (s.durationMs ?? 100), 0))
-            return (
-              <div key={depth} className={css.flameRow}>
-                {rowSpans.map((span) => {
-                  const dur = span.durationMs ?? 100
-                  const share = Math.min(100, Math.max(1, Math.round((dur / totalDuration) * 100)))
-                  const flexWeight = Math.max(0.12, dur / rowTotal)
-                  const matches = query.length === 0
-                    || span.label.toLowerCase().includes(query)
-                    || span.agentName.toLowerCase().includes(query)
+          {depthRows.map(({ depth, bars, rowTotal }) => (
+            <div key={depth} className={css.flameRow}>
+              {bars.map(({ span, durationMs, groupedCount }) => {
+                const share = Math.min(100, Math.max(1, Math.round((durationMs / totalDuration) * 100)))
+                const flexWeight = Math.max(0.12, durationMs / rowTotal)
+                const matches = query.length === 0
+                  || span.label.toLowerCase().includes(query)
+                  || span.agentName.toLowerCase().includes(query)
+                const barLabel = groupedCount > 1
+                  ? t('timeline.clusterLabel', { count: String(groupedCount) })
+                  : span.label
 
-                  return (
-                    <button
-                      key={span.id}
-                      type="button"
-                      className={matches ? css.flameBar : `${css.flameBar} ${css.flameBarDim}`}
-                      style={{
-                        flex: flexWeight,
-                        ['--bar-c' as string]: FLAME_ACCENT[span.kind],
-                      }}
-                      onClick={() => { zoomInto(span) }}
-                      onMouseEnter={() => { setHoveredId(span.id) }}
-                    >
-                      <span className={css.trunc}>{span.label}</span>
-                      <span>{share}%</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )
-          })}
+                return (
+                  <button
+                    key={groupedCount > 1 ? `cluster-${depth}-${span.id}` : span.id}
+                    type="button"
+                    data-flame-bar={span.id}
+                    className={matches ? css.flameBar : `${css.flameBar} ${css.flameBarDim}`}
+                    style={{
+                      flex: flexWeight,
+                      ['--bar-c' as string]: FLAME_ACCENT[span.kind],
+                    }}
+                    onClick={() => { zoomInto(span) }}
+                    onMouseEnter={() => { setHoveredId(span.id) }}
+                  >
+                    <span className={css.trunc}>{barLabel}</span>
+                    <span>{share}%</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </div>
       </div>
 

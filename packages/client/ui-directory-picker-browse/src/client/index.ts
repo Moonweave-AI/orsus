@@ -1,20 +1,36 @@
 /**
  * Browser half of the browse directory-picker backend: fills ui-workspace's
- * two directory-flow holes with the in-app Select Workspace Directory dialog
- * (figma `Harness` 813-23126 family), driving the node half's
- * `directoryPicker/list`/`directoryPicker/createDirectory` primitives.
- * Mounting this package therefore composes both sides of the browse
- * interaction with one cordis.yml row; no client code branches on a
- * capability kind. The dialog's copy is locale-registered here — the flow
- * package owns its own strings.
+ * two directory-flow holes and a global `shell.overlay` picker modal with the
+ * in-app Select Workspace Directory dialog (figma `Harness` 813-23126 family),
+ * driving the node half's `directoryPicker/list`/`directoryPicker/createDirectory`
+ * primitives. Mounting this package composes both sides of the browse
+ * interaction with one cordis.yml row and exposes `ctx.directoryBrowserPicker`
+ * for surfaces such as Files and Space folder settings.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-// Type-only: pulls the SlotMap merge declaring the directory-flow holes.
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+// Type-only: pulls the SlotMap merge declaring the directory-flow holes and shell.overlay.
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
-import type { BrowseFlowInjected } from './flow.ts'
-import { BrowseDirectoryFlow } from './flow.ts'
+import type { BrowseFlowInjected, DirectoryBrowserOverlayInjected } from './flow.ts'
+import { BrowseDirectoryFlow, DirectoryBrowserOverlay } from './flow.ts'
+
+/** Imperative service opening the in-app directory browser modal from any client surface. */
+export interface DirectoryBrowserPicker {
+  /**
+   * Open the in-app directory browser modal and wait for the user's selection.
+   * @returns chosen absolute directory path, or `null` when cancelled or disposed.
+   */
+  pick(): Promise<string | null>
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Imperative in-app directory browser modal service provided when `shell.overlay` is active. */
+    directoryBrowserPicker: DirectoryBrowserPicker
+  }
+}
 
 /** Locale namespace owning the browser dialog's copy. */
 const LOCALE_NS = 'directory-browser'
@@ -23,9 +39,9 @@ const LOCALE_NS = 'directory-browser'
 export const inject = ['slots', 'uiWorkspace', 'locale']
 
 /**
- * Client plugin body: register the dialog's dictionaries and the browse flow
- * into both directory-flow holes through `slots.inject()` because the
- * ui-workspace entries may activate later or replace their declarations.
+ * Client plugin body: register the dialog's dictionaries, fill both
+ * directory-flow holes through `slots.inject()`, and mount the global
+ * `shell.overlay` modal backing `ctx.directoryBrowserPicker`.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -92,4 +108,51 @@ export function apply(ctx: ClientContext): void {
         name: 'sidebar.workspaces.directoryFlow', inject: injected,
       }, BrowseDirectoryFlow)
     }))
+
+  // Mount the global shell overlay and provide `ctx.directoryBrowserPicker`
+  // atomically whenever `shell.overlay` is active.
+  ctx.slots.inject('shell.overlay', function* () {
+    let open = false
+    let pending: ((path: string | null) => void) | null = null
+    const listeners = new Set<() => void>()
+    const setOpen = (next: boolean): void => {
+      if (open === next) return
+      open = next
+      for (const listener of listeners) listener()
+    }
+    const settle = (path: string | null): void => {
+      const resolve = pending
+      pending = null
+      setOpen(false)
+      resolve?.(path)
+    }
+    const pickerOpen: HostObservable<boolean> = {
+      getSnapshot: () => open,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    }
+    const picker: DirectoryBrowserPicker = {
+      pick: () => new Promise<string | null>((resolve) => {
+        if (pending !== null) pending(null)
+        pending = resolve
+        setOpen(true)
+      }),
+    }
+    const overlayInjected = (): DirectoryBrowserOverlayInjected => ({
+      ...injected(),
+      hooks: { pickerOpen },
+      onPicked: (path) => { settle(path) },
+      onCancel: () => { settle(null) },
+    })
+
+    yield ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'directory-browser-picker',
+      inject: overlayInjected,
+    }, DirectoryBrowserOverlay)
+    yield ctx.provide('directoryBrowserPicker', picker)
+    yield () => { settle(null) }
+  })
 }

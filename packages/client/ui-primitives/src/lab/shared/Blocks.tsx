@@ -6,9 +6,8 @@ import { useLabT } from './copy.ts'
 import { Check as CheckMark } from '../Switch.tsx'
 import css from '../lab.module.css'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as RKE, type ReactNode } from 'react'
-import { AlertTriangle, Check, Info, ChevronDown, ChevronRight, ChevronUp, Copy, Maximize2, PanelRightClose, Pin, Plus, X, XCircle, Circle } from 'lucide-react'
+import { AlertTriangle, Check, Info, ChevronDown, ChevronRight, ChevronUp, Copy, Plus, X, XCircle, Circle } from 'lucide-react'
 import { usePageFullWidth } from './Layout.tsx'
-import { usePanelDock } from './Overlay.tsx'
 
 /* ---------- Page frames ---------- */
 /**
@@ -19,17 +18,18 @@ import { usePanelDock } from './Overlay.tsx'
 export function PageFrame({ width = 'wide', align = 'center', pageId, fullWidthToggle, footer, children, className, style }: { width?: 'read' | 'wide' | 'full' | 'bleed' | 'work' | undefined; align?: 'center' | 'start' | undefined; pageId?: string | undefined; fullWidthToggle?: boolean | undefined; footer?: ReactNode | undefined; children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined }) {
   const fw = usePageFullWidth(pageId)
   const w = fullWidthToggle && pageId && fw.full && width !== 'bleed' ? 'full' : width
+  const fullOverride = fullWidthToggle && pageId && fw.override === false ? 'off' : undefined
   if (footer !== undefined) {
     return (
       <div className={cx(css.pageFrame, className)} style={style}>
         <div className={css.pageFrameBody} data-page-scroll="">
-          <div className={css.pframe} data-w={w} data-align={align}>{children}</div>
+          <div className={css.pframe} data-w={w} data-align={align} data-full-override={fullOverride}>{children}</div>
         </div>
         {footer != null && <div className={css.pageFrameFooter}>{footer}</div>}
       </div>
     )
   }
-  return <div className={cx(css.pframe, className)} data-w={w} data-align={align} style={style}>{children}</div>
+  return <div className={cx(css.pframe, className)} data-w={w} data-align={align} data-full-override={fullOverride} style={style}>{children}</div>
 }
 /** 44px rail/column header: 16/600 title, optional count, actions on the right. */
 export function RailHeader({ title, count, actions }: { title: string; count?: number | undefined; actions?: ReactNode | undefined }) {
@@ -37,16 +37,14 @@ export function RailHeader({ title, count, actions }: { title: string; count?: n
 }
 
 /* ---------- Peek frame ---------- */
-/** Standard peek chrome: prev/next left; open-as-page, copy link, close right. `variant="panel"` omits prev/next (details and session panels). Optional `footer` renders outside the scrollable body, pinned flush to the bottom. */
-export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onExpand, onCopy, actions, footer, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onExpand?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; footer?: ReactNode | undefined; children: ReactNode }) {
-  const t = useLabT(); const dock = usePanelDock()
+/** Standard peek chrome: prev/next left; actions, copy link, close right. `variant="panel"` omits prev/next (details and session panels). Optional `footer` renders outside the scrollable body, pinned flush to the bottom. */
+export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onCopy, actions, footer, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; footer?: ReactNode | undefined; children: ReactNode }) {
+  const t = useLabT()
   return (
     <div className={css.peek}>
       <div className={css.peekH}>
         {variant === 'item' ? <><IconButton icon={ChevronUp} label={t('previous')} kbd="K" size="xs" onClick={onPrev} /><IconButton icon={ChevronDown} label={t('next')} kbd="J" size="xs" onClick={onNext} /></> : <span className={cx(css.tUi, css.c1)}>{title}</span>}
         <span className={css.grow} />{actions}
-        {dock && <IconButton icon={dock.docked ? PanelRightClose : Pin} label={dock.docked ? t('unpinFloatOverPage') : t('pinBesidePage')} size="xs" align="end" onClick={dock.toggle} />}
-        {onExpand && <IconButton icon={Maximize2} label={t('openAsPage')} size="xs" align="end" onClick={onExpand} />}
         {onCopy && <IconButton icon={Copy} label={t('copyLink')} size="xs" align="end" onClick={onCopy} />}
         <IconButton icon={X} label={t('close')} kbd="Esc" size="xs" align="end" onClick={onClose} />
       </div>

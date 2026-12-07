@@ -256,7 +256,7 @@ export function apply(ctx: Context): void {
           notify({ kind: 'archiveFailed' })
           return
         }
-        const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId
+        const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle || ctx.locale.bind(NS)('session.untitled')
         archiveRequest.set({ sessionId, displayTitle, activity })
       })
     },

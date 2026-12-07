@@ -62,7 +62,7 @@ describe('Org', () => {
     const commands = controller()
     page(model, commands)
     assignVacant()
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Relay/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /Relay/ }))
     await waitFor(() => { expect(commands.assign).toHaveBeenCalledWith('r-release', 'relay') })
     expect(await screen.findByText('Role assigned')).toBeTruthy()
   })
@@ -112,7 +112,7 @@ describe('Org', () => {
     const commands = controller({ assign: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
     page(model, commands)
     assignVacant()
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Relay/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /Relay/ }))
     expect(await screen.findByText('Sent to the Inbox for approval. It applies once approved.')).toBeTruthy()
     expect(applied.ok).toBe(true)
   })
@@ -148,11 +148,11 @@ describe('Org', () => {
     page(model, commands)
     fireEvent.click(screen.getByRole('button', { name: 'All teams' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Growth' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Growth' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Growth' }).find(btn => btn.getAttribute('aria-haspopup') === 'menu')!)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'All teams' }))
     expect(screen.getByRole('button', { name: 'All teams' })).toBeTruthy()
     assignVacant()
-    fireEvent.click((await screen.findAllByRole('menuitem'))[0]!)
+    fireEvent.click((await screen.findAllByRole('option'))[0]!)
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
     expect(await screen.findByText('Undone')).toBeTruthy()
@@ -206,7 +206,7 @@ describe('Org', () => {
     // Assign vacant role from Roles table
     const assignBtns = screen.getAllByRole('button', { name: 'Assign' })
     fireEvent.click(assignBtns[0]!)
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Sam/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /Sam/ }))
     await waitFor(() => { expect(commands.assign).toHaveBeenCalled() })
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'no-such-role' } })
     expect(screen.getByText('No matching roles')).toBeTruthy()
@@ -256,5 +256,53 @@ describe('Org', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('places Teams tab strictly between Graph and Roles, excludes Manage teams from New menu, and manages teams in Teams view', async () => {
+    const commands = controller()
+    const withDefaultTeam: OrgModel = {
+      ...model,
+      teams: [
+        { ...model.teams[0]!, isDefault: true },
+        model.teams[1]!,
+      ],
+    }
+    const { openPeek } = page(withDefaultTeam, commands)
+
+    // Verify top-level segmented tab order: Chart, Graph, Teams, Roles, Roster, Activity
+    const switcher = screen.getByRole('button', { name: 'Graph' }).parentElement!
+    const tabLabels = within(switcher).getAllByRole('button').map(button => button.textContent?.trim())
+    expect(tabLabels).toEqual(['Chart', 'Graph', 'Teams', 'Roles', 'Roster', 'Activity'])
+
+    // Verify + New dropdown only has creation items (no "Manage teams…")
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    const menuItems = (await screen.findAllByRole('menuitem')).map(item => item.textContent?.trim())
+    expect(menuItems).toEqual(['Agent', 'Role', 'Team', 'Invite people'])
+    expect(menuItems.some(label => /Manage teams/i.test(label ?? ''))).toBe(false)
+
+    // Switch to Teams tab and verify table rows, Default badge, search, peek open, and Edit team
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Teams' }))
+    expect(screen.getByText('Default')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Product' }))
+    expect(openPeek).toHaveBeenCalledWith('team:product')
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Growth' } })
+    expect(screen.queryByRole('button', { name: 'Product' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Growth' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+    // Edit team via row action
+    const editButtons = screen.getAllByRole('button', { name: 'Edit team' })
+    fireEvent.click(editButtons[0]!)
+    expect(await screen.findByText('Edit team')).toBeTruthy()
+  })
+
+  it('shows Default grouping with Add role in Chart when no custom teams exist yet', async () => {
+    const commands = controller()
+    page({ ...model, teams: [], roles: [] }, commands)
+    expect(screen.getByRole('region', { name: 'Default' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Unassigned' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add role' }))
+    expect(await screen.findByLabelText('Role name')).toBeTruthy()
   })
 })

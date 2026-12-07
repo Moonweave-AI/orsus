@@ -369,14 +369,18 @@ export interface PostedChat {
 /** Space task created from a chat message. */
 export interface ChatTask {
   readonly id: string
+  /** Originating Comms channel id when converted from a chat message. */
+  readonly originChannelId?: ChannelId | undefined
+  /** Originating Comms message id when converted from a chat message. */
+  readonly originMessageId?: ChatMessageId | undefined
 }
 
 /** Creates and reassigns Space tasks from chat. The default adapter uses `ctx.spaceRegistry`. */
 export interface ChatTaskStore {
   /**
    * Create a task whose body includes a backlink to the chat message.
-   * @param input - title, body, space, actor, and optional assignee.
-   * @returns the created task id.
+   * @param input - title, body, space, actor, optional assignee, and structured Comms origin anchor.
+   * @returns the created task id and optional origin anchor.
    */
   createTask(input: {
     readonly title: string
@@ -384,6 +388,10 @@ export interface ChatTaskStore {
     readonly spaceId: string
     readonly actor: MemberRef
     readonly assignee?: MemberRef
+    /** Originating Comms channel id for direct message-anchor deep links. */
+    readonly originChannelId?: ChannelId | undefined
+    /** Originating Comms message id for direct message-anchor deep links. */
+    readonly originMessageId?: ChatMessageId | undefined
   }): Promise<ChatTask>
 
   /**

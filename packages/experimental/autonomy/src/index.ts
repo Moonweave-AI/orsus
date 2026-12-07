@@ -25,6 +25,7 @@ import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
+import type { RiskAuditEntry, RiskRule } from './risk-policy.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import { MEMORY_CONFIRMATION_SECTION, type AutonomyService } from './types.ts'
 
@@ -43,6 +44,7 @@ export * from './enforcement.ts'
 export * from './errors.ts'
 export * from './inbox.ts'
 export * from './input-trust.ts'
+export * from './risk-policy.ts'
 export * from './service.ts'
 export * from './types.ts'
 
@@ -81,6 +83,8 @@ export interface Config {
   allowanceRetentionDays: number
   /** Minutes an inbox item that holds a suspended unattended activation waits for a decision before it expires. */
   continuationTtlMinutes: number
+  /** Static `allow` / `ask` / `deny` glob/prefix rules applied by the unified 4-tier smart risk policy engine. */
+  riskRules: RiskRule[]
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -97,6 +101,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   allowanceSweepSeconds: z.number().step(1).min(1).default(60),
   allowanceRetentionDays: z.number().step(1).min(1).default(30),
   continuationTtlMinutes: z.number().step(1).min(1).default(1440),
+  riskRules: z.array(z.object({
+    id: z.string().min(1),
+    effect: z.union(['allow', 'ask', 'deny'] as const).required(),
+    tool: z.string().min(1).required(),
+    pattern: z.string().min(1),
+    reason: z.string().min(1),
+  })).default([]),
 })
 
 /** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
@@ -214,6 +225,11 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     // Without the projection registry nothing shows that the log is clean, so no prompt verifies.
     session => ctx.get('sessionProjections')?.stateOf(session, 'residentInputTrust')?.unverified !== false,
     id => ctx.sessions.get(id),
+    {
+      rules: config.riskRules,
+      now: () => options.clock.now().getTime(),
+      onAudit: (entry) => { ctx.emit('autonomy/risk-audited', entry) },
+    },
   )
   // Waits for the Space services; hosts without them serve no Remote.
   ctx.plugin(AllowanceController)
@@ -439,5 +455,12 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'autonomy/archived-resident-tool-attempt'(residentId: ResidentId, sessionId: SessionId, toolName: string): void
+    /**
+     * Structured audit event emitted after the unified 4-tier smart risk policy evaluates one tool invocation.
+     * Observers must not block execution.
+     * @param entry - risk tier, rule, decision, impact scope, and optional contextual reviewer outcome.
+     * @mode emit
+     */
+    'autonomy/risk-audited'(entry: RiskAuditEntry): void
   }
 }

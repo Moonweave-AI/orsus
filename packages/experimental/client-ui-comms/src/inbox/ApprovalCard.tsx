@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
-import { lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
@@ -70,11 +70,11 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
     <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
       <div className={css.apvHead}>
         <span className={css.tile}>
-          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <lab.Avatar kind="agent" name={agent.name} size={24} />}
+          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <lab.PersonAvatar id={agent.id} kind="agent" name={agent.name} size={24} />}
         </span>
         <div className={css.apvTitle}>
           <span className={css.strong}>{item.title}</span>
-          {item.consequence !== undefined && <span className={css.caption}>{item.consequence}</span>}
+          {item.consequence !== undefined && <span className={css.caption}><EntityRichText text={item.consequence} /></span>}
         </div>
         {risk !== undefined && <lab.Badge v={RISK_TONE[risk]}>{riskLabel(risk, t)}</lab.Badge>}
       </div>

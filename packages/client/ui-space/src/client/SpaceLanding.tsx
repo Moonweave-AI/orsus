@@ -85,11 +85,12 @@ function PageTile({ page, snapshot, onOpen, t }: {
  * @param props - authorized snapshot, navigation and creation commands.
  * @returns the Space landing, or its loading state while no snapshot is available.
  */
-export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onCreate, onCreateDatabase }: {
+export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, onCreate, onCreateDatabase }: {
   readonly snapshot: SpaceSnapshot | null
   readonly t: SpaceTranslate
   readonly onOpen: (pageId: string) => void
   readonly onNavigate: (destination: SpaceDestination | 'project-management') => void
+  readonly onBrowseFiles?: (() => void) | undefined
   readonly onCreate: (kind: SpaceLandingCreate) => Promise<void>
   readonly onCreateDatabase: SpaceActions['createDatabaseDraft']
 }): ReactNode {
@@ -126,6 +127,10 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onCreate, onCrea
         <Menu portal compact dense align="end" open={moreOpen} onClose={() => { setMoreOpen(false) }} items={moreItems}
           onSelect={(id) => {
             setMoreOpen(false)
+            if (id === 'mounts' && onBrowseFiles !== undefined) {
+              onBrowseFiles()
+              return
+            }
             onNavigate(id as (typeof MORE)[number])
           }}
           anchor={<Button size="sm" variant="ghost" aria-label={t('space.more')} aria-haspopup="menu" aria-expanded={moreOpen}

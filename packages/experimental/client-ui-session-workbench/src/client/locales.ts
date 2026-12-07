@@ -130,6 +130,7 @@ export const en = {
   'overview.backgroundTasks': 'Background Tasks',
   'overview.seeAll': 'See all',
   'overview.newSideQuestion': 'Ask a side question',
+  'overview.subagentFallback': 'Subagent',
 } as const
 
 /** Copy key union for the Session workbench namespace. */
@@ -259,4 +260,5 @@ export const zh: Record<WorkbenchLocaleKey, string> = {
   'overview.backgroundTasks': '后台任务',
   'overview.seeAll': '查看全部',
   'overview.newSideQuestion': '发起旁白提问',
+  'overview.subagentFallback': '子智能体',
 }

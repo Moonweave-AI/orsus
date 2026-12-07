@@ -79,6 +79,13 @@
 .peek { display: flex; flex-direction: column; gap: 6px; }
 .peekTitle { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--dsw-text-1); margin: 0; }
 .desc { display: block; margin: 4px 0 12px; min-height: 22px; color: var(--dsw-text-2); }
+.descRich { border-radius: var(--dsw-radius-6); padding: 2px 4px; margin-left: -4px; margin-right: -4px; cursor: text; white-space: pre-wrap; word-break: break-word; }
+.descRich:hover { background: var(--dsw-state-hover); }
+.propPickerBtn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 2px 6px; margin: 0 -6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); text-align: left; cursor: pointer; }
+.propPickerBtn:hover:not(:disabled) { background: var(--dsw-state-hover); }
+.propPickerBtn:disabled { cursor: default; }
+.propChips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.propChip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 3px; border-radius: var(--dsw-radius-6); background: var(--dsw-bg-raised); font-size: var(--dsw-font-size-12); color: var(--dsw-text-1); }
 .roBanner { padding: 8px 12px; margin: 6px 0; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-subtle, var(--dsw-bg-sunken)); border: 1px solid var(--dsw-border-default); font-size: 12px; color: var(--dsw-text-2); }
 .bigPct { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.022em; color: var(--dsw-text-1); }
 .psec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--dsw-border-subtle); display: flex; flex-direction: column; gap: 8px; }

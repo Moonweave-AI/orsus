@@ -28,8 +28,19 @@ export type { BrowserEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput } from './config.ts'
 export { PROFILE_POLICY, validateProfilePolicy } from './policy.ts'
-export { residentProfileDir, sleep } from './chromium.ts'
-export type { BrowserStartOptions, BrowserWorld } from './chromium.ts'
+export {
+  chromiumArgv,
+  cleanStaleSingletonLocks,
+  hostChromiumCandidates,
+  isHeadlessShellExecutable,
+  residentProfileDir,
+  resolveChromiumCommand,
+  resolvePathChromium,
+  resolvePlaywrightChromium,
+  sleep,
+} from './chromium.ts'
+export type { BrowserStartOptions, BrowserWorld, ChromiumDiscoveryEnv } from './chromium.ts'
+export type { GatewayErrorPayload } from './gateway.ts'
 export { browserScopeKey, ownerScopeKey } from './browsers.ts'
 export type { SupervisedBrowserRegistration } from './browsers.ts'
 export type { BrowserEndpoint, BrowserPlacement, BrowserReady } from './session.ts'
@@ -120,7 +131,10 @@ export function apply(ctx: Context, config: Config): void {
 
 function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOptions): void {
   const config = resolveConfig(input)
-  const warn = (message: string): void => { ctx.logger.warn(message) }
+  const warn = (message: string, error?: unknown): void => {
+    if (error === undefined) ctx.logger.warn(message)
+    else ctx.logger.warn(message, { error })
+  }
   const pool = new BrowserPool(
     options.worlds ?? leasedWorldOpener(ctx, 'browser', { allowHostWorld: config.allowHostWorld }),
     config,

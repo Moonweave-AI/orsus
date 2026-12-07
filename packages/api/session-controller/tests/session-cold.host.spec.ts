@@ -113,8 +113,10 @@ describe('sessions.list cold merge', () => {
         expect(byId.get(shared.id)).toMatchObject({ formatStatus: 'current' })
         expect(byId.get(liveOnly.id)).toMatchObject({ formatStatus: 'current' })
         expect(list).toHaveBeenCalledTimes(1)
-        expect(stat).not.toHaveBeenCalled()
-        expect(open).not.toHaveBeenCalled()
+        expect(stat).toHaveBeenCalledTimes(2)
+        expect(stat).not.toHaveBeenCalledWith(historical.id, expect.anything())
+        expect(open).toHaveBeenCalledTimes(2)
+        expect(open).not.toHaveBeenCalledWith(historical.id, expect.anything(), expect.anything())
         expect(observe).not.toHaveBeenCalled()
       } finally {
         observe.mockRestore()
@@ -124,7 +126,7 @@ describe('sessions.list cold merge', () => {
     }
   })
 
-  it('uses a predecessor title hint with zero cold stat or body reads', async () => {
+  it('uses a predecessor title hint with zero cold stat or body reads while inspecting uncached logs', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     const metas = [header('legacy-title', 100), header('uncached', 200)]
@@ -160,7 +162,7 @@ describe('sessions.list cold merge', () => {
       expect.objectContaining({
         sessionId: sid('uncached'),
         blank: false,
-        updatedAt: 200,
+        updatedAt: 1200,
       }),
       expect.objectContaining({
         sessionId: sid('legacy-title'),
@@ -169,22 +171,27 @@ describe('sessions.list cold merge', () => {
         projections: { kind: 'cached', asOfSeq: 2, values: { title: 'Cached predecessor title' } },
       }),
     ])
-    expect(stat).not.toHaveBeenCalled()
-    expect(inspect).not.toHaveBeenCalled()
+    expect(stat).toHaveBeenCalledExactlyOnceWith(sid('uncached'), expect.anything())
+    expect(inspect).toHaveBeenCalledExactlyOnceWith(sid('uncached'), expect.anything())
     expect(observe).not.toHaveBeenCalled()
   })
 
-  it('serves cold rows from current cached projections without body access', async () => {
+  it('marks uncached empty, 0-turn, and resident-* cold logs as blank while keeping cached rows read-free', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     const metas: SessionHeader[] = [
       header('cached-blank', 100),
       header('cached-conversation', 200),
+      header('uncached-empty', 250),
+      header('resident-550e8400-e29b-41d4-a716-446655440000', 260),
       header('uncached', 300, { parentSession: sid('session-parent'), origin: 'subagent' }),
       header('seeded-cold', 450, { isSeeded: true }),
       { version: SESSION_FORMAT_VERSION, id: sid('missing-cwd'), createdAt: 800, isSeeded: false },
     ]
-    const inspect = vi.fn()
+    const inspect = vi.fn(async (id: SessionId) => ({
+      meta: metas.find(meta => meta.id === id)!,
+      events: id === sid('uncached') ? conversationEvents() : [],
+    }))
     providePersistence(ctx, {
       list: () => Promise.resolve(metas),
       inspect,
@@ -217,16 +224,15 @@ describe('sessions.list cold merge', () => {
     const byId = Object.fromEntries(response.value.items.map(item => [item.sessionId, item]))
     expect(byId['cached-blank']).toMatchObject({ blank: true, updatedAt: 100, running: false })
     expect(byId['cached-conversation']).toMatchObject({ blank: false, updatedAt: 1000 })
-    // A cache miss leaves blankness unknown; the row stays visible without a body read.
+    expect(byId['uncached-empty']).toMatchObject({ blank: true, updatedAt: 250 })
+    expect(byId['resident-550e8400-e29b-41d4-a716-446655440000']).toMatchObject({ blank: true, updatedAt: 260 })
     expect(byId['uncached']).toMatchObject({
       blank: false,
-      updatedAt: 300,
+      updatedAt: 1200,
       parentSessionId: 'session-parent',
       origin: 'subagent',
     })
     expect(byId['missing-cwd']).toBeUndefined()
-    // A cold seeded header reads the cache by header alone, like any other
-    // cold row: the cache binds the lifecycle, and a listing never seeds a fold.
     expect(byId['seeded-cold']).toMatchObject({
       blank: false,
       updatedAt: 1200,
@@ -237,7 +243,10 @@ describe('sessions.list cold merge', () => {
       },
     })
     expect(cacheCalls).toContain('seeded-cold')
-    expect(inspect).not.toHaveBeenCalled()
+    expect(inspect).not.toHaveBeenCalledWith(sid('cached-blank'), expect.anything())
+    expect(inspect).not.toHaveBeenCalledWith(sid('cached-conversation'), expect.anything())
+    expect(inspect).not.toHaveBeenCalledWith(sid('seeded-cold'), expect.anything())
+    expect(inspect).not.toHaveBeenCalledWith(sid('resident-550e8400-e29b-41d4-a716-446655440000'), expect.anything())
   })
 
 })

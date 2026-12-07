@@ -1,6 +1,7 @@
 /**
  * Page actions in the shell top bar while the Docs panel is selected:
  * save state, outline, source mode, comments, Share, and the page menu.
+ * Every non-database document (including legacy `folder` docs) exposes full page controls.
  */
 import type { ReactNode } from 'react'
 import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
@@ -45,8 +46,8 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
   const fullWidth = usePageFullWidth(node?.id)
   if (!isDocsPanelId(panel) || model.status !== 'ready' || node === undefined) return null
   const { save, outlineOpen, sourceMode } = model.ui
-  const isPage = node.kind === 'page'
   const isDb = node.kind === 'db'
+  const isPage = !isDb
   const duplicate = (): void => {
     void commands.duplicate(node, `${node.title} ${t('menu.copySuffix')}`).then((outcome) => {
       if (outcome.ok) commands.select((outcome.value as { readonly id: string }).id)
@@ -63,7 +64,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
       { id: 'savetpl', label: t('menu.saveTemplate'), onSelect: () => { commands.openDialog('saveTemplate') } },
       { id: 'tplm', label: t('menu.manageTemplates'), onSelect: () => { commands.openDialog('manageTemplates') } },
     ] : []),
-    ...(isPage || isDb ? [{ id: 'impexp', label: t('menu.importExport'), onSelect: () => { commands.openDialog('importExport') } }] : []),
+    { id: 'impexp', label: t('menu.importExport'), onSelect: () => { commands.openDialog('importExport') } },
     { id: 'trash', label: t('menu.trash'), onSelect: () => { commands.openDialog('trash') } },
     { type: 'sep' },
     { id: 'delete', label: t('menu.delete'), danger: true, onSelect: () => { commands.openDialog('delete') } },

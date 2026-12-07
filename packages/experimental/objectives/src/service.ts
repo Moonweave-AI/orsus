@@ -20,8 +20,8 @@ import {
 import type {
   BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultChange, KeyResultPatch, KeyResultTarget,
   KeyResultView, LinkedProjectId, MemberRef, NewKeyResult, NewObjective, NewObjectiveCheckIn, Objective, ObjectiveBindingResolver,
-  ObjectiveCheckIn, ObjectiveNode, ObjectiveOwner, ObjectivePatch, ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck,
-  RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
+  ObjectiveChange, ObjectiveChangeListener, ObjectiveCheckIn, ObjectiveNode, ObjectiveOwner, ObjectivePatch, ObjectivePeriod,
+  ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
 } from './types.ts'
 
 /** Domain the service holds open. The caller closes it after {@link ObjectivesEngine.close}. */
@@ -199,6 +199,7 @@ export class ObjectivesEngine implements ObjectivesService {
   private readonly controllers = new Set<AbortController>()
   /** One lane per key result id: the run in progress and at most one coalesced follow-up. Removed when idle. */
   private readonly lanes = new Map<KeyResultId, RefreshLane>()
+  private readonly changeListeners = new Set<ObjectiveChangeListener>()
 
   /**
    * @param domain - open objective domain.
@@ -254,6 +255,7 @@ export class ObjectivesEngine implements ObjectivesService {
       this.checkPlacement(table, id, input.parent)
       table.put(id, next)
     })
+    this.emitChange({ type: 'created', objective: next })
     return next
   }
 
@@ -264,7 +266,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const period = patch.period === undefined ? undefined : checkPeriod(patch.period)
     if (patch.confidence != null && !OBJECTIVE_CONFIDENCES.includes(patch.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
     const now = this.now()
-    return await this.domain.transaction((tx) => {
+    const { before, after } = await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
       const current = table.get(id)
       if (current === undefined) throw new ObjectiveNotFound(id)
@@ -305,14 +307,16 @@ export class ObjectivesEngine implements ObjectivesService {
         ...(trashedAt === undefined ? {} : { trashedAt }),
       }
       table.put(id, next)
-      return next
+      return { before: current, after: next }
     })
+    this.emitChange({ type: 'updated', before, after })
+    return after
   }
 
   /** @inheritDoc */
   async removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void> {
     this.assertOpen()
-    await this.domain.transaction((tx) => {
+    const removed = await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
       const current = table.get(id)
       if (current === undefined) throw new ObjectiveNotFound(id)
@@ -326,7 +330,9 @@ export class ObjectivesEngine implements ObjectivesService {
       const checkIns = tx.table('check_ins')
       for (const [checkInId, row] of [...checkIns.entries()]) if (row.objectiveId === id) checkIns.delete(checkInId)
       table.delete(id)
+      return current
     })
+    this.emitChange({ type: 'removed', objective: removed })
   }
 
   /** @inheritDoc */
@@ -627,6 +633,12 @@ export class ObjectivesEngine implements ObjectivesService {
       : binding.kind === 'task-rate' && binding.scope.kind === change.scope.kind && binding.scope.id === change.scope.id)
   }
 
+  /** @inheritDoc */
+  onChange(listener: ObjectiveChangeListener): () => void {
+    this.changeListeners.add(listener)
+    return () => { this.changeListeners.delete(listener) }
+  }
+
   /**
    * Recompute bound `task-rate` key results, optionally limited to objectives in `spaceId`.
    * Reuses the per-key-result coalescing lanes so rapid task updates never race.
@@ -647,10 +659,21 @@ export class ObjectivesEngine implements ObjectivesService {
   /** Stop the refresh interval, abort resolver reads, and wait for the refreshes in progress. */
   async close(): Promise<void> {
     this.closed = true
+    this.changeListeners.clear()
     if (this.timer !== undefined) this.options.clock.clearInterval(this.timer)
     this.timer = undefined
     for (const controller of this.controllers) controller.abort()
     await Promise.allSettled([...this.inflight])
+  }
+
+  private emitChange(change: ObjectiveChange): void {
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(change)
+      } catch (error: unknown) {
+        this.options.report(error)
+      }
+    }
   }
 
   private now(): number {

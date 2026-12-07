@@ -116,15 +116,41 @@ describe('CdpGateway', () => {
     })
   })
 
-  it('reports a browser that cannot start as a bad gateway without internal detail', async () => {
-    readyFailure = new BrowserEnvironmentError('Chromium did not become ready', 'BROWSER_ENV_START')
-    const typed = await get(gateway.port, DISCOVERY)
-    expect(typed.status).toBe(502)
-    expect((JSON.parse(typed.body) as { error: string }).error).toBe('BROWSER_ENV_START: Chromium did not become ready')
-    readyFailure = new Error('/Users/someone/secret path')
-    const untyped = await get(gateway.port, DISCOVERY)
-    expect((JSON.parse(untyped.body) as { error: string }).error).toBe('The browser is not available.')
-    expect(await upgradeStatus(gateway.port, `/devtools/browser/${TOKEN}`)).toBe('502')
+  it('reports browser startup failures with structured code, message, detail, and logger warnings', async () => {
+    const warnings: Array<{ message: string; error: unknown }> = []
+    const observed = await CdpGateway.listen({
+      port: 0, token: TOKEN, maxConnections: 4, maxMessageBytes: 1024 * 1024,
+      ready: (): Promise<GatewayTarget> => Promise.reject(readyFailure ?? new Error('missing failure')),
+      warn: (message, error) => { warnings.push({ message, error }) },
+    })
+    try {
+      readyFailure = new BrowserEnvironmentError('Chromium did not become ready', 'BROWSER_ENV_START', {
+        cause: new Error('chrome-headless-shell exited with code 21'),
+      })
+      const typed = await get(observed.port, `/${TOKEN}/json/version`)
+      expect(typed.status).toBe(502)
+      expect(JSON.parse(typed.body)).toEqual({
+        error: 'BROWSER_ENV_START: Chromium did not become ready (chrome-headless-shell exited with code 21)',
+        code: 'BROWSER_ENV_START',
+        detail: 'Chromium did not become ready (chrome-headless-shell exited with code 21)',
+      })
+
+      readyFailure = Object.assign(new Error('spawn chromium ENOENT'), { code: 'ENOENT' })
+      const untyped = await get(observed.port, `/${TOKEN}/json/version`)
+      expect(untyped.status).toBe(502)
+      expect(JSON.parse(untyped.body)).toEqual({
+        error: 'ENOENT: spawn chromium ENOENT',
+        code: 'ENOENT',
+        detail: 'spawn chromium ENOENT',
+      })
+      expect(await upgradeStatus(observed.port, `/devtools/browser/${TOKEN}`)).toBe('502')
+      expect(warnings.length).toBe(3)
+      expect(warnings[0]?.message).toContain('BROWSER_ENV_START')
+      expect(warnings[1]?.message).toContain('ENOENT')
+      expect(warnings[2]?.message).toContain('WebSocket upgrade failed')
+    } finally {
+      await observed.close()
+    }
   })
 
   it('scopes cookies and targets to the context of each endpoint', async () => {
@@ -314,5 +340,42 @@ describe('CdpGateway', () => {
       .rejects.toMatchObject({ code: 'BROWSER_ENV_LISTEN' })
     await new Promise<void>(resolve => taken.close(() => { resolve() }))
     expect(readyCalls).toBe(0)
+  })
+
+  it('recovers once when /json/version hits a dead browser target and enforces bearer auth', async () => {
+    let recovered = 0
+    let attempts = 0
+    const warn = vi.fn()
+    const deadBrowser = {
+      readVersion: async () => {
+        attempts += 1
+        if (attempts === 1) throw new BrowserEnvironmentError('connection refused', 'BROWSER_ENV_CONTEXT')
+        return await browser.readVersion()
+      },
+      connect: () => browser.connect(),
+    } as EnvironmentBrowser
+    const secured = await CdpGateway.listen({
+      port: 0,
+      token: TOKEN,
+      bearerSecret: 'top-secret-bearer',
+      maxConnections: 2,
+      maxMessageBytes: 1024 * 1024,
+      ready: async () => ({ browser: attempts === 0 ? deadBrowser : browser, contextId }),
+      recover: async () => { recovered += 1 },
+      warn,
+    })
+    try {
+      const unauth = await get(secured.port, DISCOVERY)
+      expect(unauth.status).toBe(401)
+      expect(await upgradeStatus(secured.port, `/devtools/browser/${TOKEN}`)).toBe('401')
+
+      const ok = await get(secured.port, DISCOVERY, { authorization: 'Bearer top-secret-bearer' })
+      expect(ok.status).toBe(200)
+      expect(recovered).toBe(1)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('recovering once'), expect.anything())
+      expect(await upgradeStatus(secured.port, `/devtools/browser/${TOKEN}`, { authorization: 'Bearer top-secret-bearer' })).toBe('101')
+    } finally {
+      await secured.close()
+    }
   })
 })

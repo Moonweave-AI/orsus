@@ -16,6 +16,7 @@ import type { ApprovalScope } from './allowance-types.ts'
 import { STAGE2_ACTION_POLICIES, isStage2ActionClass, type ActionClassPolicy, type Stage2ActionClass } from './action-classes.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
+import { RiskPolicyEvaluator } from './risk-policy.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import {
   AutonomyInboxConflict, AutonomyNeverClassChanged, AutonomySensitiveClassRelaxed,
@@ -26,8 +27,9 @@ import {
   AutonomyActivationId,
   type ActionClass, type ActionClassification, type AutonomyActionClass, type AutonomyActivation, type AutonomyEvaluation,
   type AutonomyInboxPort, type AutonomyLevel, type AutonomyService, type AutonomyTurnToken,
-  type ExternalAutonomyDecision, type ExternalAutonomyInput, type InboxItemId, type InputTrust, type MemoryConfirmation,
-  type MemoryConfirmationHandler, type MemoryConfirmationRequest, type SinkAsk, type ToolClassifier, type TriggerLimitInput,
+  type ContextualRiskReviewer, type ExternalAutonomyDecision, type ExternalAutonomyInput, type InboxItemId,
+  type InputTrust, type MemoryConfirmation, type MemoryConfirmationHandler, type MemoryConfirmationRequest,
+  type RiskAuditEntry, type RiskRule, type SinkAsk, type ToolClassifier, type TriggerLimitInput,
   type TurnAutonomy, type WriteScopeResolver,
 } from './types.ts'
 
@@ -86,6 +88,8 @@ interface SessionAutonomy {
 
 /** Implementation of {@link AutonomyService}. */
 export class AutonomyServiceImpl implements AutonomyService {
+  /** Unified 4-tier risk classifier and smart auto-approval policy evaluator. */
+  readonly riskPolicy: RiskPolicyEvaluator
   private readonly classifier: ActionClassifier
   private readonly scopes: { readonly resolve: WriteScopeResolver }[] = []
   private readonly sessions = new WeakMap<Session, SessionAutonomy>()
@@ -94,6 +98,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
+  private readonly reviewers: { readonly reviewer: ContextualRiskReviewer }[] = []
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
   private confirmationHandler: { readonly handle: MemoryConfirmationHandler } | undefined
 
@@ -106,6 +111,7 @@ export class AutonomyServiceImpl implements AutonomyService {
    * @param historyUnverified - whether the Session log holds any unverified input, or cannot show that it
    * holds none; such a Session is never verified by a prompt again.
    * @param getSession - optional live Session reader used to walk `header.parentSession` for inherited trust.
+   * @param riskPolicyOptions - optional static risk rules, clock, and audit observer for the 4-tier smart policy engine.
    */
   constructor(
     mergeDeployPatterns: readonly string[],
@@ -114,8 +120,14 @@ export class AutonomyServiceImpl implements AutonomyService {
     private readonly verifies: (session: Session) => boolean = () => false,
     private readonly historyUnverified: (session: Session) => boolean = () => true,
     private readonly getSession: (id: SessionId) => Session | undefined = () => undefined,
+    riskPolicyOptions?: {
+      readonly rules?: readonly RiskRule[] | undefined
+      readonly now?: (() => number) | undefined
+      readonly onAudit?: ((entry: RiskAuditEntry) => void) | undefined
+    },
   ) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
+    this.riskPolicy = new RiskPolicyEvaluator(riskPolicyOptions)
   }
 
   private readonly sinkGates: { readonly ask: (exec: ToolExecution) => SinkAsk | undefined }[] = []
@@ -251,6 +263,51 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   inbox(): AutonomyInboxPort | undefined {
     return this.inboxProvider?.port
+  }
+
+  /** @inheritdoc */
+  registerContextualReviewer(reviewer: ContextualRiskReviewer): () => void {
+    const entry = { reviewer }
+    this.reviewers.unshift(entry)
+    return () => {
+      const idx = this.reviewers.indexOf(entry)
+      if (idx >= 0) this.reviewers.splice(idx, 1)
+    }
+  }
+
+  /** @inheritdoc */
+  contextualReviewer(): ContextualRiskReviewer | undefined {
+    return this.reviewers[0]?.reviewer
+  }
+
+  /** @inheritdoc */
+  addRiskRule(rule: RiskRule): () => void {
+    return this.riskPolicy.addRule(rule)
+  }
+
+  /** @inheritdoc */
+  rememberSessionPattern(sessionId: SessionId, pattern: string): void {
+    this.riskPolicy.rememberPattern(sessionId, pattern)
+  }
+
+  /** @inheritdoc */
+  rememberedPatterns(sessionId: SessionId): readonly string[] {
+    return this.riskPolicy.rememberedPatterns(sessionId)
+  }
+
+  /** @inheritdoc */
+  riskAuditLog(sessionId: SessionId): readonly RiskAuditEntry[] {
+    return this.riskPolicy.auditLog(sessionId)
+  }
+
+  /**
+   * Resolve all writable root directories registered for a resident agent.
+   * @param agent - calling resident Agent.
+   * @param charter - calling resident's current charter.
+   * @returns flattened absolute root directories.
+   */
+  writeRootsOf(agent: Agent, charter: Charter): readonly string[] {
+    return this.scopes.flatMap(({ resolve }) => resolve(agent, charter))
   }
 
   /** @inheritdoc */
@@ -421,6 +478,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     this.pendingLimits.delete(session)
     this.budgets.delete(session)
     this.sessions.delete(session)
+    this.riskPolicy.disposeSession(session.id)
   }
 
   /** @inheritdoc */

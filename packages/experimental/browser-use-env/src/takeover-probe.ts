@@ -46,10 +46,11 @@ export interface BrowserProbe {
  * Attach a probe to an endpoint.
  * @param endpoint - HTTP debugging URL of the Agent's endpoint on Host loopback.
  * @param signal - cancels the attachment and closes the probe once it is open.
+ * @param bearerSecret - optional per-instance bearer secret when gateway bearer authentication is enabled.
  * @returns the attached probe; the caller closes it.
  * @throws BrowserEnvironmentError `BROWSER_ENV_CONTEXT` when the endpoint does not answer.
  */
-export type ProbeOpener = (endpoint: string, signal: AbortSignal) => Promise<BrowserProbe>
+export type ProbeOpener = (endpoint: string, signal: AbortSignal, bearerSecret?: string) => Promise<BrowserProbe>
 
 /** Settings of {@link socketProbeOpener}. */
 export interface SocketProbeOptions {
@@ -93,10 +94,13 @@ class SocketProbe implements BrowserProbe {
   }
 
   /** Connect, discover the context's pages, and mark the pages open now as the baseline. */
-  static async open(endpoint: string, options: SocketProbeOptions, signal: AbortSignal): Promise<SocketProbe> {
+  static async open(endpoint: string, options: SocketProbeOptions, signal: AbortSignal, bearerSecret?: string): Promise<SocketProbe> {
+    const headers: Record<string, string> = bearerSecret === undefined
+      ? {}
+      : { authorization: `Bearer ${bearerSecret}` }
     let url: string
     try {
-      const response = await fetch(`${endpoint}/json/version`, { signal })
+      const response = await fetch(`${endpoint}/json/version`, { headers, signal })
       const body: unknown = await response.json()
       const address = isRecord(body) ? text(body.webSocketDebuggerUrl) : undefined
       if (!response.ok || address === undefined) throw new Error(`The browser answered ${response.status}.`)
@@ -104,7 +108,7 @@ class SocketProbe implements BrowserProbe {
     } catch (error) {
       throw contextError('The environment browser did not answer.', error)
     }
-    const socket = new WebSocket(url, { maxPayload: options.maxMessageBytes, perMessageDeflate: false })
+    const socket = new WebSocket(url, { headers, maxPayload: options.maxMessageBytes, perMessageDeflate: false })
     const probe = new SocketProbe(socket, options)
     try {
       await new Promise<void>((resolve, reject) => {
@@ -219,5 +223,5 @@ class SocketProbe implements BrowserProbe {
  * @returns the opener.
  */
 export function socketProbeOpener(options: SocketProbeOptions): ProbeOpener {
-  return (endpoint, signal) => SocketProbe.open(endpoint, options, signal)
+  return (endpoint, signal, bearerSecret) => SocketProbe.open(endpoint, options, signal, bearerSecret)
 }

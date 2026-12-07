@@ -2,8 +2,9 @@
 /** The Home page: greeting, capture, waiting requests, today's timeline, away summary, and the layout dialog. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Home } from '../src/home/Home.tsx'
-import { AgendaItem } from '../src/home/Rows.tsx'
+import { AgendaItem, NeedRow } from '../src/home/Rows.tsx'
 import { en } from '../src/home/locales.ts'
 import type { HomeOutcome, HomeView } from '../src/home/outcome.ts'
 import { NOW, okOutcome, ready, runner, t, useLocale, useViewOf } from './home.support.client.ts'
@@ -244,5 +245,40 @@ describe('Customize Home', () => {
   it('does not render a Recently opened section on Home', () => {
     mount(ready())
     expect(document.querySelector('#home-recent')).toBeNull()
+  })
+
+  it('renders NeedRow and AgendaItem agent avatars through canonical PersonAvatar honoring persisted looks', () => {
+    lab.syncAgentLooks([{ id: 'ag-crown', avatar: 'crown:amber' }])
+    const { container } = render(
+      <>
+        <NeedRow
+          t={t}
+          need={{
+            id: 'need-1',
+            title: 'Approve spec',
+            kind: 'review',
+            from: { id: 'ag-crown', name: 'Atlas', kind: 'agent' },
+            at: NOW,
+            snoozable: true,
+          }}
+          now={NOW}
+          onOpen={vi.fn()}
+          onLater={vi.fn()}
+        />
+        <AgendaItem
+          t={t}
+          row={{
+            id: 'ag-task',
+            type: 'task',
+            title: 'Ship milestone',
+            who: { id: 'ag-crown', name: 'Atlas', kind: 'agent' },
+            running: false,
+            done: false,
+          }}
+          now={NOW}
+        />
+      </>,
+    )
+    expect(container.querySelectorAll('[data-tinted="true"]').length).toBe(2)
   })
 })

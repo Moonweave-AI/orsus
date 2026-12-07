@@ -1,6 +1,7 @@
 /** Behavior of the `goal` workspace kind and its actions over the real objectives engine. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { LinkedProjectId, ObjectiveId } from '@moonweaveai/orsus-experimental-objectives'
 import { applied, boot, stubTasks } from './goals-domain.support.host.ts'
 
 const hosts: Awaited<ReturnType<typeof boot>>[] = []
@@ -269,7 +270,7 @@ describe('key results', () => {
     const money = await h.ctx.objectives.createKeyResult({ objectiveId: id as never, title: 'Money', target: { kind: 'currency', start: 0, goal: 10, currency: 'USD' } }, human)
     const flag = await h.ctx.objectives.createKeyResult({ objectiveId: id as never, title: 'Flag', target: { kind: 'boolean' } }, human)
     const byName = (name: string) => h.goal(id)!.krs.find(kr => kr.name === name)
-    expect(byName('Rate')).toMatchObject({ auto: true, unit: '%', start: 0, target: 1 })
+    expect(byName('Rate')).toMatchObject({ auto: true, unit: '%', start: 0, target: 100 })
     expect(byName('Money')).toMatchObject({ unit: 'USD', start: 0, target: 10 })
     expect(byName('Flag')).toMatchObject({ unit: '', start: 0, target: 1 })
     expect(await h.act('updateKeyResult', { goal: id, kr: bound.id, patch: { current: 1 } }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.key-result-bound' } })
@@ -277,7 +278,7 @@ describe('key results', () => {
     expect(await h.act('updateKeyResult', { goal: id, kr: flag.id, patch: { name: 'Flagged' } }, h.human(h.owner))).toMatchObject({ ok: true })
     stubTasks(h)
     await h.ctx.objectives.refresh(bound.id)
-    expect(byName('Rate')).toMatchObject({ current: 0.5 })
+    expect(byName('Rate')).toMatchObject({ current: 50 })
     expect(byName('Rate')).not.toHaveProperty('updatedBy')
     vi.spyOn(h.ctx.objectives, 'recordValue').mockRejectedValueOnce(new (await import('@moonweaveai/orsus-experimental-objectives')).KeyResultBound(bound.id))
     const plain = applied<{ id: string }>(await h.act('createKeyResult', { goal: id, name: 'Plain', start: 0, target: 4 }, h.human(h.owner))).value.id
@@ -393,6 +394,8 @@ describe('shared task rate', () => {
       { id: 'CAN-2', project: 'launch', status: 'todo', rev: 1 },
       { id: 'CAN-3', project: 'launch', status: 'canceled', rev: 1 },
       { id: 'CAN-4', project: 'launch', status: 'todo', trashed: true, rev: 1 },
+      { id: 'CAN-5', project: 'launch', status: 'cancelled', rev: 1 },
+      { id: 'CAN-6', project: 'launch', status: 'todo', archived: true, rev: 1 },
     ]
     const disposeProj = h.domain.registerKind('project', {
       list: () => ({ items: [...projects.values()].map(p => ({ ...p, id: EntityId(p.id) })), nextCursor: null }),
@@ -477,5 +480,39 @@ describe('shared task rate', () => {
     expect(stored.owner).toBe('scout')
     expect(stored.krs[0]).toMatchObject({ name: 'Green CI rate', current: 95, target: 100 })
     expect(stored.checkins[0]).toMatchObject({ who: 'scout', health: 'on', text: 'CI reached 95%' })
+  })
+
+  it('announces goal patches on external objectives.onChange project links and omits trashed projects from projection', async () => {
+    const h = await fixture()
+    const projects = new Map<string, { id: string; name: string; status: string; trashed?: boolean; rev: number }>([
+      ['p-live', { id: 'p-live', name: 'Live', status: 'active', rev: 1 }],
+      ['p-gone', { id: 'p-gone', name: 'Gone', status: 'active', trashed: true, rev: 1 }],
+    ])
+    const disposeProj = h.domain.registerKind('project', {
+      list: () => ({ items: [...projects.values()].map(p => ({ ...p, id: EntityId(p.id) })), nextCursor: null }),
+      get: (id) => {
+        const p = projects.get(id)
+        return p === undefined ? undefined : { ...p, id: EntityId(p.id) }
+      },
+    })
+    try {
+      const id = await newGoal(h, { title: 'Synced goal', projects: ['p-live', 'p-gone'] })
+      expect(h.goal(id)!.projects).toEqual(['p-live'])
+
+      const announceSpy = vi.spyOn(h.domain, 'announce')
+      try {
+        await h.ctx.objectives.updateObjective(ObjectiveId(id), { projects: [LinkedProjectId('p-live'), LinkedProjectId('p-ext')] })
+        expect(announceSpy).toHaveBeenCalledWith(
+          h.space.id,
+          expect.arrayContaining([
+            expect.objectContaining({ kind: 'goal', id, op: 'put' }),
+          ]),
+        )
+      } finally {
+        announceSpy.mockRestore()
+      }
+    } finally {
+      disposeProj()
+    }
   })
 })

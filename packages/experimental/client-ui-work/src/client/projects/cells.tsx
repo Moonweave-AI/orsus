@@ -80,6 +80,26 @@ export function fieldSpec(
 export function
 FieldPop({ kind, task, onPatch, render }: { kind: FieldKind; task?: Task; onPatch: (p: Partial<Task>) => void; render: Trigger }) {
   const t = useT(); const fmt = useFmtDate(); const work = useWork(); const name = useName()
+  if (kind === 'assignee') {
+    return (
+      <lab.PersonPicker
+        people={work.people.map(person => ({
+          id: person.id,
+          name: name(person),
+          kind: person.kind,
+          ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+          ...(person.online === true ? { online: true } : {}),
+        }))}
+        value={task?.assignee ?? null}
+        onChange={(nextId) => { onPatch({ assignee: nextId }) }}
+        allowUnassigned
+        unassignedLabel={t('unassigned')}
+        searchPlaceholder={t('assignTo')}
+        ariaLabel={t('assignee')}
+        trigger={({ ref, onClick, open }) => render({ ref, open, toggle: onClick })}
+      />
+    )
+  }
   const spec = fieldSpec(kind, task, onPatch, { t, fmt, people: work.people, projects: work.projects.filter(p => p.status === 'active'), name })
   return (
     <lab.Picker options={spec.options} value={spec.value} onChange={(v) => { spec.set(v[0] as string) }}

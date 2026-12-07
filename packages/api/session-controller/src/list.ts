@@ -5,7 +5,7 @@ import { scheduler } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import type { ImageAttachmentLimits } from '@moonweaveai/orsus-attachment'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import { SessionLogOffset, type Session, type SessionEvent, type SessionHeader, type SessionId } from '@moonweaveai/orsus-session'
 import type { ProjectionSnapshot } from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-session-projection-cache'
 import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@moonweaveai/orsus-session-query'
@@ -22,6 +22,8 @@ import type {
 
 const SEARCH_PROVIDER_CALL_LIMIT = 100
 const SESSION_SEARCH_QUERY_MAX_CHARS = 500
+const COLD_INSPECT_CHUNK_SIZE = 64
+const COLD_INSPECT_MAX_EVENTS = 512
 const MESSAGE_TYPES = new Set(['user/message', 'assistant/message'])
 
 const sessionListMetadataSchema: z.ZodType<SessionListMetadata> = z.object({
@@ -152,7 +154,8 @@ export class ApiSessionList {
     }
     for (const record of cold) {
       signal?.throwIfAborted()
-      items.push(this.summarizeCold(record))
+      const cached = this.summarizeColdCached(record)
+      items.push(cached ?? await this.summarizeColdUncached(record, signal))
       if (performance.now() >= yieldDeadline) {
         await scheduler.yield()
         signal?.throwIfAborted()
@@ -164,19 +167,117 @@ export class ApiSessionList {
     return items
   }
 
-  private summarizeCold({ header, formatStatus }: SessionRecord): SessionSummary {
+  private summarizeColdCached({ header, formatStatus }: SessionRecord): SessionSummary | undefined {
     const projections = this.projectionsFor(header, undefined)
     const metadata = projections?.values.sessionListMetadata
+    if (metadata !== undefined) {
+      return {
+        sessionId: header.id,
+        updatedAt: updatedAt(header, metadata),
+        agentAvailable: false,
+        ...(formatStatus === undefined ? {} : { formatStatus }),
+        running: false,
+        blank: metadata.blank,
+        ...listFields(header),
+        ...(projections === undefined ? {} : { projections }),
+      }
+    }
+    if (formatStatus === 'migration-required' || projections?.values.title !== undefined) {
+      return {
+        sessionId: header.id,
+        updatedAt: header.createdAt,
+        agentAvailable: false,
+        ...(formatStatus === undefined ? {} : { formatStatus }),
+        running: false,
+        blank: header.id.startsWith('resident-'),
+        ...listFields(header),
+        ...(projections === undefined ? {} : { projections }),
+      }
+    }
+    if (header.id.startsWith('resident-')) {
+      return {
+        sessionId: header.id,
+        updatedAt: header.createdAt,
+        agentAvailable: false,
+        ...(formatStatus === undefined ? {} : { formatStatus }),
+        running: false,
+        blank: true,
+        ...listFields(header),
+        ...(projections === undefined ? {} : { projections }),
+      }
+    }
+    return undefined
+  }
+
+  private async summarizeColdUncached(
+    { header, formatStatus }: SessionRecord,
+    signal?: AbortSignal,
+  ): Promise<SessionSummary> {
+    const projections = this.projectionsFor(header, undefined)
+    const inspected = await this.inspectColdMetadata(header, signal)
     return {
       sessionId: header.id,
-      updatedAt: updatedAt(header, metadata),
+      updatedAt: updatedAt(header, inspected),
       agentAvailable: false,
       ...(formatStatus === undefined ? {} : { formatStatus }),
       running: false,
-      // A large, metadata-less, or inaccessible cache miss remains unknown and visible.
-      blank: metadata?.blank ?? false,
+      blank: inspected?.blank ?? false,
       ...listFields(header),
       ...(projections === undefined ? {} : { projections }),
+    }
+  }
+
+  private async inspectColdMetadata(
+    header: SessionHeader,
+    signal?: AbortSignal,
+  ): Promise<SessionListMetadata | undefined> {
+    const persistence = this.ctx.get('sessionPersistence')
+    if (persistence === undefined) return undefined
+    try {
+      if (typeof persistence.stat === 'function') {
+        const snapshot = await persistence.stat(header.id, signal === undefined ? undefined : { signal })
+        signal?.throwIfAborted()
+        if (snapshot !== undefined) {
+          if (snapshot.formatStatus === 'migration-required') return { blank: false, lastPromptAt: null }
+          if (snapshot.eventCount === 0 || snapshot.sizeBytes === 0) return { blank: true, lastPromptAt: null }
+        }
+      }
+      if (typeof persistence.open !== 'function') return undefined
+      const handle = await persistence.open(header.id, 'read', signal === undefined ? undefined : { signal })
+      if (handle === undefined) return undefined
+      let state: SessionListMetadata = { blank: true, lastPromptAt: null }
+      try {
+        let offset = 0
+        while (offset < COLD_INSPECT_MAX_EVENTS) {
+          signal?.throwIfAborted()
+          const remaining = COLD_INSPECT_MAX_EVENTS - offset
+          const limit = Math.min(COLD_INSPECT_CHUNK_SIZE, remaining)
+          const page = await handle.read(
+            SessionLogOffset(offset),
+            limit,
+            signal === undefined ? undefined : { signal },
+          )
+          signal?.throwIfAborted()
+          for (const event of page.events) {
+            state = applySessionListMetadata(state, event)
+            if (state.blank && MESSAGE_TYPES.has(event.type)) {
+              state = { blank: false, lastPromptAt: state.lastPromptAt }
+            }
+          }
+          offset += page.events.length
+          if (!state.blank) return state
+          if (page.events.length < limit) return state
+        }
+        return { blank: false, lastPromptAt: state.lastPromptAt }
+      } finally {
+        await handle.close()
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error
+      this.ctx.logger.warn(
+        `api-session.list: cold metadata inspection for "${header.id}" failed; leaving row visible: ${String(error)}`,
+      )
+      return undefined
     }
   }
 

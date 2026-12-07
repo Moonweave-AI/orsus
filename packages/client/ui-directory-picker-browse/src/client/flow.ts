@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import type { ReactElement } from 'react'
 import type { DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
 import type { Translate } from '@moonweaveai/orsus-client-locale/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: the owner contract of the directory-flow holes.
 import type { DirectoryFlowOwnerProps } from '@moonweaveai/orsus-client-ui-workspace/client'
 import { DirectoryBrowser } from './DirectoryBrowser.tsx'
@@ -19,6 +20,28 @@ export interface BrowseFlowInjected {
   createDirectory: (path: string, name: string) => Promise<string>
   /** Localized dialog copy (this package's namespace). */
   t: Translate
+}
+
+/** Injected face for the global `shell.overlay` directory-browser modal opened via `ctx.directoryBrowserPicker`. */
+export interface DirectoryBrowserOverlayInjected extends BrowseFlowInjected {
+  /** Reactive open-state observable bound by SlotRegistry into `usePickerOpen`. */
+  readonly hooks: {
+    readonly pickerOpen: HostObservable<boolean>
+  }
+  /** Resolve the active pick promise with the chosen absolute directory path. */
+  readonly onPicked: (path: string) => void
+  /** Resolve the active pick promise with `null` on cancel or dismissal. */
+  readonly onCancel: () => void
+}
+
+/** Component props received by {@link DirectoryBrowserOverlay}. */
+export interface DirectoryBrowserOverlayProps extends BrowseFlowInjected {
+  /** Framework selector hook bound to the overlay open state. */
+  readonly usePickerOpen: <T>(select: (open: boolean) => T) => T
+  /** Resolve the active pick promise with the chosen absolute directory path. */
+  readonly onPicked: (path: string) => void
+  /** Resolve the active pick promise with `null` on cancel or dismissal. */
+  readonly onCancel: () => void
 }
 
 /**
@@ -34,6 +57,25 @@ export function BrowseDirectoryFlow(props: DirectoryFlowOwnerProps & BrowseFlowI
   return createElement(DirectoryBrowser, {
     open: props.open,
     busy: props.busy,
+    listDirectory: props.listDirectory,
+    createDirectory: props.createDirectory,
+    t: props.t,
+    onOpen: props.onPicked,
+    onClose: props.onCancel,
+  })
+}
+
+/**
+ * Shell-overlay occupant driving the in-app {@link DirectoryBrowser} modal whenever
+ * another surface (such as Files or Space folder settings) calls `ctx.directoryBrowserPicker.pick()`.
+ * @param props - reactive open hook, browse RPC callbacks, and settlement handlers.
+ * @returns the dialog element (renders nothing while closed).
+ */
+export function DirectoryBrowserOverlay(props: DirectoryBrowserOverlayProps): ReactElement {
+  const open = props.usePickerOpen(value => value)
+  return createElement(DirectoryBrowser, {
+    open,
+    busy: false,
     listDirectory: props.listDirectory,
     createDirectory: props.createDirectory,
     t: props.t,

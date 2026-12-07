@@ -12,7 +12,7 @@ import css from './HoverCard.module.css'
 const PREVIEW_FADE_MS = 100
 const PREVIEW_MAX_HEIGHT = 420
 const PREVIEW_INSET = 24
-const INLINE_PREVIEW_WIDTH = 300
+const INLINE_PREVIEW_WIDTH = 328
 const ANCHOR_GAP = 8
 const VIEWPORT_MARGIN = 8
 
@@ -26,6 +26,7 @@ const VIEWPORT_MARGIN = 8
  * with 24px side insets, a 420px height cap, frame-top clearance, and 100ms opacity transitions.
  * @param props.widthAnchorRef - optional element whose width and horizontal position size the preview.
  * @param props.inline - keep the anchor in prose; show a contained preview on hover or keyboard focus.
+ * @param props.flush - omit the default inline card padding when content supplies its own frame padding (such as EntityHoverFrame).
  * @param props.disabled - suppress opening; turning true dismisses an open card.
  * @param props.grouped - share first-display dwell across the surrounding list and active portal.
  * Group replacement removes the previous card immediately, including a fading preview.
@@ -37,11 +38,13 @@ const VIEWPORT_MARGIN = 8
  */
 export function HoverCard({
   anchor, content, openDelayMs = 500, disabled = false, grouped = false,
-  copyText, copyLabel, copiedLabel, variant = 'compact', widthAnchorRef, inline = false,
+  copyText, copyLabel, copiedLabel, variant = 'compact', widthAnchorRef, inline = false, flush = false,
 }: {
   anchor: ReactNode
   /** Inline media preview using the shared menu material and keyboard focus. */
   inline?: boolean
+  /** Omit default inline card padding when hosting an inner framed card. */
+  flush?: boolean
   content: ReactNode
   openDelayMs?: number
   disabled?: boolean
@@ -189,7 +192,7 @@ export function HoverCard({
         const maxHeight = onTop ? above : below
         setPos({
           left: Math.max(VIEWPORT_MARGIN, Math.min(r.left, window.innerWidth - width - VIEWPORT_MARGIN)),
-          top: onTop ? r.top - ANCHOR_GAP - Math.min(height, maxHeight) : belowTop,
+          top: onTop ? Math.max(topMargin, r.top - ANCHOR_GAP - Math.min(height, maxHeight)) : belowTop,
           width, maxHeight,
         })
         return
@@ -259,7 +262,7 @@ export function HoverCard({
   const card = open && pos !== null && (
     <div
       ref={cardRef}
-      className={clsx(css.card, variant === 'preview' && css.preview, inline && css.media, copyable && css.copyable, copied && css.feedback)}
+      className={clsx(css.card, variant === 'preview' && css.preview, inline && css.media, flush && css.flush, copyable && css.copyable, copied && css.feedback)}
       data-closing={closing || undefined}
       style={{
         ...pos, minHeight: copied && copyHeightRef.current !== null ? copyHeightRef.current : undefined,

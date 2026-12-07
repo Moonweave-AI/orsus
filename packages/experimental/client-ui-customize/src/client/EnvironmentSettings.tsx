@@ -6,7 +6,7 @@ import type { AutonomyRow, SettingsModel } from './settings-controller.ts'
 import type { EnvironmentMode, EnvironmentPosture, EnvironmentSection } from './types.ts'
 import css from './Settings.module.css'
 
-const { AgentAvatar, Button, Field, Input, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = lab
+const { Badge, Button, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = lab
 
 const MODE_KEYS: Readonly<Record<EnvironmentMode | 'none', CustomizeKey>> = {
   none: 'environmentModeNone',
@@ -117,32 +117,36 @@ function DetailsDialog({ t, agent, onClose, onSave }: {
  */
 export function EnvironmentSettingsSection({ t, model, onChange }: EnvironmentSettingsProps): ReactNode {
   const [detailsFor, setDetailsFor] = useState<string | null>(null)
-  const detailed = model.agents.find(agent => agent.id === detailsFor)
+  const readOnly = model.environmentWritable === false
+  const detailed = readOnly ? undefined : model.agents.find(agent => agent.id === detailsFor)
   if (model.agents.length === 0) return null
   return (
     <>
       <SettingSection title={t('environmentTitle')} description={t('environmentDescription')}>
+        {readOnly && <p className={css.note} role="status">{t('environmentReadOnlyHint')}</p>}
         <SettingCard>
           {model.agents.map(agent => (
             <SettingItem
               key={agent.id}
               label={(
                 <span className={css.leadLabel}>
-                  <AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
+                  <PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />
                   <span>{agent.name}</span>
                 </span>
               )}
-              control={(
-                <>
-                  {agent.environment !== undefined && <Button size="xs" v="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
-                  <SelectMenu
-                    ariaLabel={t('environmentFor', { name: agent.name })}
-                    value={agent.environment?.mode ?? 'none'}
-                    options={MODES.map(item => ({ id: item, label: t(MODE_KEYS[item]) }))}
-                    onChange={(value) => { onChange(agent.id, value === 'none' ? null : { mode: value }) }}
-                  />
-                </>
-              )}
+              control={readOnly
+                ? <Badge v="outline">{t(MODE_KEYS[agent.environment?.mode ?? 'none'])}</Badge>
+                : (
+                  <>
+                    {agent.environment !== undefined && <Button size="xs" v="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
+                    <SelectMenu
+                      ariaLabel={t('environmentFor', { name: agent.name })}
+                      value={agent.environment?.mode ?? 'none'}
+                      options={MODES.map(item => ({ id: item, label: t(MODE_KEYS[item]) }))}
+                      onChange={(value) => { onChange(agent.id, value === 'none' ? null : { mode: value }) }}
+                    />
+                  </>
+                )}
             />
           ))}
         </SettingCard>

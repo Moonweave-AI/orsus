@@ -29,6 +29,16 @@ export interface GatewayTarget {
   readonly contextId: string
 }
 
+/** Structured JSON error payload returned by {@link CdpGateway} on startup or upstream failures. */
+export interface GatewayErrorPayload {
+  /** Human-readable error summary including error code when available. */
+  readonly error: string
+  /** Stable failure code identifying the fault category. */
+  readonly code: string
+  /** Underlying diagnostic message and cause chain. */
+  readonly detail: string
+}
+
 /** Inputs of one {@link CdpGateway}. */
 export interface GatewayOptions {
   /** Host loopback port; `0` lets the system choose. */
@@ -48,6 +58,10 @@ export interface GatewayOptions {
    * @returns the browser and context to serve from.
    */
   readonly ready: () => Promise<GatewayTarget>
+  /** Optional hook that invalidates a dead browser target so one retry can launch a fresh instance. */
+  readonly recover?: (() => Promise<void>) | undefined
+  /** Optional diagnostic logger called when discovery or WebSocket bridging fails. */
+  readonly warn?: ((message: string, error?: unknown) => void) | undefined
 }
 
 /** Host loopback address of every gateway. */
@@ -59,8 +73,72 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.end(text)
 }
 
-function failureOf(error: unknown): { status: number; body: { error: string } } {
-  return { status: 502, body: { error: error instanceof BrowserEnvironmentError ? `${error.code}: ${error.message}` : 'The browser is not available.' } }
+function formatUnknown(value: unknown): string {
+  if (value instanceof Error) return value.message.trim()
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (typeof value === 'object' && value !== null) {
+    try {
+      return JSON.stringify(value)
+    } catch (_unserializable) {
+      // Circular or non-serializable thrown object falls back to empty detail.
+      return ''
+    }
+  }
+  return ''
+}
+
+function collectCauseChain(error: unknown): string[] {
+  const chain: string[] = []
+  const seen = new Set<unknown>()
+  let current: unknown = error instanceof Error ? error.cause : undefined
+  while (current !== undefined && !seen.has(current) && chain.length < 4) {
+    seen.add(current)
+    const text = formatUnknown(current)
+    if (text !== '' && !chain.includes(text)) chain.push(text)
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return chain
+}
+
+function failureOf(error: unknown): { status: number; body: GatewayErrorPayload } {
+  const causes = collectCauseChain(error)
+  if (error instanceof BrowserEnvironmentError) {
+    const base = error.message.trim() || 'Browser environment operation failed.'
+    const detail = causes.length > 0 ? `${base} (${causes.join(' -> ')})` : base
+    return {
+      status: 502,
+      body: {
+        error: `${error.code}: ${detail}`,
+        code: error.code,
+        detail,
+      },
+    }
+  }
+  if (error instanceof Error) {
+    const rawCode = 'code' in error && typeof error.code === 'string' && error.code !== ''
+      ? error.code
+      : 'BROWSER_ENV_GATEWAY_ERROR'
+    const base = error.message.trim() || 'The browser failed to start.'
+    const detail = causes.length > 0 ? `${base} (${causes.join(' -> ')})` : base
+    return {
+      status: 502,
+      body: {
+        error: `${rawCode}: ${detail}`,
+        code: rawCode,
+        detail,
+      },
+    }
+  }
+  const detail = formatUnknown(error) || 'The browser failed to start.'
+  return {
+    status: 502,
+    body: {
+      error: `BROWSER_ENV_GATEWAY_ERROR: ${detail}`,
+      code: 'BROWSER_ENV_GATEWAY_ERROR',
+      detail,
+    },
+  }
 }
 
 /** A Host loopback endpoint that serves one Agent's context-scoped CDP connections. */
@@ -175,8 +253,7 @@ export class CdpGateway {
     const matchesPath = constantTimeEqual(versionPath, path) || constantTimeEqual(`${versionPath}/`, path)
     if (request.method !== 'GET' || !matchesPath) { sendJson(response, 404, { error: 'not found' }); return }
     try {
-      const { browser } = await this.options.ready()
-      const version = await browser.readVersion()
+      const version = await this.readVersionWithRecovery()
       response.setHeader('cache-control', 'no-store')
       sendJson(response, 200, {
         ...version.Browser === undefined ? {} : { Browser: version.Browser },
@@ -186,12 +263,35 @@ export class CdpGateway {
       })
     } catch (error) {
       const { status, body } = failureOf(error)
+      this.options.warn?.(`CDP gateway /json/version failed (${body.code}): ${body.detail}`, error)
       sendJson(response, status, body)
     }
   }
 
+  private async readVersionWithRecovery(): Promise<Awaited<ReturnType<EnvironmentBrowser['readVersion']>>> {
+    const { browser } = await this.options.ready()
+    try {
+      return await browser.readVersion()
+    } catch (error) {
+      if (this.options.recover === undefined) throw error
+      this.options.warn?.('CDP gateway browser became unreachable during /json/version; recovering once.', error)
+      await this.options.recover()
+      const next = await this.options.ready()
+      return await next.browser.readVersion()
+    }
+  }
+
   private async upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    const refuse = (status: string): void => { socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`) }
+    const refuse = (status: string, jsonBody?: unknown): void => {
+      if (jsonBody === undefined) {
+        socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`)
+        return
+      }
+      const text = JSON.stringify(jsonBody)
+      socket.end(
+        `HTTP/1.1 ${status}\r\ncontent-type: application/json; charset=UTF-8\r\nconnection: close\r\ncontent-length: ${Buffer.byteLength(text)}\r\n\r\n${text}`,
+      )
+    }
     // A client that resets the connection while the browser starts has nothing left to be told.
     socket.on('error', () => {})
     if (!this.allowedHost(request) || request.headers.origin !== undefined) { refuse('403 Forbidden'); return }
@@ -206,13 +306,16 @@ export class CdpGateway {
       this.sockets.handleUpgrade(request, socket, head, (client) => {
         try {
           this.bridge(client, target)
-        } catch {
+        } catch (error) {
           // A closed or saturated relay prevents this client from browsing.
+          this.options.warn?.('CDP gateway failed to bridge client WebSocket to browser.', error)
           client.close(1011, 'Browser connection unavailable')
         }
       })
-    } catch {
-      if (!socket.destroyed) refuse('502 Bad Gateway')
+    } catch (error) {
+      const { body } = failureOf(error)
+      this.options.warn?.(`CDP gateway WebSocket upgrade failed (${body.code}): ${body.detail}`, error)
+      if (!socket.destroyed) refuse('502 Bad Gateway', body)
     } finally {
       this.upgrading.delete(socket)
     }

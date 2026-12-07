@@ -343,7 +343,7 @@ export function SpacePage({
   const navigate = (next: SpaceDestination | 'project-management'): void => {
     store.cancelReferenceNavigation()
     if (next === 'search') { setSearchOpen(true); return }
-    if (next === 'mounts') { openFiles?.(); return }
+    if (next === 'mounts') { store.show('settings-folders'); setPanel(null); return }
     if (next === 'project-management') { setProjectManagement(true); return }
     store.show(next)
     if (next === 'home' || next === 'tasks') void store.refresh()
@@ -516,7 +516,7 @@ export function SpacePage({
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
           {destination === 'home' || readingPage && page === undefined
             ? <SpaceLanding key={screen.spaceId} snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate}
-              onCreate={createLandingItem} onCreateDatabase={store.createDatabaseDraft} /> : null}
+              onBrowseFiles={openFiles} onCreate={createLandingItem} onCreateDatabase={store.createDatabaseDraft} /> : null}
           {destination === 'tasks' && <section className={css.homeSheet}>
             <HomeTasks key={screen.spaceId} screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
               requestNativeReview={requestNativeReview} useResource={useResource} />
@@ -559,7 +559,7 @@ export function SpacePage({
             <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
             <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
               folderCount={activeMounts.length} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
-              onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { navigate('mounts') }}
+              onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { openFiles?.() }}
               onExit={(undo, message) => {
                 setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
                 store.show('all')
@@ -933,7 +933,7 @@ export function SpacePage({
                           onBrowseProject={store.reloadProjectDirectory}
                           onOpenProject={(reference) => {
                             if (reference.spaceId !== screen.spaceId) return
-                            navigate('mounts')
+                            openFiles?.()
                             if (reference.kind === 'directory' || reference.path === '') {
                               void store.browseProject(reference.mountId, reference.path)
                             } else {
@@ -2656,27 +2656,32 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
           .finally(() => { setBusy(false) })
       }}>{t('space.syncFolders')}</Button>}
     {syncResult !== undefined && <p className={css.note} role="status">{t(syncResult ? 'space.foldersSynced' : 'space.actionError')}</p>}
-    <form className={landingCss.mountPath} onSubmit={(event) => {
-      event.preventDefault()
-      if (path.trim() && canManage && !busy) void browse(path.trim())
-    }}>
-      <label><span>{t('space.folderPath')}</span><Input value={path} onChange={(event) => { setPath(event.target.value) }}
-        placeholder={t('space.folderExample')} disabled={!canManage || busy} /></label>
-      <Button variant="primary" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
-      <Button variant="ghost" type="button" icon={<IconFolderOpenOutlineRegular size={15} />} disabled={!canManage || busy}
+    <div className={landingCss.mountActions}>
+      <Button variant="primary" type="button" icon={<IconFolderOpenOutlineRegular size={15} />} disabled={!canManage || busy}
         onClick={() => { void browse() }}>{t('mount.browse')}</Button>
-    </form>
-    {unlinked.length === 0 ? null : <div className={landingCss.mountExisting}>
-      <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
-        options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
-        onSelect={(id) => {
-          // The picker offers only these directories, so the filter always yields the chosen one.
-          unlinked.filter(item => item.id === id).forEach((item) => {
-            setBusy(true)
-            void store.mountDirectory(item.id, item.title).finally(() => { setBusy(false) })
-          })
-        }} />
-    </div>}
+      {unlinked.length === 0 ? null : <div className={landingCss.mountExisting}>
+        <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
+          options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
+          onSelect={(id) => {
+            // The picker offers only these directories, so the filter always yields the chosen one.
+            unlinked.filter(item => item.id === id).forEach((item) => {
+              setBusy(true)
+              void store.mountDirectory(item.id, item.title).finally(() => { setBusy(false) })
+            })
+          }} />
+      </div>}
+    </div>
+    <details className={landingCss.mountManual}>
+      <summary>{t('mount.manualPath')}</summary>
+      <form className={landingCss.mountPath} onSubmit={(event) => {
+        event.preventDefault()
+        if (path.trim() && canManage && !busy) void browse(path.trim())
+      }}>
+        <label><span>{t('space.folderPath')}</span><Input value={path} onChange={(event) => { setPath(event.target.value) }}
+          placeholder={t('space.folderExample')} disabled={!canManage || busy} /></label>
+        <Button variant="outline" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
+      </form>
+    </details>
     {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}
       title={t('space.detachConfirm', { name: detach.label
         ?? choices.find(item => item.id === detach.directoryWorkspaceId)?.title ?? detach.directoryWorkspaceId })}

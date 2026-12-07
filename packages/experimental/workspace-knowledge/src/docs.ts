@@ -7,12 +7,14 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch,
   type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import { appendLinkedDbRow, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow } from './schema.ts'
@@ -58,7 +60,7 @@ export function docRev(page: Page): number {
   return Math.max(1, Date.parse(page.updatedAt))
 }
 
-const docKind = (page: Page): 'page' | 'db' | 'folder' => page.organizationRole === 'database' ? 'db' : page.organizationRole === 'folder' ? 'folder' : 'page'
+const docKind = (page: Page): 'page' | 'db' => page.organizationRole === 'database' ? 'db' : 'page'
 
 /** A doc refers to a file when its text contains `dsh-file:<file id>`, as a link target or a bare token. */
 const FILE_REFERENCE = /dsh-file:([A-Za-z0-9-]+)/g
@@ -76,6 +78,11 @@ function docReferencesFromText(ports: KnowledgePorts, spaceId: string, selfId: s
   const byId = new Set(activeDocs.map(page => page.id))
   const byTitle = new Map(activeDocs.map(page => [page.title.trim().toLowerCase(), page.id]))
   const targets = new Set<string>()
+  for (const match of scanEntityRefs(text)) {
+    if ((match.ref.kind === DOC_KIND || match.ref.kind === 'page') && byId.has(match.ref.id)) {
+      targets.add(match.ref.id)
+    }
+  }
   for (const match of text.matchAll(DOC_LINK_REFERENCE)) {
     const candidate = match[1]!
     if (byId.has(candidate)) targets.add(candidate)
@@ -92,11 +99,16 @@ function docReferencesFromText(ports: KnowledgePorts, spaceId: string, selfId: s
 }
 
 function fileReferencesFromText(text: string): string[] {
-  return [...new Set([...text.matchAll(FILE_REFERENCE)].map(match => match[1]!))]
+  const ids = new Set<string>()
+  for (const match of scanEntityRefs(text)) {
+    if (match.ref.kind === 'file') ids.add(match.ref.id)
+  }
+  for (const match of text.matchAll(FILE_REFERENCE)) ids.add(match[1]!)
+  return [...ids]
 }
 
 /**
- * Ids named by `dsh-file:` references in a doc's head text.
+ * Ids named by `dsh-file:` or `orsus://file/` references in a doc's head text.
  * @param ports - Host services.
  * @param page - doc page.
  * @returns the referenced file ids, in order of first appearance and without duplicates.
@@ -107,12 +119,15 @@ export function fileReferencesOf(ports: KnowledgePorts, page: Page): string[] {
 }
 
 /**
- * Task ids referenced in markdown text via `[...](task:<id>)` links or issue keys such as `CAN-12`.
+ * Task ids referenced in markdown text via `orsus://task/<id>`, `[...](task:<id>)`, or issue keys such as `CAN-12`.
  * @param text - markdown body text.
  * @returns unique referenced task ids in order of first appearance.
  */
 export function taskReferencesOf(text: string): string[] {
   const ids = new Set<string>()
+  for (const match of scanEntityRefs(text)) {
+    if (match.ref.kind === 'task') ids.add(match.ref.id)
+  }
   for (const match of text.matchAll(TASK_LINK_REFERENCE)) ids.add(match[1]!)
   for (const match of text.matchAll(TASK_KEY_REFERENCE)) ids.add(match[0])
   return [...ids]
@@ -269,8 +284,8 @@ function summarizeDoc(docEntity: WorkspaceEntity): EntitySummary {
     ? docEntity['title'].trim()
     : 'Untitled Doc'
   const kind = docEntity['kind']
-  const badge = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : undefined
-  const icon = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : 'doc'
+  const badge = kind === 'db' ? 'db' : undefined
+  const icon = kind === 'db' ? 'db' : 'doc'
   const subtitle = typeof docEntity['project'] === 'string' && docEntity['project'].trim() !== ''
     ? docEntity['project'].trim()
     : typeof docEntity['status'] === 'string' && docEntity['status'] !== ''
@@ -289,8 +304,8 @@ function summarizePageQuick(ports: KnowledgePorts, page: Page): EntitySummary {
   const meta = ports.domain.table('doc_meta').get(page.id)
   const kind = docKind(page)
   const title = page.title.trim() !== '' ? page.title.trim() : 'Untitled Doc'
-  const badge = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : undefined
-  const icon = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : 'doc'
+  const badge = kind === 'db' ? 'db' : undefined
+  const icon = kind === 'db' ? 'db' : 'doc'
   const subtitle = meta?.project !== undefined && meta.project.trim() !== ''
     ? meta.project.trim()
     : meta?.status !== undefined
@@ -633,7 +648,8 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       input: createInput,
       plan(input, actor) {
         if (input.parent != null) ownDoc(ports, input.parent, actor)
-        const kind = input.kind ?? 'page'
+        // Normalize legacy `folder` requests to editable `page` documents (Everything-is-a-Page).
+        const kind: 'page' | 'db' = input.kind === 'db' ? 'db' : 'page'
         const requestId = input.requestId ?? randomUUID()
         const initialText = input.text ?? ''
         return {
@@ -644,7 +660,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             const created = await guard(() => ports.space.createPage({
               spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: effectiveActorId, requestId,
               kind: kind === 'page' ? 'content' : 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: initialText,
-              ...kind === 'page' ? {} : { organizationRole: kind === 'db' ? 'database' : 'folder' },
+              ...kind === 'page' ? {} : { organizationRole: 'database' as const },
               ...kind === 'db' ? { databaseDefinition: { requestId, properties: [{ name: 'Name', type: 'text' as const }], viewName: 'Table' } } : {},
             }))
             if (kind === 'db' && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)) {
@@ -1088,6 +1104,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         }
       },
     } satisfies ActionDefinition<RestoreRevisionInput, { id: string; headRevisionId: string }>),
+    registerDocBlocks(workspace, ports),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

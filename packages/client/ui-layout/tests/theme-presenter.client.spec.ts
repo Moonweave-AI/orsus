@@ -80,14 +80,18 @@ describe('ThemePresenter', () => {
     expect(document.body.style.getPropertyValue('--dsw-alias-fg')).toBe('')
   })
 
-  it('publishes the content font size and follows changes', () => {
+  it('publishes the content font size and root font scale and follows changes', () => {
     const presenter = new ThemePresenter()
     presenter.apply(snapshot('light'))
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('14px')
+    expect(document.body.style.getPropertyValue('--dsh-font-scale')).toBe('1')
+    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('11px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('13px')
     presenter.apply(snapshot('light', {}, 17))
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('17px')
+    expect(document.body.style.getPropertyValue('--dsh-font-scale')).toBe('1.2143')
+    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1.2143')
   })
 
   it('publishes non-empty font lists and removes a list once it returns to the built-in stack', () => {
@@ -129,6 +133,8 @@ describe('ThemePresenter', () => {
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(false)
     expect(document.body.style.getPropertyValue('--dsw-alias-bg')).toBe('')
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('')
+    expect(document.body.style.getPropertyValue('--dsh-font-scale')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('')
     expect(document.body.style.getPropertyValue('--foreign')).toBe('kept')
     expect(meta?.isConnected).toBe(false)

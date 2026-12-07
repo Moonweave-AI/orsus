@@ -15,8 +15,9 @@ import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { KindName } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
-import type { InboxEntity, PersonEntity } from '../kinds.ts'
-import { registerCommsEntityAdapters, type LiveSessionsFace } from './entity-adapters.ts'
+import type { GroupEntity, InboxEntity, PersonEntity } from '../kinds.ts'
+import { dmPeer } from '../messages/model.ts'
+import { registerCommsEntityAdapters, type OpenChannelOptions } from './entity-adapters.ts'
 import { registerPagePath } from './paths.ts'
 import { InboxHost } from '../inbox/InboxHost.tsx'
 import { InboxBadge, InboxNotifications } from '../inbox/Surfaces.tsx'
@@ -28,6 +29,7 @@ import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessag
 import { MessagesPage } from '../messages/MessagesPage.tsx'
 import { createSessionContainer } from '../session/container.ts'
 import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/locales.ts'
+import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import {
   BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveResidentModelSelection,
   SessionAssistantIdentity, SessionHeaderAgent, SessionHeroBrandMark, SessionHeroHeading, WorkspaceAgentChip,
@@ -38,12 +40,16 @@ import { SessionApprovalBar } from '../session/SessionApprovalBar.tsx'
 import { SessionChrome } from '../session/SessionChrome.tsx'
 import '../session/translate.ts'
 
+export type { OpenChannelOptions } from './entity-adapters.ts'
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Open the Inbox panel and select one item by id. */
     uiCommsOpenInboxItem?: (id: string) => void
-    /** Open the Messages panel and focus one channel by id. */
-    uiCommsOpenChannel?: (channelId: string) => void
+    /** Open the Messages panel, focus one channel by id, and optionally jump to a message anchor. */
+    uiCommsOpenChannel?: (channelId: string, options?: OpenChannelOptions) => void
+    /** Open an existing direct message with `personId`, or create one and focus it in Messages. */
+    uiCommsOpenDm?: (personId: string) => Promise<void>
   }
 }
 
@@ -83,9 +89,59 @@ interface SubagentSessionTarget {
   readonly mode: 'continuable'
 }
 
+/** Optional Space scope predicate exposed on `uiWorkspace.spaceScope`. */
+interface WorkspaceSpaceScopeFace {
+  getSnapshot(): {
+    readonly activeSpaceId: string | null
+    readonly foreignSessionIds: ReadonlySet<string>
+  }
+  isSessionAdmitted?(sessionId: string, list: unknown, allWorkspaces: readonly unknown[]): boolean
+}
+
 /** Optional workspace navigation service for switching between branched Sessions and subagents. */
 interface UiWorkspaceNavigation {
   openSession(sessionId: string | SubagentSessionTarget): void
+  readonly spaceScope?: WorkspaceSpaceScopeFace | undefined
+}
+
+/** Optional workspaces catalog face consulted when checking Space session admission. */
+interface WorkspacesListFace {
+  readonly list?: {
+    getSnapshot(): { readonly items: readonly unknown[] }
+  } | undefined
+}
+
+/** Optional side-peek service closed cleanly on cross-surface navigation. */
+interface SidePeekCloseFace {
+  close(): boolean
+}
+
+/** Minimal cached space record read from `workspaceStore` for default autonomy inheritance. */
+interface CachedSpaceRecord {
+  readonly id?: string | undefined
+  readonly status?: string | undefined
+  readonly defaultAutonomy?: UnifiedPermissionMode | undefined
+}
+
+/** Optional active Space service face providing the active Space identifier. */
+interface ActiveSpaceFace {
+  getSnapshot?(): { readonly spaceId?: string | null | undefined } | undefined
+  readonly spaceId?: string | null | undefined
+}
+
+function readActiveSpaceId(ctx: ClientContext): string | undefined {
+  const services = [
+    (ctx as { get(name: string): unknown }).get('uiSpace'),
+    (ctx as { get(name: string): unknown }).get('uiSpaceMembers'),
+  ]
+  for (const service of services) {
+    if (typeof service !== 'object' || service === null) continue
+    const face = service as ActiveSpaceFace
+    const fromSnap = face.getSnapshot?.()?.spaceId
+    if (typeof fromSnap === 'string' && fromSnap !== '') return fromSnap
+    if (typeof face.spaceId === 'string' && face.spaceId !== '') return face.spaceId
+  }
+  return undefined
 }
 
 /** Optional session summary fields inspected when navigating to a subagent Session. */
@@ -295,23 +351,101 @@ export function apply(ctx: ClientContext): void {
       else ctx.get('layout')?.selectPanel('customize' as MainPanelId)
     },
   }
-  const channelFocusListeners = new Set<(channelId: string) => void>()
-  let pendingChannelFocus: string | undefined
-  const onFocusChannel = (listener: (channelId: string) => void): () => void => {
+  const channelFocusListeners = new Set<(channelId: string, options?: OpenChannelOptions) => void>()
+  let pendingChannelFocus: { readonly channelId: string; readonly options?: OpenChannelOptions | undefined } | undefined
+  const onFocusChannel = (listener: (channelId: string, options?: OpenChannelOptions) => void): () => void => {
     channelFocusListeners.add(listener)
     if (pendingChannelFocus !== undefined) {
-      const channelId = pendingChannelFocus
+      const pending = pendingChannelFocus
       pendingChannelFocus = undefined
-      listener(channelId)
+      listener(pending.channelId, pending.options)
     }
     return () => { channelFocusListeners.delete(listener) }
   }
-  const openChannel = (channelId: string): void => {
-    ctx.get('layout')?.selectPanel(MESSAGES_PANEL)
-    if (channelFocusListeners.size === 0) pendingChannelFocus = channelId
-    else for (const listener of channelFocusListeners) listener(channelId)
+  const closeSidePeek = (): void => {
+    const sidePeek = ctx.get('sidePeek') as SidePeekCloseFace | undefined
+    sidePeek?.close()
   }
+  const openChannel = (channelId: string, options?: OpenChannelOptions): void => {
+    const cleanChannelId = channelId.trim()
+    if (cleanChannelId === '') return
+    const cleanMessageId = options?.messageId?.trim()
+    const cleanOptions = cleanMessageId !== undefined && cleanMessageId !== ''
+      ? { messageId: cleanMessageId }
+      : undefined
+    closeSidePeek()
+    ctx.get('layout')?.selectPanel(MESSAGES_PANEL)
+    if (channelFocusListeners.size === 0) {
+      pendingChannelFocus = { channelId: cleanChannelId, options: cleanOptions }
+    } else {
+      for (const listener of channelFocusListeners) listener(cleanChannelId, cleanOptions)
+    }
+  }
+  const listGroups = (): readonly GroupEntity[] => {
+    if (typeof store.all === 'function') {
+      const list = store.all('group')
+      if (Array.isArray(list)) return list
+    }
+    if (typeof store.view === 'function') {
+      const items = store.view('group').items
+      if (Array.isArray(items)) return items
+    }
+    return []
+  }
+  const findExistingDm = (personId: string): GroupEntity | undefined => {
+    const viewer = self()
+    return listGroups().find((group) => {
+      if (group.trashed || group.kind !== 'dm') return false
+      if (viewer !== '') return dmPeer(group, viewer) === personId
+      return group.members.includes(personId)
+    })
+  }
+  const openDm = async (personId: string): Promise<void> => {
+    const targetPersonId = personId.trim()
+    if (targetPersonId === '') return
+    if (typeof store.load === 'function') {
+      await Promise.resolve(store.load('group')).catch((_loadErr: unknown) => {
+        // Proceeding with any cached groups or createDM fallback if the background load fails.
+      })
+    }
+    const existing = findExistingDm(targetPersonId)
+    if (existing !== undefined) {
+      openChannel(existing.id)
+      return
+    }
+    const outcome = await store.act('createDM', { with: targetPersonId })
+    if (!outcome.ok) return
+    let createdId: string | undefined
+    if (typeof outcome.value === 'string' && outcome.value.trim() !== '') {
+      createdId = outcome.value.trim()
+    } else if (typeof outcome.value === 'object' && outcome.value !== null && 'id' in outcome.value) {
+      const candidate = (outcome.value as { readonly id?: unknown }).id
+      if (typeof candidate === 'string' && candidate.trim() !== '') createdId = candidate.trim()
+    }
+    createdId ??= findExistingDm(targetPersonId)?.id
+    if (createdId !== undefined) openChannel(createdId)
+  }
+  const spaceDefaultAutonomySource = {
+    getSnapshot: (): UnifiedPermissionMode | undefined => {
+      const rawSpaces = typeof store.getSnapshot === 'function'
+        ? (store.getSnapshot().kinds as Readonly<Record<string, { readonly items?: readonly CachedSpaceRecord[] } | undefined>>)['space']?.items
+        : undefined
+      if (rawSpaces === undefined || rawSpaces.length === 0) return undefined
+      const activeSpaceId = readActiveSpaceId(ctx)
+      const active = (activeSpaceId === undefined ? undefined : rawSpaces.find(space => space.id === activeSpaceId))
+        ?? rawSpaces.find(space => space.status === 'active')
+        ?? rawSpaces[0]
+      const raw = active?.defaultAutonomy
+      return raw === 'ask' || raw === 'auto' || raw === 'full' ? raw : undefined
+    },
+    subscribe: (listener: () => void): (() => void) =>
+      typeof store.subscribe === 'function' ? store.subscribe(listener) : () => undefined,
+  }
+  void Promise.resolve(store.load('space' as KindName)).catch((_spaceLoadErr: unknown) => {
+    // Space default autonomy falls back to 'auto' when the space kind is unavailable.
+  })
   ctx.effect(() => ctx.provide('uiCommsOpenChannel', openChannel), 'client-ui-comms: open channel')
+  ctx.effect(() => ctx.provide('uiCommsOpenDm', openDm), 'client-ui-comms: open dm')
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
     inject: () => ({
@@ -319,6 +453,8 @@ export function apply(ctx: ClientContext): void {
         ...messages.hooks,
         allowances: session.hooks.allowances,
         plugins: session.hooks.plugins,
+        workSessions: session.hooks.workSessions,
+        spaceDefaultAutonomy: spaceDefaultAutonomySource,
       },
       act: messages.act,
       reload: messages.reload,
@@ -350,16 +486,57 @@ export function apply(ctx: ClientContext): void {
     else for (const listener of inboxFocusListeners) listener(id)
   }
   const openSessionTarget = (sid: string): void => {
-    ctx.get('layout')?.selectPanel(null)
-    const sessions = ctx.get('sessions') as SessionsForkFace | undefined
-    const summary = sessions?.list?.getSnapshot().byId[sid]
-    const parentSessionId = summary?.parentId ?? summary?.parentSessionId
+    const cleanId = sid.trim()
+    if (cleanId === '' || cleanId.startsWith('resident-')) return
     const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
+    if (uiWorkspace === undefined) return
+    const sessions = ctx.get('sessions') as SessionsForkFace | undefined
+    const summary = sessions?.list?.getSnapshot().byId[cleanId]
+    const parentSessionId = summary?.parentId ?? summary?.parentSessionId
+    closeSidePeek()
+    ctx.get('layout')?.selectPanel(null)
     if (summary?.origin === 'subagent' && parentSessionId !== undefined) {
-      uiWorkspace?.openSession({ parentSessionId, childSessionId: sid, mode: 'continuable' })
+      uiWorkspace.openSession({ parentSessionId, childSessionId: cleanId, mode: 'continuable' })
       return
     }
-    uiWorkspace?.openSession(sid)
+    uiWorkspace.openSession(cleanId)
+  }
+  const openVerifiedEntitySession = (sessionId: string): void => {
+    const cleanId = sessionId.trim()
+    if (cleanId === '' || cleanId.startsWith('resident-')) return
+    if (cleanId.startsWith('chat:')) {
+      openChannel(cleanId.slice('chat:'.length))
+      return
+    }
+    const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
+    if (uiWorkspace === undefined) return
+    const sessions = ctx.get('sessions') as SessionsForkFace | undefined
+    const listSnapshot = sessions?.list?.getSnapshot()
+    const liveSummary = listSnapshot?.byId[cleanId]
+    const hasLiveBinding = sessions?.binding?.(cleanId) !== undefined
+    const hasWorkSession = typeof store.all === 'function'
+      && store.all('session').some(row => row.sessionId === cleanId || row.id === cleanId)
+    if (liveSummary === undefined && !hasLiveBinding && !hasWorkSession) return
+    const spaceScope = uiWorkspace.spaceScope
+    if (spaceScope !== undefined) {
+      const scopeSnap = spaceScope.getSnapshot()
+      if (scopeSnap.activeSpaceId !== null) {
+        if (scopeSnap.foreignSessionIds.has(cleanId)) return
+        if (liveSummary !== undefined && listSnapshot !== undefined && typeof spaceScope.isSessionAdmitted === 'function') {
+          const workspaces = ctx.get('workspaces') as WorkspacesListFace | undefined
+          const allWorkspaces = workspaces?.list?.getSnapshot().items ?? []
+          if (!spaceScope.isSessionAdmitted(cleanId, listSnapshot, allWorkspaces)) return
+        }
+      }
+    }
+    const parentSessionId = liveSummary?.parentId ?? liveSummary?.parentSessionId
+    closeSidePeek()
+    ctx.get('layout')?.selectPanel(null)
+    if (liveSummary?.origin === 'subagent' && parentSessionId !== undefined) {
+      uiWorkspace.openSession({ parentSessionId, childSessionId: cleanId, mode: 'continuable' })
+      return
+    }
+    uiWorkspace.openSession(cleanId)
   }
   const openApprovalSource = (item: InboxEntity): void => {
     if (item.channelId !== undefined && item.channelId.trim() !== '') {
@@ -685,13 +862,7 @@ export function apply(ctx: ClientContext): void {
       tMessages,
       tSession,
       getLiveSessions: () => ctx.get('sessions'),
-      openSession: (sessionId: string) => {
-        ctx.get('layout')?.selectPanel(null)
-        const sessions = ctx.get('sessions') as LiveSessionsFace | undefined
-        sessions?.selectSession?.(sessionId)
-        const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
-        uiWorkspace?.openSession(sessionId)
-      },
+      openSession: openVerifiedEntitySession,
       openChannel,
     }), 'client-ui-comms: entity adapters')
   })

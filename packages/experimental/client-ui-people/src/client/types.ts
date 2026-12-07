@@ -29,6 +29,7 @@ export interface PersonEntity extends EntityBase {
   readonly by?: string
   readonly createdBy?: string
   readonly state?: 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'
+  readonly self?: boolean | undefined
   readonly paused?: boolean
   readonly admin?: boolean
   /** The agent's own permission mode; null follows the workspace default. */
@@ -66,6 +67,8 @@ export interface TeamEntity extends EntityBase {
   readonly purpose: string
   readonly owner?: string
   readonly parent?: string
+  /** True for the Space's auto-provisioned default team (`默认`). */
+  readonly isDefault?: boolean | undefined
 }
 
 /** A role of a team. `holder` is absent while the role is vacant. */

@@ -17,6 +17,7 @@ const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clie
 
 afterEach(async () => {
   cleanup()
+  delete document.documentElement.dataset.weekStart
   if (clientWidth !== undefined) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth)
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -275,6 +276,57 @@ describe('CalendarView week grid', () => {
     expect(screen.getByRole('grid', { name: 'Week of Nov 8, 2026 to Nov 14, 2026' })).toBeTruthy()
     fireEvent.keyDown(dayButton(/^Friday, November 13/), { key: 'Home' })
     expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Sunday, November 8/)
+  })
+
+  it('syncs reactively with document.documentElement.dataset.weekStart when no explicit weekStart prop is passed', async () => {
+    document.documentElement.dataset.weekStart = 'sunday'
+    render(<CalendarView {...make()} />)
+    expect(screen.getAllByRole('columnheader')[0]?.textContent).toBe('Sun')
+    expect(screen.getByText('Week starts on Sunday')).toBeTruthy()
+
+    await act(async () => {
+      document.documentElement.dataset.weekStart = 'monday'
+      await Promise.resolve()
+    })
+    expect(screen.getAllByRole('columnheader')[0]?.textContent).toBe('Mon')
+    expect(screen.getByText('Week starts on Monday')).toBeTruthy()
+  })
+
+  it('syncs reactively with ctx.weekStartPreference when mounted via registerCalendarView', async () => {
+    const runtime = await SlotTestRuntime.create()
+    runtimes.push(runtime)
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    runtime.slots.installLocale(locale)
+    locale.setLocale('en')
+    let currentDay: 'monday' | 'sunday' = 'sunday'
+    const listeners = new Set<() => void>()
+    runtime.ctx.provide('weekStartPreference' as never, {
+      value: {
+        getSnapshot: () => currentDay,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+      },
+      isoWeekday: () => (currentDay === 'sunday' ? 7 : 1),
+      startsOnSunday: () => currentDay === 'sunday',
+    } as never)
+    await runtime.declare({ 'space.view': { kind: 'keyed', scope: 'root' } })
+    const handle = await runtime.mount({ inject: ['slots', 'locale'], apply: registerCalendarView })
+    const entry = runtime.slots.entries('space.view').find(item => item.options?.key === CALENDAR_VIEW_KIND)!
+    const injected = (entry.inject as () => {
+      hooks: { preferredWeekStart: { getSnapshot(): 1 | 7 | undefined; subscribe(listener: () => void): () => void } }
+    })()
+    expect(injected.hooks.preferredWeekStart.getSnapshot()).toBe(7)
+    const notified = vi.fn()
+    const stop = injected.hooks.preferredWeekStart.subscribe(notified)
+    currentDay = 'monday'
+    for (const listener of listeners) listener()
+    expect(notified).toHaveBeenCalledOnce()
+    expect(injected.hooks.preferredWeekStart.getSnapshot()).toBe(1)
+    stop()
+    await handle.dispose()
   })
 })
 

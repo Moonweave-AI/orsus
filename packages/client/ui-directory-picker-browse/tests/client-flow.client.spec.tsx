@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useSyncExternalStore, type ComponentType } from 'react'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -220,6 +221,50 @@ describe('directory-picker-browse client half', () => {
       />,
     )
     expect(view.container.innerHTML).toBe('')
+  })
+
+  it('registers the shell.overlay picker and resolves ctx.directoryBrowserPicker.pick() on confirm, cancel, or dispose', async () => {
+    const b = await bench()
+    b.slots.register({
+      name: 'root',
+      children: { 'shell.overlay': { kind: 'multi', scope: 'root' } },
+    } as never, () => null)
+    const fiber = b.ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+
+    const overlays = b.slots.entries('shell.overlay')
+    expect(overlays).toHaveLength(1)
+    const entry = overlays[0]!
+    const Overlay = entry.component as ComponentType<Record<string, unknown>>
+    const injected = (entry.inject as () => {
+      hooks: { pickerOpen: { subscribe: (fn: () => void) => () => void; getSnapshot: () => boolean } }
+      [key: string]: unknown
+    })()
+    const pickerOpenHook = injected.hooks.pickerOpen
+    const picker = b.ctx.get('directoryBrowserPicker')
+    expect(picker).toBeDefined()
+
+    function Harness() {
+      const usePickerOpen = <S,>(selector: (v: boolean) => S): S =>
+        selector(useSyncExternalStore(pickerOpenHook.subscribe, pickerOpenHook.getSnapshot))
+      return <Overlay {...injected} usePickerOpen={usePickerOpen} />
+    }
+    render(<Harness />)
+    const firstPick = picker!.pick()
+    const openButton = await screen.findByRole<HTMLButtonElement>('button', { name: '打开' })
+    await waitFor(() => { expect(openButton.disabled).toBe(false) })
+    fireEvent.click(openButton)
+    await expect(firstPick).resolves.toBe(HOME)
+
+    const secondPick = picker!.pick()
+    const cancelButton = await screen.findByRole('button', { name: '取消' })
+    fireEvent.click(cancelButton)
+    await expect(secondPick).resolves.toBeNull()
+
+    const thirdPick = picker!.pick()
+    await fiber.dispose()
+    await expect(thirdPick).resolves.toBeNull()
+    expect(b.slots.entries('shell.overlay')).toHaveLength(0)
   })
 })
 

@@ -378,3 +378,134 @@ describe('TimelineView', () => {
     view.rerender(<WorkProvider model={model}><TimelineView tasks={[]} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
   })
 })
+
+describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
+  it('suppresses false self-edit conflict alerts and only shows genuine newest foreign edits', async () => {
+    const activity = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        items: [
+          {
+            id: 'act-self',
+            at: 2000,
+            actor: { kind: 'human' as const, id: 'alice' },
+            target: { kind: 'task', id: 'CAN-1' },
+            action: 'updateTask',
+            result: 'applied' as const,
+            undoable: true,
+            text: { key: 'task.updated', params: { title: 'Task One' } },
+          },
+          {
+            id: 'act-old-agent',
+            at: 1000,
+            actor: { kind: 'agent' as const, id: 'atlas' },
+            target: { kind: 'task', id: 'CAN-1' },
+            action: 'updateTask',
+            result: 'applied' as const,
+            undoable: true,
+            text: { key: 'task.updated', params: { title: 'Task One' } },
+          },
+        ],
+        nextCursor: null,
+      },
+    }))
+    const { model: baseModel } = makeModel()
+    const model: WorkModel = { ...baseModel, activity: activity as never }
+    const taskV1 = { ...model.tasks[0]!, rev: 1, lastBy: 'atlas' }
+    const onPatch = vi.fn(async () => ({
+      ok: true as const,
+      value: null,
+      id: 'act-self' as never,
+      patches: [{ kind: 'task', id: 'CAN-1' as never, rev: 2, op: 'put' as const }],
+    }))
+    const view = render(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={taskV1} all={[taskV1]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+
+    // 1. Self-edit updates rev 1 -> 2 with lastBy='alice': must NEVER show ChangeNotice or blame historical Atlas edit.
+    const titleEl = screen.getByRole('textbox', { name: 'Task title' })
+    titleEl.textContent = 'Updated by Alice'
+    fireEvent.input(titleEl)
+    fireEvent.blur(titleEl)
+    await waitFor(() => { expect(onPatch).toHaveBeenCalled() })
+    const taskV2Self = { ...taskV1, title: ['Updated by Alice', 'Updated by Alice'] as [string, string], rev: 2, lastBy: 'alice' }
+    view.rerender(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={taskV2Self} all={[taskV2Self]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(activity).not.toHaveBeenCalled()
+
+    // 2. Even if rev bumps to 3 with lastBy='atlas' but items[0] is self, must NEVER skip items[0] to blame historical items[1].
+    const taskV3StaleLog = { ...taskV2Self, rev: 3, lastBy: 'atlas' }
+    view.rerender(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={taskV3StaleLog} all={[taskV3StaleLog]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    await waitFor(() => { expect(activity).toHaveBeenCalled() })
+    expect(screen.queryByRole('status')).toBeNull()
+
+    // 3. Genuine newest applied edit by Atlas at rev 4 DOES show ChangeNotice and dismisses cleanly.
+    activity.mockResolvedValueOnce({
+      ok: true as const,
+      value: {
+        items: [
+          {
+            id: 'act-new-agent',
+            at: 3000,
+            actor: { kind: 'agent' as const, id: 'atlas' },
+            target: { kind: 'task', id: 'CAN-1' },
+            action: 'updateTask',
+            result: 'applied' as const,
+            undoable: true,
+            text: { key: 'task.updated', params: { title: 'Task One' } },
+          },
+        ],
+        nextCursor: null,
+      },
+    })
+    const taskV4Agent = { ...taskV3StaleLog, rev: 4, lastBy: 'atlas' }
+    view.rerender(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={taskV4Agent} all={[taskV4Agent]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    const banner = await screen.findByRole('status')
+    expect(banner.textContent).toContain('Atlas')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('renders orsus:// markdown links via EntityRichText in task descriptions and comments', () => {
+    const { model } = makeModel({
+      comment: ready([
+        { id: 'c-agent', on: { kind: 'task', id: 'CAN-1' }, by: 'atlas', text: 'See [Release Plan](orsus://doc/doc-1) for details', at: Date.now() - 10_000 },
+        { id: 'c-self', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'Linked [Design Spec](orsus://doc/doc-2)', at: Date.now() - 5_000 },
+      ]),
+    })
+    const richTask = { ...model.tasks[0]!, desc: ['Review [Architecture](orsus://doc/doc-0) first', 'Review [Architecture](orsus://doc/doc-0) first'] as [string, string] }
+    render(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={richTask} all={[richTask]} onPatch={vi.fn()} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    expect(document.body.textContent).not.toContain('orsus://doc/')
+    expect(screen.getByText('Architecture')).toBeTruthy()
+    expect(screen.getByText('Release Plan')).toBeTruthy()
+    expect(screen.getByText('Design Spec')).toBeTruthy()
+  })
+})

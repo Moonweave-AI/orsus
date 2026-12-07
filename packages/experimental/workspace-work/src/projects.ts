@@ -5,16 +5,63 @@
 
 import {
   EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown,
-  type Binding, type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService,
-  type WorkspaceEntity,
+  type Binding, type EntityFilter, type EntityPage, type EntitySummary, type KindAdapter, type KindDescriptor,
+  type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
-import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
+import { ACCESS, Changes, applyPatch, entityOf, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
 
 /** Kind name of a project. */
 export const PROJECT_KIND = 'project'
+
+/** Active and completed task counts computed for a project via {@link isActiveWorkTask}. */
+export interface ProjectTaskCounts {
+  readonly total: number
+  readonly done: number
+}
+
+/** Minimal objective record fields used for bi-directional goal <-> project sync. */
+export interface ObjectiveSyncRecord {
+  readonly id: string
+  readonly spaceId?: string | undefined
+  readonly title?: string | undefined
+  readonly projects?: readonly string[] | undefined
+  readonly trashedAt?: number | undefined
+}
+
+/** Change emitted when an objective is created, updated, or removed. */
+export type ObjectiveSyncChange =
+  | { readonly type: 'created'; readonly objective: ObjectiveSyncRecord }
+  | { readonly type: 'updated'; readonly before: ObjectiveSyncRecord; readonly after: ObjectiveSyncRecord }
+  | { readonly type: 'removed'; readonly objective: ObjectiveSyncRecord }
+
+/** Structural port to `ctx.objectives` for bi-directional goal <-> project linking. */
+export interface ObjectivesSyncPort {
+  objective?(id: string): ObjectiveSyncRecord | undefined
+  objectives?(spaceId?: string): readonly ObjectiveSyncRecord[]
+  updateObjective?(id: string, patch: { readonly projects?: readonly string[] }): Promise<unknown>
+  onChange?(listener: (change: ObjectiveSyncChange) => void): () => void
+}
+
+/**
+ * Compute active and completed task counts for one project using {@link isActiveWorkTask}.
+ * @param domain - open work storage domain.
+ * @param spaceId - Space owning the project and its tasks.
+ * @param projectId - logical project id.
+ * @returns active task count (`total`) and active completed task count (`done`).
+ */
+export function projectTaskCounts(domain: WorkDomain, spaceId: string, projectId: string): ProjectTaskCounts {
+  let total = 0
+  let done = 0
+  for (const task of ACCESS.task.values(domain, spaceId)) {
+    if (task.spaceId !== spaceId || task.project !== projectId || !isActiveWorkTask(task)) continue
+    total += 1
+    if (task.status === 'done') done += 1
+  }
+  return { total, done }
+}
 
 /** Default tint of a new project, as the lab picks it. */
 const DEFAULT_HUE = 'var(--dsx-cat-violet)'
@@ -84,6 +131,7 @@ function resolveGoalAlias(
   workspace: WorkspaceDomainService,
   rawGoal: string,
   actor: WorkspaceActor,
+  objectives?: ObjectivesSyncPort,
 ): string | undefined {
   const trimmed = rawGoal.trim()
   if (trimmed === '') return undefined
@@ -98,7 +146,175 @@ function resolveGoalAlias(
   if (hasGoals) {
     return workspace.get('goal', EntityId(trimmed), actor) !== undefined ? trimmed : undefined
   }
+  if (objectives?.objective !== undefined) {
+    const found = objectives.objective(trimmed)
+    return found !== undefined && found.spaceId === actor.spaceId && found.trashedAt === undefined ? trimmed : undefined
+  }
   return !/\s/u.test(trimmed) ? trimmed : undefined
+}
+
+function validateGoalReference(
+  workspace: WorkspaceDomainService,
+  goalId: string,
+  actor: WorkspaceActor,
+  objectives?: ObjectivesSyncPort,
+): { readonly hasGoalKind: boolean } {
+  const hasGoalKind = queryGoals(workspace, { limit: 0 }, actor) !== undefined
+  if (hasGoalKind) {
+    if (workspace.get('goal', EntityId(goalId), actor) === undefined) {
+      throw new WorkspaceActionInvalid({ key: 'goal.not-found' })
+    }
+    return { hasGoalKind: true }
+  }
+  if (objectives?.objective !== undefined) {
+    const found = objectives.objective(goalId)
+    if (found === undefined || found.spaceId !== actor.spaceId || found.trashedAt !== undefined) {
+      throw new WorkspaceActionInvalid({ key: 'goal.not-found' })
+    }
+  }
+  return { hasGoalKind: false }
+}
+
+async function syncGoalProjectLink(
+  workspace: WorkspaceDomainService,
+  objectives: ObjectivesSyncPort | undefined,
+  goalId: string,
+  projectId: string,
+  unlink: boolean,
+  actor: WorkspaceActor,
+  hasGoalKind: boolean,
+): Promise<void> {
+  if (hasGoalKind && workspace.listActions().includes('linkProject')) {
+    await workspace.act('linkProject', { goal: goalId, project: projectId, ...(unlink ? { unlink: true } : {}) }, actor)
+    return
+  }
+  if (objectives?.objective === undefined || objectives.updateObjective === undefined) return
+  const current = objectives.objective(goalId)
+  if (current === undefined || current.spaceId !== actor.spaceId) return
+  const existing = current.projects ?? []
+  const next = unlink
+    ? existing.filter(id => id !== projectId)
+    : [...new Set([...existing, projectId])]
+  if (next.length === existing.length && next.every((id, index) => id === existing[index])) return
+  await objectives.updateObjective(goalId, { projects: next })
+}
+
+function projectEntityOf(domain: WorkDomain, row: ProjectRecord): WorkspaceEntity {
+  const counts = projectTaskCounts(domain, row.spaceId, row.id)
+  return {
+    ...entityOf(row),
+    taskCount: counts.total,
+    doneTaskCount: counts.done,
+  }
+}
+
+function projectKindAdapter(domain: WorkDomain, descriptor: KindDescriptor): KindAdapter {
+  const rows = (actor: WorkspaceActor): ProjectRecord[] =>
+    ACCESS.project.values(domain, actor.spaceId).filter(row => row.spaceId === actor.spaceId)
+  return {
+    descriptor,
+    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
+      const where = Object.entries(filter.where ?? {})
+      const matching = rows(actor)
+        .filter(row => where.every(([field, value]) => JSON.stringify((row as Record<string, unknown>)[field]) === JSON.stringify(value)))
+        .toSorted((a, b) => a.id.localeCompare(b.id))
+      const after = filter.cursor
+      const rest = after === undefined ? matching : matching.filter(row => row.id > after)
+      const page = rest.slice(0, filter.limit ?? rest.length)
+      const last = page.at(-1)
+      return {
+        items: page.map(row => projectEntityOf(domain, row)),
+        nextCursor: last !== undefined && page.length < rest.length ? last.id : null,
+      }
+    },
+    get(id, actor) {
+      const row = ACCESS.project.get(domain, actor.spaceId, id)
+      return row !== undefined && row.spaceId === actor.spaceId ? projectEntityOf(domain, row) : undefined
+    },
+  }
+}
+
+/**
+ * Synchronize `project.goalId` in `workspace-work` whenever an objective's `projects` array changes on `ctx.objectives`
+ * (or an objective is trashed/removed), and announce updated `project` patches on `workspace`.
+ * @param workspace - workspace domain service announcing entity patches.
+ * @param domain - open work storage domain.
+ * @param change - committed objective change from `ctx.objectives.onChange`.
+ * @param objectives - optional objectives port used to unlink a project from any superseded previous goal.
+ * @returns number of Project records updated.
+ */
+export async function syncProjectsFromObjectiveChange(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  change: ObjectiveSyncChange,
+  objectives?: ObjectivesSyncPort,
+): Promise<number> {
+  const objective = change.type === 'updated' ? change.after : change.objective
+  const spaceId = change.type === 'updated' ? (change.after.spaceId ?? change.before.spaceId) : change.objective.spaceId
+  if (typeof spaceId !== 'string' || spaceId.trim() === '') return 0
+
+  const prevProjects = change.type === 'created'
+    ? []
+    : change.type === 'removed'
+      ? (change.objective.projects ?? [])
+      : change.before.trashedAt === undefined
+        ? (change.before.projects ?? [])
+        : []
+  const nextProjects = change.type === 'removed'
+    ? []
+    : objective.trashedAt === undefined
+      ? (objective.projects ?? [])
+      : []
+
+  const prevSet = new Set(prevProjects)
+  const nextSet = new Set(nextProjects)
+  const added = nextProjects.filter(projectId => !prevSet.has(projectId))
+  const removed = prevProjects.filter(projectId => !nextSet.has(projectId))
+  if (added.length === 0 && removed.length === 0) return 0
+
+  const changes = new Changes(domain)
+  const staleGoalUnlinks: { readonly goalId: string; readonly projectId: string }[] = []
+  let count = 0
+
+  for (const projectId of added) {
+    const before = ACCESS.project.get(domain, spaceId, projectId)
+    if (before === undefined || before.spaceId !== spaceId || before.goalId === objective.id) continue
+    if (typeof before.goalId === 'string' && before.goalId !== objective.id) {
+      staleGoalUnlinks.push({ goalId: before.goalId, projectId })
+    }
+    const after: ProjectRecord = { ...before, goalId: objective.id, rev: before.rev + 1 }
+    changes.put(PROJECT_KIND, ACCESS.project, before, after)
+    count += 1
+  }
+
+  for (const projectId of removed) {
+    const before = ACCESS.project.get(domain, spaceId, projectId)
+    if (before === undefined || before.spaceId !== spaceId || before.goalId !== objective.id) continue
+    const after: ProjectRecord = { ...before, goalId: null, rev: before.rev + 1 }
+    changes.put(PROJECT_KIND, ACCESS.project, before, after)
+    count += 1
+  }
+
+  if (count === 0) return 0
+  try {
+    const outcome = await changes.apply(null)
+    workspace.announce(spaceId, outcome.patches)
+  } catch (error: unknown) {
+    if (error instanceof WorkspaceActionInvalid) return 0
+    throw error
+  }
+
+  if (objectives?.objective !== undefined && objectives.updateObjective !== undefined) {
+    for (const stale of staleGoalUnlinks) {
+      const priorGoal = objectives.objective(stale.goalId)
+      if (priorGoal === undefined || priorGoal.spaceId !== spaceId || priorGoal.projects === undefined) continue
+      const filtered = priorGoal.projects.filter(id => id !== stale.projectId)
+      if (filtered.length !== priorGoal.projects.length) {
+        await objectives.updateObjective(stale.goalId, { projects: filtered })
+      }
+    }
+  }
+  return count
 }
 
 /**
@@ -106,9 +322,15 @@ function resolveGoalAlias(
  * @param workspace - the domain to register with.
  * @param domain - the open work domain.
  * @param today - the current UTC day number.
+ * @param getObjectives - optional resolver returning the mounted `ctx.objectives` service for bi-directional goal sync.
  * @returns one disposer that removes every registration.
  */
-export function registerProjects(workspace: WorkspaceDomainService, domain: WorkDomain, today: () => number): () => void {
+export function registerProjects(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  today: () => number,
+  getObjectives?: () => ObjectivesSyncPort | undefined,
+): () => void {
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
   const projectIdField = sk.entityRef(PROJECT_KIND, { aliases: ['projectId'] })
@@ -120,7 +342,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
       off_track: 'off', 'off-track': 'off', red: 'off',
     },
   })
-  const goalIdField = sk.entityRef('goal', { aliases: ['goal'] })
+  const goalIdField = sk.entityRef('goal', { description: 'Linked goal id or orsus://goal/<id> URI.' })
 
   const createInput = sk.object({
     name: nameField,
@@ -129,7 +351,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
     members: sk.optional(sk.array(idStr)),
     health: sk.optional(healthField),
     goalId: sk.optional(sk.nullable(goalIdField)),
-    goal: sk.optional(sk.string({ max: 200 })),
+    goal: sk.optional(sk.string({ max: 200, description: 'Optional goal label, or linked goal id/URI when goalId is omitted.' })),
     kr: sk.optional(sk.string({ max: 200 })),
     hue: sk.optional(sk.string({ min: 1, max: 64 })),
     description: sk.optional(sk.string({ max: 4000, aliases: ['desc'] })),
@@ -153,7 +375,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
       hue: sk.optional(sk.string({ min: 1, max: 64 })),
       description: sk.optional(sk.nullable(sk.string({ max: 4000, aliases: ['desc'] }))),
       goalId: sk.optional(sk.nullable(goalIdField)),
-      goal: sk.optional(sk.nullable(sk.string({ max: 200 }))),
+      goal: sk.optional(sk.nullable(sk.string({ max: 200, description: 'Optional goal label, or linked goal id/URI when goalId is omitted.' }))),
       kr: sk.optional(sk.nullable(sk.string({ max: 200 }))),
     },
     { description: 'Update fields on an existing project.' },
@@ -179,7 +401,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
   const patchOf = (before: ProjectRecord, after: ProjectRecord) => new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, after)
 
   const disposers = [
-    workspace.registerKind(PROJECT_KIND, adapterOf(domain, ACCESS.project, () => true, descriptor)),
+    workspace.registerKind(PROJECT_KIND, projectKindAdapter(domain, descriptor)),
     workspace.registerAction('createProject', {
       authority: 'routine',
       kind: PROJECT_KIND,
@@ -194,11 +416,15 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         const projectTable = scopedTable(domain.table('project'), actor.spaceId)
         const projectId = input.id ?? freshId(slug(input.name), taken => projectTable.get(taken) !== undefined)
         if (projectTable.get(projectId) !== undefined) throw new WorkspaceActionInvalid({ key: 'project.exists' })
+        const objectives = getObjectives?.()
         const aliasedGoalId = input.goalId === undefined && input.goal !== undefined
-          ? resolveGoalAlias(workspace, input.goal, actor)
+          ? resolveGoalAlias(workspace, input.goal, actor, objectives)
           : undefined
         const effectiveGoalId = input.goalId !== undefined ? input.goalId : aliasedGoalId
         const effectiveGoalLabel = aliasedGoalId !== undefined ? undefined : input.goal
+        const validatedGoal = typeof effectiveGoalId === 'string'
+          ? validateGoalReference(workspace, effectiveGoalId, actor, objectives)
+          : undefined
         const project: ProjectRecord = {
           id: projectId, spaceId: actor.spaceId, name: input.name, lead: input.lead === undefined ? actor.id : input.lead,
           members: input.members ?? [actor.id], health: input.health ?? 'on', due: input.due ?? today() + DEFAULT_DUE_DAYS, hue: input.hue ?? DEFAULT_HUE,
@@ -211,7 +437,15 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         return {
           target: target(project),
           text: { key: 'project.created', params: { name: input.name } },
-          apply: () => new Changes(domain).put(PROJECT_KIND, ACCESS.project, undefined, project).apply(project.id),
+          apply: async () => {
+            const outcome = await new Changes(domain).put(PROJECT_KIND, ACCESS.project, undefined, project).apply(project.id)
+            if (typeof effectiveGoalId === 'string') {
+              await syncGoalProjectLink(
+                workspace, objectives, effectiveGoalId, project.id, false, actor, validatedGoal?.hasGoalKind === true,
+              )
+            }
+            return outcome
+          },
           inverse: () => ({ action: 'purgeProject', input: { id: projectId } }),
         }
       },
@@ -244,8 +478,9 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
       input: updateInput,
       plan(input, actor) {
         const before = ownProject(domain, input.id, actor)
+        const objectives = getObjectives?.()
         const aliasedGoalId = input.patch.goalId === undefined && typeof input.patch.goal === 'string'
-          ? resolveGoalAlias(workspace, input.patch.goal, actor)
+          ? resolveGoalAlias(workspace, input.patch.goal, actor, objectives)
           : undefined
         const effectivePatch = aliasedGoalId === undefined
           ? input.patch
@@ -253,9 +488,9 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
             const { goal: _goal, ...rest } = input.patch
             return { ...rest, goalId: aliasedGoalId }
           })()
-        const hasGoals = effectivePatch.goalId !== undefined && queryGoals(workspace, { limit: 0 }, actor) !== undefined
-        if (hasGoals && typeof effectivePatch.goalId === 'string' && workspace.get('goal', EntityId(effectivePatch.goalId), actor) === undefined) {
-          throw new WorkspaceActionInvalid({ key: 'goal.not-found' })
+        const hasGoalKind = effectivePatch.goalId !== undefined && queryGoals(workspace, { limit: 0 }, actor) !== undefined
+        if (typeof effectivePatch.goalId === 'string') {
+          validateGoalReference(workspace, effectivePatch.goalId, actor, objectives)
         }
         const after = { ...applyPatch(before, effectivePatch, ['lead', 'goalId']), rev: before.rev + 1 }
         const fields = Object.keys(effectivePatch)
@@ -265,12 +500,12 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
           apply: async () => {
             const outcome = await patchOf(before, after).apply(null)
             const nextGoalId = effectivePatch.goalId
-            if (hasGoals && nextGoalId !== undefined && nextGoalId !== (before.goalId ?? null)) {
+            if (nextGoalId !== undefined && nextGoalId !== (before.goalId ?? null)) {
               if (typeof before.goalId === 'string') {
-                await workspace.act('linkProject', { goal: before.goalId, project: before.id, unlink: true }, actor)
+                await syncGoalProjectLink(workspace, objectives, before.goalId, before.id, true, actor, hasGoalKind)
               }
               if (typeof nextGoalId === 'string') {
-                await workspace.act('linkProject', { goal: nextGoalId, project: before.id }, actor)
+                await syncGoalProjectLink(workspace, objectives, nextGoalId, before.id, false, actor, hasGoalKind)
               }
             }
             return outcome
@@ -329,7 +564,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
             const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...before, status: 'trashed', rev: before.rev + 1 })
             const now = Date.now()
             for (const task of tasks) {
-              changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, rev: task.rev + 1 })
+              changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, lastBy: actor.id, rev: task.rev + 1 })
             }
             for (const block of spaceRows(domain, ACCESS.block, actor)) {
               if (block.project === before.id && block.state !== 'done' && block.state !== 'canceled') {
@@ -348,8 +583,13 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
               changes.put('automation', ACCESS.automation, automation, { ...automation, on: false, pausedBy: 'project', rev: automation.rev + 1 })
             }
             const outcome = await changes.apply(null)
+            const objectives = getObjectives?.()
+            const hasGoalKind = goals.length > 0
             for (const goal of goals) {
-              await workspace.act('linkProject', { goal: goal.id, project: before.id, unlink: true }, actor)
+              await syncGoalProjectLink(workspace, objectives, goal.id, before.id, true, actor, hasGoalKind)
+            }
+            if (!hasGoalKind && typeof before.goalId === 'string') {
+              await syncGoalProjectLink(workspace, objectives, before.goalId, before.id, true, actor, false)
             }
             return outcome
           },
@@ -375,7 +615,7 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.trashedWith !== before.id) continue
               const { trashedWith: _with, trashedAt: _at, trashedBy: _by, ...rest } = task
-              changes.put('task', ACCESS.task, task, { ...rest, trashed: false, rev: task.rev + 1 })
+              changes.put('task', ACCESS.task, task, { ...rest, trashed: false, lastBy: actor.id, rev: task.rev + 1 })
             }
             for (const block of spaceRows(domain, ACCESS.block, actor)) {
               if (block.canceledWith !== before.id) continue

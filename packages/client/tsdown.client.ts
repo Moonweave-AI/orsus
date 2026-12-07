@@ -69,7 +69,7 @@ function styleInjectionModule(
  * Everything else under @moonweaveai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@moonweaveai\/orsus-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/orsus-token-meter\/client$|@moonweaveai\/orsus-permission-presets\/client$|@moonweaveai\/orsus-space\/(?:types|references)$|@moonweaveai\/orsus-native-command\/types$|@moonweaveai\/orsus-host-open-in-app\/shared$|@moonweaveai\/orsus-plugin-manager\/registry$|@moonweaveai\/orsus-agent-preset-registry\/display$|@moonweaveai\/orsus-api-workspace-controller\/default-workspace$|@moonweaveai\/orsus-spill-policy\/notice$|@moonweaveai\/orsus-experimental-automations\/types$)/
+export const INLINE_SAFE = /^(?:@moonweaveai\/orsus-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/orsus-token-meter\/client$|@moonweaveai\/orsus-permission-presets\/client$|@moonweaveai\/orsus-space\/(?:types|references)$|@moonweaveai\/orsus-native-command\/types$|@moonweaveai\/orsus-host-open-in-app\/shared$|@moonweaveai\/orsus-plugin-manager\/registry$|@moonweaveai\/orsus-agent-preset-registry\/display$|@moonweaveai\/orsus-api-session-controller\/readable-names$|@moonweaveai\/orsus-api-workspace-controller\/default-workspace$|@moonweaveai\/orsus-spill-policy\/notice$|@moonweaveai\/orsus-experimental-automations\/types$)/
 
 /**
  * Vendored framework libraries: rescoped into @moonweaveai, so the gate below

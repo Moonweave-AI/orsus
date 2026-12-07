@@ -26,6 +26,7 @@
     "src/storage.ts",
     "src/side-chat.ts",
     "src/skill-catalog.ts",
+    "src/readable-names.ts",
     "src/usage-report.ts"
   ],
   "references": [

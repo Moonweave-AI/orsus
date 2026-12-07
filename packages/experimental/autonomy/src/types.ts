@@ -13,12 +13,18 @@ import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/ors
 import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type { ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
+import type { ContextualRiskReviewer, RiskAuditEntry, RiskRule } from './risk-policy.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
 } from '@moonweaveai/orsus-experimental-resident/types'
 
 export * from './allowance-types.ts'
 export type { ActionClassKind, ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
+export type {
+  ContextualReviewRequest, ContextualReviewVerdict, ContextualRiskReviewer, LocalizedRiskReason,
+  PathGuardVerdict, PermissionMode, RiskAssessment, RiskAssessmentInput, RiskAuditEntry, RiskImpactScope,
+  RiskPolicyDecision, RiskRule, RiskRuleEffect, RiskTier, ShellSegmentAssessment,
+} from './risk-policy.ts'
 export { ACTION_CLASSES } from '@moonweaveai/orsus-experimental-resident/types'
 export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 export type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
@@ -544,4 +550,40 @@ export interface AutonomyService {
    * @returns the port, or undefined when no provider is registered.
    */
   inbox(): AutonomyInboxPort | undefined
+  /**
+   * Register a contextual risk reviewer consulted for Tier 2 actions under `auto` ("Approve for me") mode.
+   * The most recently registered reviewer wins until disposed.
+   * @param reviewer - contextual reviewer implementation.
+   * @returns an idempotent disposer that removes this registration.
+   */
+  registerContextualReviewer?(reviewer: ContextualRiskReviewer): () => void
+  /**
+   * Read the active explicitly registered contextual reviewer, if any.
+   * @returns the active reviewer, or undefined when none is registered.
+   */
+  contextualReviewer?(): ContextualRiskReviewer | undefined
+  /**
+   * Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.
+   * @param rule - rule to add.
+   * @returns an idempotent disposer that removes this rule.
+   */
+  addRiskRule?(rule: RiskRule): () => void
+  /**
+   * Remember an approved Tier 2 pattern for one session so repeated safe calls do not re-prompt.
+   * @param sessionId - Session id.
+   * @param pattern - canonical pattern key or glob pattern.
+   */
+  rememberSessionPattern?(sessionId: SessionId, pattern: string): void
+  /**
+   * List remembered Tier 2 patterns for one session.
+   * @param sessionId - Session id.
+   * @returns remembered pattern strings.
+   */
+  rememberedPatterns?(sessionId: SessionId): readonly string[]
+  /**
+   * Read the structured risk audit log recorded for one session.
+   * @param sessionId - Session id.
+   * @returns chronological audit entries.
+   */
+  riskAuditLog?(sessionId: SessionId): readonly RiskAuditEntry[]
 }

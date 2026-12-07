@@ -3,10 +3,10 @@
 
 import { memo, useMemo, useState } from 'react'
 import {
-  IconApiOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular,
   MarkdownText,
+  OrsusMark,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { markdownLabels } from '../markdown-labels.ts'
@@ -56,7 +56,7 @@ export const CompactionItem = memo(function CompactionItem({
       >
         <span className={css.compactionLeading} aria-hidden>
           <span className={css.compactionContextIcon} data-compaction-icon="context">
-            <IconApiOutlineRegular />
+            <OrsusMark size={14} />
           </span>
           <span
             className={css.compactionDisclosureIcon}

@@ -7,8 +7,7 @@ import type { LabIcon } from '../types.ts'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import css from '../lab.module.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { usePanelDock } from './Overlay.tsx'
-import { FileText, Folder, Globe, GitCompare, GripVertical, ListChecks, Maximize2, MessageSquare, Minus, Package, Plus, SquareTerminal, X, type LucideIcon, PanelRightClose, Pin } from 'lucide-react'
+import { FileText, Folder, Globe, GitCompare, GripVertical, ListChecks, Maximize2, MessageSquare, Minus, Package, Plus, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import { Popover } from './Popover.tsx'
 
 /** Tools a Session right panel can host. Plan and Output are not here: they are floating panels (see FloatingPanel). */
@@ -56,7 +55,6 @@ export function useRightPanel(storeKey: string, initial: ToolKind[] = []) {
 export function RightPanelHost({ panel, render, onCollapse, titleFor }: { panel: ReturnType<typeof useRightPanel>; render: (tab: PanelTab) => ReactNode; onCollapse?: (() => void) | undefined; titleFor?: (tab: PanelTab) => string | undefined }) {
   const t = useLabT()
   const { tabs, active, setActive, open, close, move } = panel
-  const dock = usePanelDock()
   const [launch, setLaunch] = useState(false)
   const [drag, setDrag] = useState<string | null>(null)
   const launchRef = useRef<HTMLButtonElement>(null)
@@ -102,7 +100,6 @@ export function RightPanelHost({ panel, render, onCollapse, titleFor }: { panel:
           })}
         </div>
         <button ref={launchRef} type="button" className={css.rpPlus} aria-haspopup="menu" aria-expanded={launch} aria-label={t('addTool')} onClick={() =>{  setLaunch(o => !o) }}><Plus size={16} /></button>
-        {dock && <IconButton icon={dock.docked ? PanelRightClose : Pin} label={dock.docked ? t('unpinFloatOverPage') : t('pinBesidePage')} size="xs" onClick={dock.toggle} />}
         {onCollapse && <IconButton icon={Minus} label={t('collapsePanel')} size="xs" onClick={onCollapse} />}
         <Popover anchor={launchRef} open={launch} onClose={() =>{  setLaunch(false) }} align="end" width={232} label={t('addTool')}>
           {TOOLS.map(d => (

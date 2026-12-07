@@ -12,7 +12,7 @@ import type {
   EntitySearchCandidate,
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { EntityEmbedShell, EntityHoverFrame } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityEmbedShell, EntityHoverFrame, EntityRichText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import type { QuestionThread } from './question-thread.ts'
@@ -115,22 +115,26 @@ function EvidenceCardBody({
   answer,
   t,
   maxCitations,
+  interactive,
 }: {
   readonly answer: KnowledgeAnswer
   readonly t: KnowledgeTranslate
   readonly maxCitations: number
+  readonly interactive: boolean
 }): ReactNode {
   const summary = answer.answer.trim() || t('none')
   const visible = answer.citations.slice(0, maxCitations)
   return (
     <div className={css.body}>
-      <p className={css.excerpt}>{summary}</p>
+      <p className={css.excerpt}><EntityRichText text={summary} interactive={interactive} /></p>
       {visible.length > 0 && (
         <ul className={css.citations} aria-label={t('aria.citations')}>
           {visible.map(citation => (
             <li key={citationKey(citation)} className={css.citationRow}>
               <span className={css.sourceTag}>{t(`source.${citation.kind}`)}</span>
-              <span className={css.citationText}>{citationDisplayLabel(citation, t)}</span>
+              <span className={css.citationText}>
+                <EntityRichText text={citationDisplayLabel(citation, t)} interactive={interactive} />
+              </span>
             </li>
           ))}
         </ul>
@@ -208,7 +212,7 @@ export function registerKnowledgeEntityAdapters(
         statusTone={snapshot.statusTone}
         footer={<span>{t('entity.open')}</span>}
       >
-        <EvidenceCardBody answer={snapshot.data} t={t} maxCitations={HOVER_CITATIONS_LIMIT} />
+        <EvidenceCardBody answer={snapshot.data} t={t} maxCitations={HOVER_CITATIONS_LIMIT} interactive={false} />
       </EntityHoverFrame>
     )
   }
@@ -227,7 +231,7 @@ export function registerKnowledgeEntityAdapters(
           open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
         }}
       >
-        <EvidenceCardBody answer={snapshot.data} t={t} maxCitations={EMBED_CITATIONS_LIMIT} />
+        <EvidenceCardBody answer={snapshot.data} t={t} maxCitations={EMBED_CITATIONS_LIMIT} interactive={false} />
       </EntityEmbedShell>
     )
   }
@@ -272,6 +276,23 @@ export function registerKnowledgeEntityAdapters(
     open: (ref) => {
       const fact = collectRecords(getThread()).factById.get(ref.id)
       openPalette(fact !== undefined ? `@${fact.question}` : '@')
+    },
+    renderHover: ({ snapshot }) => {
+      if (snapshot.status !== 'ready') return undefined
+      return (
+        <EntityHoverFrame
+          kind={snapshot.icon ?? 'entity'}
+          title={snapshot.title}
+          subtitle={snapshot.subtitle}
+          badge={snapshot.badge}
+          statusTone={snapshot.statusTone}
+          footer={<span>{t('entity.open')}</span>}
+        >
+          {snapshot.excerpt !== undefined && snapshot.excerpt !== '' ? (
+            <p className={css.excerpt}><EntityRichText text={snapshot.excerpt} interactive={false} /></p>
+          ) : null}
+        </EntityHoverFrame>
+      )
     },
   }
 

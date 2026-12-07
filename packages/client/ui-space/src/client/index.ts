@@ -115,7 +115,9 @@ declare module '@moonweaveai/cordis' {
      */
     uiSpaceShowPage: (pageId: string) => void
     /** Open the owning setup page in the active Space; `home` is where a person creates or chooses a Space. */
-    uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void
+    uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
+    /** Open the real Directory Picker (Desktop native or Web in-app browser) and link the chosen folder into the active Space. */
+    uiSpaceMountDirectory: () => Promise<{ readonly id: string; readonly title: string; readonly path: string } | null>
     /** Members of the active Space and the membership commands offered to the viewer. */
     uiSpaceMembers: UiSpaceMembers
     /** Current verified member access for protected Client content. */
@@ -323,8 +325,13 @@ export function apply(ctx: ClientContext): void {
       return
     }
     if (destination === 'members' && store.openAdoptedMemberPage()) return
+    if (destination === 'mounts' || destination === 'settings-folders') {
+      store.navigate('settings-folders')
+      ctx.layout.selectPanel(PANEL_ID)
+      return
+    }
     store.navigate(destination)
-    ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
+    ctx.layout.selectPanel(PANEL_ID)
   }), 'ui-space: setup destinations')
   ctx.effect(() => ctx.provide('uiSpaceShowPage', (pageId: string) => {
     store.show('page')
@@ -699,6 +706,30 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'space.member-sign-in', locale: NS, inject: () => signInFace,
   }, SpaceSignInOverlay))
+  const pickFolderPath = async (enteredPath?: string): Promise<string | null> => {
+    if (enteredPath !== undefined) return enteredPath
+    const desktopPicker = (globalThis as typeof globalThis & {
+      readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
+    }).__ORSUS_DIRECTORY_PICKER__
+    if (desktopPicker !== undefined) return desktopPicker.pick()
+    const browserPicker = (ctx as {
+      get?(name: string): { readonly pick: () => Promise<string | null> } | undefined
+    }).get?.('directoryBrowserPicker')
+    if (browserPicker !== undefined) return browserPicker.pick()
+    return ctx.uiWorkspace.pickDirectory()
+  }
+  const pickDirectory = async (enteredPath?: string): Promise<{ id: string; title: string; path: string } | null> => {
+    const path = await pickFolderPath(enteredPath)
+    if (path === null) return null
+    const workspace = await ctx.workspaces.create({ path })
+    return { id: workspace.workspaceId, title: workspace.title, path: workspace.path }
+  }
+  ctx.effect(() => ctx.provide('uiSpaceMountDirectory', async () => {
+    const selected = await pickDirectory()
+    if (selected === null) return null
+    const mounted = await store.mountDirectory(selected.id, selected.title)
+    return mounted ? selected : null
+  }), 'ui-space: mount directory picker')
   const injection = {
     t,
     actions: createSpaceActions(store),
@@ -792,12 +823,7 @@ export function apply(ctx: ClientContext): void {
       if (state.phase !== 'ready') return Promise.reject(new Error(t('mount.unavailable')))
       return Promise.resolve(state.items.map(item => ({ id: item.workspaceId, title: item.title, path: item.path })))
     },
-    pickDirectory: async (enteredPath?: string) => {
-      const path = enteredPath ?? await ctx.uiWorkspace.pickDirectory()
-      if (path === null) return null
-      const workspace = await ctx.workspaces.create({ path })
-      return { id: workspace.workspaceId, title: workspace.title, path: workspace.path }
-    },
+    pickDirectory,
     loadPermissionPresets: async (): Promise<PermissionCatalog> => {
       const result = await ctx.remote.permissionPresets.catalog()
       if (!result.ok) throw new Error(result.error.message)
@@ -839,8 +865,13 @@ export function apply(ctx: ClientContext): void {
     },
     navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => {
       if ((destination === 'members' || destination === 'members-invite') && store.openAdoptedMemberPage()) return
+      if (destination === 'mounts') {
+        store.navigate('settings-folders')
+        ctx.layout.selectPanel(PANEL_ID)
+        return
+      }
       store.navigate(destination)
-      ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
+      ctx.layout.selectPanel(PANEL_ID)
     },
     openFiles: (): void => {
       store.cancelReferenceNavigation()
@@ -853,7 +884,7 @@ export function apply(ctx: ClientContext): void {
         : current.spaces.find(space => space.id === current.spaceId)?.mountWorkspaceId) ?? null
       ctx.uiWorkspace.startSession(mountWorkspaceId !== null && mountWorkspaceId !== ''
         ? mountWorkspaceId as WorkspaceId
-        : undefined)
+        : undefined, { fresh: true })
     },
   }
   ctx.slots.inject('main', () =>

@@ -40,7 +40,8 @@
     "@moonweaveai/orsus-working-directory": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/orsus-util-values": "workspace:*"
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/orsus-agent": "workspace:*",

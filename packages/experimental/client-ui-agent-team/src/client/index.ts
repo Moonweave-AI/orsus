@@ -13,6 +13,24 @@ export {
   type SwarmPageProps,
 } from './SwarmPage.tsx'
 export { SwarmWorkbench, type SwarmWorkbenchProps } from './SwarmWorkbench.tsx'
+export { SwarmTimelineBar, type SwarmTimelineBarProps } from './SwarmTimelineBar.tsx'
+export {
+  computeAdaptiveBucketMs,
+  createSwarmTimelineController,
+  EMPTY_SWARM_TIMELINE_STATE,
+  TIMELINE_PRESET_DURATIONS_MS,
+  type SwarmHistoryHandoffRecord,
+  type SwarmHistorySpanRecord,
+  type SwarmHistoryStateTransitionRecord,
+  type SwarmHistoryTaskEventRecord,
+  type SwarmHistoryWaveRecord,
+  type SwarmTimelineActions,
+  type SwarmTimelineBucket,
+  type SwarmTimelineController,
+  type SwarmTimelinePreset,
+  type SwarmTimelineQueryResult,
+  type SwarmTimelineState,
+} from './swarm-timeline-store.ts'
 export { TeamPanel, type TeamPanelInjected, type TeamPanelProps } from './TeamPanel.tsx'
 export {
   buildSwarmPromptDirective,
@@ -41,6 +59,7 @@ export {
   buildPreviewSwarmModel,
   deriveSwarmViewModel,
   deriveUnifiedSwarmModel,
+  mergeSwarmHistoryIntoModel,
   SWARM_VIEW_GROUPS,
   type DeriveUnifiedSwarmOptions,
   type LiveMemberStatus,

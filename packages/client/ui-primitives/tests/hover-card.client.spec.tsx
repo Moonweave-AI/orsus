@@ -700,3 +700,20 @@ it('flips inline media above a bottom link and constrains it without covering th
   expect(card.style.top).toBe('42px')
   expect(Number.parseFloat(card.style.maxHeight)).toBe(window.innerHeight - 50)
 })
+
+it('sizes inline flush hover cards to a viewport-clamped 328px width even on narrow entity pills', () => {
+  window.innerWidth = 1024
+  render(<HoverCard inline flush anchor={<button>T-1</button>} content={<div data-entity-hover="">Entity card</div>} />)
+  const wrapper = screen.getByRole('button', { name: 'T-1' }).parentElement!
+  wrapper.getBoundingClientRect = () => DOMRect.fromRect({ x: 960, y: 80, width: 42, height: 20 })
+  fireEvent.pointerEnter(wrapper)
+  act(() => { vi.advanceTimersByTime(500) })
+  const card = screen.getByText('Entity card').parentElement!
+  expect(Number.parseFloat(card.style.width)).toBe(328)
+  expect(Number.parseFloat(card.style.left) + Number.parseFloat(card.style.width)).toBeLessThanOrEqual(window.innerWidth - 8)
+  expect(Number.parseFloat(card.style.left)).toBeGreaterThanOrEqual(8)
+
+  window.innerWidth = 280
+  fireEvent.resize(window)
+  expect(Number.parseFloat(card.style.width)).toBe(264)
+})

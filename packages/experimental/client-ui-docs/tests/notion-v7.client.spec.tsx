@@ -166,8 +166,12 @@ describe('Notion v7 editor, slash menu, inline formatting, and avatar chips', ()
     expect(within(tocNav).getByText('Main Heading')).toBeTruthy()
     expect(within(tocNav).getByText('Fourth Level')).toBeTruthy()
 
-    // Math renders Greek Unicode preview
-    expect(screen.getByText('α + β = γ')).toBeTruthy()
+    // Math renders real KaTeX DOM via renderTexToReact
+    const katexBlock = document.querySelector('[data-katex-block] .katex')
+    expect(katexBlock).toBeTruthy()
+    expect(katexBlock?.textContent).toContain('α')
+    expect(katexBlock?.textContent).toContain('β')
+    expect(katexBlock?.textContent).toContain('γ')
 
     // Synced blocks update both textareas in lockstep
     const syncedInputs = screen.getAllByLabelText(en['block.synced.label']) as HTMLTextAreaElement[]

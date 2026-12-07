@@ -138,7 +138,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
           apply: () => {
             const changes = new Changes(domain).put(MILESTONE_KIND, ACCESS.milestone, undefined, milestone)
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
-              if (input.tasks?.includes(task.id) === true) changes.put('task', ACCESS.task, task, { ...task, milestone: milestoneId, rev: task.rev + 1 })
+              if (input.tasks?.includes(task.id) === true) changes.put('task', ACCESS.task, task, { ...task, milestone: milestoneId, lastBy: actor.id, rev: task.rev + 1 })
             }
             return changes.apply(milestoneId)
           },
@@ -181,7 +181,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
             const changes = new Changes(domain)
             for (const task of tasks) {
               const { milestone: _milestone, ...rest } = task
-              changes.put('task', ACCESS.task, task, { ...rest, rev: task.rev + 1 })
+              changes.put('task', ACCESS.task, task, { ...rest, lastBy: actor.id, rev: task.rev + 1 })
             }
             return changes.removing(MILESTONE_KIND, ACCESS.milestone, before).apply(null)
           },

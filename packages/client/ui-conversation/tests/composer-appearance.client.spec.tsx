@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+/**
+ * Focused regression tests for P1-30 (composer seat height tracking above approval + composer)
+ * and P1-35 (live full-width and compact message display CSS rules in ConversationRoot).
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ConversationContentProps } from '../src/client/contract/slots.ts'
+import { ConversationContent } from '../src/client/skeleton/ConversationContent.tsx'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const SID = 's-metrics' as SessionId
+
+describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS', () => {
+  it('publishes --dsh-composer-height immediately on mount and updates on ResizeObserver resize', () => {
+    let resizeCallback: (() => void) | undefined
+    let seatHeight = 168
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) { resizeCallback = cb }
+      observe = observe
+      disconnect = disconnect
+    })
+
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('data-composer-seat') ? seatHeight : 0
+      },
+    })
+
+    try {
+      const sessionsStore = createSnapshotStore({ ids: [], byId: {}, phase: 'ready' as const, projectionsBySession: {} })
+      const statusStore = createSnapshotStore<SessionStatusSnapshot>(new Map())
+      const workspacesStore = createSnapshotStore({
+        items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle' as const, phase: 'ready' as const, error: null,
+      })
+      const blockStore = createSnapshotStore(undefined)
+      const localeStore = createSnapshotStore({ active: 'en' as const, requested: 'en' as const })
+
+      const props: ConversationContentProps = {
+        variant: 'main',
+        sessionId: SID,
+        phase: 'active',
+        hero: false,
+        SessionProvider: ({ children }) => children,
+        useSession: () => undefined,
+        useConversation: () => undefined,
+        useSessions: bindSnapshotSelector(sessionsStore),
+        usePanelInfo: selector => selector({ activePanelId: null }),
+        useResource: (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as ConversationContentProps['useResource'],
+        useSessionStatus: bindSnapshotSelector(statusStore),
+        useSessionRetainInfo: () => undefined,
+        useWorkspaces: bindSnapshotSelector(workspacesStore),
+        ...allowAllAccess,
+        useProjection: () => undefined,
+        useInput: () => undefined,
+        inputActions: undefined,
+        useComposerBlock: bindSnapshotSelector(blockStore),
+        useHeroLocale: bindSnapshotSelector(localeStore),
+        renderSlot: () => null,
+        renderSlotChain: (_name, _props, options) => options?.fallback ?? null,
+        renderFactorySlot: () => null,
+        selectWorkspace: async () => {},
+        openWorkspace: async () => {},
+        openRecent: () => {},
+        t: ((key: string) => key) as ConversationContentProps['t'],
+        useFactorySlot: () => () => null,
+      }
+
+      const view = render(<ConversationContent {...props} />)
+      const scroller = view.container.querySelector<HTMLElement>('[data-conversation-scroll]')!
+      expect(scroller.style.getPropertyValue('--dsh-composer-height')).toBe('168px')
+      expect(observe).toHaveBeenCalled()
+
+      // Simulate ApprovalPanel opening above composer, doubling seat height.
+      seatHeight = 342
+      act(() => { resizeCallback?.() })
+      expect(scroller.style.getPropertyValue('--dsh-composer-height')).toBe('342px')
+
+      view.unmount()
+      expect(disconnect).toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightDesc)
+    }
+  })
+
+  it('wires full-width and compact message display rules in ConversationRoot.module.css', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../src/client/skeleton/ConversationRoot.module.css'),
+      'utf8',
+    )
+    expect(css).toContain(":global(body[data-layout-full-width='true']) .body")
+    expect(css).toContain('--dsh-chat-default-width: 100%;')
+    expect(css).toContain(":global(body[data-message-display='compact']) .composerStack")
+  })
+})

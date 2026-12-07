@@ -29,6 +29,10 @@ import {
   type SwarmObservatoryScope,
   type SwarmWaveFocusRequest,
 } from './org-swarm-store.ts'
+import {
+  createSwarmTimelineController,
+  type SwarmTimelineActions,
+} from './swarm-timeline-store.ts'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
 import {
@@ -162,6 +166,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const sessions = ctx.sessions
 
   const orgStore = createOrgSnapshotStore(ctx)
+  const timeline = createSwarmTimelineController(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
@@ -169,7 +174,15 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     observatoryUi.set({ activeView: 'org', activeEntryId: null, selectedRunId: null })
     observatoryScope.set(DEFAULT_OBSERVATORY_SCOPE)
     swarmWaveFocusStore.set(null)
+    timeline.resetForSpaceSwitch()
   })
+
+  ctx.effect(() => orgStore.subscribe(() => {
+    const snap = orgStore.getSnapshot()
+    const hasActiveWaves = (snap.groups ?? []).some(group => group.activeWave !== undefined)
+      || (snap.runs?.length ?? 0) > 0
+    if (hasActiveWaves) timeline.notifyLiveWaveActivity()
+  }), 'client-ui-agent-team: incremental live timeline refresh')
   const open = createSnapshotStore(false)
   const drawerMode = createSnapshotStore<TeamDrawerMode>('summary')
 
@@ -493,13 +506,24 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     },
   }
 
+  const timelineActions: SwarmTimelineActions = {
+    setPreset: timeline.setPreset,
+    setRange: timeline.setRange,
+    setPlayhead: timeline.setPlayhead,
+    setPlaying: timeline.setPlaying,
+    loadMore: timeline.loadMore,
+    refresh: timeline.refresh,
+  }
+
   const pageActions: SwarmPageInjected = {
     hooks: {
       org: orgStore,
       scope: observatoryScope,
       ui: observatoryUi,
       spaceScope: spaceScopeStore,
+      timeline: timeline.store,
     },
+    timelineActions,
     createSwarmSession,
     openOrgPage,
     decideApproval,

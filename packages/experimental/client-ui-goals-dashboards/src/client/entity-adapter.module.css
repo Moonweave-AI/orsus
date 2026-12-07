@@ -55,7 +55,7 @@
   flex: 1;
   min-width: 48px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-border-subtle);
   overflow: hidden;
 }
@@ -65,7 +65,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-text-2);
 }
 
@@ -118,7 +118,7 @@
   width: 68px;
   flex-shrink: 0;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-border-subtle);
   overflow: hidden;
 }

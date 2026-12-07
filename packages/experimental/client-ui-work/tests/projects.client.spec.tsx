@@ -158,7 +158,7 @@ describe('Projects & tasks page', () => {
     fireEvent.click(await screen.findByText('Delete…'))
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Delete'))
     fireEvent.click(await screen.findByText('Stop and delete'))
-    await waitFor(() => { expect(props.act).toHaveBeenLastCalledWith('deleteTask', { id: 'CAN-1', force: true }, { force: true }) })
+    await waitFor(() => { expect(props.act).toHaveBeenLastCalledWith('deleteTask', { id: 'CAN-1' }, { force: true }) })
     await waitFor(() => { expect(toasts.map(toast => toast.title)).toContain('Deleted 1 tasks') })
   })
 

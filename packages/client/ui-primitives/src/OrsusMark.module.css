@@ -7,6 +7,7 @@
   fill: #1c1b20;
 }
 
-:global([data-theme='dark']) .glyph {
+:global([data-theme='dark']) .glyph,
+:global([data-ds-dark-theme]) .glyph {
   fill: #f7f6f4;
 }

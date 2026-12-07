@@ -149,7 +149,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     if (binding.data.isolation === 'same-world') {
       const surfaces: ViewSurface[] = []
       if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
-      if (this.config.allowHostDesktop && this.ctx.get('computerUse' as string) !== undefined) surfaces.push('desktop')
+      if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
       if (surfaces.length > 0) {
         return {
           environment: { provider: binding.data.provider, os: binding.data.os, surfaces },
@@ -226,11 +226,20 @@ export default class EnvironmentViewController extends TypertRemoteService {
       && this.ctx.get('browserEnvironment') !== undefined
   }
 
+  private hasHostComputerUseProvider(): boolean {
+    const registry: unknown = this.ctx.get('computerUse' as string)
+    if (typeof registry !== 'object' || registry === null) return false
+    if ('hasHostProvider' in registry && typeof registry.hasHostProvider === 'function') {
+      return Boolean((registry.hasHostProvider as () => unknown)())
+    }
+    return false
+  }
+
   private hostDesktopAllowed(binding: EnvironmentBinding, surface: ViewSurface): boolean {
     return binding.data.isolation === 'same-world'
       && surface === 'desktop'
       && this.config.allowHostDesktop
-      && this.ctx.get('computerUse' as string) !== undefined
+      && this.hasHostComputerUseProvider()
   }
 
   private bindingForSurface(agent: Agent, surface: ViewSurface): EnvironmentBinding {
@@ -376,9 +385,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
   ): Promise<Surface | undefined> {
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
-    const { endpoint } = await browserEnvironment.open(agent, signal)
+    const { endpoint, bearerSecret } = await browserEnvironment.open(agent, signal)
     const cdp = await CdpScreencast.open({
-      endpoint, quality: this.config.screencastQuality,
+      endpoint, bearerSecret, quality: this.config.screencastQuality,
       maxWidth: this.config.screencastMaxWidth, maxHeight: this.config.screencastMaxHeight,
       requestTimeoutMs: this.config.cdpTimeoutMs, maxMessageBytes: this.config.cdpMaxMessageBytes,
       graceMs: this.config.stopGraceMs, clock: this.clock, ensureStandbyPage: true,

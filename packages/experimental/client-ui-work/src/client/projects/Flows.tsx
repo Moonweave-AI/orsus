@@ -109,17 +109,36 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
   }
   const people = work.people.some(x => x.id === me) ? work.people :
     [personOf(me), ...work.people].filter((x): x is Person => x !== undefined)
+  const pickerPeople = people.map(x => ({
+    id: x.id,
+    name: name(x),
+    kind: x.kind,
+    ...(x.avatar === undefined ? {} : { avatar: x.avatar }),
+    ...(x.online === true ? { online: true } : {}),
+  }))
   return (
     <CreateDialog heading={t('newProject')} dirty={title !== '' || desc !== ''} discard={discardLabels(t)} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose} size="md"
       title={title} onTitle={(v) => { setTitle(v); setTouched(true) }} titlePlaceholder={t('projectNameForExampleCustomer')}
       {...(bad ? { titleError: title.trim() === '' ? t('aProjectNeedsAName') : t('aProjectWithThisNameExists') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionWhatThe')} createLabel={t('createProject')} onCreate={submit} disabled={title.trim() === ''}
       pills={<>
-        <lab.Picker value={lead === null ? [] : [lead]} onChange={(v) => { setLead(v[0] ?? null) }} ariaLabel={t('lead')} searchable
-          options={people.map(x => ({ id: x.id, label: name(x), ...(x.kind === 'agent' ? { sub: t('agent2') } : {}), art: <Who id={x.id} size={16} /> }))}
-          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} placeholder={t('unassigned')} aria-expanded={open} onClick={onClick}>{lead === null ? '' : name(personOf(lead))}</PropertyPill>} />
-        <lab.Picker value={team} onChange={setTeam} multiple ariaLabel={t('team')} searchable options={people.map(x => ({ id: x.id, label: name(x), ...(x.kind === 'agent' ? { sub: t('agent2') } : {}), art: <Who id={x.id} size={16} /> }))}
-          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t('p1Members', { p1: team.length }) : ''}</PropertyPill>} />
+        <lab.PersonPicker
+          people={pickerPeople}
+          value={lead}
+          onChange={setLead}
+          allowUnassigned
+          unassignedLabel={t('unassigned')}
+          ariaLabel={t('lead')}
+          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} placeholder={t('unassigned')} aria-expanded={open} onClick={onClick}>{lead === null ? '' : name(personOf(lead))}</PropertyPill>}
+        />
+        <lab.PersonPicker
+          people={pickerPeople}
+          multiple
+          value={team}
+          onChange={setTeam}
+          ariaLabel={t('team')}
+          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t('p1Members', { p1: team.length }) : ''}</PropertyPill>}
+        />
       </>}>
       <span className={css['pj-dialogScale']} hidden />
     </CreateDialog>
@@ -139,15 +158,20 @@ export interface TaskMenuOps
   manageLabels?: () => void }
 
 /**
- * Entries of the task right-click menu; property rows are submenus built from the same specs as the inline pickers.
+ * Entries of the task row/context menu; property rows are submenus built from the same specs as the inline pickers.
  * @param task - target task.
  * @param ops - handlers.
  * @param ctx - translator, formatter, people, projects, labels and name helper.
  * @returns the menu entries.
  */
-export function
-taskMenuItems(task: Task, ops: TaskMenuOps, ctx: Parameters<typeof fieldSpec>[3] &
-  { labels: readonly { id: string; name: [string, string] }[]; personOf: (id: string | null) => Person | undefined }): lab.MenuEntry[] {
+export function taskRowMenuItems(
+  task: Task,
+  ops: TaskMenuOps,
+  ctx: Parameters<typeof fieldSpec>[3] & {
+    labels: readonly { id: string; name: [string, string] }[]
+    personOf: (id: string | null) => Person | undefined
+  },
+): lab.MenuEntry[] {
   const { t } = ctx
   const isAgent = ctx.personOf(task.assignee)?.kind === 'agent'
   const field = (kind: FieldKind, label: string, icon: lab.LabIcon): lab.MenuEntry => {
@@ -174,6 +198,60 @@ taskMenuItems(task: Task, ops: TaskMenuOps, ctx: Parameters<typeof fieldSpec>[3]
     { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
     ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }] : []),
     ...(task.status === 'done' && ops.archive !== undefined ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }] : []),
+    { id: 'del', label: t('delete2'), icon: G.trash, danger: true, shortcut: '⌫', onSelect: ops.del },
+  ]
+}
+
+/** Alias of {@link taskRowMenuItems} preserved for row and context menu callers. */
+export const taskMenuItems = taskRowMenuItems
+
+/** Handlers of the task detail drawer more menu (non-inline lifecycle actions only). */
+export interface TaskDrawerMenuOps {
+  readonly run?: (() => void) | undefined
+  readonly dup: () => void
+  readonly del: () => void
+  readonly cancel?: (() => void) | undefined
+  readonly archive?: (() => void) | undefined
+  readonly onCopy?: (() => void) | undefined
+}
+
+/**
+ * Entries of the task detail drawer more menu: omits "Open details" and all inline-editable properties,
+ * keeping only non-inline lifecycle actions.
+ * @param task - target task.
+ * @param ops - lifecycle action handlers.
+ * @param ctx - translator and person resolver.
+ * @returns the drawer menu entries.
+ */
+export function taskDrawerMenuItems(
+  task: Task,
+  ops: TaskDrawerMenuOps,
+  ctx: { readonly t: Translate; readonly personOf: (id: string | null) => Person | undefined },
+): lab.MenuEntry[] {
+  const { t } = ctx
+  const isAgent = ctx.personOf(task.assignee)?.kind === 'agent'
+  return [
+    {
+      id: 'link',
+      label: t('copyLink'),
+      icon: G.link,
+      shortcut: '⌘L',
+      onSelect: () => {
+        void navigator.clipboard.writeText(`#/projects/${task.id}`)
+        ops.onCopy?.()
+      },
+    },
+    { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
+    ...(isAgent && task.status !== 'done' && task.status !== 'canceled' && ops.run !== undefined
+      ? [{ id: 'run', label: t('startAgentRun'), icon: G.play, onSelect: ops.run }]
+      : []),
+    { type: 'sep' },
+    ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined
+      ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }]
+      : []),
+    ...(task.status === 'done' && ops.archive !== undefined
+      ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }]
+      : []),
     { id: 'del', label: t('delete2'), icon: G.trash, danger: true, shortcut: '⌫', onSelect: ops.del },
   ]
 }

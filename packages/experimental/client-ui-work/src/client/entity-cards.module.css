@@ -13,7 +13,7 @@
   align-items: center;
   gap: 4px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   border: 1px solid var(--dsw-border-subtle, rgba(128, 128, 128, 0.2));
   background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.08));
   color: var(--dsw-text-primary, inherit);
@@ -47,14 +47,14 @@
 .progressTrack {
   flex: 1;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.16));
   overflow: hidden;
 }
 
 .progressFill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-accent, #5e6ad2);
   transition: width 160ms ease;
 }
@@ -81,7 +81,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: 999px; corner-shape: round;
   background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.1));
   color: var(--dsw-text-secondary, currentColor);
   font-size: 11px;

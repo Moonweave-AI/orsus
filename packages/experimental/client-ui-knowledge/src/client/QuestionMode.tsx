@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import {
-  Avatar, Button, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, writeClipboard,
+  Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, lab, writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
@@ -113,9 +113,9 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
           <div className={css.thread}>
             {turns.map(turn => (
               <article key={turn.id} className={css.entry}>
-                <p className={css.question}>{turn.question}</p>
+                <p className={css.question}><EntityRichText text={turn.question} /></p>
                 <div className={css.assistant}>
-                  <Avatar kind="agent" size={24} name={t('assistant')} />
+                  <lab.PersonAvatar id="knowledge-assistant" kind="agent" size={24} name={t('assistant')} />
                   <div className={css.response}>
                     <strong>{t('assistant')}</strong>
                     {turn.phase === 'asking' && <div className={css.sheen} role="status" aria-busy="true"><i /><i /><i /><span>{t('asking')}</span></div>}
@@ -190,10 +190,10 @@ function CitedAnswer({ answer, opening, open, t }: {
       <div className={css.answer} role="status" aria-label={t('aria.answer')}>
         {answer.citations.length !== 0 ? answer.citations.map((citation, index) => (
           <p key={citationKey(citation)}>
-            {citation.excerpt}{' '}
+            <EntityRichText text={citation.excerpt} />{' '}
             <button className={css.number} type="button" onClick={() => { reveal(citation) }} aria-label={t('citation.jump', { number: index + 1 })}>{index + 1}</button>
           </p>
-        )) : <p>{answer.answer || t('none')}</p>}
+        )) : <p><EntityRichText text={answer.answer || t('none')} /></p>}
       </div>
       {answer.citations.length > 0 && (
         <details ref={sources} className={css.sources}>
@@ -202,7 +202,7 @@ function CitedAnswer({ answer, opening, open, t }: {
             {answer.citations.map((citation, index) => {
               const contents = <><span className={css.number} aria-hidden="true">{index + 1}</span><span>
                 <strong>{citationLabel(citation, t)} <small>{t(`source.${citation.kind}`)}</small></strong>
-                <span className={css.snippet}>{citation.excerpt}</span>
+                <span className={css.snippet}><EntityRichText text={citation.excerpt} interactive={false} /></span>
               </span></>
               return <li key={citationKey(citation)} tabIndex={-1} ref={(row) => {
                 if (row !== null) rows.current.set(citation, row)

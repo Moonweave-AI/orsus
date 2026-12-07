@@ -4,7 +4,9 @@
  * @module @moonweaveai/orsus-experimental-client-ui-comms/client/entity-adapters
  */
 
-import type { EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { createElement } from 'react'
+import { formatReadableSessionTitle, isOpaqueIdentifier } from '@moonweaveai/orsus-api-session-controller/client'
+import { EntityHoverFrame, EntityRichText, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   EntityRegistryService,
   EntitySearchCandidate,
@@ -15,6 +17,12 @@ import type { GroupEntity, MessageEntity, PersonEntity, SessionEntity } from '..
 import type { MessagesT } from '../messages/types.ts'
 import { dmPeer, hhmm } from '../messages/model.ts'
 import type { SessionTranslate } from '../session/translate.ts'
+
+/** Options accepted when focusing a Messages channel from an entity chip or deep link. */
+export interface OpenChannelOptions {
+  /** Optional message id inside the channel to scroll into view and highlight. */
+  readonly messageId?: string | undefined
+}
 
 /** Minimal live session metadata exposed by `ctx.sessions` for human-readable title resolution. */
 export interface LiveSessionInfo {
@@ -37,7 +45,6 @@ export interface LiveSessionsFace {
       getSnapshot?(): { readonly title?: string | undefined; readonly running?: boolean | undefined }
     } | undefined
   } | undefined
-  selectSession?(sessionId: string): void
 }
 
 /** Options required to register communication entity adapters on `entityRegistry`. */
@@ -49,22 +56,17 @@ export interface CommsEntityAdapterOptions {
   readonly tSession: SessionTranslate
   readonly getLiveSessions: () => LiveSessionsFace | undefined
   readonly openSession: (sessionId: string) => void
-  readonly openChannel: (channelId: string) => void
-}
-
-const OPAQUE_SESSION_ID_RE = /^(?:ses[-_]|session[-_]|sess[-_]|chat:)/iu
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
-
-function isOpaqueId(value: string): boolean {
-  const trimmed = value.trim()
-  return trimmed === '' || OPAQUE_SESSION_ID_RE.test(trimmed) || UUID_RE.test(trimmed)
+  readonly openChannel: (channelId: string, options?: OpenChannelOptions) => void
 }
 
 function cleanHumanTitle(candidate: string | undefined, fallback: string): string {
   if (candidate === undefined) return fallback
-  const trimmed = candidate.replace(/\s+/gu, ' ').trim()
-  if (trimmed === '' || isOpaqueId(trimmed)) return fallback
-  return trimmed
+  const collapsed = candidate.replace(/\s+/gu, ' ').trim()
+  return formatReadableSessionTitle(collapsed, fallback)
+}
+
+function stripEntityMarkdownForTitle(value: string): string {
+  return value.replace(/\[([^\]]+)\]\((?:orsus|cantilune|dsh):\/\/[^)]+\)/gu, '$1')
 }
 
 function truncateText(value: string, max: number): string {
@@ -294,7 +296,8 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
       }
     }
     const trimmed = message.text.trim()
-    const title = trimmed === '' ? tMessages('entity.messageFallback') : truncateText(trimmed, 80)
+    const plainTitle = stripEntityMarkdownForTitle(trimmed).trim()
+    const title = plainTitle === '' ? tMessages('entity.messageFallback') : truncateText(plainTitle, 80)
     const excerpt = trimmed === '' ? undefined : truncateText(trimmed, 200)
     return {
       status: 'ready',
@@ -330,7 +333,7 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
 
         for (const work of allOf(store, 'session')) {
           const targetId = work.sessionId ?? work.id
-          if (seen.has(targetId)) continue
+          if (targetId.startsWith('resident-') || seen.has(targetId)) continue
           const title = cleanHumanTitle(work.title, fallback)
           const agentName = personNameOf(store, work.agent)
           if (q !== '' && !title.toLowerCase().includes(q) && !(agentName?.toLowerCase().includes(q) ?? false)) continue
@@ -349,7 +352,7 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         const liveById = getLiveSessions()?.list?.getSnapshot().byId
         if (liveById !== undefined) {
           for (const [sid, info] of Object.entries(liveById)) {
-            if (info === undefined || seen.has(sid)) continue
+            if (info === undefined || sid.startsWith('resident-') || seen.has(sid)) continue
             const title = cleanHumanTitle(info.title, fallback)
             if (q !== '' && !title.toLowerCase().includes(q)) continue
             seen.add(sid)
@@ -369,7 +372,11 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         const work = findWorkSession(ref.id)
         const targetId = work?.sessionId ?? ref.id
         if (targetId.startsWith('chat:')) {
-          openChannel(targetId.slice('chat:'.length))
+          const anchor = ref.anchor?.trim()
+          openChannel(targetId.slice('chat:'.length), anchor ? { messageId: anchor } : undefined)
+          return
+        }
+        if (targetId.startsWith('resident-') || (isOpaqueIdentifier(targetId) && work === undefined && getLiveSessions()?.list?.getSnapshot().byId?.[targetId] === undefined && getLiveSessions()?.binding?.(targetId) === undefined)) {
           return
         }
         openSession(targetId)
@@ -409,7 +416,10 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         }
         return out
       },
-      open: (ref) => { openChannel(ref.id) },
+      open: (ref) => {
+        const anchor = ref.anchor?.trim()
+        openChannel(ref.id, anchor ? { messageId: anchor } : undefined)
+      },
     }),
 
     entityRegistry.register({
@@ -432,7 +442,8 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
           if (message.deleted) continue
           const authorName = personNameOf(store, message.from) ?? tMessages('member')
           if (q !== '' && !message.text.toLowerCase().includes(q) && !authorName.toLowerCase().includes(q)) continue
-          const title = message.text.trim() === '' ? tMessages('entity.messageFallback') : truncateText(message.text, 80)
+          const plainTitle = stripEntityMarkdownForTitle(message.text).trim()
+          const title = plainTitle === '' ? tMessages('entity.messageFallback') : truncateText(plainTitle, 80)
           out.push({
             kind: 'message',
             id: message.id,
@@ -445,9 +456,24 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         }
         return out
       },
+      renderHover: ({ snapshot }) => createElement(
+        EntityHoverFrame,
+        {
+          kind: snapshot.icon ?? 'message',
+          title: snapshot.title,
+          ...(snapshot.subtitle === undefined ? {} : { subtitle: snapshot.subtitle }),
+          ...(snapshot.badge === undefined ? {} : { badge: snapshot.badge }),
+          ...(snapshot.statusTone === undefined ? {} : { statusTone: snapshot.statusTone }),
+        },
+        snapshot.excerpt !== undefined && snapshot.excerpt !== ''
+          ? createElement(EntityRichText, { text: snapshot.excerpt, interactive: false })
+          : undefined,
+      ),
       open: (ref) => {
         const found = allOf(store, 'message').find(item => item.id === ref.id)
-        if (found !== undefined && found.conv.trim() !== '') openChannel(found.conv)
+        if (found !== undefined && found.conv.trim() !== '') {
+          openChannel(found.conv, { messageId: ref.id })
+        }
       },
     }),
   ]

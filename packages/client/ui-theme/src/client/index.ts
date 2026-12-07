@@ -510,7 +510,7 @@ export class ThemeRuntime {
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
     const personal = { ...appearanceTokens(this.density), ...this.member?.tokens }
-    const fontVars = new Set(['--dsh-content-font-size', '--dsh-font-family-text', '--dsh-font-family-code'])
+    const fontVars = new Set(['--dsh-content-font-size', '--dsh-font-scale', '--dsh-font-family-text', '--dsh-font-family-code'])
     for (const name of fontVars) Reflect.deleteProperty(personal, name)
     if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
     const tokens: ThemeTokens = { ...personal, ...active.tokens }

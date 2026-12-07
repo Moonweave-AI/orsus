@@ -13,8 +13,8 @@ import { useOutcomeNotice } from './outcome-notice.ts'
 import css from './Customize.module.css'
 
 const {
-  Avatar, Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PageHeader, PeekFrame,
-  ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
+  Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PageHeader, PeekFrame,
+  PersonAvatar, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
 } = lab
 
 type AutoFilter = 'all' | 'scheduled' | 'event' | 'manual'
@@ -162,7 +162,8 @@ export function AutomationsTab({
     <div className={css.autoGrid} role="table" aria-label={t('automations')}>
       {list.map((item) => {
         const last = item.history[0]
-        const owner = ownerName(model, item.owner)
+        const ownerAgent = model.agents.find(agent => agent.id === item.owner)
+        const owner = ownerAgent?.name ?? item.owner
         const proj = projectName(model, item.project)
         const manual = isManualAutomation(item, t)
         const kindLabel = item.kind === 'automation' ? t('filterEvent') : manual ? t('filterManual') : t('filterScheduled')
@@ -170,7 +171,7 @@ export function AutomationsTab({
           <article key={`${item.kind}:${item.id}`} className={css.autoCard} role="row" data-sel={sel === item.id} data-dim={!item.on}>
             <div className={css.autoCardTop}>
               <button type="button" className={css.autoOpen} role="cell" aria-label={item.title} aria-expanded={sel === item.id} onClick={() => { onOpen(item.id) }}>
-                <Avatar kind="agent" name={owner} size={32} />
+                <PersonAvatar id={item.owner} kind="agent" name={owner} avatar={ownerAgent?.avatar} size={32} />
                 <span className={css.shelfBody}>
                   <span className={css.shelfTop}>
                     <span className={`${css.shelfTitle} ${css.trunc}`}>{item.title}</span>
@@ -295,7 +296,8 @@ export function AutomationPeek({
   readonly onDelete: () => void
 }): ReactNode {
   const [activeRun, setActiveRun] = useState<AutomationHistoryEntry | null>(null)
-  const owner = ownerName(model, item.owner)
+  const ownerAgent = model.agents.find(agent => agent.id === item.owner)
+  const owner = ownerAgent?.name ?? item.owner
   const proj = projectName(model, item.project)
   const overlapText = item.overlap === 'skip' ? t('skipThisRun') : item.overlap === 'queue' ? t('queueIt') : t('runAlongside')
   const latestRun = item.history[0]
@@ -314,7 +316,7 @@ export function AutomationPeek({
           </div>
           <div className={css.peekCard}>
             <div className={css.props}>
-              <div className={css.k}>{t('owner')}</div><div className={css.v}><Avatar kind="agent" name={owner} size={20} />{owner}</div>
+              <div className={css.k}>{t('owner')}</div><div className={css.v}><PersonAvatar id={item.owner} kind="agent" name={owner} avatar={ownerAgent?.avatar} size={20} />{owner}</div>
               <div className={css.k}>{t('schedule')}</div><div className={css.v}>{item.cadence}</div>
               <div className={css.k}>{t('nextRun')}</div><div className={`${css.v} ${css.tnum}`}>{nextRunLabel(item, t)}</div>
               {proj !== undefined && <><div className={css.k}>{t('project')}</div><div className={css.v}>{proj}</div></>}

@@ -26,6 +26,26 @@ export type WorkTx = Parameters<Parameters<WorkDomain['transaction']>[0]>[0]
 /** Row fields every table shares. */
 export interface Row { readonly id: string; readonly spaceId: string; readonly rev: number }
 
+/** Minimal task fields inspected by {@link isActiveWorkTask}. */
+export interface WorkTaskActivityFields {
+  readonly trashed?: boolean | undefined
+  readonly archived?: boolean | undefined
+  readonly status?: string | undefined
+}
+
+/**
+ * Whether a task counts as active work (neither trashed, archived, nor canceled/cancelled).
+ * Shared across project task counts, goal project rollups, and KR task-rate aggregations.
+ * @param task - stored task row or projected task entity.
+ * @returns true when the task is active.
+ */
+export function isActiveWorkTask(task: WorkTaskActivityFields): boolean {
+  return task.trashed !== true
+    && task.archived !== true
+    && task.status !== 'canceled'
+    && task.status !== 'cancelled'
+}
+
 /** Reads and staged writes of one table, so helpers stay generic over all tables without unsafe casts. */
 export interface Access<R extends Row> {
   /**

@@ -2,8 +2,8 @@
 import type { Context, Fiber } from '@moonweaveai/cordis'
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
-import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
 import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import { formatReadableSessionTitle } from '../../readable-names.ts'
 import { SESSION_SEARCH_RESULT_LIMIT } from '../../types.ts'
 import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
 import {
@@ -28,7 +28,7 @@ export interface SessionSummary {
   id: SessionId
   /** Latest durable log-backed title, absent until the host projects one. */
   title?: string
-  /** Human-facing label: durable title, project basename, then session id. */
+  /** Human-facing label: sanitized durable title, or empty string for UI localization. */
   displayTitle: string
   cwd?: string
   parentId?: SessionId
@@ -113,16 +113,11 @@ export interface SessionBinding {
 export { scopeOf } from '../scope.ts'
 
 /**
- * Display title projection: durable title, project directory basename, then
- * the raw id.
+ * Display title projection: sanitized human-readable durable title, or empty
+ * string so UI layers localize untitled sessions without exposing raw paths or ids.
  */
-function displayTitleOf(title: string | undefined, cwd: string | undefined, id: SessionId): string {
-  if (title !== undefined) return title
-  if (cwd !== undefined && cwd !== '') {
-    const base = workspaceTitleOf(cwd)
-    if (base !== '') return base
-  }
-  return id
+function displayTitleOf(title: string | undefined): string {
+  return formatReadableSessionTitle(title)
 }
 
 /**
@@ -627,7 +622,7 @@ export class ClientSessions implements ISessions {
       ids.push(entry.sessionId)
       byId[entry.sessionId] = {
         id: entry.sessionId,
-        displayTitle: displayTitleOf(entry.title, entry.cwd, entry.sessionId),
+        displayTitle: displayTitleOf(entry.title),
         running: entry.running,
         retainedBy: this.retentionSnapshot(entry.sessionId).retainedBy,
         blank: entry.blank,
@@ -650,7 +645,7 @@ export class ClientSessions implements ISessions {
         const projectionValues = summary?.projectionValues ?? this.manager.projectionValues(childId)
         const projectedTitle = projectionValues?.title
         const title = typeof projectedTitle === 'string' && projectedTitle !== '' ? projectedTitle : undefined
-        const displayTitle = title ?? child.label ?? childId
+        const displayTitle = formatReadableSessionTitle(title) || formatReadableSessionTitle(child.label)
         if (summary === undefined) {
           byId[childId] = {
             id: childId, displayTitle, parentId: parentId as SessionId,
@@ -678,14 +673,14 @@ export class ClientSessions implements ISessions {
       const projectedTitle = projectionValues?.title
       const title = typeof projectedTitle === 'string' && projectedTitle !== '' ? projectedTitle : previous?.title
       byId[id] = {
-        ...(previous ?? { id, displayTitle: id, updatedAt: 0 }),
+        ...(previous ?? { id, displayTitle: '', updatedAt: 0 }),
         running: snapshot.running,
         retainedBy: record.retention.retainedBy,
         blank: snapshot.blank,
         parentId: address.parentSessionId,
         origin: 'subagent',
         ...(projectionValues === undefined ? {} : { projectionValues }),
-        ...(title === undefined ? {} : { title, displayTitle: title }),
+        ...(title === undefined ? {} : { title, displayTitle: formatReadableSessionTitle(title) }),
       }
     }
     this.list.set({ ids, byId, phase, projectionsBySession })

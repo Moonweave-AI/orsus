@@ -77,3 +77,16 @@
   /* Optical align with the 28px action hit targets. */
   margin-left: -6px;
 }
+
+/* Compact message display density (Settings > Appearance > Message display). */
+:global(body[data-message-display='compact']) .body {
+  gap: var(--dsh-message-block-gap, 10px);
+}
+
+:global(body[data-message-display='compact']) .body > [data-turn-process-inline][hidden] {
+  margin-bottom: calc(-1 * var(--dsh-message-block-gap, 10px));
+}
+
+:global(body[data-message-display='compact']) .actions {
+  margin-top: var(--dsh-message-actions-gap, 8px);
+}

@@ -7,9 +7,20 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AgentAvatarPicker, Avatar, Button, IconButton, InlineText, SelectMenu, SettingRow, TextField } = lab
+const { AgentAvatarPicker, Button, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = lab
 
 const NAME_MAX = 40
+
+function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
+  return people.map(person => ({
+    id: person.id,
+    name: person.name,
+    kind: person.kind,
+    ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+    online: person.status === 'active' && person.state !== 'none',
+    ...(person.title === undefined ? {} : { subtitle: person.title }),
+  }))
+}
 
 /** Props of {@link NewAgentDialog}. */
 export interface NewAgentDialogProps {
@@ -154,7 +165,15 @@ export function RetireDialog({ t, agent, receivers, commands, onClose, onDone }:
         <>
           <p>{t('retire.body')}</p>
           <SettingRow label={t('retire.hand')} control={
-            <SelectMenu<string> quiet value={to} searchable ariaLabel={t('retire.hand')} options={[{ id: '', label: t('retire.hand.none') }, ...receivers.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={20} /> }))]} onChange={setTo} />} />
+            <PersonPicker
+              people={toPickerItems(receivers)}
+              value={to === '' ? null : to}
+              allowUnassigned
+              unassignedLabel={t('retire.hand.none')}
+              ariaLabel={t('retire.hand')}
+              agentBadgeLabel={t('agent')}
+              onChange={(picked) => { setTo(picked ?? '') }}
+            />} />
           <p className={css.note}>{t('retire.later')}</p>
         </>
       ) : (
@@ -171,6 +190,8 @@ export function RetireDialog({ t, agent, receivers, commands, onClose, onDone }:
 export interface RestoreDialogProps {
   readonly t: PeopleT
   readonly agent: PersonEntity
+  /** Workspace Space default autonomy mode when `agent.autonomy` is null. */
+  readonly defaultAutonomy?: 'ask' | 'auto' | 'full' | undefined
   readonly commands: OrgController
   readonly onClose: () => void
   readonly onDone: (outcome: Outcome, name: string) => void
@@ -181,17 +202,18 @@ export interface RestoreDialogProps {
  * @param props - copy, the agent, and the callbacks.
  * @returns the dialog.
  */
-export function RestoreDialog({ t, agent, commands, onClose, onDone }: RestoreDialogProps): ReactNode {
+export function RestoreDialog({ t, agent, defaultAutonomy, commands, onClose, onDone }: RestoreDialogProps): ReactNode {
   const levels = Object.values(agent.perms ?? {})
   const write = levels.filter(level => level === 'write' || level === 'ask').length
   const read = levels.filter(level => level === 'read').length
   const duties = agent.duties?.length ?? 0
+  const effectiveAutonomy = agent.autonomy ?? defaultAutonomy ?? 'auto'
   return (
     <ConfirmDialog danger={false} title={t('restore.title', { name: agent.name })} confirmLabel={t('restore.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
       onConfirm={() => { void commands.restore(agent.id).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('restore.lead')}</p>
       <ul className={css.conseq}>
-        <li>{t('restore.line1', { autonomy: agent.autonomy === 'full' ? t('autonomy.full') : agent.autonomy === 'ask' ? t('autonomy.ask') : t('autonomy.auto'), write, read })}</li>
+        <li>{t('restore.line1', { autonomy: t(`autonomy.${effectiveAutonomy}`), write, read })}</li>
         <li>{t('restore.line2', { duties })}</li>
         <li>{t('restore.line3')}</li>
       </ul>
@@ -272,20 +294,31 @@ export interface QuickDialogProps {
  * @returns the dialog.
  */
 export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, commands, onClose, onDone }: QuickDialogProps): ReactNode {
+  const defaultTeamId = defaultTeam ?? teams.find(item => item.isDefault === true)?.id ?? teams[0]?.id ?? ''
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const [team, setTeam] = useState(defaultTeam ?? teams[0]?.id ?? '')
+  const [team, setTeam] = useState(defaultTeamId)
   const [owner, setOwner] = useState('')
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
+  const effectiveTeam = team !== '' ? team : (teams.find(item => item.isDefault === true)?.id ?? teams[0]?.id ?? '')
+  const teamOptions = teams.length > 0
+    ? teams.map(item => ({ id: item.id, label: item.name }))
+    : [{ id: '', label: t('team.default') }]
   const lower = name.trim().toLowerCase()
-  const taken = kind === 'role' ? roles.some(role => role.team === team && role.name.toLowerCase() === lower) : teams.some(item => item.name.toLowerCase() === lower)
+  const taken = kind === 'role'
+    ? roles.some(role => (effectiveTeam === '' || role.team === effectiveTeam) && role.name.toLowerCase() === lower)
+    : teams.some(item => item.name.toLowerCase() === lower)
   const problem = lower === '' ? t('quick.required') : taken ? t(kind === 'role' ? 'quick.role.dup' : 'quick.team.dup') : undefined
   const submit = (): void => {
-    if (problem !== undefined || (kind === 'role' && team === '')) { setShown(true); return }
+    if (problem !== undefined) { setShown(true); return }
     setBusy(true)
     const run = kind === 'role'
-      ? commands.createRole({ name: name.trim(), team, ...desc.trim() === '' ? {} : { desc: desc.trim() } })
+      ? commands.createRole({
+        name: name.trim(),
+        ...effectiveTeam === '' ? {} : { team: effectiveTeam },
+        ...desc.trim() === '' ? {} : { desc: desc.trim() },
+      })
       : commands.createTeam({ name: name.trim(), ...owner === '' ? {} : { owner } })
     void run.then((outcome) => {
       setBusy(false)
@@ -300,9 +333,17 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
         <BigField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} error={shown ? problem : undefined} onEnter={submit} />
         {kind === 'role' && <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />}
         {kind === 'role' && <SettingRow layout="stacked" label={t('quick.team')} control={
-          <SelectMenu<string> value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: item.name }))} onChange={setTeam} />} />}
+          <SelectMenu<string> value={effectiveTeam} ariaLabel={t('quick.team')} options={teamOptions} onChange={setTeam} />} />}
         {kind === 'team' && <SettingRow layout="stacked" label={t('quick.team.coordinator')} control={
-          <SelectMenu<string> value={owner} searchable ariaLabel={t('quick.team.coordinator')} options={[{ id: '', label: t('newagent.role.none') }, ...people.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={16} /> }))]} onChange={setOwner} />} />}
+          <PersonPicker
+            people={toPickerItems(people)}
+            value={owner === '' ? null : owner}
+            allowUnassigned
+            unassignedLabel={t('newagent.role.none')}
+            ariaLabel={t('quick.team.coordinator')}
+            agentBadgeLabel={t('agent')}
+            onChange={(picked) => { setOwner(picked ?? '') }}
+          />} />}
         <p className={css.note}>{t(`quick.${kind}.note`)}</p>
       </div>
     </Dialog>
@@ -460,13 +501,171 @@ export function TeamsDialog({ t, teams, people, commands, onClose, onDone }: Tea
                 const clean = next.trim()
                 if (clean !== '' && clean !== team.name) void commands.renameTeam(team.id, clean).then((outcome) => { onDone(outcome, t('team.updated', { name: clean })) })
               }} />
-            <SelectMenu<string> quiet value={team.owner ?? ''} searchable ariaLabel={t('quick.team.coordinator')}
-              options={[{ id: '', label: t('none') }, ...people.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={16} /> }))]}
-              onChange={(owner) => { void commands.setTeamOwner(team.id, owner === '' ? null : owner).then((outcome) => { onDone(outcome, t('team.updated', { name: team.name })) }) }} />
+            <PersonPicker
+              people={toPickerItems(people)}
+              value={team.owner ?? null}
+              allowUnassigned
+              unassignedLabel={t('none')}
+              ariaLabel={t('quick.team.coordinator')}
+              agentBadgeLabel={t('agent')}
+              size="sm"
+              onChange={(owner) => { void commands.setTeamOwner(team.id, owner).then((outcome) => { onDone(outcome, t('team.updated', { name: team.name })) }) }}
+            />
             <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('manage.teams.delete')}
               onClick={() => { void commands.deleteTeam(team.id).then((outcome) => { onDone(outcome, t('team.deleted', { name: team.name })) }) }} />
           </div>
         ))}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Props of {@link TeamEditDialog}. */
+export interface TeamEditDialogProps {
+  readonly t: PeopleT
+  readonly team: TeamEntity
+  readonly teams: readonly TeamEntity[]
+  readonly roles: readonly RoleEntity[]
+  readonly people: readonly PersonEntity[]
+  readonly commands: OrgController
+  readonly onClose: () => void
+  readonly onDone: (outcome: Outcome, text: string) => void
+}
+
+/**
+ * Edit a team's name and coordinator, or archive/delete it (merging roles into another team when needed).
+ * @param props - copy, target team, sibling teams, roles, active people, commands, and callbacks.
+ * @returns the dialog.
+ */
+export function TeamEditDialog({ t, team, teams, roles, people, commands, onClose, onDone }: TeamEditDialogProps): ReactNode {
+  const [name, setName] = useState(team.name)
+  const [owner, setOwner] = useState<string | null>(team.owner ?? null)
+  const [shown, setShown] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const otherTeams = teams.filter(item => item.id !== team.id)
+  const teamRoles = roles.filter(role => role.team === team.id)
+  const [mergeInto, setMergeInto] = useState<string>(otherTeams.find(item => item.isDefault === true)?.id ?? otherTeams[0]?.id ?? '')
+  const lower = name.trim().toLowerCase()
+  const taken = teams.some(item => item.id !== team.id && item.name.toLowerCase() === lower)
+  const problem = lower === '' ? t('quick.required') : taken ? t('quick.team.dup') : undefined
+
+  const submit = (): void => {
+    if (problem !== undefined) { setShown(true); return }
+    const trimmed = name.trim()
+    const renamed = trimmed !== team.name
+    const ownerChanged = owner !== (team.owner ?? null)
+    if (!renamed && !ownerChanged) { onClose(); return }
+    setBusy(true)
+    void (async () => {
+      let lastOutcome: Outcome | undefined
+      if (renamed) {
+        const res = await commands.renameTeam(team.id, trimmed)
+        if (!res.ok) {
+          setBusy(false)
+          onDone(res, t('team.updated', { name: trimmed }))
+          return
+        }
+        lastOutcome = res
+      }
+      if (ownerChanged) {
+        const res = await commands.setTeamOwner(team.id, owner)
+        if (!res.ok) {
+          setBusy(false)
+          onDone(res, t('team.updated', { name: trimmed }))
+          return
+        }
+        lastOutcome = res
+      }
+      setBusy(false)
+      if (lastOutcome !== undefined) onDone(lastOutcome, t('team.updated', { name: trimmed }))
+      onClose()
+    })()
+  }
+
+  const removeTeam = (): void => {
+    setBusy(true)
+    const targetMerge = teamRoles.length > 0 && mergeInto !== '' ? mergeInto : undefined
+    void commands.deleteTeam(team.id, targetMerge).then((outcome) => {
+      setBusy(false)
+      onDone(outcome, t('team.deleted', { name: team.name }))
+      if (outcome.ok) onClose()
+      else setConfirmDelete(false)
+    })
+  }
+
+  const deleteBlocked = teamRoles.length > 0 && otherTeams.length === 0
+  if (confirmDelete) {
+    return (
+      <ConfirmDialog
+        danger
+        title={t('teams.delete.title', { name: team.name })}
+        confirmLabel={t('teams.delete')}
+        cancelLabel={t('cancel')}
+        closeLabel={t('close')}
+        onClose={() => { setConfirmDelete(false) }}
+        onConfirm={() => { if (!deleteBlocked) removeTeam() }}
+      >
+        <p>{t('teams.delete.body')}</p>
+        {teamRoles.length > 0 && otherTeams.length > 0 && (
+          <SettingRow
+            layout="stacked"
+            label={t('teams.delete.merge', { count: teamRoles.length })}
+            control={(
+              <SelectMenu<string>
+                value={mergeInto}
+                ariaLabel={t('teams.delete.merge', { count: teamRoles.length })}
+                options={otherTeams.map(item => ({ id: item.id, label: item.name }))}
+                onChange={setMergeInto}
+              />
+            )}
+          />
+        )}
+        {deleteBlocked && (
+          <p className={css.err} role="alert">{t('teams.delete.hasRolesBlocked', { count: teamRoles.length })}</p>
+        )}
+      </ConfirmDialog>
+    )
+  }
+
+  return (
+    <Dialog
+      title={t('teams.edit')}
+      size="md"
+      closeLabel={t('close')}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={(
+        <>
+          <Button v="ghost" onClick={() => { setConfirmDelete(true) }} disabled={busy || deleteBlocked}>
+            {t('teams.delete')}
+          </Button>
+          <span className={css.grow} />
+          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button v="primary" kbd="⌘↵" aria-label={t('teams.save')} disabled={busy} onClick={submit}>{t('teams.save')}</Button>
+        </>
+      )}
+    >
+      <div className={css.form}>
+        <TextField label={t('quick.team.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
+        <SettingRow
+          layout="stacked"
+          label={t('quick.team.coordinator')}
+          control={(
+            <PersonPicker
+              people={toPickerItems(people)}
+              value={owner}
+              allowUnassigned
+              unassignedLabel={t('none')}
+              ariaLabel={t('quick.team.coordinator')}
+              agentBadgeLabel={t('agent')}
+              onChange={setOwner}
+            />
+          )}
+        />
+        {deleteBlocked && (
+          <p className={css.note}>{t('teams.delete.hasRolesBlocked', { count: teamRoles.length })}</p>
+        )}
       </div>
     </Dialog>
   )

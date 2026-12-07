@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { appearancePresentation, DEFAULT_APPEARANCE, normalizeAppearance } from '../src/member-appearance.ts'
 import { memberPreferencesDomain } from '@moonweaveai/orsus-member-preferences'
@@ -49,10 +51,18 @@ describe('appearancePresentation', () => {
   it('maps shape, typography, and motion to tokens', () => {
     const prefs = normalizeAppearance({ shape: 'sharp', motion: 'system', typography: { uiFont: 'serif', codeFont: ' Fira Code ', baseSize: 17, lineSpacing: 'compact' } })
     const { tokens, attributes } = appearancePresentation(prefs, true)
-    expect(tokens).toMatchObject({ '--dsw-radius-8': '4px', '--dsh-content-font-size': '17px', '--dsw-leading-14': '20px', '--dsw-dur-move': '1ms', '--dsw-press-scale': '1', '--dsh-font-family-code': ' Fira Code '.trim() })
+    expect(tokens).toMatchObject({ '--dsw-radius-8': '4px', '--dsh-content-font-size': '17px', '--dsh-font-scale': '1.2143', '--dsw-leading-14': '20px', '--dsw-dur-move': '1ms', '--dsw-press-scale': '1', '--dsh-font-family-code': ' Fira Code '.trim() })
     expect(tokens['--dsh-font-family-text']).toContain('serif')
     expect(attributes['data-reduce-motion']).toBe('true')
     expect(appearancePresentation(normalizeAppearance({ shape: 'round', motion: 'off' }), true).tokens['--dsw-radius-12']).toBe('18px')
     expect(appearancePresentation(normalizeAppearance({ typography: { uiFont: 'system' } }), false).tokens['--dsh-font-family-text']).toContain('system-ui')
+  })
+
+  it('wires --dsh-font-scale type derivation and compact message display tokens in base.css', () => {
+    const baseCss = readFileSync(fileURLToPath(new URL('../src/styles/base.css', import.meta.url)), 'utf8')
+    expect(baseCss).toContain('--dsh-font-scale: 1;')
+    expect(baseCss).toContain('--dsw-font-size-14: calc(14px * var(--dsh-font-scale, 1));')
+    expect(baseCss).toContain('font-size: var(--dsw-font-size-14);')
+    expect(baseCss).toContain("body[data-message-display='compact']")
   })
 })

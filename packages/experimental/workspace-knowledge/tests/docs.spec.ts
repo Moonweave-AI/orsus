@@ -37,7 +37,7 @@ describe('doc projection', () => {
     const db = ok<{ id: string }>(await domain.act('createDoc', { title: 'Tracker', kind: 'db' }, human(owner)))
     const docs = listDocs(host)
     expect(docs.map(doc => [doc.title, doc.kind, doc.parent])).toEqual(expect.arrayContaining([
-      ['Handbook', 'folder', null], ['Welcome', 'page', folder.value.id], ['Tracker', 'db', null],
+      ['Handbook', 'page', null], ['Welcome', 'page', folder.value.id], ['Tracker', 'db', null],
     ]))
     expect(docs.find(doc => doc.id === db.value.id)).toMatchObject({ fav: false, order: expect.any(Number), shares: [], mentions: { tasks: [], files: [], docs: [] } })
     const full = domain.get('doc', EntityId(page.value.id), human(owner))

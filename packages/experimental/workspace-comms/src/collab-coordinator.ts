@@ -29,6 +29,7 @@ import { extractAssistantText } from './chat-reply-bridge.ts'
 import { bumpPatch, nameOf, plain, refuse, spacesOf, type CommsContext } from './core.ts'
 import { planDynamicWorkSlices } from './dynamic-planner.ts'
 import { GROUP_KIND } from './groups.ts'
+import type { SwarmTimelineQuery, SwarmTimelineResult } from './swarm-history.ts'
 import { filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
 
 const MAX_STEP_SUMMARY_CHARS = 1800
@@ -96,6 +97,12 @@ export interface CollabCoordinatorHandle extends CollabCoordinatorService {
    * @returns true when an active wave was stopped.
    */
   abortThreadWave(threadId: string, reason?: string): boolean
+  /**
+   * Query the durable Swarm timeline for one Space when `swarmHistory` is mounted.
+   * @param query - time-window and pagination options.
+   * @returns historical bounds, downsampled activity buckets, and paginated records, or undefined when unavailable.
+   */
+  querySwarmTimeline?(query: SwarmTimelineQuery): SwarmTimelineResult
   /** Remove every event subscription, workspace action, and tracked state. */
   dispose(): void
 }
@@ -790,6 +797,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
       threadActiveWave.delete(wave.threadId)
     }
     const snap = snapshotOf(wave)
+    c.swarmHistory?.recordCollabWave(snap)
     for (const listener of listeners) {
       try {
         listener(snap)
@@ -805,10 +813,15 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     if (!isTerminalWaveStatus(record.status)) {
       threadActiveWave.set(record.threadId, record.waveId)
     }
-    if (waves.size > MAX_STORED_WAVES) {
-      const oldestKey = waves.keys().next().value
-      if (oldestKey !== undefined && oldestKey !== record.waveId) {
-        waves.delete(oldestKey)
+    // Never delete completed waves from durable history; only bound the live in-memory map
+    // once durable `swarmHistory` owns historical retention.
+    if (c.swarmHistory !== undefined && waves.size > MAX_STORED_WAVES) {
+      for (const [candidateId, candidate] of waves.entries()) {
+        if (candidateId === record.waveId) continue
+        if (isTerminalWaveStatus(candidate.status)) {
+          waves.delete(candidateId)
+          if (waves.size <= MAX_STORED_WAVES) break
+        }
       }
     }
   }
@@ -1509,6 +1522,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
   const inbox = ctx.get('humanInbox') ?? c.inbox
   stops.push(inbox.onChange(onInboxChange))
 
+  const { swarmHistory } = c
   const handle: CollabCoordinatorHandle = {
     planWave,
     dispatch,
@@ -1530,11 +1544,27 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
       return latest === undefined ? undefined : snapshotOf(latest)
     },
     listWaves(spaceId?: string): readonly CollabWaveSnapshot[] {
-      return [...waves.values()]
-        .filter(wave => spaceId === undefined || wave.spaceId === spaceId)
+      const merged = new Map<string, CollabWaveSnapshot>()
+      if (c.swarmHistory !== undefined) {
+        for (const persisted of c.swarmHistory.listCollabWaves(spaceId)) {
+          merged.set(persisted.waveId, persisted)
+        }
+      }
+      for (const wave of waves.values()) {
+        if (spaceId === undefined || wave.spaceId === spaceId) {
+          merged.set(wave.waveId, snapshotOf(wave))
+        }
+      }
+      return [...merged.values()]
         .sort((left, right) => right.createdAt - left.createdAt || right.updatedAt - left.updatedAt)
-        .map(snapshotOf)
     },
+    ...(swarmHistory === undefined
+      ? {}
+      : {
+        querySwarmTimeline(query: SwarmTimelineQuery): SwarmTimelineResult {
+          return swarmHistory.querySwarmTimeline(query)
+        },
+      }),
     onWaveChange(listener: CollabWaveListener): () => void {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

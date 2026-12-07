@@ -18,6 +18,12 @@ export interface ProjectEntity extends EntityBase {
   readonly due: number
   readonly hue: string
   readonly status: 'active' | 'archived' | 'trashed'
+  readonly description?: string
+  readonly goalId?: string | null
+  readonly goal?: string
+  readonly kr?: string
+  readonly taskCount?: number
+  readonly doneTaskCount?: number
 }
 
 /** One task. */
@@ -42,8 +48,11 @@ export interface TaskEntity extends EntityBase {
   readonly trashed?: boolean
   readonly archived?: boolean
   readonly by?: string
+  readonly lastBy?: string
   readonly canceledReason?: string
   readonly sessionId?: string
+  readonly originChannelId?: string
+  readonly originMessageId?: string
 }
 
 /** One saved view of the task list. */

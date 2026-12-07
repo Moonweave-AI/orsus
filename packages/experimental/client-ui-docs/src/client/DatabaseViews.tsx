@@ -1,25 +1,29 @@
 /**
  * Specialized database views used by {@link DatabaseSurface}: List, Feed, Dashboard, Timeline (Gantt),
- * pure-SVG interactive Charts (Bar, Line, Donut), and live Form submission view.
+ * pure-SVG interactive Charts (Bar, Line, Donut, Pie with persisted `chartConfig` & aggregations),
+ * and live Form submission view using canonical `PersonPicker` / `PersonAvatar` and `EntityRichText`.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DatabaseViews
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import { personOf } from './people.ts'
 import { docIcon } from './tree.ts'
 import type {
-  DbCellValue, DbPropertyEntity, DbRowEntity, DbRowRisk, DbRowStatus, Person,
+  DbCellValue, DbChartAggregation, DbChartConfigEntity, DbChartType, DbPropertyEntity, DbRowEntity,
+  DbRowRisk, DbRowStatus, Person,
 } from './types.ts'
 import css from './Docs.module.css'
 
-const { AgentAvatar, Avatar, Badge, Button } = lab
+const { Badge, Button, PersonAvatar, PersonPicker } = lab
 
 const CHART_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#ef4444', '#06b6d4', '#84cc16'] as const
 const STATUS_ORDER: readonly DbRowStatus[] = ['todo', 'progress', 'review', 'blocked', 'done']
 const RISK_ORDER: readonly DbRowRisk[] = ['low', 'medium', 'high']
+const CHART_TYPES: readonly DbChartType[] = ['bar', 'line', 'donut', 'pie']
+const CHART_AGGREGATIONS: readonly DbChartAggregation[] = ['count', 'sum', 'avg', 'min', 'max']
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 function parseIsoDay(iso: string): Date | null {
@@ -35,9 +39,7 @@ function formatDayShort(iso: string, lang: string): string {
 }
 
 function renderAvatar(person: Person, size: number): ReactNode {
-  return person.kind === 'agent'
-    ? <AgentAvatar agentId={person.id} name={person.name} size={size} presence={false} />
-    : <Avatar kind="human" name={person.name} size={size} />
+  return <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} online={person.online} size={size} />
 }
 
 /** Shared props for specialized database views. */
@@ -68,7 +70,7 @@ export function ListDbView(props: DbViewSharedProps): ReactNode {
         return (
           <div key={row.id} role="listitem" className={css.dbListRow} onClick={() => { onSelectRow(row.id) }}>
             <span className={css.dbListIcon}>{row.icon ? docIcon({ kind: 'page', icon: row.icon }, 15) : <FileText size={14} />}</span>
-            <span className={`${css.name} ${css.grow} ${css.trunc}`}>{row.title}</span>
+            <span className={`${css.name} ${css.grow} ${css.trunc}`}><EntityRichText text={row.title} size="sm" /></span>
             <div className={css.dbListMeta}>
               {row.area.slice(0, 2).map(tag => <Badge key={tag}>{tag}</Badge>)}
               {renderStatusBadge(row.status)}
@@ -93,7 +95,7 @@ export function ListDbView(props: DbViewSharedProps): ReactNode {
 }
 
 /**
- * Editorial Feed / Activity view showing author avatar, date, title, property tags, and content snippet.
+ * Editorial Feed / Activity view showing author avatar, date, title, property tags, and `EntityRichText` snippet.
  * @param props - view data and row handlers.
  * @returns the feed view element.
  */
@@ -115,8 +117,8 @@ export function FeedDbView(props: DbViewSharedProps): ReactNode {
               {renderStatusBadge(row.status)}
               <Button v="ghost" size="xs" onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}>{t('db.open')}</Button>
             </div>
-            <h3 className={css.dbFeedTitle}>{row.title}</h3>
-            {row.note && <p className={css.dbFeedNote}>{row.note}</p>}
+            <h3 className={css.dbFeedTitle}><EntityRichText text={row.title} size="sm" /></h3>
+            {row.note && <p className={css.dbFeedNote}><EntityRichText text={row.note} size="sm" /></p>}
             <div className={css.dbFeedTags}>
               <Badge>{t(`db.risk.${row.risk}`)}</Badge>
               {row.area.map(tag => <Badge key={tag}>{tag}</Badge>)}
@@ -281,46 +283,112 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
 
 /** Props of {@link ChartDbView}. */
 export interface ChartDbViewProps extends DbViewSharedProps {
-  readonly kind: 'chart_bar' | 'chart_line' | 'chart_donut'
+  readonly kind: 'chart' | 'chart_bar' | 'chart_line' | 'chart_donut' | 'chart_pie'
+  /** Optional persisted per-view chart settings (`chartConfig`). */
+  readonly chartConfig?: DbChartConfigEntity
+  /** Persists updated chart settings back onto the active database view. */
+  readonly onChartConfigChange?: (next: DbChartConfigEntity) => void
+}
+
+function defaultChartType(kind: ChartDbViewProps['kind']): DbChartType {
+  switch (kind) {
+    case 'chart_line': return 'line'
+    case 'chart_donut': return 'donut'
+    case 'chart_pie': return 'pie'
+    case 'chart':
+    case 'chart_bar': return 'bar'
+  }
+}
+
+function polarPoint(cx: number, cy: number, r: number, angleDeg: number): { readonly x: number; readonly y: number } {
+  const rad = ((angleDeg - 90) * Math.PI) / 180
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
+}
+
+function pieSlicePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number): string {
+  const delta = Math.min(359.99, Math.max(0.01, endAngle - startAngle))
+  const start = polarPoint(cx, cy, r, startAngle)
+  const end = polarPoint(cx, cy, r, startAngle + delta)
+  const largeArc = delta > 180 ? 1 : 0
+  return ['M', cx, cy, 'L', start.x, start.y, 'A', r, r, 0, largeArc, 1, end.x, end.y, 'Z'].join(' ')
 }
 
 /**
- * Pure-SVG interactive chart view supporting Horizontal Bar (`chart_bar`), Line (`chart_line`),
- * and Donut (`chart_donut`) charts grouped by any property with hover tooltips and legend.
- * @param props - chart kind, rows, schema, people, and translator.
+ * Pure-SVG interactive chart view supporting Bar, Line, Donut, and Pie charts with persisted `chartConfig`
+ * (type, xProperty/groupProperty, yProperty, aggregation, showLegend, showValues), hover tooltips, and legend.
+ * @param props - chart kind, rows, schema, people, persisted chartConfig, and change handler.
  * @returns responsive SVG chart card.
  */
 export function ChartDbView(props: ChartDbViewProps): ReactNode {
-  const { t, kind, rows, schema, people } = props
+  const { t, kind, rows, schema, people, chartConfig, onChartConfigChange } = props
   const groupableCols = useMemo(() => [
     { id: 'status', label: t('db.col.status') },
     { id: 'risk', label: t('db.col.risk') },
     { id: 'owner', label: t('db.col.owner') },
-    ...schema.filter(c => (c.type === 'select' || c.type === 'status') && c.id !== 'status' && c.id !== 'risk').map(c => ({ id: c.id, label: c.name })),
+    ...schema
+      .filter(c => (c.type === 'select' || c.type === 'status' || c.type === 'person') && c.id !== 'status' && c.id !== 'risk' && c.id !== 'owner')
+      .map(c => ({ id: c.id, label: c.name })),
   ], [schema, t])
+  const numericCols = useMemo(() => schema.filter(c => c.type === 'number'), [schema])
 
-  const [groupBy, setGroupBy] = useState<string>('status')
+  const [localConfig, setLocalConfig] = useState<DbChartConfigEntity>(() => chartConfig ?? {})
+  const effectiveConfig: DbChartConfigEntity = chartConfig ?? localConfig
+  const chartType: DbChartType = effectiveConfig.type ?? defaultChartType(kind)
+  const xProperty = effectiveConfig.xProperty ?? effectiveConfig.groupProperty ?? 'status'
+  const yProperty = effectiveConfig.yProperty ?? numericCols[0]?.id
+  const aggregation: DbChartAggregation = effectiveConfig.aggregation ?? 'count'
+  const showLegend = effectiveConfig.showLegend !== false
+  const showValues = effectiveConfig.showValues !== false
+
   const [hovered, setHovered] = useState<string | null>(null)
 
+  const patchConfig = (patch: Partial<DbChartConfigEntity>): void => {
+    const next: DbChartConfigEntity = {
+      type: chartType,
+      xProperty,
+      ...(yProperty === undefined ? {} : { yProperty }),
+      aggregation,
+      showLegend,
+      showValues,
+      ...effectiveConfig,
+      ...patch,
+    }
+    setLocalConfig(next)
+    onChartConfigChange?.(next)
+  }
+
   const series = useMemo(() => {
-    const counts = new Map<string, number>()
+    const buckets = new Map<string, number[]>()
     for (const row of rows) {
       let key: string
-      if (groupBy === 'status') key = t(`db.status.${row.status}`)
-      else if (groupBy === 'risk') key = t(`db.risk.${row.risk}`)
-      else if (groupBy === 'owner') key = row.owner ? personOf(people, row.owner).name : t('prop.empty')
+      if (xProperty === 'status') key = t(`db.status.${row.status}`)
+      else if (xProperty === 'risk') key = t(`db.risk.${row.risk}`)
+      else if (xProperty === 'owner') key = row.owner ? personOf(people, row.owner).name : t('prop.empty')
       else {
-        const raw = row.values?.[groupBy]
+        const raw = row.values?.[xProperty]
         key = typeof raw === 'string' && raw.trim() !== '' ? raw : t('prop.empty')
       }
-      counts.set(key, (counts.get(key) ?? 0) + 1)
+      const list = buckets.get(key) ?? []
+      const numVal = yProperty !== undefined && typeof row.values?.[yProperty] === 'number'
+        ? (row.values[yProperty] as number)
+        : 1
+      list.push(numVal)
+      buckets.set(key, list)
     }
-    return [...counts.entries()].map(([label, value], idx) => ({
-      label,
-      value,
-      color: CHART_PALETTE[idx % CHART_PALETTE.length] ?? '#3b82f6',
-    }))
-  }, [rows, groupBy, people, t])
+    return [...buckets.entries()].map(([label, vals], idx) => {
+      let value: number
+      if (aggregation === 'count' || yProperty === undefined) value = vals.length
+      else if (aggregation === 'sum') value = vals.reduce((a, b) => a + b, 0)
+      else if (aggregation === 'avg') value = Math.round((vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length)) * 100) / 100
+      else if (aggregation === 'min') value = Math.min(...vals)
+      else value = Math.max(...vals)
+      return {
+        label,
+        value,
+        color: CHART_PALETTE[idx % CHART_PALETTE.length] ?? '#3b82f6',
+      }
+    })
+  }, [rows, xProperty, yProperty, aggregation, people, t])
 
   const maxVal = Math.max(1, ...series.map(s => s.value))
   const totalVal = series.reduce((acc, s) => acc + s.value, 0)
@@ -329,15 +397,42 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
   return (
     <div className={css.dbChartWrap}>
       <div className={css.dbChartHead}>
+        <span className={css.caption}>{t('db.chart.type')}</span>
+        <select
+          className={css.dbChartSelect}
+          aria-label={t('db.chart.type')}
+          value={chartType}
+          onChange={(e) => { patchConfig({ type: e.target.value as DbChartType }) }}
+        >
+          {CHART_TYPES.map(ct => <option key={ct} value={ct}>{t(`db.chart.type.${ct}`)}</option>)}
+        </select>
         <span className={css.caption}>{t('db.chart.groupBy')}</span>
         <select
           className={css.dbChartSelect}
           aria-label={t('db.chart.groupBy')}
-          value={groupBy}
-          onChange={(e) => { setGroupBy(e.target.value) }}
+          value={xProperty}
+          onChange={(e) => { patchConfig({ xProperty: e.target.value, groupProperty: e.target.value }) }}
         >
           {groupableCols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
+        <select
+          className={css.dbChartSelect}
+          aria-label={t('db.chart.aggregation')}
+          value={aggregation}
+          onChange={(e) => { patchConfig({ aggregation: e.target.value as DbChartAggregation }) }}
+        >
+          {CHART_AGGREGATIONS.map(agg => <option key={agg} value={agg}>{t(`db.chart.agg.${agg}`)}</option>)}
+        </select>
+        {aggregation !== 'count' && numericCols.length > 0 && (
+          <select
+            className={css.dbChartSelect}
+            aria-label={t('db.chart.yAxis')}
+            value={yProperty ?? ''}
+            onChange={(e) => { if (e.target.value !== '') patchConfig({ yProperty: e.target.value }) }}
+          >
+            {numericCols.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        )}
         <span className={css.grow} />
         {hoveredItem !== null && (
           <span className={css.dbChartTip} role="status">
@@ -346,7 +441,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
         )}
       </div>
 
-      {kind === 'chart_bar' && (
+      {chartType === 'bar' && (
         <svg viewBox={`0 0 560 ${Math.max(120, series.length * 40 + 24)}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_bar')}>
           {series.map((item, idx) => {
             const y = 14 + idx * 40
@@ -357,14 +452,14 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
                 <text x={118} y={y + 18} textAnchor="end" fill="var(--dsw-text-2)" fontSize="12">{item.label.slice(0, 14)}</text>
                 <rect x={130} y={y + 3} width={360} height={22} rx={6} fill="var(--dsw-bg-raised)" />
                 <rect x={130} y={y + 3} width={barW} height={22} rx={6} fill={item.color} opacity={hovered && !active ? 0.45 : 0.92} />
-                <text x={138 + barW} y={y + 18} fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{item.value}</text>
+                {showValues && <text x={138 + barW} y={y + 18} fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{item.value}</text>}
               </g>
             )
           })}
         </svg>
       )}
 
-      {kind === 'chart_line' && (() => {
+      {chartType === 'line' && (() => {
         const w = 560
         const h = 210
         const padL = 44
@@ -400,7 +495,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
             {pts.map(p => (
               <g key={p.label} onMouseEnter={() => { setHovered(p.label) }} onMouseLeave={() => { setHovered(null) }}>
                 <circle cx={p.x} cy={p.y} r={hovered === p.label ? 6 : 4.5} fill={p.color} stroke="var(--dsw-bg-canvas)" strokeWidth="2" />
-                <text x={p.x} y={p.y - 10} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="11" fontWeight="600">{p.value}</text>
+                {showValues && <text x={p.x} y={p.y - 10} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="11" fontWeight="600">{p.value}</text>}
                 <text x={p.x} y={h - 10} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">{p.label.slice(0, 10)}</text>
               </g>
             ))}
@@ -408,55 +503,84 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
         )
       })()}
 
-      {kind === 'chart_donut' && (() => {
+      {(chartType === 'donut' || chartType === 'pie') && (() => {
         const radius = 64
         const circ = 2 * Math.PI * radius
         let acc = 0
+        let angleAcc = 0
         return (
           <div className={css.dbDonutLayout}>
-            <svg viewBox="0 0 180 180" className={css.dbDonutSvg} role="img" aria-label={t('db.chart_donut')}>
-              <circle cx="90" cy="90" r={radius} fill="none" stroke="var(--dsw-bg-raised)" strokeWidth="22" />
-              {series.map((item) => {
-                const frac = totalVal > 0 ? item.value / totalVal : 0
-                const dash = frac * circ
-                const offset = -acc * circ
-                acc += frac
-                const active = hovered === item.label
-                return (
-                  <circle
+            <svg viewBox="0 0 180 180" className={css.dbDonutSvg} role="img" aria-label={t(chartType === 'pie' ? 'db.chart_pie' : 'db.chart_donut')}>
+              {chartType === 'donut' ? (
+                <>
+                  <circle cx="90" cy="90" r={radius} fill="none" stroke="var(--dsw-bg-raised)" strokeWidth="22" />
+                  {series.map((item) => {
+                    const frac = totalVal > 0 ? item.value / totalVal : 0
+                    const dash = frac * circ
+                    const offset = -acc * circ
+                    acc += frac
+                    const active = hovered === item.label
+                    return (
+                      <circle
+                        key={item.label}
+                        cx="90"
+                        cy="90"
+                        r={radius}
+                        fill="none"
+                        stroke={item.color}
+                        strokeWidth={active ? 26 : 22}
+                        strokeDasharray={`${dash} ${circ - dash}`}
+                        strokeDashoffset={offset}
+                        transform="rotate(-90 90 90)"
+                        opacity={hovered && !active ? 0.45 : 1}
+                        onMouseEnter={() => { setHovered(item.label) }}
+                        onMouseLeave={() => { setHovered(null) }}
+                      />
+                    )
+                  })}
+                  <text x="90" y="87" textAnchor="middle" fill="var(--dsw-text-1)" fontSize="22" fontWeight="700">{totalVal}</text>
+                  <text x="90" y="105" textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">{t('db.dash.total')}</text>
+                </>
+              ) : (
+                series.map((item) => {
+                  const frac = totalVal > 0 ? item.value / totalVal : 0
+                  const startAngle = angleAcc * 360
+                  const endAngle = (angleAcc + frac) * 360
+                  angleAcc += frac
+                  const active = hovered === item.label
+                  return (
+                    <path
+                      key={item.label}
+                      d={pieSlicePath(90, 90, active ? 78 : 74, startAngle, endAngle)}
+                      fill={item.color}
+                      stroke="var(--dsw-bg-canvas)"
+                      strokeWidth="1.5"
+                      opacity={hovered && !active ? 0.45 : 1}
+                      onMouseEnter={() => { setHovered(item.label) }}
+                      onMouseLeave={() => { setHovered(null) }}
+                    />
+                  )
+                })
+              )}
+            </svg>
+            {showLegend && (
+              <div className={css.dbChartLegend}>
+                {series.map(item => (
+                  <div
                     key={item.label}
-                    cx="90"
-                    cy="90"
-                    r={radius}
-                    fill="none"
-                    stroke={item.color}
-                    strokeWidth={active ? 26 : 22}
-                    strokeDasharray={`${dash} ${circ - dash}`}
-                    strokeDashoffset={offset}
-                    transform="rotate(-90 90 90)"
-                    opacity={hovered && !active ? 0.45 : 1}
+                    className={css.dbLegendRow}
                     onMouseEnter={() => { setHovered(item.label) }}
                     onMouseLeave={() => { setHovered(null) }}
-                  />
-                )
-              })}
-              <text x="90" y="87" textAnchor="middle" fill="var(--dsw-text-1)" fontSize="22" fontWeight="700">{totalVal}</text>
-              <text x="90" y="105" textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">{t('db.dash.total')}</text>
-            </svg>
-            <div className={css.dbChartLegend}>
-              {series.map(item => (
-                <div
-                  key={item.label}
-                  className={css.dbLegendRow}
-                  onMouseEnter={() => { setHovered(item.label) }}
-                  onMouseLeave={() => { setHovered(null) }}
-                >
-                  <span className={css.dbLegendDot} style={{ background: item.color }} />
-                  <span className={css.grow}>{item.label}</span>
-                  <span className={css.caption}>{`${item.value} (${totalVal > 0 ? Math.round((item.value / totalVal) * 100) : 0}%)`}</span>
-                </div>
-              ))}
-            </div>
+                  >
+                    <span className={css.dbLegendDot} style={{ background: item.color }} />
+                    <span className={css.grow}>{item.label}</span>
+                    {showValues && (
+                      <span className={css.caption}>{`${item.value} (${totalVal > 0 ? Math.round((item.value / totalVal) * 100) : 0}%)`}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )
       })()}
@@ -482,7 +606,8 @@ export interface FormDbViewProps {
 }
 
 /**
- * Live Notion-style Form view auto-generated from the database schema; submitting appends a real row.
+ * Live Notion-style Form view auto-generated from the database schema; uses canonical {@link PersonPicker}
+ * and submitting appends a real row.
  * @param props - database title, schema, people, and submit handler.
  * @returns form view element.
  */
@@ -499,6 +624,13 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
   const [submitting, setSubmitting] = useState(false)
 
   const customCols = schema.filter(c => !['name', 'status', 'owner', 'date', 'area', 'risk'].includes(c.id))
+  const pickerPeople: readonly lab.PersonPickerItem[] = people.map(p => ({
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    ...(p.avatar === undefined ? {} : { avatar: p.avatar }),
+    ...(p.online === undefined ? {} : { online: p.online }),
+  }))
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -559,13 +691,19 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
             {RISK_ORDER.map(r => <option key={r} value={r}>{t(`db.risk.${r}`)}</option>)}
           </select>
         </label>
-        <label className={css.dbFormField}>
+        <div className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.owner')}</span>
-          <select className={css.dbFormInput} value={owner} onChange={(e) => { setOwner(e.target.value) }}>
-            <option value="">{t('prop.empty')}</option>
-            {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
+          <PersonPicker
+            people={pickerPeople}
+            value={owner || null}
+            allowUnassigned
+            unassignedLabel={t('prop.empty')}
+            ariaLabel={t('db.col.owner')}
+            agentBadgeLabel={t('person.agent')}
+            matchWidth
+            onChange={(next) => { setOwner(next ?? '') }}
+          />
+        </div>
         <label className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.date')}</span>
           <input type="date" className={css.dbFormInput} value={date} onChange={(e) => { setDate(e.target.value) }} />

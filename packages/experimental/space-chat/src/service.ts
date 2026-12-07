@@ -1228,15 +1228,28 @@ export class SpaceChat implements SpaceChatService {
     title: string | undefined,
   ): Promise<ConvertToTaskResult> {
     const existing = message.refs.find(ref => ref.kind === 'task')
-    if (existing !== undefined) return { task: { id: existing.id }, message, backlink: 'existing' }
+    if (existing !== undefined) {
+      return {
+        task: { id: existing.id, originChannelId: message.channelId, originMessageId: message.id },
+        message,
+        backlink: 'existing',
+      }
+    }
     const heading = title === undefined || title.trim().length === 0 ? taskTitle(message.content) : title.trim()
-    const task = await store.createTask({
+    const created = await store.createTask({
       title: heading,
       body: `${message.content}\n\nchat_message:${message.id}`,
       spaceId,
       actor,
+      originChannelId: message.channelId,
+      originMessageId: message.id,
       ...(message.author.kind === 'agent' ? { assignee: message.author } : {}),
     })
+    const task = {
+      ...created,
+      originChannelId: created.originChannelId ?? message.channelId,
+      originMessageId: created.originMessageId ?? message.id,
+    }
     const next: ChatMessage = {
       ...message,
       refs: [...message.refs, { kind: 'task', id: task.id }],

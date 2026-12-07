@@ -19,6 +19,10 @@ import type { KnowledgeLimits, KnowledgePorts, KnowledgeResidentPort } from './p
 import { workspaceKnowledgeSpec } from './schema.ts'
 
 export * from './schema.ts'
+export {
+  DOC_ASSET_KIND, SYNCED_BLOCK_KIND, isPublicIpAddress, registerDocBlocks, unfurlWebUrl,
+  type UnfurlDnsLookup, type UnfurlOptions, type UnfurlResult,
+} from './blocks.ts'
 export { DOC_KIND, docRev, fileReferencesOf, isDoc, isResidentPersonaPage, registerDocs, taskReferencesOf } from './docs.ts'
 export { DEFAULT_DB_SCHEMA, DEFAULT_DB_VIEWS, readDocDb, reconcileSpaceDatabasesFromLedger, registerDb, type DocDbPayload } from './db.ts'
 export { ATTACHMENT_KIND, COMMENT_KIND, commentRev, registerComments, resolveAnchors } from './comments.ts'

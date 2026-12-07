@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { IconGoalOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
-import { ActivityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { ActivityId, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { PANEL_ID, inject, personName, registerGoals as apply } from '../src/goals/mount.ts'
 import { en } from '../src/goals/locales.ts'
@@ -353,5 +353,83 @@ describe('Goals browser plugin', () => {
 
     await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
     expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
+  })
+
+  it('excludes canceled, cancelled, archived, and trashed tasks from project counts, preserves agent avatars, forwards force delete, and routes openProject with projectId', async () => {
+    const linkedGoal = {
+      id: 'g-counts', rev: 1, title: 'Accurate counts', owner: 'atlas', people: ['atlas'],
+      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active',
+      projects: ['proj-1'], krs: [], checkins: [],
+    }
+    const { runtime, fake } = await setup(true, {
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [linkedGoal], byId: new Map([['g-counts', linkedGoal]]) },
+        person: {
+          status: 'ready', refreshing: false,
+          items: [{ id: 'atlas', name: 'Atlas', kind: 'agent', avatar: 'crown:coral', status: 'active' }],
+          byId: new Map(),
+        },
+        project: {
+          status: 'ready', refreshing: false,
+          items: [{ id: 'proj-1', name: 'Core Launch', status: 'active', lead: 'atlas' }],
+          byId: new Map(),
+        },
+        task: {
+          status: 'ready', refreshing: false,
+          items: [
+            { id: 't1', project: 'proj-1', status: 'done' },
+            { id: 't2', project: 'proj-1', status: 'done' },
+            { id: 't3', project: 'proj-1', status: 'done' },
+            { id: 't4', project: 'proj-1', status: 'done' },
+            { id: 't5', project: 'proj-1', status: 'done' },
+            { id: 't6', project: 'proj-1', status: 'done' },
+            { id: 't7', project: 'proj-1', status: 'canceled' },
+            { id: 't8', project: 'proj-1', status: 'cancelled' },
+            { id: 't9', project: 'proj-1', status: 'todo', archived: true },
+            { id: 't10', project: 'proj-1', status: 'todo', trashed: true },
+          ],
+          byId: new Map(),
+        },
+      },
+    } as never)
+
+    const routerOpen = vi.fn()
+    const selectPanel = vi.fn()
+    stubServices(runtime, { entityRouter: { open: routerOpen }, layout: { selectPanel } })
+
+    const events: Array<{ projectId?: string }> = []
+    const onOpenProject = (event: Event) => {
+      events.push((event as CustomEvent<{ projectId?: string }>).detail)
+    }
+    window.addEventListener('dsh:open-project', onOpenProject)
+    try {
+      const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+      fireEvent.click(await slot.view.findByText('Accurate counts'))
+      // Active task count MUST be 6/6 (100%), NOT 6/8 or 6/10
+      expect((await slot.view.findAllByText(/6\/6/)).length).toBeGreaterThan(0)
+      expect(slot.view.queryByText(/6\/8/)).toBeNull()
+      expect(slot.view.queryByText(/6\/10/)).toBeNull()
+
+      // Clicking linked project navigates directly to that exact projectId
+      fireEvent.click(slot.view.getByRole('button', { name: /^Core Launch/ }))
+      expect(routerOpen).toHaveBeenCalledWith({ kind: 'project', id: 'proj-1' }, 'main')
+      expect(events).toEqual([{ projectId: 'proj-1' }])
+
+      // Delete goal returning in-use triggers force retry forwarding { force: true } to store.act
+      fake.store.act
+        .mockResolvedValueOnce({ ok: false, status: 'in-use', reason: { key: 'in-use' }, bindings: [{ kind: 'project', id: EntityId('proj-1'), why: 'goal.project', label: 'Core Launch' }] })
+        .mockResolvedValueOnce({ ok: true, value: null, id: ActivityId('a'), patches: [] })
+      fireEvent.click(slot.view.getByRole('button', { name: en.moreActions }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: en.deleteEllipsis }))
+      fireEvent.click(await screen.findByRole('button', { name: en.delete }))
+      expect(await screen.findByText(en['delete.inUseTitle'].replace('{title}', 'Accurate counts'))).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: en['delete.forceConfirm'] }))
+      await vi.waitFor(() => {
+        expect(fake.store.act).toHaveBeenLastCalledWith('deleteGoal', { id: 'g-counts' }, { force: true })
+      })
+    } finally {
+      window.removeEventListener('dsh:open-project', onOpenProject)
+    }
   })
 })

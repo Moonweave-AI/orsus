@@ -37,6 +37,12 @@ import { installSessionActivityProjection } from './activity-projection.ts'
 import { SessionExcerpts } from './excerpt.ts'
 import { SessionSideChats } from './side-chat.ts'
 import { collectUsage } from './usage-report.ts'
+import {
+  formatReadableSessionTitle,
+  formatReadableWorkspaceName,
+  isOpaqueIdentifier,
+  type ReadableWorkspaceNameOptions,
+} from './readable-names.ts'
 import { SessionStorage } from './storage.ts'
 import type {
   ModelCatalog,
@@ -318,7 +324,10 @@ export class SessionController extends TypertRemoteService {
   async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport> {
     const listed = await this.ctx.sessionQuery.listSessions(signal)
     const visible = await visibleSessionIds(this.ctx, listed.map(record => record.header.id))
-    return collectUsage(this.ctx.sessionQuery, _request.now, signal, id => Promise.resolve(visible.has(id)))
+    return collectUsage(this.ctx.sessionQuery, _request.now, signal, {
+      visible: id => Promise.resolve(visible.has(id)),
+      resolveTitle: sessionId => resolveUsageSessionTitle(this.ctx, sessionId as SessionId),
+    })
   }
 
   /**
@@ -838,5 +847,56 @@ async function visibleSessionIds(ctx: Context, ids: readonly string[]): Promise<
   return account.sessionVisibleIds(ids)
 }
 
-export { buildModelCatalog }
+interface ResidentSummaryLike {
+  readonly id: string
+  readonly name?: string
+  readonly charter?: { readonly role?: { readonly title?: string } }
+}
+
+interface ResidentRegistryLike {
+  get?(id: string): ResidentSummaryLike | undefined
+  list?(): readonly ResidentSummaryLike[]
+}
+
+interface ResidentBindingLike {
+  boundResidentId?(sessionId: SessionId): string | undefined
+}
+
+function resolveUsageSessionTitle(ctx: Context, sessionId: SessionId): string | undefined {
+  const bindings = ctx.get('residentBindings' as string) as ResidentBindingLike | undefined
+  const comms = ctx.get('workspaceComms' as string) as ResidentBindingLike | undefined
+  const residents = ctx.get('residents' as string) as ResidentRegistryLike | undefined
+  const boundId = bindings?.boundResidentId?.(sessionId) ?? comms?.boundResidentId?.(sessionId)
+  let resident: ResidentSummaryLike | undefined
+  let topicSuffix: string | undefined
+  if (boundId !== undefined && residents?.get !== undefined) {
+    resident = residents.get(boundId)
+  }
+  if (resident === undefined && sessionId.startsWith('resident-') && residents !== undefined) {
+    const suffix = sessionId.slice('resident-'.length)
+    resident = residents.get?.(suffix)
+    if (resident === undefined && residents.list !== undefined) {
+      for (const candidate of residents.list()) {
+        if (suffix === candidate.id) {
+          resident = candidate
+          break
+        }
+        if (suffix.startsWith(`${candidate.id}-`)) {
+          resident = candidate
+          topicSuffix = suffix.slice(candidate.id.length + 1)
+          break
+        }
+      }
+    }
+  }
+  if (resident === undefined) return undefined
+  const displayName = formatReadableSessionTitle(resident.name)
+  if (displayName === '') return undefined
+  const detail = formatReadableSessionTitle(topicSuffix)
+    || formatReadableSessionTitle(resident.charter?.role?.title)
+  return detail !== '' ? `${displayName} · ${detail}` : displayName
+}
+
+export { buildModelCatalog, formatReadableSessionTitle, formatReadableWorkspaceName, isOpaqueIdentifier }
+export type { ReadableWorkspaceNameOptions }
 export default SessionController

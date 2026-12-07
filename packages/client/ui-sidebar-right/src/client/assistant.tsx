@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { IconAgentPresetOutlineRegular, IconSparkleRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ConversationContentInputProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import type { SessionHierarchyState } from '@moonweaveai/orsus-client-ui-workspace/client'
+import type { SessionHierarchyState, WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import { AssistantSessionPicker, assistantSessionChoices } from './assistant-session-picker.tsx'
 import css from './assistant.module.css'
 
@@ -24,7 +26,15 @@ export interface AssistantLauncherInjected {
 export interface AssistantConversationInjected {
   readonly openWorkspace: NonNullable<ConversationContentInputProps['openWorkspace']>
   readonly selectSession: (sessionId: SessionId) => Promise<void>
-  readonly hooks: { readonly assistantHierarchy: ObservableSnapshot<SessionHierarchyState> }
+  readonly isSessionAdmitted?: (
+    sessionId: SessionId,
+    catalog: SessionListState,
+    workspaces: readonly WorkspaceView[],
+  ) => boolean
+  readonly hooks: {
+    readonly assistantHierarchy: ObservableSnapshot<SessionHierarchyState>
+    readonly assistantSpaceScope: ObservableSnapshot<WorkspaceSpaceScope>
+  }
 }
 
 /**
@@ -56,17 +66,25 @@ PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<Assistan
  * @param props - framework factory renderer in the retained Session scope.
  * @returns the production Conversation content.
  */
-export function AssistantConversation({ sessionId, useSession, useSessions, useConversation, useAssistantHierarchy,
-  renderFactorySlot, openWorkspace, selectSession, t }:
+export function AssistantConversation({ sessionId, useSession, useSessions, useWorkspaces, useConversation,
+  useAssistantHierarchy, useAssistantSpaceScope, isSessionAdmitted, renderFactorySlot, openWorkspace, selectSession, t }:
 PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderFactories & PropsLocale<'sidebarRight'>
 & InjectFace<AssistantConversationInjected>) {
   const [error, setError] = useState<string | null>(null)
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const catalog = useSessions(value => value)
+  const workspaces = useWorkspaces(value => value.items)
   const hierarchy = useAssistantHierarchy(value => value)
+  // Subscribe to Space changes so choices re-derive immediately on Space switches.
+  useAssistantSpaceScope(value => value)
   const summaryBlank = catalog.byId[sessionId]?.blank
-  const choices = assistantSessionChoices(catalog, hierarchy)
+  const choices = assistantSessionChoices(catalog, hierarchy, {
+    currentSessionId: sessionId,
+    ...(isSessionAdmitted === undefined
+      ? {}
+      : { isAdmitted: id => isSessionAdmitted(id, catalog, workspaces) }),
+  })
   const blank = conversation.activeTargets.size === 0 && (session.blank || session.awaitingFirstTurn)
     && !session.running && !session.promptAttempted
   const settling = (blank && session.openState === 'loading' && summaryBlank !== true)

@@ -17,4 +17,5 @@
 .sessionSearch .searchField { width: 100%; border: 0; border-bottom: var(--dsw-border-width) solid transparent; border-radius: 0; background: transparent; }
 .sessionSearch .searchField:focus-within { border-bottom-color: var(--dsw-focus-ring-color); }
 .sessionEmpty { margin: 4px 12px 12px; color: var(--dsw-text-3); font-size: 12px; }
+.sessionChoiceChild { display: inline-block; padding-inline-start: calc(var(--choice-depth, 1) * 14px); }
 @media (hover: hover) { .button:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); } }

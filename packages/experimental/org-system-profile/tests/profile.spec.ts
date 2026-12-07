@@ -85,7 +85,7 @@ describe('organization system profile bundle', () => {
       ? (entry.config as readonly Row[])
       : [entry]
     const pluginRows = rows.flatMap(entry => [entry, ...(entry.config?.plugins ?? []).flatMap(expandGroup)])
-    const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/orsus-client-ui-sidebar-browser'])
+    const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/orsus-client-connection', '@moonweaveai/orsus-client-ui-sidebar-browser'])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })
@@ -205,7 +205,7 @@ describe('organization system profile bundle', () => {
       defaultPreset: 'workspace-write',
       presets: {
         'read-only': { sandbox: 'workspace-write', approval: 'ask', name: 'Ask for approval' },
-        'workspace-write': { sandbox: 'workspace-write', approval: 'ask', name: 'Approve for me' },
+        'workspace-write': { sandbox: 'workspace-write', approval: 'auto', name: 'Approve for me' },
         'danger-full-access': { sandbox: 'danger-full-access', approval: 'never', name: 'Full access' },
       },
     })

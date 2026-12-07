@@ -64,9 +64,20 @@ interface DuckResidentBindingService {
   registerSessionBinding?(session: SessionId, resident: string): () => void
 }
 
+/** Minimal duck-typed swarm history service for durable full-lifecycle telemetry indexing. */
+interface DuckSwarmHistoryService {
+  recordTeamEvent?(input: {
+    readonly spaceId: string
+    readonly sessionId: string
+    readonly type: 'team/wave' | 'team/span' | 'team/handoff' | 'team/state' | 'team/task'
+    readonly data: unknown
+    readonly timestamp?: number
+  }): void
+}
+
 /** Minimal duck-typed space registry service for enumerating workspace Space ids and managers. */
 interface DuckSpaceRegistryService {
-  listSpaces?(): readonly { readonly id: string }[]
+  listSpaces?(): readonly { readonly id: string; readonly deleted?: boolean }[]
   listMembers?(spaceId: string): readonly {
     readonly principalId: string
     readonly role: string
@@ -1008,4 +1019,85 @@ export function bindSessionOrgResident(
     // Context without session/disposed events still allows explicit release.
   }
   return release
+}
+
+/** Team event discriminants mirrored into the durable `swarmHistory` index when mounted. */
+export type SwarmHistoryTeamEventType = 'team/wave' | 'team/span' | 'team/handoff' | 'team/state' | 'team/task'
+
+/**
+ * Resolve the owning Space id for a Team Lead Session without cross-Space guessing.
+ * @param ctx - Cordis context carrying optional Org/Workspace services.
+ * @param sessionId - Lead Session identity.
+ * @param headerSpaceId - optional Space id recorded on the Session header.
+ * @returns owning Space id when determinable, otherwise undefined.
+ */
+export function resolveTeamSpaceId(
+  ctx: Context,
+  sessionId: SessionId,
+  headerSpaceId?: string,
+): string | undefined {
+  const residents = optionalService<DuckResidentService>(ctx, 'residents')
+  const bindings = optionalService<DuckResidentBindingService>(ctx, 'residentBindings')
+  const boundId = bindings?.boundResidentId?.(sessionId)
+  if (boundId !== undefined && residents?.get !== undefined) {
+    const boundSpace = residents.get(boundId)?.charter?.personaPage?.spaceId
+    if (boundSpace !== undefined && boundSpace.trim().length > 0) return boundSpace
+  }
+  const workspaceDomain = optionalService<DuckWorkspaceDomainService>(ctx, 'workspaceDomain')
+  const spaces = optionalService<DuckSpaceRegistryService>(ctx, 'spaceRegistry')
+  let activeSpaceIds: string[] = []
+  if (spaces?.listSpaces !== undefined) {
+    try {
+      activeSpaceIds = spaces.listSpaces()
+        .filter(space => space.deleted !== true)
+        .map(space => space.id)
+    } catch {
+      // Space registry may be unavailable during teardown.
+      activeSpaceIds = []
+    }
+  }
+  if (workspaceDomain?.query !== undefined) {
+    for (const spaceId of activeSpaceIds) {
+      try {
+        const page = workspaceDomain.query('session', {}, { kind: 'human', id: 'agent-team', spaceId })
+        if (page.items.some(row => isOpenRowForSession(row, sessionId))) return spaceId
+      } catch {
+        // Ignore unavailable workspace domain during startup or shutdown.
+      }
+    }
+  }
+  if (headerSpaceId !== undefined && headerSpaceId.trim().length > 0) return headerSpaceId.trim()
+  return activeSpaceIds.length === 1 ? activeSpaceIds[0] : undefined
+}
+
+/**
+ * Forward one committed Team telemetry event into the optional durable `ctx.swarmHistory` index.
+ * @param ctx - Cordis context that may optionally carry `swarmHistory`.
+ * @param sessionId - Lead Session identity.
+ * @param type - Team telemetry event discriminant.
+ * @param data - event payload.
+ * @param headerSpaceId - optional Space id from the Session header.
+ */
+export function publishSwarmHistoryEvent(
+  ctx: Context,
+  sessionId: SessionId,
+  type: SwarmHistoryTeamEventType,
+  data: unknown,
+  headerSpaceId?: string,
+): void {
+  const history = optionalService<DuckSwarmHistoryService>(ctx, 'swarmHistory')
+  if (typeof history?.recordTeamEvent !== 'function') return
+  const spaceId = resolveTeamSpaceId(ctx, sessionId, headerSpaceId)
+  if (spaceId === undefined) return
+  try {
+    history.recordTeamEvent({
+      spaceId,
+      sessionId,
+      type,
+      data,
+      timestamp: Date.now(),
+    })
+  } catch {
+    // Telemetry indexing must never fail a committed Team transaction.
+  }
 }

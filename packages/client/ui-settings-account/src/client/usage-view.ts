@@ -156,9 +156,27 @@ export function combined(columns: readonly (readonly UsagePart[])[]): UsagePart[
   return [...totals].map(([key, value]) => ({ key, value })).sort((left, right) => right.value - left.value)
 }
 
+const OPAQUE_CHAT_TITLE_RE = new RegExp(
+  '^(?:'
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}'
+  + '|(?:resident|session|ses|sess|local-owner|account)-.+'
+  + '|chat:.+'
+  + '|default-workspace'
+  + ')$',
+  'iu',
+)
+
+function cleanUsageTitle(raw: string | undefined): string {
+  if (raw === undefined) return ''
+  const trimmed = raw.trim()
+  return trimmed === '' || OPAQUE_CHAT_TITLE_RE.test(trimmed) ? '' : trimmed
+}
+
 /** One chat in the usage ranking. Subagent children sit under their parent. */
 export interface UsageChat {
   readonly id: string
+  /** Sanitized human-readable title, or empty string when UI renders a localized fallback. */
   readonly title: string
   readonly tokens: number
   readonly models: UsagePart[]
@@ -183,10 +201,12 @@ export function rankedChats(report: UsageReport): UsageChat[] {
     cacheMiss: number
   }>()
   for (const point of report.points) {
+    const cleanTitle = cleanUsageTitle(point.title)
     const chat = chats.get(point.sessionId) ?? {
-      id: point.sessionId, title: point.title, parentId: point.parentId,
+      id: point.sessionId, title: cleanTitle, parentId: point.parentId,
       tokens: 0, models: new Map<string, number>(), cacheHit: 0, cacheMiss: 0,
     }
+    if (chat.title === '' && cleanTitle !== '') chat.title = cleanTitle
     const tokens = point.output + point.plugin + point.skill + point.reasoning + point.cacheRead + point.cacheMiss
     chat.tokens += tokens
     chat.models.set(point.model, (chat.models.get(point.model) ?? 0) + tokens)

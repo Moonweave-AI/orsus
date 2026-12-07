@@ -27,17 +27,31 @@ export class FakeCdpBrowser {
   readonly pages: string[] = []
   versionStatus = 200
   versionBody: unknown
+  /** Optional bearer secret required on both `/json/version` and WebSocket upgrade. */
+  requiredBearerSecret: string | undefined
   private readonly server: Server
   private readonly sockets = new Set<WebSocket>()
   private port = 0
 
   private constructor() {
     this.server = createServer((request, response) => {
+      if (this.requiredBearerSecret !== undefined && request.headers.authorization !== `Bearer ${this.requiredBearerSecret}`) {
+        response.writeHead(401, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ error: 'unauthorized' }))
+        return
+      }
       if (request.url !== '/json/version') { response.writeHead(404).end(); return }
       response.writeHead(this.versionStatus, { 'content-type': 'application/json' })
       response.end(JSON.stringify(this.versionBody ?? { webSocketDebuggerUrl: `ws://127.0.0.1:${this.port}/devtools/browser/x` }))
     })
-    const wss = new WebSocketServer({ server: this.server })
+    const wss = new WebSocketServer({ noServer: true })
+    this.server.on('upgrade', (request, socket, head) => {
+      if (this.requiredBearerSecret !== undefined && request.headers.authorization !== `Bearer ${this.requiredBearerSecret}`) {
+        socket.end('HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n')
+        return
+      }
+      wss.handleUpgrade(request, socket, head, (ws) => { wss.emit('connection', ws, request) })
+    })
     wss.on('connection', (socket) => {
       this.sockets.add(socket)
       socket.on('close', () => { this.sockets.delete(socket) })

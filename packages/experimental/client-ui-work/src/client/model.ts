@@ -88,6 +88,15 @@ export function liveTasks(tasks: readonly TaskEntity[]): readonly TaskEntity[] {
 }
 
 /**
+ * Whether a task counts as active work: not trashed, not archived, and not canceled.
+ * @param task - task record with lifecycle flags and status.
+ * @returns true when the task counts toward active totals.
+ */
+export function isActiveWorkTask(task: { readonly trashed?: boolean; readonly archived?: boolean; readonly status: string }): boolean {
+  return task.trashed !== true && task.archived !== true && task.status !== 'canceled' && task.status !== 'cancelled'
+}
+
+/**
  * Milestones and open tasks due on a day, for the all-day row.
  * @param day - UTC epoch day.
  * @param tasks - visible tasks.

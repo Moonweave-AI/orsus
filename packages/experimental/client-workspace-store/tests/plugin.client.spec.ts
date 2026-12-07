@@ -2,6 +2,8 @@
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { FakeRemote, label } from './fake-remote.client.ts'
 
 const contribution = { namespace: 'workspace' }
@@ -92,5 +94,26 @@ describe('workspace store plugin', () => {
     accessWithIdentity.set({ signal: undefined })
     await vi.waitFor(() => { expect(store.all('label')).toHaveLength(0) })
     await fiber.dispose()
+  })
+
+  it('preloads person entities on sign-in so persisted agent avatars sync globally across all pages', async () => {
+    const spy = vi.spyOn(lab, 'syncAgentLooks')
+    try {
+      const { fake, access } = boot()
+      fake.lists.set('person', [
+        { id: EntityId('a-global'), rev: 1, name: 'Global Bot', kind: 'agent', avatar: 'spark:#0ea5e9' },
+      ])
+      const lease = new AbortController()
+      access.set({ signal: lease.signal })
+      const fiber = ctx!.plugin({ inject, apply })
+      await fiber.await()
+      await vi.waitFor(() => {
+        expect(spy).toHaveBeenCalledWith([{ id: 'a-global', avatar: 'spark:#0ea5e9' }])
+      })
+      lease.abort()
+      await fiber.dispose()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

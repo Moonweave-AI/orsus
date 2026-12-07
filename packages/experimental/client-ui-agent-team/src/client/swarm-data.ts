@@ -29,6 +29,14 @@ import {
   type OrgSnapshot,
   type OrgWaitingItem,
 } from './org-swarm-store.ts'
+import type {
+  SwarmHistoryHandoffRecord,
+  SwarmHistorySpanRecord,
+  SwarmHistoryStateTransitionRecord,
+  SwarmHistoryTaskEventRecord,
+  SwarmHistoryWaveRecord,
+  SwarmTimelineState,
+} from './swarm-timeline-store.ts'
 
 /** All 15 Affect-UI swarm workbench view identifiers. */
 export type SwarmViewId =
@@ -2250,4 +2258,532 @@ export function buildPreviewSwarmModel(
     isPreview: true,
     activeRunCount: 1,
   })
+}
+
+const VALID_AGENT_STATES = new Set<SwarmAgentState>([
+  'idle',
+  'planning',
+  'executing',
+  'handoff',
+  'waiting',
+  'verifying',
+  'done',
+  'error',
+])
+
+function coerceSwarmAgentState(raw: string): SwarmAgentState {
+  const lowered = raw.trim().toLowerCase()
+  if (VALID_AGENT_STATES.has(lowered as SwarmAgentState)) return lowered as SwarmAgentState
+  if (lowered === 'running' || lowered === 'working' || lowered === 'active') return 'executing'
+  if (lowered === 'thinking') return 'planning'
+  if (lowered === 'input-required' || lowered === 'blocked') return 'waiting'
+  if (lowered === 'completed' || lowered === 'ok' || lowered === 'stopped') return 'done'
+  if (lowered === 'failed') return 'error'
+  return 'idle'
+}
+
+function mapHistorySpanKind(kind: SwarmHistorySpanRecord['kind']): NormalizedSwarmSpan['kind'] {
+  switch (kind) {
+    case 'orchestrator':
+    case 'worker':
+    case 'tool':
+    case 'handoff':
+    case 'synthesis':
+      return kind
+    case 'human':
+      return 'orchestrator'
+    case 'bus':
+      return 'handoff'
+    case 'run':
+      return 'worker'
+  }
+}
+
+function mapHistorySpanStatus(status: SwarmHistorySpanRecord['status']): NormalizedSwarmSpan['status'] {
+  switch (status) {
+    case 'running':
+    case 'ok':
+    case 'error':
+      return status
+    case 'waiting':
+      return 'running'
+    case 'stopped':
+      return 'ok'
+  }
+}
+
+function mapHistoryWaveStatus(status: string): SwarmWaveSnapshot['status'] {
+  const lowered = status.trim().toLowerCase()
+  if (lowered === 'queued' || lowered === 'todo' || lowered === 'pending') return 'queued'
+  if (lowered === 'running' || lowered === 'in_progress' || lowered === 'input-required' || lowered === 'verifying') return 'running'
+  if (lowered === 'failed' || lowered === 'error') return 'failed'
+  return 'completed'
+}
+
+function mapHistoryTaskStatus(status: string): TeamTaskView['status'] {
+  const lowered = status.trim().toLowerCase()
+  if (lowered === 'completed' || lowered === 'done' || lowered === 'ok') return 'completed'
+  if (lowered === 'in_progress' || lowered === 'running' || lowered === 'verifying') return 'in_progress'
+  return 'pending'
+}
+
+function convertHistorySpan(
+  record: SwarmHistorySpanRecord,
+  playheadMs: number | null,
+): NormalizedSwarmSpan {
+  const baseEnd = record.endMs
+  const isActiveAtPlayhead = playheadMs !== null
+    && record.startMs <= playheadMs
+    && (baseEnd === undefined || baseEnd > playheadMs)
+  const effectiveEnd = isActiveAtPlayhead
+    ? playheadMs
+    : baseEnd
+  const durationMs = effectiveEnd !== undefined && effectiveEnd >= record.startMs
+    ? Math.max(1, effectiveEnd - record.startMs)
+    : Math.max(1, record.durationMs ?? 1)
+
+  return {
+    id: record.id as TeamSpanId,
+    ...record.parentSpanId === undefined ? {} : { parentSpanId: record.parentSpanId as TeamSpanId },
+    agentId: record.agentId,
+    agentName: record.agentName,
+    kind: mapHistorySpanKind(record.kind),
+    label: summarizeSpanLabel(record.label),
+    startMs: record.startMs,
+    ...effectiveEnd === undefined ? {} : { endMs: effectiveEnd },
+    durationMs,
+    tokenIn: record.tokenIn,
+    tokenOut: record.tokenOut,
+    status: isActiveAtPlayhead ? 'running' : mapHistorySpanStatus(record.status),
+    depth: record.depth,
+    ...record.kind === 'human' ? { actorKind: 'human' as const } : {},
+  }
+}
+
+function convertHistoryWave(record: SwarmHistoryWaveRecord): SwarmWaveSnapshot {
+  return {
+    id: record.id as TeamWaveId,
+    label: record.label || record.sourceLabel || record.id,
+    status: mapHistoryWaveStatus(record.status),
+    taskIds: (record.taskIds ?? []).map(id => id as TeamTaskId),
+    memberNames: [...(record.memberNames ?? [])],
+    parentAgent: record.coordinatorAgentId ?? record.memberNames?.[0] ?? 'lead',
+    startedAt: record.startedAt,
+    ...record.endedAt === undefined ? {} : { endedAt: record.endedAt },
+    ...record.summary === undefined ? {} : { summary: record.summary },
+  }
+}
+
+function convertHistoryHandoff(record: SwarmHistoryHandoffRecord): SwarmHandoffSnapshot {
+  return {
+    id: record.id as TeamHandoffId,
+    fromAgent: record.fromAgent,
+    toAgent: record.toAgent,
+    timestamp: record.timestamp,
+    ...record.taskId === undefined ? {} : { taskId: record.taskId as TeamTaskId },
+    packet: {
+      objective: record.objective,
+      constraints: [],
+      keyFacts: [],
+      artifactPaths: [...(record.artifactPaths ?? [])],
+      tokenBudget: record.tokenBudget ?? 0,
+      compressionRatio: record.compressionRatio ?? 0,
+    },
+  }
+}
+
+function convertHistoryTransition(record: SwarmHistoryStateTransitionRecord): SwarmStateTransitionSnapshot {
+  return {
+    agentName: record.agentName,
+    from: coerceSwarmAgentState(record.from),
+    to: coerceSwarmAgentState(record.to),
+    timestamp: record.timestamp,
+    ...record.reason === undefined ? {} : { reason: record.reason },
+  }
+}
+
+function materializeTasksFromHistoryEvents(
+  events: readonly SwarmHistoryTaskEventRecord[],
+  fromMs: number | null,
+  cutoffMs: number | null,
+): readonly TeamTaskView[] {
+  const latestByTaskId = new Map<string, SwarmHistoryTaskEventRecord>()
+  for (const event of events) {
+    if (cutoffMs !== null && event.timestamp > cutoffMs) continue
+    if (fromMs !== null && event.timestamp < fromMs && latestByTaskId.has(event.taskId)) continue
+    const prev = latestByTaskId.get(event.taskId)
+    if (prev === undefined || event.revision > prev.revision || (event.revision === prev.revision && event.timestamp >= prev.timestamp)) {
+      latestByTaskId.set(event.taskId, event)
+    }
+  }
+  const tasks: TeamTaskView[] = []
+  for (const record of latestByTaskId.values()) {
+    const blockedBy = (record.blockedBy ?? []).map(id => id as TeamTaskId)
+    const status = mapHistoryTaskStatus(record.status)
+    tasks.push({
+      id: record.taskId as TeamTaskId,
+      revision: record.revision,
+      subject: record.subject,
+      description: '',
+      status,
+      ...record.ownerId === undefined ? {} : { ownerName: record.ownerId },
+      blockedBy,
+      writeScopes: [...(record.writeScopes ?? [])],
+      ready: status === 'pending' && blockedBy.length === 0,
+      writeScopeWarnings: [],
+    })
+  }
+  return tasks
+}
+
+function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[]): {
+  readonly scopeMatrix: readonly ScopeOverlapEntry[]
+  readonly conflictCount: number
+} {
+  const scopeEntries = new Map<string, { owners: Set<string>; taskIds: Set<TeamTaskId>; activeOwners: Set<string> }>()
+  for (const task of tasks) {
+    for (const rawScope of task.writeScopes) {
+      const scope = rawScope.trim()
+      if (scope.length === 0) continue
+      const existing = scopeEntries.get(scope) ?? {
+        owners: new Set<string>(),
+        taskIds: new Set<TeamTaskId>(),
+        activeOwners: new Set<string>(),
+      }
+      existing.taskIds.add(task.id)
+      if (task.ownerName !== undefined && task.ownerName.length > 0) {
+        existing.owners.add(task.ownerName)
+        if (task.status !== 'completed') existing.activeOwners.add(task.ownerName)
+      }
+      scopeEntries.set(scope, existing)
+    }
+  }
+  const scopes = [...scopeEntries.keys()]
+  const scopeMatrix: ScopeOverlapEntry[] = []
+  let conflictCount = 0
+  for (const scope of scopes) {
+    const entry = scopeEntries.get(scope)
+    if (entry === undefined) continue
+    let conflict = entry.activeOwners.size > 1
+    if (!conflict && entry.activeOwners.size > 0) {
+      for (const otherScope of scopes) {
+        if (otherScope === scope || !scopesOverlap(scope, otherScope)) continue
+        const other = scopeEntries.get(otherScope)
+        if (other === undefined) continue
+        for (const owner of other.activeOwners) {
+          if (!entry.activeOwners.has(owner)) {
+            conflict = true
+            break
+          }
+        }
+        if (conflict) break
+      }
+    }
+    if (conflict) conflictCount += 1
+    scopeMatrix.push({
+      scope,
+      owners: [...entry.owners],
+      taskIds: [...entry.taskIds],
+      conflict,
+    })
+  }
+  return { scopeMatrix, conflictCount }
+}
+
+/**
+ * Seamlessly merge durable SQLite Swarm history (`querySwarmTimeline`) into a live {@link SwarmViewModel}
+ * so all 15 Observatory views render any selected historical interval or playhead instant alongside live runs.
+ * @param baseModel - live unified model derived from active sessions and Org entities.
+ * @param history - reactive timeline state from {@link SwarmTimelineController}.
+ * @param org - live workspace Org snapshot used to enrich historical agents with canonical avatars/roles.
+ * @returns merged view-model filtered to the active historical window or live view.
+ */
+export function mergeSwarmHistoryIntoModel(
+  baseModel: SwarmViewModel,
+  history: SwarmTimelineState | undefined,
+  org: OrgSnapshot = EMPTY_ORG_SNAPSHOT,
+): SwarmViewModel {
+  if (history === undefined || baseModel.isPreview) return baseModel
+  const hasHistoryRecords = history.waves.length > 0
+    || history.spans.length > 0
+    || history.handoffs.length > 0
+    || history.stateTransitions.length > 0
+    || history.taskEvents.length > 0
+  const isHistorical = history.preset !== 'live' || history.playheadMs !== null
+  if (!hasHistoryRecords && !isHistorical) return baseModel
+
+  const fromMs = isHistorical ? history.windowFromMs : null
+  const cutoffMs = history.playheadMs ?? (isHistorical ? history.windowToMs : null)
+
+  // 1. Merge and filter spans
+  const spanMap = new Map<string, NormalizedSwarmSpan>()
+  for (const record of history.spans) {
+    const converted = convertHistorySpan(record, history.playheadMs)
+    spanMap.set(converted.id, converted)
+  }
+  if (!isHistorical) {
+    for (const liveSpan of baseModel.spans) {
+      spanMap.set(liveSpan.id, liveSpan)
+    }
+  } else {
+    for (const liveSpan of baseModel.spans) {
+      if (!spanMap.has(liveSpan.id)) spanMap.set(liveSpan.id, liveSpan)
+    }
+  }
+
+  const mergedSpans: NormalizedSwarmSpan[] = []
+  for (const span of spanMap.values()) {
+    const spanEnd = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
+    if (fromMs !== null && spanEnd < fromMs) continue
+    if (cutoffMs !== null && span.startMs > cutoffMs) continue
+    if (
+      history.playheadMs !== null
+      && span.startMs <= history.playheadMs
+      && (span.endMs === undefined || span.endMs > history.playheadMs)
+    ) {
+      mergedSpans.push({
+        ...span,
+        endMs: history.playheadMs,
+        durationMs: Math.max(1, history.playheadMs - span.startMs),
+        status: 'running',
+      })
+    } else {
+      mergedSpans.push(span)
+    }
+  }
+  mergedSpans.sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id))
+
+  // 2. Merge and filter waves
+  const waveMap = new Map<string, SwarmWaveSnapshot>()
+  for (const record of history.waves) {
+    const wave = convertHistoryWave(record)
+    waveMap.set(wave.id, wave)
+  }
+  for (const liveWave of baseModel.waves) {
+    if (!isHistorical || !waveMap.has(liveWave.id)) waveMap.set(liveWave.id, liveWave)
+  }
+  const mergedWaves = [...waveMap.values()].filter((wave) => {
+    const waveStart = wave.startedAt
+    const waveEnd = wave.endedAt ?? waveStart
+    if (fromMs !== null && waveEnd < fromMs && waveStart < fromMs) return false
+    if (cutoffMs !== null && waveStart > cutoffMs) return false
+    return true
+  })
+
+  // 3. Merge and filter handoffs
+  const handoffMap = new Map<string, SwarmHandoffSnapshot>()
+  for (const record of history.handoffs) {
+    const ho = convertHistoryHandoff(record)
+    handoffMap.set(ho.id, ho)
+  }
+  for (const liveHo of baseModel.handoffs) {
+    if (!isHistorical || !handoffMap.has(liveHo.id)) handoffMap.set(liveHo.id, liveHo)
+  }
+  const mergedHandoffs = [...handoffMap.values()]
+    .filter(ho => (fromMs === null || ho.timestamp >= fromMs) && (cutoffMs === null || ho.timestamp <= cutoffMs))
+    .sort((a, b) => a.timestamp - b.timestamp)
+
+  // 4. Merge and filter state transitions
+  const transitionKeys = new Set<string>()
+  const mergedTransitions: SwarmStateTransitionSnapshot[] = []
+  const pushTransition = (tr: SwarmStateTransitionSnapshot): void => {
+    if (fromMs !== null && tr.timestamp < fromMs) return
+    if (cutoffMs !== null && tr.timestamp > cutoffMs) return
+    const key = `${tr.agentName}|${tr.from}|${tr.to}|${tr.timestamp}`
+    if (transitionKeys.has(key)) return
+    transitionKeys.add(key)
+    mergedTransitions.push(tr)
+  }
+  for (const record of history.stateTransitions) pushTransition(convertHistoryTransition(record))
+  for (const liveTr of baseModel.stateTransitions) pushTransition(liveTr)
+  mergedTransitions.sort((a, b) => a.timestamp - b.timestamp)
+
+  // 5. Merge task views from historical task events + live tasks
+  const historicalTasks = materializeTasksFromHistoryEvents(history.taskEvents, fromMs, cutoffMs)
+  const taskMap = new Map<string, TeamTaskView>()
+  for (const task of historicalTasks) taskMap.set(task.id, task)
+  if (!isHistorical || taskMap.size === 0) {
+    for (const liveTask of baseModel.tasks) taskMap.set(liveTask.id, liveTask)
+  }
+  const mergedTasks = [...taskMap.values()]
+
+  // 6. Materialize and enrich agents referenced by historical telemetry
+  const peopleById = new Map(org.people.map(person => [person.id, person]))
+  const peopleByName = new Map(org.people.map(person => [normalizeKey(person.name), person]))
+  const rolesById = new Map(org.roles.map(role => [role.id, role]))
+  const teamsById = new Map(org.teams.map(team => [team.id, team]))
+
+  const agentList: SwarmAgentNode[] = [...baseModel.agents]
+  const agentLookup = new Map<string, number>()
+  const registerAgentIndex = (agent: SwarmAgentNode, idx: number): void => {
+    agentLookup.set(agent.id, idx)
+    if (agent.residentId !== undefined) agentLookup.set(agent.residentId, idx)
+    agentLookup.set(normalizeKey(agent.name), idx)
+    agentLookup.set(normalizeKey(agent.displayName), idx)
+  }
+  agentList.forEach((agent, idx) => { registerAgentIndex(agent, idx) })
+
+  const ensureAgent = (rawId: string, rawName: string, isHuman = false): number => {
+    const byId = agentLookup.get(rawId)
+    if (byId !== undefined) return byId
+    const byName = agentLookup.get(normalizeKey(rawName))
+    if (byName !== undefined) return byName
+    const person = peopleById.get(rawId) ?? peopleByName.get(normalizeKey(rawName))
+    const role = person?.roleId === undefined ? org.roles.find(r => r.holder === person?.id) : rolesById.get(person.roleId)
+    const orgTeam = role === undefined ? undefined : teamsById.get(role.team)
+    const displayName = person?.name ?? (rawName || rawId)
+    const conciseRoleTitle = extractConciseRoleTitle(role?.name ?? person?.title)
+    const node: SwarmAgentNode = {
+      id: (person?.id ? `org:${person.id}` : rawId) as SessionId,
+      ...person === undefined ? {} : { residentId: person.id },
+      name: rawName || rawId,
+      displayName,
+      avatarSeed: person?.avatar ?? person?.id ?? rawId,
+      role: agentList.length === 0 ? 'lead' : 'teammate',
+      ...conciseRoleTitle === undefined ? {} : { roleTitle: conciseRoleTitle },
+      ...orgTeam === undefined ? {} : { teamId: orgTeam.id, teamName: orgTeam.name },
+      phase: 'active',
+      status: 'inactive',
+      machineState: 'done',
+      loopPhase: 'reflect',
+      iteration: 1,
+      ...person?.model === undefined ? {} : { model: person.model },
+      assignedTasks: [],
+      waitingItems: [],
+      tools: toolsFromPerms(person?.perms),
+      tokenIn: 0,
+      tokenOut: 0,
+      contextFillRatio: 0,
+      fromOrg: person !== undefined,
+      inActiveSwarm: true,
+      ...isHuman || person?.kind === 'human' ? { actorKind: 'human' as const } : {},
+    }
+    const idx = agentList.length
+    agentList.push(node)
+    registerAgentIndex(node, idx)
+    return idx
+  }
+
+  // Group spans, tasks, and transitions per agent in a single O(N) pass
+  const spansByAgentIdx = new Map<number, NormalizedSwarmSpan[]>()
+  const tokensByAgentIdx = new Map<number, { tokenIn: number; tokenOut: number }>()
+  for (const span of mergedSpans) {
+    const idx = ensureAgent(span.agentId, span.agentName, span.actorKind === 'human')
+    const bucket = spansByAgentIdx.get(idx) ?? []
+    bucket.push(span)
+    spansByAgentIdx.set(idx, bucket)
+    const tok = tokensByAgentIdx.get(idx) ?? { tokenIn: 0, tokenOut: 0 }
+    tok.tokenIn += span.tokenIn
+    tok.tokenOut += span.tokenOut
+    tokensByAgentIdx.set(idx, tok)
+  }
+
+  for (const ho of mergedHandoffs) {
+    ensureAgent(ho.fromAgent, ho.fromAgent)
+    ensureAgent(ho.toAgent, ho.toAgent)
+  }
+
+  const tasksByAgentIdx = new Map<number, TeamTaskView[]>()
+  for (const task of mergedTasks) {
+    if (task.ownerName === undefined || task.ownerName.length === 0) continue
+    const idx = ensureAgent(task.ownerName, task.ownerName)
+    const bucket = tasksByAgentIdx.get(idx) ?? []
+    bucket.push(task)
+    tasksByAgentIdx.set(idx, bucket)
+  }
+
+  const lastTransitionByAgentIdx = new Map<number, SwarmStateTransitionSnapshot>()
+  for (const tr of mergedTransitions) {
+    const idx = agentLookup.get(normalizeKey(tr.agentName))
+    if (idx !== undefined) lastTransitionByAgentIdx.set(idx, tr)
+  }
+
+  let totalTokens = 0
+  let runningAgentsAtPlayhead = 0
+  const mergedAgents: SwarmAgentNode[] = agentList.map((agent, idx) => {
+    const agentSpans = spansByAgentIdx.get(idx) ?? []
+    const agentTasks = tasksByAgentIdx.get(idx) ?? (isHistorical ? [] : agent.assignedTasks)
+    const tok = tokensByAgentIdx.get(idx)
+    const tokenIn = tok !== undefined ? Math.max(tok.tokenIn, isHistorical ? 0 : agent.tokenIn) : (isHistorical ? 0 : agent.tokenIn)
+    const tokenOut = tok !== undefined ? Math.max(tok.tokenOut, isHistorical ? 0 : agent.tokenOut) : (isHistorical ? 0 : agent.tokenOut)
+    totalTokens += tokenIn + tokenOut
+    const hasRunningSpan = agentSpans.some(span => span.status === 'running')
+    const hasErrorSpan = agentSpans.some(span => span.status === 'error')
+    const lastTr = lastTransitionByAgentIdx.get(idx)
+
+    let status = agent.status
+    let machineState = agent.machineState
+    if (isHistorical) {
+      if (hasRunningSpan) {
+        status = 'running'
+        machineState = lastTr !== undefined && lastTr.to !== 'done' && lastTr.to !== 'idle' ? lastTr.to : 'executing'
+        runningAgentsAtPlayhead += 1
+      } else if (hasErrorSpan || lastTr?.to === 'error') {
+        status = 'failed'
+        machineState = 'error'
+      } else if (agentSpans.length > 0 || agentTasks.length > 0 || lastTr?.to === 'done') {
+        status = 'inactive'
+        machineState = lastTr !== undefined && history.playheadMs !== null ? lastTr.to : 'done'
+      } else {
+        status = 'inactive'
+        machineState = 'idle'
+      }
+    }
+
+    return {
+      ...agent,
+      status,
+      machineState,
+      loopPhase: deriveLoopPhase(machineState),
+      assignedTasks: agentTasks,
+      tokenIn,
+      tokenOut,
+      contextFillRatio: Math.min(1, (tokenIn + tokenOut) / 128_000),
+      inActiveSwarm: agent.inActiveSwarm || agentSpans.length > 0 || agentTasks.length > 0,
+    }
+  })
+
+  // 7. Recompute scope matrix & timeline bounds
+  const { scopeMatrix, conflictCount } = mergedTasks.length > 0
+    ? buildScopeMatrixFromTasks(mergedTasks)
+    : { scopeMatrix: baseModel.scopeMatrix, conflictCount: baseModel.conflictCount }
+
+  let minMs = Number.POSITIVE_INFINITY
+  let maxMs = Number.NEGATIVE_INFINITY
+  for (const span of mergedSpans) {
+    if (span.startMs < minMs) minMs = span.startMs
+    const end = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
+    if (end > maxMs) maxMs = end
+  }
+  if (fromMs !== null && Number.isFinite(fromMs)) {
+    minMs = Number.isFinite(minMs) ? Math.min(minMs, fromMs) : fromMs
+  }
+  if (cutoffMs !== null && Number.isFinite(cutoffMs)) {
+    maxMs = Number.isFinite(maxMs) ? Math.max(maxMs, cutoffMs) : cutoffMs
+  }
+  if (!Number.isFinite(minMs)) minMs = baseModel.timelineStartMs
+  if (!Number.isFinite(maxMs)) maxMs = Math.max(minMs + 1, baseModel.timelineEndMs)
+  const spanMs = Math.max(1, maxMs - minMs)
+
+  return {
+    ...baseModel,
+    agents: mergedAgents,
+    tasks: mergedTasks,
+    waves: mergedWaves,
+    spans: mergedSpans,
+    handoffs: mergedHandoffs,
+    stateTransitions: mergedTransitions,
+    scopeMatrix,
+    conflictCount,
+    totalTokens: Math.max(totalTokens, isHistorical ? 0 : baseModel.totalTokens),
+    timeBounds: { minMs, maxMs, spanMs },
+    timelineStartMs: minMs,
+    timelineEndMs: maxMs,
+    sessionEnded: isHistorical ? true : baseModel.sessionEnded,
+    orgCounts: {
+      ...baseModel.orgCounts,
+      agents: Math.max(baseModel.orgCounts.agents, mergedAgents.length),
+      activeRuns: isHistorical ? runningAgentsAtPlayhead : baseModel.orgCounts.activeRuns,
+    },
+  }
 }

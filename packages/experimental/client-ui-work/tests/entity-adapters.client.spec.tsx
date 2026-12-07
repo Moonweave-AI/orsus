@@ -10,6 +10,7 @@ import {
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { apply, CALENDAR_PANEL, inject, PROJECTS_PANEL, WORK_TASK_PEEK } from '../src/client/index.ts'
 import { WorkTaskPeekContainer } from '../src/client/containers.tsx'
+import { registerWorkEntityAdapters } from '../src/client/entity-adapters.tsx'
 import { block, containerProps, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
 
 afterEach(cleanup)
@@ -238,8 +239,68 @@ describe('work polymorphic entity adapters and WORK_TASK_PEEK', () => {
     })
     const { rerender } = render(<WorkTaskPeekContainer {...props} id={'CAN-1' as PeekId} />)
     expect(screen.getByText('Write copy')).toBeTruthy()
+    // Embedded shell SidePeek omits duplicate PeekFrame header / Close / Pin / Fullscreen buttons (P1-19).
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Pin|Full screen/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
+    expect(labels.some(text => text.includes('Copy link'))).toBe(true)
+    expect(labels.some(text => text.includes('Open details'))).toBe(false)
+    expect(labels.some(text => text.includes('Status'))).toBe(false)
 
     rerender(<WorkTaskPeekContainer {...props} id={'CAN-999' as PeekId} />)
     expect(screen.getByText('This task could not be found or was removed.')).toBeTruthy()
+  })
+
+  it('renders orsus:// links via non-interactive EntityRichText in hover and embed excerpts and excludes canceled tasks from project totals', () => {
+    const freshSnap = stateOf({
+      task: {
+        status: 'ready',
+        items: [
+          task({ id: 'CAN-42' as never, title: 'Ship polymorphic surface', status: 'progress', prio: 3, project: 'proj-alpha', desc: 'See [Spec Doc](orsus://doc/doc-9) before launch' }),
+          task({ id: 'CAN-43' as never, title: 'Done work', status: 'done', project: 'proj-alpha' }),
+          task({ id: 'CAN-99' as never, title: 'Canceled work', status: 'canceled', project: 'proj-alpha' }),
+          task({ id: 'CAN-100' as never, title: 'Archived work', status: 'todo', archived: true, project: 'proj-alpha' }),
+        ],
+      },
+      project: {
+        status: 'ready',
+        items: [
+          project({ id: 'proj-alpha' as never, name: 'Alpha Release', description: 'Tracks [Roadmap](orsus://doc/doc-10)' }),
+        ],
+      },
+      person: { status: 'ready', items: [] },
+    })
+    const localRegistry = new EntityRegistryService()
+    registerWorkEntityAdapters({
+      store: { getSnapshot: () => freshSnap, load: vi.fn(async () => undefined), subscribe: () => () => {} } as never,
+      entityRegistry: localRegistry,
+      t,
+      getLocale: () => 'en',
+      openTaskPeek: () => false,
+      focusTask: () => {},
+      focusProject: () => {},
+      openProjects: () => {},
+      openCalendar: () => {},
+      openAutomations: () => {},
+      openSession: () => {},
+    })
+    const taskSnap = localRegistry.readSnapshot({ kind: 'task', id: 'CAN-42' })
+    const taskAdapter = localRegistry.getAdapter('task')!
+    const { container, rerender } = render(<>{taskAdapter.renderHover?.({ ref: { kind: 'task', id: 'CAN-42' }, snapshot: taskSnap, open: vi.fn() })}</>)
+    expect(container.textContent).toContain('Spec Doc')
+    expect(container.textContent).not.toContain('orsus://doc/')
+    expect(container.querySelector('a[href^="orsus://"]')).toBeNull()
+
+    rerender(<>{taskAdapter.renderEmbed?.({ ref: { kind: 'task', id: 'CAN-42' }, snapshot: taskSnap, open: vi.fn() })}</>)
+    expect(container.textContent).toContain('Spec Doc')
+    expect(container.textContent).not.toContain('orsus://doc/')
+
+    const projSnap = localRegistry.readSnapshot({ kind: 'project', id: 'proj-alpha' })
+    expect(projSnap.subtitle).toContain('1 of 2 done')
+    const projAdapter = localRegistry.getAdapter('project')!
+    rerender(<>{projAdapter.renderEmbed?.({ ref: { kind: 'project', id: 'proj-alpha' }, snapshot: projSnap, open: vi.fn() })}</>)
+    expect(container.textContent).toContain('Roadmap')
+    expect(container.textContent).not.toContain('orsus://doc/')
   })
 })

@@ -117,7 +117,7 @@ describe('list store projection', () => {
     expect(state.ids).toEqual(['s1', 's2'])
     expect(state.byId[sid('s1')]).toMatchObject({ title: 'Durable title', displayTitle: 'Durable title', cwd: '/home/u/proj-a/' })
     expect(state.byId[sid('s2')]).toMatchObject({
-      displayTitle: 's2', parentId: 's1', origin: 'subagent', running: true,
+      displayTitle: '', parentId: 's1', origin: 'subagent', running: true,
     })
     expect(state.byId[sid('s2')]?.title).toBeUndefined()
   }, COLD_BOOT_TIMEOUT_MS)
@@ -789,7 +789,7 @@ describe('catalog-addressed navigation', () => {
         kind: 'sequenced', asOfSeq: 0, values: { subagentCatalog: [{ id: sid('one-shot'), createdAt: 1, mode: 'one-shot' }] },
       }))
       await b.svc.refreshProjections(sid('root'))
-      expect(b.svc.list.getSnapshot().byId[sid('one-shot')]?.displayTitle).toBe(title ?? 'one-shot')
+      expect(b.svc.list.getSnapshot().byId[sid('one-shot')]?.displayTitle).toBe(title ?? '')
       if (title !== undefined) expect(b.svc.list.getSnapshot().byId[sid('one-shot')]).toMatchObject({
         title, projectionValues: { title },
       })
@@ -1151,12 +1151,19 @@ describe('blank mirror', () => {
 })
 
 describe('coverage tails (branch duals)', () => {
-  it('displayTitleOf falls back to the id for empty and separator-only cwd', async ({ bench }) => {
+  it('displayTitleOf returns empty string instead of leaking cwd basenames or opaque ids', async ({ bench }) => {
     const b = bench()
-    await feedList(b, [{ id: 'no-base', cwd: '///' }, { id: 'empty-cwd', cwd: '' }])
+    await feedList(b, [
+      { id: 'no-base', cwd: '///' },
+      { id: 'empty-cwd', cwd: '' },
+      { id: 'resident-550e8400-e29b-41d4-a716-446655440000', cwd: '/home/u/.orsus/workspaces/default-workspace' },
+      { id: '550e8400-e29b-41d4-a716-446655440000', cwd: '/home/u/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000' },
+    ])
     const { byId } = b.svc.list.getSnapshot()
-    expect(byId[sid('no-base')]?.displayTitle).toBe('no-base')
-    expect(byId[sid('empty-cwd')]?.displayTitle).toBe('empty-cwd')
+    expect(byId[sid('no-base')]?.displayTitle).toBe('')
+    expect(byId[sid('empty-cwd')]?.displayTitle).toBe('')
+    expect(byId[sid('resident-550e8400-e29b-41d4-a716-446655440000')]?.displayTitle).toBe('')
+    expect(byId[sid('550e8400-e29b-41d4-a716-446655440000')]?.displayTitle).toBe('')
     expect(byId[sid('no-base')]?.title).toBeUndefined()
   })
 

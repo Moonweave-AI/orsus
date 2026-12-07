@@ -1,6 +1,6 @@
 /**
- * Entity and port vocabulary of the Docs page: the `doc` and `comment` kinds as the Host serves them, the people the
- * page names, and the actions its container provides to the components.
+ * Entity and port vocabulary of the Docs page: the `doc`, `comment`, and `synced_block` kinds as the Host serves them,
+ * the people the page names, persisted database view configs, and the actions its container provides to the components.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/client
  */
 
@@ -9,7 +9,7 @@ import type { EntityBase, KindView, StoreResult } from '@moonweaveai/orsus-exper
 /** Supported database view layouts. */
 export type DbViewKind =
   | 'table' | 'board' | 'gallery' | 'list' | 'feed' | 'dashboard'
-  | 'calendar' | 'timeline' | 'chart_bar' | 'chart_line' | 'chart_donut' | 'form'
+  | 'calendar' | 'timeline' | 'chart' | 'chart_bar' | 'chart_line' | 'chart_donut' | 'chart_pie' | 'form'
 
 /** Supported database row statuses. */
 export type DbRowStatus = 'todo' | 'progress' | 'review' | 'blocked' | 'done'
@@ -22,11 +22,54 @@ export type DbPropertyType =
   | 'text' | 'number' | 'select' | 'multi' | 'multi_select' | 'status'
   | 'date' | 'person' | 'checkbox' | 'url' | 'relation'
 
-/** One saved view tab of a database doc. */
+/** Supported database view filter operators matching `workspace-knowledge/schema`. */
+export type DbFilterOp =
+  | 'eq' | 'neq' | 'contains' | 'not_contains' | 'starts_with' | 'ends_with'
+  | 'gt' | 'gte' | 'lt' | 'lte' | 'is_empty' | 'is_not_empty' | 'in' | 'not_in'
+
+/** Value stored in one saved database view filter predicate. */
+export type DbViewFilterValue = string | number | boolean | readonly string[] | null
+
+/** One saved filter predicate on a database view. */
+export interface DbViewFilterEntity {
+  readonly property: string
+  readonly op: DbFilterOp
+  readonly value?: DbViewFilterValue
+}
+
+/** One saved sort rule on a database view. */
+export interface DbViewSortEntity {
+  readonly property: string
+  readonly dir: 'asc' | 'desc'
+}
+
+/** Supported chart types for database chart views. */
+export type DbChartType = 'bar' | 'line' | 'donut' | 'pie'
+
+/** Supported aggregation modes for database chart views. */
+export type DbChartAggregation = 'count' | 'sum' | 'avg' | 'min' | 'max'
+
+/** Saved axis and aggregation settings for a database chart view. */
+export interface DbChartConfigEntity {
+  readonly type?: DbChartType
+  readonly xProperty?: string
+  readonly yProperty?: string
+  readonly groupProperty?: string
+  readonly aggregation?: DbChartAggregation
+  readonly showLegend?: boolean
+  readonly showValues?: boolean
+}
+
+/** One saved view tab of a database doc with per-view persisted query/layout configuration. */
 export interface DbViewEntity {
   readonly id: string
   readonly name: string
   readonly kind: DbViewKind
+  readonly filters?: readonly DbViewFilterEntity[]
+  readonly sorts?: readonly DbViewSortEntity[]
+  readonly groupBy?: string | null
+  readonly hiddenProperties?: readonly string[]
+  readonly chartConfig?: DbChartConfigEntity
 }
 
 /** One column definition of a database doc. */
@@ -78,7 +121,7 @@ export interface DocRevision {
   readonly current: boolean
 }
 
-/** A doc: a page, a database, or a folder of the Space ledger. */
+/** A doc: a page, a database, or a legacy folder of the Space ledger. */
 export interface DocEntity extends EntityBase {
   readonly title: string
   readonly kind: 'page' | 'db' | 'folder'
@@ -128,12 +171,49 @@ export interface CommentEntity extends EntityBase {
   readonly parent?: string
 }
 
+/** Cross-page synced block entity projected from `workspace-knowledge`. */
+export interface SyncedBlockEntity extends EntityBase {
+  readonly content: string
+  readonly sourceDocId?: string
+  readonly referencedBy?: readonly string[]
+  readonly updatedBy: string
+  readonly updatedAt: number
+}
+
+/** Uploaded binary media asset metadata returned by `uploadDocAsset` / `getDocAsset`. */
+export interface DocAssetPayload {
+  readonly id: string
+  readonly name: string
+  readonly mediaType: string
+  readonly size: number
+  readonly sha256: string
+  readonly uri: string
+  readonly by: string
+  readonly at: number
+  readonly docId?: string
+  readonly dataBase64?: string
+  readonly dataUrl?: string
+}
+
+/** Open Graph / HTML preview metadata returned by `unfurlUrl`. */
+export interface UnfurlMetadata {
+  readonly url: string
+  readonly title: string
+  readonly description: string
+  readonly image?: string
+  readonly favicon?: string
+  readonly siteName?: string
+  readonly ok: boolean
+}
+
 declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
-    /** Pages, databases, and folders. */
+    /** Pages, databases, and legacy folders. */
     doc: DocEntity
     /** Comments on docs, tasks, and goals. */
     comment: CommentEntity
+    /** Cross-page synced content blocks. */
+    synced_block: SyncedBlockEntity
   }
 }
 
@@ -142,6 +222,10 @@ export interface Person {
   readonly id: string
   readonly name: string
   readonly kind: 'human' | 'agent'
+  /** Optional persisted agent avatar look (`<shape>:<color>`). */
+  readonly avatar?: string
+  /** Whether this person is currently online. */
+  readonly online?: boolean
   /** Whether this person is the signed-in member. */
   readonly self: boolean
 }

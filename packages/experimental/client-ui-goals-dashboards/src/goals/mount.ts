@@ -1,6 +1,7 @@
 /** Source-safe Goals panel registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { IconGoalOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -46,6 +47,12 @@ function readKindItems(state: WorkspaceState, key: string): readonly Record<stri
   return kinds[key]?.items ?? []
 }
 
+function isActiveTaskItem(task: Readonly<Record<string, unknown>>): boolean {
+  if (task['trashed'] === true || task['archived'] === true) return false
+  const status = task['status']
+  return status !== 'canceled' && status !== 'cancelled'
+}
+
 function parsePeople(state: WorkspaceState): GoalPersonOption[] {
   const out: GoalPersonOption[] = []
   for (const row of readKindItems(state, 'person')) {
@@ -53,13 +60,29 @@ function parsePeople(state: WorkspaceState): GoalPersonOption[] {
     const name = row['name']
     if (typeof id !== 'string' || typeof name !== 'string') continue
     const kind = row['kind'] === 'agent' ? 'agent' : 'human'
-    out.push({ id, name, kind })
+    const rawAvatar = row['avatar']
+    const avatar = typeof rawAvatar === 'string' && rawAvatar.trim() !== '' ? rawAvatar : undefined
+    const personState = row['state']
+    const online = personState === 'online' || personState === 'working' || personState === 'thinking'
+      || (kind === 'human' && row['status'] === 'active' && personState !== 'none')
+    out.push({
+      id,
+      name,
+      kind,
+      ...(avatar === undefined ? {} : { avatar }),
+      ...(online ? { online: true } : {}),
+    })
   }
   return out
 }
 
 function parseProjects(state: WorkspaceState): GoalProjectInfo[] {
-  const tasks = readKindItems(state, 'task').filter(task => task['trashed'] !== true)
+  const kinds = state.kinds as Readonly<
+    Record<string, { readonly status?: string; readonly items?: readonly Record<string, unknown>[] } | undefined>
+  >
+  const taskView = kinds['task']
+  const tasksReady = taskView !== undefined && (taskView.status === 'ready' || (taskView.items?.length ?? 0) > 0)
+  const tasks = (taskView?.items ?? []).filter(isActiveTaskItem)
   const out: GoalProjectInfo[] = []
   for (const row of readKindItems(state, 'project')) {
     const id = row['id']
@@ -67,8 +90,10 @@ function parseProjects(state: WorkspaceState): GoalProjectInfo[] {
     if (typeof id !== 'string' || typeof name !== 'string' || row['status'] === 'trashed') continue
     const active = row['status'] === 'active'
     const owned = tasks.filter(task => task['project'] === id)
-    const done = owned.filter(task => task['status'] === 'done').length
-    const total = owned.length
+    const fallbackTotal = typeof row['taskCount'] === 'number' ? row['taskCount'] : 0
+    const fallbackDone = typeof row['doneTaskCount'] === 'number' ? row['doneTaskCount'] : 0
+    const done = tasksReady ? owned.filter(task => task['status'] === 'done').length : fallbackDone
+    const total = tasksReady ? owned.length : fallbackTotal
     const health = row['health']
     const projectState: GoalProjectInfo['state'] = !active || (total > 0 && done === total)
       ? 'done'
@@ -110,8 +135,16 @@ function parseApprovals(state: WorkspaceState, peopleMap: ReadonlyMap<string, Go
           : undefined)
       : undefined
     const actorId = typeof row['agent'] === 'string' ? row['agent'] : undefined
-    const actorName = actorId === undefined ? '' : (peopleMap.get(actorId)?.name ?? actorId)
-    out.push({ id, title, goalId, actorName, actorId })
+    const actor = actorId === undefined ? undefined : peopleMap.get(actorId)
+    const actorName = actorId === undefined ? '' : (actor?.name ?? actorId)
+    out.push({
+      id,
+      title,
+      goalId,
+      actorName,
+      actorId,
+      ...(actor?.avatar === undefined ? {} : { actorAvatar: actor.avatar }),
+    })
   }
   return out
 }
@@ -125,6 +158,7 @@ function viewerIdOf(state: WorkspaceState): string | undefined {
 
 function auxOf(state: WorkspaceState): GoalsAux {
   const people = parsePeople(state)
+  lab.syncAgentLooks(people)
   const peopleMap = new Map(people.map(person => [person.id, person]))
   const viewerId = viewerIdOf(state)
   return {
@@ -215,10 +249,15 @@ export function registerGoals(ctx: Context): void {
 
   const injected = (): GoalsInjected & { readonly hooks: { readonly view: typeof view; readonly aux: typeof aux } } => {
     const shell = ctx.get('layout')
+    const router = ctx.get('entityRouter')
+    const registry = ctx.get('entityRegistry')
     const hasProjects = ctx.slots.entries('main').some(entry => entry.options.key === PROJECTS_PANEL)
+    const canOpenProject = router !== undefined || (shell !== undefined && hasProjects)
     return {
       hooks: { view, aux },
-      run: async (action, input) => outcomeOf(await store.act(action, input)),
+      run: async (action, input, options) => outcomeOf(await (
+        options?.force === undefined ? store.act(action, input) : store.act(action, input, { force: options.force })
+      )),
       reload: () => { void store.refetch('goal') },
       nameOf: (id) => {
         const people = new Map(aux.getSnapshot().people.map(person => [person.id, person]))
@@ -226,7 +265,18 @@ export function registerGoals(ctx: Context): void {
       },
       now: () => Date.now(),
       viewerId: aux.getSnapshot().viewerId,
-      openProject: shell === undefined || !hasProjects ? undefined : () => { shell.selectPanel(PROJECTS_PANEL) },
+      openProject: !canOpenProject
+        ? undefined
+        : (projectId: string) => {
+          if (router !== undefined && (registry === undefined || registry.getAdapter('project') !== undefined)) {
+            router.open({ kind: 'project', id: projectId }, 'main')
+          } else {
+            shell?.selectPanel(PROJECTS_PANEL)
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('dsh:open-project', { detail: { projectId } }))
+          }
+        },
       openGoalSession,
       loadActivity: typeof store.activity !== 'function'
         ? undefined

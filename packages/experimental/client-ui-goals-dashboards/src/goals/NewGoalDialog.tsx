@@ -1,7 +1,7 @@
 /** New Goal dialog built on CreateDialog: title, description, owner/due/participants pills, and optional first KR. */
 import { useState, type ReactNode } from 'react'
 import {
-  CreateDialog, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular,
+  CreateDialog, IconCalendarOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular,
   PropertyPill, QuietField, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoDateOf, type GoalsTranslate } from './model.ts'
@@ -12,6 +12,8 @@ export interface GoalPersonOption {
   readonly id: string
   readonly name: string
   readonly kind: 'human' | 'agent'
+  readonly avatar?: string | undefined
+  readonly online?: boolean | undefined
 }
 
 /** Input emitted when the user submits {@link NewGoalDialog}. */
@@ -122,31 +124,36 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
       }}
       pills={(
         <>
-          <lab.Dropdown align="start" width={240} label={t('owner')}
+          <lab.PersonPicker
+            people={people}
+            value={owner}
+            allowUnassigned
+            unassignedLabel={t('owner.none')}
+            ariaLabel={t('owner')}
+            agentBadgeLabel={t('agent')}
+            onChange={(nextOwner) => {
+              setOwner(nextOwner)
+              if (nextOwner !== null) setPicked(prev => prev.filter(id => id !== nextOwner))
+            }}
             trigger={({ ref, onClick, open }) => (
               <PropertyPill ref={ref}
                 icon={ownerPerson === undefined
                   ? <lab.I icon={IconUserOutlineRegular} size={14} />
-                  : <lab.Avatar kind={ownerPerson.kind} name={ownerPerson.name} size={16} />}
+                  : (
+                    <lab.PersonAvatar
+                      id={ownerPerson.id}
+                      kind={ownerPerson.kind}
+                      name={ownerPerson.name}
+                      avatar={ownerPerson.avatar}
+                      online={ownerPerson.online}
+                      size={16}
+                    />
+                  )}
                 label={t('owner')} placeholder={t('owner')} aria-expanded={open} onClick={onClick}>
                 {ownerPerson?.name}
               </PropertyPill>
-            )}>
-            {close => people.map(person => (
-              <button key={person.id} type="button" role="menuitemradio" aria-checked={owner === person.id}
-                className={css.menuItem}
-                onClick={() => {
-                  setOwner(person.id)
-                  setPicked(prev => prev.filter(id => id !== person.id))
-                  close()
-                }}>
-                <lab.Avatar kind={person.kind} name={person.name} size={16} />
-                <span className={`${css.grow} ${css.trunc}`}>{person.name}</span>
-                {person.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
-                {owner === person.id && <IconCheckOutlineRegular size={14} />}
-              </button>
-            ))}
-          </lab.Dropdown>
+            )}
+          />
           <lab.Dropdown align="start" width={220} label={t('endDate')}
             trigger={({ ref, onClick, open }) => (
               <PropertyPill ref={ref} icon={<lab.I icon={IconCalendarOutlineRegular} size={14} />} label={t('endDate')} placeholder={t('endDate')} aria-expanded={open} onClick={onClick}>
@@ -160,25 +167,19 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
               </div>
             )}
           </lab.Dropdown>
-          <lab.Dropdown align="start" width={240} label={t('participants')}
+          <lab.PersonPicker
+            multiple
+            people={candidates}
+            value={picked}
+            ariaLabel={t('participants')}
+            agentBadgeLabel={t('agent')}
+            onChange={setPicked}
             trigger={({ ref, onClick, open }) => (
               <PropertyPill ref={ref} icon={<lab.I icon={IconUsersOutlineRegular} size={14} />} label={t('participants')} placeholder={t('participants')} aria-expanded={open} onClick={onClick}>
                 {picked.length > 0 ? t('participants.count', { count: picked.length }) : undefined}
               </PropertyPill>
-            )}>
-            {() => candidates.map(person => (
-              <button key={person.id} type="button" role="menuitemcheckbox" aria-checked={picked.includes(person.id)}
-                className={css.menuItem}
-                onClick={() => {
-                  setPicked(prev => prev.includes(person.id) ? prev.filter(id => id !== person.id) : [...prev, person.id])
-                }}>
-                <lab.Avatar kind={person.kind} name={person.name} size={16} />
-                <span className={`${css.grow} ${css.trunc}`}>{person.name}</span>
-                {person.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
-                {picked.includes(person.id) && <IconCheckOutlineRegular size={14} />}
-              </button>
-            ))}
-          </lab.Dropdown>
+            )}
+          />
         </>
       )}>
       <div className={css.nkr}>

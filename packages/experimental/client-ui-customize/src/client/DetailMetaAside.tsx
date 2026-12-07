@@ -9,12 +9,13 @@ import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeT } from './locales.ts'
 import css from './Customize.module.css'
 
-const { Avatar } = lab
+const { PersonAvatar } = lab
 
 /** Minimal agent descriptor displayed in the "Used by" metadata row. */
 export interface UsedByAgent {
   readonly id: string
   readonly name: string
+  readonly avatar?: string | undefined
 }
 
 /**
@@ -41,7 +42,7 @@ export function DetailMetaAside({
             {agents.length === 0 ? t('noAgentUsesItYet') : (
               <span className={css.metaAgents}>
                 <span className={css.avstack}>
-                  {agents.map(agent => <Avatar key={agent.id} kind="agent" name={agent.name} size={20} />)}
+                  {agents.map(agent => <PersonAvatar key={agent.id} id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={20} />)}
                 </span>
                 <span>{agents.map(agent => agent.name).join(t('list.sep'))}</span>
               </span>

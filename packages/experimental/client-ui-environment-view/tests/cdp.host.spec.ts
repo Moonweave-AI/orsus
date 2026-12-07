@@ -298,4 +298,12 @@ describe('CdpScreencast', () => {
     expect(browser.sent('Target.createTarget')).toHaveLength(1)
     expect(browser.sent('Target.createTarget')[0]?.params).toEqual({ url: 'about:blank' })
   })
+
+  it('forwards bearerSecret in Authorization headers for both /json/version and WebSocket upgrade', async () => {
+    browser.requiredBearerSecret = 'secret-cdp-token'
+    await expect(connect()).rejects.toMatchObject({ code: 'VIEW_CONNECT' })
+    const client = await connect({ bearerSecret: 'secret-cdp-token' })
+    expect(browser.open).toBe(1)
+    await client.close()
+  })
 })

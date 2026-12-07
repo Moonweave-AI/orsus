@@ -50,6 +50,11 @@ export interface BrowserEndpoint {
    * @throws BrowserEnvironmentError when the Agent is unbound, the browser cannot start, the binding changes, or the session closes.
    */
   ready(): Promise<BrowserReady>
+  /**
+   * Invalidate a dead or unresponsive browser entry so the next CDP call launches a fresh browser instance.
+   * @returns resolution once the stale browser handle has been released.
+   */
+  recover?(): Promise<void>
 }
 
 /** Collaborators of one {@link AgentBrowserSession}. */
@@ -99,6 +104,8 @@ export class AgentBrowserSession implements BrowserEndpoint {
       maxConnections: deps.config.maxConnections,
       maxMessageBytes: deps.config.maxMessageBytes,
       ready: async () => (await (await created.promise).ensure()).target,
+      recover: async () => { await (await created.promise).recover() },
+      warn: deps.warn,
     })
     const session = new AgentBrowserSession(deps, gateway)
     created.resolve(session)
@@ -131,6 +138,20 @@ export class AgentBrowserSession implements BrowserEndpoint {
     const { environmentId, target } = await this.ensure()
     this.checkCurrent(generation)
     return { environmentId, contextId: target.contextId, profileDir: target.browser.profileDir }
+  }
+
+  /**
+   * Invalidate the current browser target and evict it from the pool so the next request launches a fresh browser.
+   * @returns resolution once the dead handle is dropped.
+   */
+  async recover(): Promise<void> {
+    this.gateway.invalidateConnections()
+    await this.readying?.catch(() => undefined)
+    const stale = this.active
+    if (stale !== undefined) {
+      await this.deps.pool.invalidate(stale.environmentId, stale.handle.browser, stale.handle.browser.owner)
+    }
+    await this.drop()
   }
 
   /**
@@ -185,27 +206,35 @@ export class AgentBrowserSession implements BrowserEndpoint {
     if (current?.scopeKey === scopeKey && current.handle.browser.alive) return current
     await this.drop()
     this.checkCurrent(generation)
-    const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal, owner)
-    const { browser } = handle
-    try {
-      this.checkCurrent(generation)
-      return await browser.withConnection(async (call) => {
-        const { browserContextId: contextId } = await call('Target.createBrowserContext', { disposeOnDetach: false })
-        if (typeof contextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
-        try {
-          this.checkCurrent(generation)
-        } catch (error) {
-          await this.disposeContext(browser, contextId, call)
-          throw error
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal, owner)
+      const { browser } = handle
+      try {
+        this.checkCurrent(generation)
+        return await browser.withConnection(async (call) => {
+          const { browserContextId: contextId } = await call('Target.createBrowserContext', { disposeOnDetach: false })
+          if (typeof contextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
+          try {
+            this.checkCurrent(generation)
+          } catch (error) {
+            await this.disposeContext(browser, contextId, call)
+            throw error
+          }
+          const active = { handle, target: { browser, contextId }, environmentId, scopeKey }
+          this.active = active
+          return active
+        })
+      } catch (error) {
+        handle.release()
+        if (attempt === 0 && !browser.alive && !this.abort.signal.aborted && generation === this.generation) {
+          await this.deps.pool.invalidate(environmentId, browser, owner)
+          continue
         }
-        const active = { handle, target: { browser, contextId }, environmentId, scopeKey }
-        this.active = active
-        return active
-      })
-    } catch (error) {
-      handle.release()
-      throw error
+        throw error
+      }
     }
+    /* v8 ignore next -- loop returns or throws within two attempts */
+    throw new BrowserEnvironmentError('The browser exited before creating a browser context.', 'BROWSER_ENV_CONTEXT')
   }
 
   private async drop(): Promise<void> {

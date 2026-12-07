@@ -8,19 +8,20 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { scopedKey, scopedTxTable, type DomainTransactionTable } from '@moonweaveai/orsus-storage-domain'
+import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-org'
-import type {} from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-member-preferences'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
-import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-plugin-manager'
 import type {} from '@moonweaveai/orsus-mcp-resources'
 import type {} from '@moonweaveai/orsus-skill'
 import { registerAutonomy } from './autonomy.ts'
 import { backfillLegacyResidentPermissions, type Autonomy } from './charterAutonomy.ts'
+import { DEFAULT_TEAM_NAME } from './orgEntities.ts'
 import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
@@ -29,10 +30,11 @@ import { LEGACY_LOCAL_SPACE_ID, PEOPLE_DOMAIN_TABLES, peopleDomainMigration, peo
 import { loadSkillCatalog, registerSkills } from './skills.ts'
 import { registerSpaces } from './spaces.ts'
 import { bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND, type PeopleDomain, type PeopleEnv } from './support.ts'
-import { registerTeams } from './teams.ts'
+import { ensureDefaultTeam, registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 
 export * from './schema.ts'
+export { DEFAULT_TEAM_NAME, ensureDefaultTeam }
 export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
 
 /** Cordis plugin name. */
@@ -106,19 +108,78 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     let closed = false
     const isClosed = (): boolean => closed
     const lastAnnouncedRev = new Map<string, number>()
+    const pendingInboxAgents = new Set<string>()
+    let inboxFlushScheduled = false
+    let inboxSyncChain: Promise<void> = Promise.resolve()
+    const INBOX_SYNC_TYPES = new Set([
+      'posted', 'decided', 'answered', 'expired', 'reopened', 'deferred', 'restored',
+    ])
+    const scheduleResidentWaitingRefresh = (residentId: string): void => {
+      if (closed) return
+      pendingInboxAgents.add(residentId)
+      if (inboxFlushScheduled) return
+      inboxFlushScheduled = true
+      queueMicrotask(() => {
+        inboxFlushScheduled = false
+        if (closed || pendingInboxAgents.size === 0) return
+        const ids = [...pendingInboxAgents]
+        pendingInboxAgents.clear()
+        inboxSyncChain = inboxSyncChain.then(async () => {
+          for (const id of ids) {
+            if (closed) return
+            const resident = ctx.residents.get(ResidentId(id))
+            if (resident === undefined) continue
+            const spaceId = resident.charter.personaPage.spaceId
+            const flightKey = scopedKey(spaceId, resident.id)
+            if (inFlightPersons.has(flightKey)) continue
+            await bump(domain, spaceId, PERSON_KIND, resident.id)
+            if (isClosed()) return
+            const updated = personEntity(ctx, domain, resident.id, spaceId, plugins)
+            if (updated !== undefined) {
+              lastAnnouncedRev.set(updated.id, updated.rev)
+              ctx.workspaceDomain.announce(spaceId, [putPatch(PERSON_KIND, updated)])
+            }
+          }
+        }).catch((error: unknown) => {
+          if (!isClosed()) ctx.logger.warn('Failed to announce agent waiting update after inbox change', { error })
+        })
+      })
+    }
     yield () => {
       closed = true
-      return domain.close()
+      pendingInboxAgents.clear()
+      return inboxSyncChain.then(() => domain.close())
     }
     yield registerPeople(ctx, domain, config, plugins, inFlightPersons)
     yield registerAutonomy(ctx, domain, config.defaultAutonomy, plugins, inFlightPersons)
-    yield registerTeams(env)
+    yield registerTeams(env, isClosed)
     yield registerSpaces(env, config.defaultAutonomy)
     yield registerThemes(env)
     yield registerPlugins(env, plugins)
     yield registerSkills(env, skills)
     yield registerPurge(env)
     yield registerCredentials(env, plugins)
+    if (typeof ctx.humanInbox.onChange === 'function') {
+      yield ctx.humanInbox.onChange((change) => {
+        if (closed) return
+        if (!INBOX_SYNC_TYPES.has(String(change.type))) return
+        if (change.item.from.kind === 'agent') {
+          scheduleResidentWaitingRefresh(change.item.from.resident)
+        }
+      })
+    }
+    if (typeof ctx.workspaceDomain.watch === 'function') {
+      yield ctx.workspaceDomain.watch((change) => {
+        if (closed) return
+        for (const patch of change.patches) {
+          if (patch.kind !== 'inbox') continue
+          const item = ctx.humanInbox.get(InboxItemId(patch.id))
+          if (item !== undefined && item.from.kind === 'agent') {
+            scheduleResidentWaitingRefresh(item.from.resident)
+          }
+        }
+      })
+    }
     if (typeof ctx.residents.onChange === 'function') {
       const stopResidents = ctx.residents.onChange(async (change) => {
         if (closed) return

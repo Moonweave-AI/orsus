@@ -343,55 +343,89 @@ const VOLATILE_SWARM_KEYS = new Set<string>([
 
 const LIVE_REFRESH_COALESCE_MS = 1_000
 
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+const valueFingerprintCache = new WeakMap<object, string>()
+const snapshotFingerprintCache = new WeakMap<OrgSnapshot, string>()
+const structuralFingerprintCache = new WeakMap<OrgSnapshot, string>()
+
+function fingerprintValue(value: unknown): string {
+  if (value === null) return 'n'
+  if (value === undefined) return 'u'
+  if (typeof value === 'string') return `s:${value.length}:${value}`
+  if (typeof value === 'number') return `d:${String(value)}`
+  if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
+  if (typeof value !== 'object') return ''
+  const target = value as object
+  const cached = valueFingerprintCache.get(target)
+  if (cached !== undefined) return cached
+  let out: string
+  if (Array.isArray(target)) {
+    const parts = new Array<string>(target.length)
+    for (let i = 0; i < target.length; i += 1) {
+      parts[i] = fingerprintValue(target[i])
+    }
+    out = `[${parts.join(',')}]`
+  } else {
+    const record = target as Readonly<Record<string, unknown>>
+    const keys = Object.keys(record).sort()
+    const parts: string[] = []
+    for (const key of keys) {
+      if (VOLATILE_SWARM_KEYS.has(key)) continue
+      const entry = record[key]
+      if (entry === undefined) continue
+      parts.push(`${key}=${fingerprintValue(entry)}`)
+    }
+    out = `{${parts.join(';')}}`
+  }
+  valueFingerprintCache.set(target, out)
+  return out
 }
 
-function sameSwarmValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true
-  if (typeof left !== typeof right || left === null || right === null) return false
-  if (Array.isArray(left)) {
-    if (!Array.isArray(right) || left.length !== right.length) return false
-    for (let i = 0; i < left.length; i += 1) {
-      if (!sameSwarmValue(left[i], right[i])) return false
-    }
-    return true
-  }
-  if (isPlainRecord(left) && isPlainRecord(right)) {
-    let leftCount = 0
-    for (const key of Object.keys(left)) {
-      if (VOLATILE_SWARM_KEYS.has(key) || left[key] === undefined) continue
-      leftCount += 1
-      if (!sameSwarmValue(left[key], right[key])) return false
-    }
-    let rightCount = 0
-    for (const key of Object.keys(right)) {
-      if (VOLATILE_SWARM_KEYS.has(key) || right[key] === undefined) continue
-      rightCount += 1
-    }
-    return leftCount === rightCount
-  }
-  return false
+function sameFingerprintedList(left: readonly unknown[], right: readonly unknown[]): boolean {
+  if (left === right) return true
+  if (left.length !== right.length) return false
+  return fingerprintValue(left) === fingerprintValue(right)
+}
+
+function orgSnapshotFingerprint(snapshot: OrgSnapshot): string {
+  const cached = snapshotFingerprintCache.get(snapshot)
+  if (cached !== undefined) return cached
+  const fp = [
+    snapshot.connected ? '1' : '0',
+    fingerprintValue(snapshot.people),
+    fingerprintValue(snapshot.teams),
+    fingerprintValue(snapshot.roles),
+    fingerprintValue(snapshot.workSessions),
+    fingerprintValue(snapshot.groups ?? []),
+    fingerprintValue(snapshot.runs ?? []),
+    fingerprintValue(snapshot.goals ?? []),
+  ].join('|')
+  snapshotFingerprintCache.set(snapshot, fp)
+  return fp
 }
 
 /**
- * Deep structural equality check for {@link OrgSnapshot} ignoring volatile streaming fields
+ * Revision- and fingerprint-cached equality check for {@link OrgSnapshot} ignoring volatile streaming fields
  * (`partialText`, `updatedAt`, and Messages-only chat fields) so 8Hz token streaming never
- * triggers redundant Swarm Observatory re-renders.
+ * triggers redundant Swarm Observatory re-renders or deep tree walks on unchanged slices.
  * @param prev - previously published Org snapshot.
  * @param next - newly projected Org snapshot.
- * @returns `true` when Swarm-relevant data is structurally identical.
+ * @returns `true` when Swarm-relevant data has an identical fingerprint.
  */
 export function sameOrgSnapshot(prev: OrgSnapshot, next: OrgSnapshot): boolean {
   if (prev === next) return true
   if (prev.connected !== next.connected) return false
-  return sameSwarmValue(prev.people, next.people)
-    && sameSwarmValue(prev.teams, next.teams)
-    && sameSwarmValue(prev.roles, next.roles)
-    && sameSwarmValue(prev.workSessions, next.workSessions)
-    && sameSwarmValue(prev.groups ?? [], next.groups ?? [])
-    && sameSwarmValue(prev.runs ?? [], next.runs ?? [])
-    && sameSwarmValue(prev.goals ?? [], next.goals ?? [])
+  if (
+    prev.people === next.people
+    && prev.teams === next.teams
+    && prev.roles === next.roles
+    && prev.workSessions === next.workSessions
+    && (prev.groups ?? []) === (next.groups ?? [])
+    && (prev.runs ?? []) === (next.runs ?? [])
+    && (prev.goals ?? []) === (next.goals ?? [])
+  ) {
+    return true
+  }
+  return orgSnapshotFingerprint(prev) === orgSnapshotFingerprint(next)
 }
 
 function groupStructureSignature(groups: readonly OrgGroupWaveRecord[] | undefined): string {
@@ -409,15 +443,32 @@ function groupStructureSignature(groups: readonly OrgGroupWaveRecord[] | undefin
   }).join(';')
 }
 
+function structuralOrgFingerprint(snapshot: OrgSnapshot): string {
+  const cached = structuralFingerprintCache.get(snapshot)
+  if (cached !== undefined) return cached
+  const fp = [
+    snapshot.connected ? '1' : '0',
+    fingerprintValue(snapshot.people),
+    fingerprintValue(snapshot.teams),
+    fingerprintValue(snapshot.roles),
+    fingerprintValue(snapshot.workSessions),
+    fingerprintValue(snapshot.runs ?? []),
+    fingerprintValue(snapshot.goals ?? []),
+    groupStructureSignature(snapshot.groups),
+  ].join('|')
+  structuralFingerprintCache.set(snapshot, fp)
+  return fp
+}
+
 function isStructuralOrgChange(prev: OrgSnapshot, next: OrgSnapshot): boolean {
   if (prev.connected !== next.connected) return true
-  if (!sameSwarmValue(prev.people, next.people)) return true
-  if (!sameSwarmValue(prev.teams, next.teams)) return true
-  if (!sameSwarmValue(prev.roles, next.roles)) return true
-  if (!sameSwarmValue(prev.workSessions, next.workSessions)) return true
-  if (!sameSwarmValue(prev.runs ?? [], next.runs ?? [])) return true
-  if (!sameSwarmValue(prev.goals ?? [], next.goals ?? [])) return true
-  return groupStructureSignature(prev.groups) !== groupStructureSignature(next.groups)
+  if (!sameFingerprintedList(prev.people, next.people)) return true
+  if (!sameFingerprintedList(prev.teams, next.teams)) return true
+  if (!sameFingerprintedList(prev.roles, next.roles)) return true
+  if (!sameFingerprintedList(prev.workSessions, next.workSessions)) return true
+  if (!sameFingerprintedList(prev.runs ?? [], next.runs ?? [])) return true
+  if (!sameFingerprintedList(prev.goals ?? [], next.goals ?? [])) return true
+  return structuralOrgFingerprint(prev) !== structuralOrgFingerprint(next)
 }
 
 function stripVolatileGroup(group: OrgGroupWaveRecord): OrgGroupWaveRecord {

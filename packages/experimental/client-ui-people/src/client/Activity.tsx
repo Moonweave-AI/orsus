@@ -7,7 +7,7 @@ import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Avatar, Badge, Button, EmptyState, ErrorState, Skeleton } = lab
+const { Badge, Button, EmptyState, ErrorState, PersonAvatar, Skeleton } = lab
 
 /** Props of {@link Activity}. */
 export interface ActivityProps {
@@ -77,9 +77,14 @@ export function Activity({ t, commands, people, locale, openInbox, entityId, com
   useEffect(() => { setState('loading'); load() }, [load])
   const [filter, setFilter] = useState<'all' | 'pending' | 'agents'>('all')
   const shown = rows.filter(entry => filter === 'all' || (filter === 'pending' ? entry.result === 'pending' : entry.actor.kind === 'agent'))
-  const actor = (entry: ActivityEntry): { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent' } => {
+  const actor = (entry: ActivityEntry): { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent'; readonly avatar?: string | undefined } => {
     const person = people.find(item => item.id === entry.actor.id)
-    return { id: entry.actor.id, name: person?.name ?? (entry.actor.kind === 'system' ? t('act.system') : entry.actor.id), kind: entry.actor.kind === 'agent' ? 'agent' : 'human' }
+    return {
+      id: entry.actor.id,
+      name: person?.name ?? (entry.actor.kind === 'system' ? t('act.system') : entry.actor.id),
+      kind: entry.actor.kind === 'agent' ? 'agent' : 'human',
+      ...(person?.avatar === undefined ? {} : { avatar: person.avatar }),
+    }
   }
   const handleUndo = (entry: ActivityEntry): void => {
     void commands.undo(entry.id).then((outcome) => {
@@ -106,7 +111,7 @@ export function Activity({ t, commands, people, locale, openInbox, entityId, com
         const who = actor(entry)
         return (
           <div key={entry.id} className={css.arow}>
-            {who.kind === 'agent' ? <lab.AgentAvatar agentId={who.id} name={who.name} size={20} /> : <Avatar kind="human" name={who.name} size={20} />}
+            <PersonAvatar id={who.id} kind={who.kind} name={who.name} avatar={who.avatar} size={20} />
             <span className={`${css.sub} ${css.grow} ${css.trunc}`}><span className={css.name}>{who.name}</span> {activityText(t, entry)}</span>
             {entry.actor.kind === 'agent' && <Badge>{t('activity.agentChange')}</Badge>}
             {entry.result !== 'applied' && <Badge v={entry.result === 'pending' ? 'warning' : 'outline'}>{t(`activity.${entry.result}`)}</Badge>}

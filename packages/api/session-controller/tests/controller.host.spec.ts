@@ -187,7 +187,7 @@ describe('SessionController facade', () => {
       expect(sessionVisibleIds).toHaveBeenLastCalledWith(expect.arrayContaining([unowned.id, visible.id]))
       expect(readSession).toHaveBeenCalledExactlyOnceWith(visible.id)
       expect(report.points).toEqual([{
-        time: visibleUsage.time, sessionId: visible.id, parentId: '', title: visible.id,
+        time: visibleUsage.time, sessionId: visible.id, parentId: '',
         model: 'owned-model', output: 7, reasoning: 1, cacheRead: 3, cacheMiss: 2, plugin: 0, skill: 0,
       }])
       expect(report.messages).toEqual([{ time: visibleUsage.time, model: 'owned-model', cache: 'hit', role: 'assistant' }])

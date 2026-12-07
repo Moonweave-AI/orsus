@@ -9,7 +9,7 @@ import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AgentAvatar, Avatar, IconButton } = lab
+const { IconButton, PersonAvatar } = lab
 const MinusIcon: lab.LabIcon = ({ size = 16 }) => <Minus size={size} strokeWidth={1.5} aria-hidden="true" />
 const MaximizeIcon: lab.LabIcon = ({ size = 16 }) => <Maximize size={size} strokeWidth={1.5} aria-hidden="true" />
 
@@ -145,6 +145,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
         </svg>
         {data.nodes.map((node) => {
           const member = node.kind === 'agent' || node.kind === 'person'
+          const memberEntity = member ? people.find(item => item.id === node.open) : undefined
           const dimmed = (neighbours !== null && !neighbours.has(node.id)) || (node.kind !== 'root' && dim(node))
           const style = { left: node.x * view.k, top: node.y * view.k, ...node.hue === undefined ? {} : { ['--hue' as string]: node.hue } } as CSSProperties
           return (
@@ -156,7 +157,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
               {node.kind === 'root' && <span className={css.gmark}><IconNetworkOutlineRegular size={20} /></span>}
               {node.kind === 'team' && <><span className={css.gteam}>{node.label}</span><span className={`${css.caption} ${css.tnum}`}>{t('graph.roles', { count: roles.filter(role => role.team === node.team).length })}</span></>}
               {node.kind === 'role' && <span className={css.grole}>{node.vacant === true && <i className={css.gwarn} />}{node.label}</span>}
-              {member && <>{node.kind === 'agent' ? <AgentAvatar agentId={node.open} name={node.label} size={36} /> : <Avatar kind="human" name={node.label} size={36} />}<span className={css.glabel}>{node.label}</span></>}
+              {member && <><PersonAvatar id={node.open} kind={node.kind === 'agent' ? 'agent' : 'human'} name={node.label} avatar={memberEntity?.avatar} size={36} /><span className={css.glabel}>{node.label}</span></>}
             </button>
           )
         })}

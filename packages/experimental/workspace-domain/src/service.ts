@@ -32,6 +32,22 @@ import {
 /** Autonomy level at which an agent counts as Full: sensitive actions run without asking. Below it the agent is Ask. */
 export const FULL_AUTONOMY_LEVEL: AutonomyLevel = 3
 
+const DESTRUCTIVE_ACTION_PATTERN = /(?:^|[._-])(?:delete|drop|remove|purge|destroy|wipe|reset|revoke|archive|terminate|nuke)(?:$|[._-])/iu
+const AUTO_ESCALATED_CLASSES: ReadonlySet<ActionClass> = new Set(['external-send', 'merge-deploy', 'spend', 'workforce'])
+
+type DomainAutonomyMode = 'ask' | 'auto' | 'full' | 'custom'
+
+/** Derive the effective 3-mode workspace-domain stance from a resident's autonomy matrix. */
+function resolveDomainAutonomyMode(autonomy: Partial<Readonly<Record<ActionClass, AutonomyLevel>>>): DomainAutonomyMode {
+  const externalSend = autonomy['external-send']
+  const mergeDeploy = autonomy['merge-deploy']
+  if (externalSend === undefined || mergeDeploy === undefined) return 'custom'
+  if (externalSend >= 4 && mergeDeploy >= 4 && (autonomy['write-domain'] ?? 0) >= 4 && (autonomy['workforce'] ?? 0) >= 3) {
+    return 'full'
+  }
+  return (autonomy['write-domain'] ?? 0) >= FULL_AUTONOMY_LEVEL ? 'auto' : 'ask'
+}
+
 /** Inbox section and trigger prefix that mark an approval the domain replays. */
 export const WORKSPACE_ACTION_SECTION = 'workspace-action'
 const TRIGGER_PREFIX = 'workspace-action:'
@@ -244,7 +260,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       record: true,
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     }
-    if (this.isFull(actor, definition, execOptions)) return undefined
+    if (this.isFull(actor, definition, execOptions, resolved.canonical, plan)) return undefined
     return {
       target: plan.target,
       ask: plan.ask ?? plan.text,
@@ -673,7 +689,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
         const covered = await definition.preapproval?.(parsedData, actor)
         if (covered !== undefined) allowedBy = covered
-        else if (this.isFull(actor, definition, options)) allowedBy = actor.id
+        else if (this.isFull(actor, definition, options, canonical, plan)) allowedBy = actor.id
         else return { result: await this.pend(canonical, input, actor, plan, options) }
       }
       const outcome = await this.applyPlan(plan)
@@ -754,13 +770,37 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     return member.role === 'guest' && !silent ? failure('forbidden', reason('act.viewer')) : undefined
   }
 
-  /** Whether the agent acts without asking: its class or Session level is Full and no cap holds it at level 1. */
-  private isFull(actor: WorkspaceActor, definition: ActionDefinition<unknown>, options?: ExecuteOptions): boolean {
+  /**
+   * Whether the agent may run a sensitive workspace action without asking.
+   * `full` (or an explicit Full session) runs without prompting; `ask` always prompts;
+   * `auto` approves reversible non-destructive workspace/task/message actions while escalating
+   * destructive deletes, binding overrides, workforce mutations, external sends, merges, and spend.
+   */
+  private isFull(
+    actor: WorkspaceActor,
+    definition: ActionDefinition<unknown>,
+    options?: ExecuteOptions,
+    canonicalName?: string,
+    plan?: ActionPlan,
+  ): boolean {
     const id = ResidentId(actor.id)
     if (this.ports.capped(id)) return false
     if (options?.sessionId !== undefined && this.ports.isSessionFull?.(options.sessionId) === true) return true
+    const autonomy = this.ports.resident(id)?.charter.autonomy
+    if (autonomy === undefined) return false
     const actionClass: ActionClass = definition.actionClass ?? 'write-domain'
-    return (this.ports.resident(id)?.charter.autonomy[actionClass] ?? 0) >= FULL_AUTONOMY_LEVEL
+    const mode = resolveDomainAutonomyMode(autonomy)
+    if (mode === 'full') return true
+    if (mode === 'ask') return false
+    if (mode === 'auto') {
+      if (AUTO_ESCALATED_CLASSES.has(actionClass)) return false
+      if (!(autonomy[actionClass] >= FULL_AUTONOMY_LEVEL)) return false
+      if (plan?.sensitive === true || (plan?.bindings?.length ?? 0) > 0) return false
+      if (canonicalName !== undefined && DESTRUCTIVE_ACTION_PATTERN.test(canonicalName)) return false
+      if (plan !== undefined && plan.inverse === undefined && plan.consequence !== undefined) return false
+      return true
+    }
+    return autonomy[actionClass] >= FULL_AUTONOMY_LEVEL
   }
 
   /** Approvers of a Space: its active owners and admins. */

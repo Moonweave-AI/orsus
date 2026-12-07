@@ -25,8 +25,12 @@ declare module '@moonweaveai/cordis' {
     uiWorkNewTask?: () => boolean
     /** Open the Projects page and launch the New Project dialog. */
     uiWorkNewProject?: () => boolean
+    /** Open the Projects page and focus one project in ProjectPeek. */
+    uiWorkOpenProject?: (projectId: string) => boolean
     /** Optional Inbox item opener provided by client-ui-comms. */
     uiCommsOpenInboxItem?: (id: string) => void
+    /** Optional Comms channel opener provided by client-ui-comms, with optional message anchor. */
+    uiCommsOpenChannel?: (channelId: string, options?: { readonly messageId?: string | undefined }) => void
     /** Optional document opener provided by client-ui-docs. */
     uiSpaceDocsOpener: (pageId: string) => boolean
   }
@@ -123,8 +127,50 @@ export function apply(ctx: ClientContext): void {
   }
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
+  ctx.effect(() => ctx.provide('uiWorkOpenProject', (projectId: string) => { focusProject(projectId); return true }), 'client-ui-work: open project trigger')
+  ctx.effect(() => {
+    if (typeof window === 'undefined') return () => {}
+    const onOpenProjectEvent = (event: Event): void => {
+      const detail = (event as CustomEvent<{ readonly projectId?: unknown }>).detail
+      if (typeof detail?.projectId === 'string' && detail.projectId.trim() !== '') {
+        focusProject(detail.projectId.trim())
+      }
+    }
+    const checkHash = (): void => {
+      const match = /^#\/projects\/project\/([^/?#]+)$/u.exec(window.location.hash)
+      if (match?.[1] !== undefined) focusProject(decodeURIComponent(match[1]))
+    }
+    window.addEventListener('dsh:open-project', onOpenProjectEvent)
+    window.addEventListener('hashchange', checkHash)
+    return () => {
+      window.removeEventListener('dsh:open-project', onOpenProjectEvent)
+      window.removeEventListener('hashchange', checkHash)
+    }
+  }, 'client-ui-work: project deep-link listener')
   let activeProject: string | null = null
   const resetEpoch = createSnapshotStore(0)
+  const readDocWeekStartsSunday = (): boolean => (
+    typeof document !== 'undefined' && document.documentElement.dataset['weekStart'] === 'sunday'
+  )
+  const weekStartsOnSunday = createSnapshotStore<boolean>(readDocWeekStartsSunday())
+  ctx.inject(['weekStartPreference'], (scope) => {
+    const pref = lab.optionalService(scope, 'weekStartPreference') as {
+      readonly value?: {
+        readonly getSnapshot: () => string
+        readonly subscribe: (listener: () => void) => () => void
+      }
+      readonly startsOnSunday?: () => boolean
+    } | undefined
+    if (pref === undefined) return
+    const syncWeekStart = (): void => {
+      const sunday = typeof pref.startsOnSunday === 'function'
+        ? pref.startsOnSunday()
+        : pref.value?.getSnapshot() === 'sunday'
+      weekStartsOnSunday.set(sunday)
+    }
+    syncWeekStart()
+    scope.effect(() => pref.value?.subscribe(syncWeekStart) ?? (() => {}), 'client-ui-work: week start preference')
+  })
   const projectsCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: PROJECTS_PANEL, label: t('panel.projects') }])
   const calendarCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: CALENDAR_PANEL, label: t('panel.calendar') }])
   const resetProject = (): void => {
@@ -159,6 +205,7 @@ export function apply(ctx: ClientContext): void {
       hooks: {
         snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
         resetEpoch,
+        weekStartsOnSunday,
       },
       load: (kind: KindName) => {
         void store.load(kind)
@@ -204,10 +251,91 @@ export function apply(ctx: ClientContext): void {
         readonly runId?: string | undefined
         readonly blockId?: string | undefined
         readonly sessionId?: string | undefined
+        readonly originChannelId?: string | undefined
+        readonly originMessageId?: string | undefined
+        readonly createIfMissing?: boolean | undefined
       }) => {
+        // Always dismiss shell SidePeek when navigating to a conversation session or Comms channel.
+        ctx.get('sidePeek')?.close()
+
+        const snapshot = store.getSnapshot()
+        const taskRow = request.task === '' ? undefined : snapshot.kinds.task?.items.find(item => item.id === request.task)
+        const kindsRecord = snapshot.kinds as Readonly<
+          Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>
+        >
+        const rawSessionId = request.sessionId?.trim() || undefined
+        const explicitChannel = request.originChannelId?.trim() || undefined
+        const chatPrefixedChannel = rawSessionId?.startsWith('chat:') ? rawSessionId.slice('chat:'.length).trim() || undefined : undefined
+        const taskOriginChannel = taskRow?.originChannelId?.trim() || undefined
+        const matchedChannel = rawSessionId !== undefined
+          && (kindsRecord['channel']?.items ?? []).some(row => row['id'] === rawSessionId)
+          ? rawSessionId
+          : undefined
+        const matchedMessage = rawSessionId === undefined
+          ? undefined
+          : (kindsRecord['message']?.items ?? []).find(row => row['id'] === rawSessionId)
+        const messageChannel = matchedMessage !== undefined && typeof matchedMessage['channel'] === 'string' && matchedMessage['channel'].trim() !== ''
+          ? matchedMessage['channel'].trim()
+          : undefined
+        const messageAnchor = request.originMessageId?.trim()
+          || (matchedMessage !== undefined && typeof matchedMessage['id'] === 'string' ? matchedMessage['id'].trim() : undefined)
+          || taskRow?.originMessageId?.trim()
+          || undefined
+
+        // Resolve workspace-comms work session entity id -> real productSessionId.
+        const resolveWorkSessionId = (candidate: string | undefined): string | undefined => {
+          if (candidate === undefined) return undefined
+          const workSession = (kindsRecord['session']?.items ?? []).find(row => row['id'] === candidate)
+          if (workSession !== undefined && typeof workSession['sessionId'] === 'string' && workSession['sessionId'].trim() !== '') {
+            return workSession['sessionId'].trim()
+          }
+          return candidate
+        }
+
+        // Route to Comms channel/message when explicitly linked (or chat:-prefixed / channel/message ref)
+        // and not explicitly starting a new agent run.
+        const commsChannelId = chatPrefixedChannel
+          ?? matchedChannel
+          ?? messageChannel
+          ?? (rawSessionId === undefined ? (explicitChannel ?? taskOriginChannel) : undefined)
+        if (commsChannelId !== undefined && request.createIfMissing !== true) {
+          const openChannel = ctx.get('uiCommsOpenChannel')
+          if (openChannel !== undefined) {
+            openChannel(commsChannelId, messageAnchor === undefined ? undefined : { messageId: messageAnchor })
+          } else {
+            ctx.get('layout')?.selectPanel('comms-messages' as MainPanelId)
+          }
+          return
+        }
+
+        const resolvedSessionId = resolveWorkSessionId(rawSessionId)
+        const { agent } = request
+
+        // Opening an existing linked session MUST navigate directly and NEVER silently create a
+        // replacement session or overwrite run.session.
+        if (resolvedSessionId !== undefined && request.createIfMissing !== true) {
+          if (agent !== undefined) {
+            await store.act('bindSessionAgent', { sessionId: resolvedSessionId, agent, title: request.title })
+          }
+          const sessions = lab.optionalService(ctx, 'sessions') as {
+            readonly list?: { readonly getSnapshot?: () => { readonly byId?: Readonly<Record<string, unknown>> } }
+            readonly refresh?: () => Promise<unknown>
+            readonly selectSession?: (id: string) => void
+          } | undefined
+          const byId = sessions?.list?.getSnapshot?.()?.byId
+          if (byId !== undefined && !(resolvedSessionId in byId) && typeof sessions?.refresh === 'function') {
+            try { await sessions.refresh() } catch (_err: unknown) {
+              // Refresh failure still attempts direct navigation to the linked session id.
+            }
+          }
+          ctx.get('layout')?.selectPanel(null)
+          sessions?.selectSession?.(resolvedSessionId)
+          const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (id: string) => void } | undefined
+          uiWorkspace?.openSession?.(resolvedSessionId)
+          return
+        }
+
         const buildTaskPrompt = (): string => {
-          const snapshot = store.getSnapshot()
-          const taskRow = snapshot.kinds.task?.items.find(item => item.id === request.task)
           const projectRow = snapshot.kinds.project?.items.find(item => item.id === request.project)
           const lines: string[] = [
             request.task !== '' ? `Task ${request.task}: ${request.title}` : request.title,
@@ -230,10 +358,9 @@ export function apply(ctx: ClientContext): void {
         const sessionTitle = request.task !== '' && !request.title.startsWith(`${request.task}: `)
           ? `${request.task}: ${request.title}`
           : request.title
-        const { agent } = request
         const opened = await lab.openSessionWithPrompt({
           get: name => lab.optionalService(ctx, name),
-          ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+          ...(resolvedSessionId === undefined ? {} : { sessionId: resolvedSessionId }),
           title: sessionTitle,
           prompt: buildTaskPrompt(),
           ...(agent === undefined ? {} : {

@@ -12,7 +12,7 @@ import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { SkillEntity } from './types.ts'
 import css from './Customize.module.css'
 
-const { Avatar, Badge, Button, EmptyState, PageFrame, Switch } = lab
+const { Badge, Button, EmptyState, PageFrame, PersonAvatar, Switch } = lab
 
 const scopeLabel = (t: CustomizeT, scope: SkillEntity['scope']): string =>
   scope === 'space' ? t('space') : scope === 'personal' ? t('personal') : t('fromPlugin')
@@ -61,7 +61,10 @@ export function SkillDetailPage({
   const readonly = skill.scope === 'plugin'
   const fromLabel = skill.from === undefined || skill.from === '' ? undefined : humanizePluginName(skill.from)
   const author = model.agents.find(item => item.id === skill.by)
-  const holders = skill.agents.map(id => ({ id, name: model.agents.find(agent => agent.id === id)?.name ?? id }))
+  const holders = skill.agents.map((id) => {
+    const matched = model.agents.find(agent => agent.id === id)
+    return { id, name: matched?.name ?? id, ...(matched?.avatar === undefined ? {} : { avatar: matched.avatar }) }
+  })
   const prompts: readonly [string, string, string] = [
     t('prompt.skill.1', { name: displayName }),
     t('prompt.skill.2', { name: displayName }),
@@ -88,7 +91,7 @@ export function SkillDetailPage({
               {skill.draft === true && <Badge v="warning">{t('draftAwaitingYourReview')}</Badge>}
               {author !== undefined && (
                 <span className={css.actor}>
-                  <Avatar kind="agent" name={author.name} size={14} />
+                  <PersonAvatar id={author.id} kind="agent" name={author.name} avatar={author.avatar} size={14} />
                   {t('createdByName', { name: author.name })}
                 </span>
               )}

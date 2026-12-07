@@ -129,13 +129,11 @@ it('shows the stack with inert crumbs, offers Back above one entry, and restores
   expect(document.activeElement).toBe(opener)
 })
 
-it('toggles Pin/Unpin dock mode and closes unpinned overlay on empty page click', () => {
+it('omits Pin and Fullscreen chrome and closes overlay on empty page click', () => {
   mountPeek()
-  const pin = screen.getByRole('button', { name: 'Pin beside page' })
-  fireEvent.click(pin)
-  const unpin = screen.getByRole('button', { name: 'Unpin (float over page)' })
-  expect(unpin.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(unpin)
+  expect(screen.queryByRole('button', { name: 'Pin beside page' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Unpin (float over page)' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'peek.expand' })).toBeNull()
   const scrollArea = document.querySelector('[data-page-scroll]')!
   fireEvent.pointerDown(scrollArea)
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -169,26 +167,38 @@ it('keeps the peek and its sheet while the sheet refuses to close', () => {
   expect(screen.getByText('Body a')).toBeTruthy()
 })
 
-it('reports a failed full-page command and keeps the peek until it succeeds', async () => {
-  const expand = vi.fn<PeekDefinition['expand']>().mockRejectedValueOnce(new Error('no page'))
-  const { peek } = mountPeek({ expand })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
-  expect(screen.getByRole('alert').textContent).toBe('peek.expandFailed')
-  act(() => { peek.open(target('b')) })
-  expect(screen.queryByRole('alert')).toBeNull()
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
-  expect(expand).toHaveBeenLastCalledWith('b')
-  expect(screen.queryByRole('dialog')).toBeNull()
+it('renders optional header actions in the peek top chrome without Pin or Fullscreen', () => {
+  const onAction = vi.fn()
+  const rightPanel = new RightPanelCoordinator()
+  const peek = new SidePeekController(rightPanel, () => true)
+  peek.register(task, {
+    crumbs: id => createSnapshotStore<readonly Crumb[]>([{ id: 'group', label: 'Team features' }, { id, label: `Task ${id}` }]),
+    expand: () => {},
+  })
+  const useSidePeek = bindSnapshotSelector(peek.view)
+  render(
+    <SidePeekHost
+      useSidePeek={useSidePeek}
+      backPeek={() => peek.back()}
+      closePeek={() => peek.close()}
+      guardPeek={requestClose => peek.guard(requestClose)}
+      trailText={key => key}
+      actions={<button type="button" onClick={onAction}>More</button>}
+      renderPeek={() => <p>Action body</p>}
+    />,
+  )
+  act(() => { peek.open(target('a')) })
+  expect(screen.queryByRole('button', { name: 'peek.expand' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Pin beside page' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'More' }))
+  expect(onAction).toHaveBeenCalledOnce()
 })
 
-it('reports a full-page command that navigates and then fails', async () => {
-  const bench = mountPeek({ expand: () => {
-    bench.peek.navigated()
-    return Promise.reject(new Error('no page'))
-  } })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
-  expect(screen.getByRole('alert').textContent).toBe('peek.expandFailed')
-  expect(screen.getByText('Body a')).toBeTruthy()
+it('closes the side peek on navigation when switching main panels', () => {
+  const { peek } = mountPeek()
+  expect(screen.getByRole('dialog', { name: 'Task a' })).toBeTruthy()
+  act(() => { peek.navigated() })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('keeps the shown body mounted when an entry below it is dropped', () => {

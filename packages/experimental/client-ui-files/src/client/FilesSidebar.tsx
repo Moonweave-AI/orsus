@@ -2,10 +2,11 @@
 
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
-import { ChevronRight, ChevronsDownUp, FilePlus2, FolderPlus, RefreshCw } from 'lucide-react'
+import { ChevronRight, ChevronsDownUp, FilePlus2, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { k } from './cx.ts'
 import { FilesExplorer, useActiveFile } from './Explorer.tsx'
+import { useMountFolder } from './Extra.tsx'
 import { Collapse, IconButton, I } from './kit.ts'
 import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtime.tsx'
 import { setFsState, useFs, useOpenDirs, useSidebarOpen } from './store.ts'
@@ -30,7 +31,9 @@ export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInf
 }
 
 function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean }) {
-  const { t, ws } = runtime()
+  const rt = runtime()
+  const { t, ws } = rt
+  const mountFolder = useMountFolder()
   const [open, setOpen] = useSidebarOpen()
   const [, setDirs] = useOpenDirs()
   const s = useFs()
@@ -47,6 +50,7 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
   }, [ws, space])
   if (!wide) return null
   const ro = s.role === 'viewer'
+  const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
   const targetParent = (): string | null => {
     const sel = s.selected ? s.fs.find(f => f.id === s.selected) : undefined
     if (sel) return sel.kind === 'folder' ? sel.id : sel.parent
@@ -67,6 +71,7 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
           <span className={k('sec-chev')} data-open={open}><I icon={ChevronRight} size={11} /></span>
         </button>
         <span className={k('sidebarPlus')}>
+          {canMountFolder && <IconButton icon={FolderOpen} size="xs" label={t('mountFolder')} disabled={ro} onClick={() => { void mountFolder() }} />}
           <IconButton icon={FilePlus2} size="xs" label={t('newFile')} disabled={ro} onClick={() => { startNew('file') }} />
           <IconButton icon={FolderPlus} size="xs" label={t('newFolder')} disabled={ro} onClick={() => { startNew('folder') }} />
           <IconButton icon={RefreshCw} size="xs" label={t('refreshFiles')} onClick={() => { void ws.act('syncFiles', {}) }} />

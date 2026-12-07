@@ -3,8 +3,8 @@
 /** New agent, Retire, Restore, and Delete permanently dialogs. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NewAgentDialog, PurgeDialog, RestoreDialog, RetireDialog } from '../src/client/Dialogs.tsx'
-import { applied, controller, people, roles, t } from './support.client.tsx'
+import { NewAgentDialog, PurgeDialog, RestoreDialog, RetireDialog, TeamEditDialog } from '../src/client/Dialogs.tsx'
+import { applied, controller, people, roles, t, teams } from './support.client.tsx'
 
 afterEach(cleanup)
 
@@ -158,5 +158,57 @@ describe('RestoreDialog and PurgeDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
     await waitFor(() => { expect(commands.purge).toHaveBeenCalledWith('pixel', true) })
     expect(onDone).toHaveBeenCalledWith(applied, 'Pixel')
+  })
+
+  it('shows workspace defaultAutonomy in RestoreDialog instead of hardcoded Approve for me', () => {
+    render(<RestoreDialog t={t} agent={relay} defaultAutonomy="ask" commands={controller()} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(screen.getByText(/Ask for approval; 0 plugin/)).toBeTruthy()
+  })
+})
+
+describe('TeamEditDialog', () => {
+  it('renames a team, picks coordinator via PersonPicker, and deletes with merge target', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    const onDone = vi.fn()
+    render(
+      <TeamEditDialog
+        t={t}
+        team={teams[0]!}
+        teams={teams}
+        roles={roles}
+        people={people.filter(p => p.status === 'active')}
+        commands={commands}
+        onClose={onClose}
+        onDone={onDone}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'Platform' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Coordinator' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Ming/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save team' }))
+    await waitFor(() => { expect(onClose).toHaveBeenCalled() })
+    expect(commands.renameTeam).toHaveBeenCalledWith('product', 'Platform')
+    expect(commands.setTeamOwner).toHaveBeenCalledWith('product', 'ming')
+
+    cleanup()
+    const onDeleteClose = vi.fn()
+    render(
+      <TeamEditDialog
+        t={t}
+        team={teams[0]!}
+        teams={teams}
+        roles={roles}
+        people={people.filter(p => p.status === 'active')}
+        commands={commands}
+        onClose={onDeleteClose}
+        onDone={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete team' }))
+    expect(await screen.findByText('Delete team “Product”?')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete team' }).at(-1)!)
+    await waitFor(() => { expect(commands.deleteTeam).toHaveBeenCalledWith('product', 'growth') })
+    expect(onDeleteClose).toHaveBeenCalled()
   })
 })

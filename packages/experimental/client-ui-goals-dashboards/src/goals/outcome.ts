@@ -34,6 +34,13 @@ export function outcomeOf(result: StoreResult<unknown>): GoalOutcome {
     }
   }
   if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
+  if (result.status === 'in-use') {
+    return {
+      ok: false,
+      key: 'reason.in-use',
+      bindings: result.bindings.map(binding => binding.label ?? binding.id),
+    }
+  }
   return { ok: false, key: reasonKey(result.status === 'unavailable' ? undefined : result.reason) }
 }
 

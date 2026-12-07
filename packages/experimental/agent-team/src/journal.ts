@@ -3,6 +3,7 @@
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
 import type { SessionEventMap, SessionId } from '@moonweaveai/orsus-session'
+import { publishSwarmHistoryEvent, type SwarmHistoryTeamEventType } from './org-bridge.ts'
 import type { TeamEventType, TeamState } from './projection.ts'
 
 type AppendTeamEvent = <T extends TeamEventType>(
@@ -27,6 +28,24 @@ const IGNORABLE_TEAM_EVENTS: ReadonlySet<MutableTeamEventType> = new Set([
   'team/insight',
   'team/state',
 ])
+
+/** Swarm telemetry events forwarded into the durable `swarmHistory` index when mounted. */
+const SWARM_HISTORY_TEAM_EVENTS: ReadonlySet<MutableTeamEventType> = new Set([
+  'team/wave',
+  'team/span',
+  'team/handoff',
+  'team/state',
+  'team/task',
+])
+
+function isSwarmHistoryEvent(type: MutableTeamEventType): type is SwarmHistoryTeamEventType {
+  return SWARM_HISTORY_TEAM_EVENTS.has(type)
+}
+
+function headerSpaceIdOf(root: Agent): string | undefined {
+  const header = root.session.header as { readonly spaceId?: unknown }
+  return typeof header.spaceId === 'string' && header.spaceId.trim().length > 0 ? header.spaceId : undefined
+}
 
 /** Owns per-Lead transaction order and committed Team event publication. */
 export class TeamJournal {
@@ -89,6 +108,9 @@ export class TeamJournal {
     if (IGNORABLE_TEAM_EVENTS.has(type)) append(type, data, { ignorable: true })
     else append(type, data)
     await this.ctx.sessions.flush(root.session)
+    if (isSwarmHistoryEvent(type)) {
+      publishSwarmHistoryEvent(this.ctx, root.id, type, data, headerSpaceIdOf(root))
+    }
     this.onCommit(root)
   }
 }

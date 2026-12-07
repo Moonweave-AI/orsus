@@ -228,7 +228,10 @@ export function apply(ctx: ClientContext): void {
     const trail = new NavigationTrail()
     const disposeTrail = ctx.reflect.provide('navigationTrail', trail)
     const stopReset = ctx.on('connection/reset', () => { trail.clear() })
-    const handle = createLayoutStore()
+    const rightPanel = new RightPanelCoordinator()
+    const sidePeek = new SidePeekController(rightPanel, kind =>
+      ctx.slots.entries('shell.peek').some(entry => entry.options.key === kind))
+    const handle = createLayoutStore({ onSelectPanel: () => { sidePeek.navigated() } })
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
     const retainMainPanels = (): void => {
@@ -257,9 +260,6 @@ export function apply(ctx: ClientContext): void {
       },
       subscribe: listener => instance.subscribe(listener),
     }
-    const rightPanel = new RightPanelCoordinator()
-    const sidePeek = new SidePeekController(rightPanel, kind =>
-      ctx.slots.entries('shell.peek').some(entry => entry.options.key === kind))
     const layout = new LayoutController(instance.actions, id =>
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.navigated() })
     const breadcrumbs = new BreadcrumbRegistry(panelInfo)

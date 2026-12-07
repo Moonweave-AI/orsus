@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Polymorphic entity adapters (`session`, `group`, `message`) registered by client-ui-comms. */
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
   EntityRegistryService,
@@ -11,6 +12,8 @@ import { apply, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
 import { en as messagesEn } from '../src/messages/locales.ts'
 import { en as sessionEn } from '../src/session/locales.ts'
 import type { GroupEntity, MessageEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
+
+afterEach(cleanup)
 
 function createTestEntitySurface() {
   const registry = new EntityRegistryService()
@@ -33,8 +36,10 @@ describe('comms polymorphic entity adapters', () => {
     const ctx = new Context()
     const { registry, router } = createTestEntitySurface()
     const selectPanel = vi.fn()
+    const closeSidePeek = vi.fn()
     const openSession = vi.fn()
     const selectSession = vi.fn()
+    const focusedChannels: Array<{ readonly channelId: string; readonly messageId?: string | undefined }> = []
 
     const people: readonly PersonEntity[] = [
       { id: EntityId('u1'), rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
@@ -43,6 +48,8 @@ describe('comms polymorphic entity adapters', () => {
     const sessionsData: readonly SessionEntity[] = [
       { id: EntityId('ws-1'), rev: 1, title: 'Fix token refresh race', agent: 'a1', status: 'running', task: 'CAN-9', sessionId: 'ses-abc12345', created: 1_700_000_000_000 },
       { id: EntityId('ws-2'), rev: 1, title: 'ses-raw-leak-id', agent: 'a1', status: 'idle', sessionId: 'ses-raw-leak-id', created: 1_700_000_000_000 },
+      { id: EntityId('ws-res'), rev: 1, title: 'resident-a1-thread', agent: 'a1', status: 'running', sessionId: 'resident-a1-thread', created: 1_700_000_000_000 },
+      { id: EntityId('ws-def'), rev: 1, title: 'default-workspace', agent: 'a1', status: 'idle', sessionId: 'ses-default-ws', created: 1_700_000_000_000 },
     ]
     const groupsData: readonly GroupEntity[] = [
       {
@@ -58,6 +65,10 @@ describe('comms polymorphic entity adapters', () => {
       {
         id: EntityId('m-1'), rev: 1, conv: 'g-eng', from: 'a1', text: 'Deployed the updated auth middleware to staging.',
         at: 1_700_000_000_000, edited: false, deleted: false, rx: {}, files: [], attachments: [], refs: [], card: false,
+      },
+      {
+        id: EntityId('m-rich'), rev: 1, conv: 'g-eng', from: 'a1', text: 'See [Release Plan](orsus://page/p-42) before deploy.',
+        at: 1_700_000_000_100, edited: false, deleted: false, rx: {}, files: [], attachments: [], refs: [], card: false,
       },
     ]
 
@@ -103,9 +114,13 @@ describe('comms polymorphic entity adapters', () => {
       selectSession,
     }
 
+    const slotRegisters: Array<{ readonly name: string; readonly key?: string; readonly inject?: () => Record<string, unknown> }> = []
     ctx.provide('slots', {
       inject: (_name: string, fn: () => () => void) => fn(),
-      register: () => () => undefined,
+      register: (meta: { readonly name: string; readonly key?: string; readonly inject?: () => Record<string, unknown> }) => {
+        slotRegisters.push(meta)
+        return () => undefined
+      },
     })
     ctx.provide('locale', {
       register: () => () => undefined,
@@ -114,6 +129,7 @@ describe('comms polymorphic entity adapters', () => {
     })
     ctx.provide('breadcrumbs', { register: () => () => undefined })
     ctx.provide('layout', { selectPanel })
+    ctx.provide('sidePeek', { close: closeSidePeek })
     ctx.provide('uiWorkspace', { openSession })
     ctx.provide('sessions', liveSessions)
     ctx.provide('workspaceStore', store)
@@ -121,6 +137,12 @@ describe('comms polymorphic entity adapters', () => {
     ctx.provide('entityRouter', router)
 
     await ctx.plugin({ inject, apply }).await()
+
+    const messagesSlot = slotRegisters.find(item => item.name === 'main' && item.key === MESSAGES_PANEL)
+    const onFocusChannel = messagesSlot?.inject?.().onFocusChannel as (
+      (l: (id: string, opts?: { messageId?: string }) => void) => () => void
+    ) | undefined
+    onFocusChannel?.((channelId, opts) => { focusedChannels.push({ channelId, messageId: opts?.messageId }) })
 
     expect(registry.listKinds()).toEqual(['group', 'message', 'session'])
 
@@ -148,11 +170,24 @@ describe('comms polymorphic entity adapters', () => {
     expect(uuidSnap.title).toBe('Work session')
     expect(uuidSnap.title).not.toContain('550e8400')
 
-    // Clicking session opens the session and closes main panel
+    const defaultWsSnap = registry.readSnapshot({ kind: 'session', id: 'ses-default-ws' })
+    expect(defaultWsSnap.title).toBe('Work session')
+    expect(defaultWsSnap.title).not.toContain('default-workspace')
+
+    // Clicking a verified session opens the session, closes sidePeek and main panel, and does NOT call dead selectSession
     router.open({ kind: 'session', id: 'ws-1' }, 'peek')
     expect(selectPanel).toHaveBeenCalledWith(null)
     expect(openSession).toHaveBeenCalledWith('ses-abc12345')
-    expect(selectSession).toHaveBeenCalledWith('ses-abc12345')
+    expect(closeSidePeek).toHaveBeenCalled()
+    expect(selectSession).not.toHaveBeenCalled()
+
+    // Clicking an internal resident-* or nonexistent session NEVER closes the current main panel or opens a blank session
+    selectPanel.mockClear()
+    openSession.mockClear()
+    router.open({ kind: 'session', id: 'resident-a1-thread' }, 'peek')
+    router.open({ kind: 'session', id: '550e8400-e29b-41d4-a716-446655440000' }, 'peek')
+    expect(selectPanel).not.toHaveBeenCalled()
+    expect(openSession).not.toHaveBeenCalled()
 
     // Group adapter: group name & DM peer name
     expect(registry.readSnapshot({ kind: 'group', id: 'g-eng' })).toMatchObject({
@@ -169,10 +204,12 @@ describe('comms polymorphic entity adapters', () => {
     })
 
     selectPanel.mockClear()
+    focusedChannels.length = 0
     router.open({ kind: 'group', id: 'g-eng' }, 'peek')
     expect(selectPanel).toHaveBeenCalledWith(MESSAGES_PANEL)
+    expect(focusedChannels).toEqual([{ channelId: 'g-eng', messageId: undefined }])
 
-    // Message adapter: quote preview + author + opens parent thread
+    // Message adapter: quote preview + author + opens parent thread with deep-link messageId
     const msgSnap = registry.readSnapshot({ kind: 'message', id: 'm-1' })
     expect(msgSnap).toMatchObject({
       status: 'ready',
@@ -181,12 +218,30 @@ describe('comms polymorphic entity adapters', () => {
       icon: 'message',
     })
     selectPanel.mockClear()
+    focusedChannels.length = 0
     router.open({ kind: 'message', id: 'm-1' }, 'peek')
     expect(selectPanel).toHaveBeenCalledWith(MESSAGES_PANEL)
+    expect(focusedChannels).toEqual([{ channelId: 'g-eng', messageId: 'm-1' }])
 
-    // Search works across session, group, and message
+    // Message adapter rich excerpt: strips raw orsus:// from title and renders EntityRichText in hover card
+    const richSnap = registry.readSnapshot({ kind: 'message', id: 'm-rich' })
+    expect(richSnap.title).toContain('Release Plan')
+    expect(richSnap.title).not.toContain('orsus://')
+    const hoverNode = registry.getAdapter('message')?.renderHover?.({
+      ref: { kind: 'message', id: 'm-rich' },
+      snapshot: richSnap,
+      open: vi.fn(),
+    })
+    expect(hoverNode).toBeTruthy()
+    render(<>{hoverNode}</>)
+    expect(screen.getByText('Release Plan')).toBeTruthy()
+    expect(screen.queryByText(/orsus:\/\//)).toBeNull()
+
+    // Search works across session, group, and message, and excludes resident-* internal sessions
     const sessionMatches = await registry.search('token refresh')
     expect(sessionMatches.some(item => item.kind === 'session' && item.id === 'ses-abc12345')).toBe(true)
+    const residentMatches = await registry.search('resident')
+    expect(residentMatches.some(item => item.id.startsWith('resident-'))).toBe(false)
     const groupMatches = await registry.search('core engineering')
     expect(groupMatches.some(item => item.kind === 'group' && item.id === 'g-eng')).toBe(true)
     const msgMatches = await registry.search('staging')

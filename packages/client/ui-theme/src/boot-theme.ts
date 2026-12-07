@@ -32,6 +32,9 @@ function bootThemeBodyScript(
 ): string {
   const sizes = FONT_ROLES.map(role =>
     `\n  document.body.style.setProperty(${JSON.stringify(FONT_SIZE_SPECS[role].variable)}, ${JSON.stringify(`${fontSizes[role]}px`)})`).join('')
+  const fontScale = String(Number((fontSizes.text / FONT_SIZE_SPECS.text.default).toFixed(4)))
+  const scaleLines = `\n  document.documentElement.style.setProperty('--dsh-font-scale', ${JSON.stringify(fontScale)})`
+    + `\n  document.body.style.setProperty('--dsh-font-scale', ${JSON.stringify(fontScale)})`
   const families = FONT_ROLES.flatMap((kind) => {
     const list = normalizeFontFamily(fontFamilies[kind])
     return list === '' ? [] : [`\n  document.body.style.setProperty(${JSON.stringify(fontFamilyVariable(kind))}, ${JSON.stringify(list)})`]
@@ -50,7 +53,7 @@ function bootThemeBodyScript(
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
-  document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${families}${appearance}
+  document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${scaleLines}${families}${appearance}
 })()`
 }
 

@@ -34,7 +34,7 @@ import type {} from '@moonweaveai/orsus-user-questions'
 import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
 import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
-import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
+import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { registerDomainInboxFeed } from './domain-inbox-feed.ts'
 import { createFloorController, type FloorController } from './floor-controller.ts'
 import { GROUP_KIND, registerGroups } from './groups.ts'
@@ -47,6 +47,12 @@ import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
 import { registerSessions, SESSION_KIND } from './sessions.ts'
+import {
+  registerSwarmHistoryActions,
+  swarmHistoryDomainSpec,
+  SwarmHistoryStore,
+  type SwarmTeamEventType,
+} from './swarm-history.ts'
 import { watchChanges } from './sync.ts'
 import type { GroupActiveWave } from './types.ts'
 
@@ -85,6 +91,13 @@ export {
   type MissionMemberSpec, type MissionMemberStance, type MissionScheduler, type MissionTurnSettlement,
   type SchedulerCommand, type StartMissionRequest, type TurnExecutionMetrics, type VerifiedArtifact,
 } from './mission-scheduler.ts'
+export {
+  registerSwarmHistoryActions, swarmHandoffRecordSchema, swarmHistoryDomainSpec, SwarmHistoryStore,
+  swarmSpanRecordSchema, swarmStateTransitionRecordSchema, swarmTaskEventRecordSchema, swarmWaveRecordSchema,
+  type SwarmHandoffRecord, type SwarmHistoryService, type SwarmSpanRecord, type SwarmStateTransitionRecord,
+  type SwarmTaskEventRecord, type SwarmTeamEventInput, type SwarmTeamEventType, type SwarmTimelineBucket,
+  type SwarmTimelineQuery, type SwarmTimelineResult, type SwarmWaveRecord,
+} from './swarm-history.ts'
 
 /** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
 export interface WorkspaceCommsService {
@@ -289,6 +302,18 @@ function formatBoundIdentity(
   ].join('\n')
 }
 
+const SWARM_TEAM_EVENT_TYPES: ReadonlySet<string> = new Set<SwarmTeamEventType>([
+  'team/wave',
+  'team/span',
+  'team/handoff',
+  'team/state',
+  'team/task',
+])
+
+function isSwarmTeamEventType(type: string): type is SwarmTeamEventType {
+  return SWARM_TEAM_EVENT_TYPES.has(type)
+}
+
 /**
  * Register the communication kinds and actions on the workspace domain and announce changes of the owner services.
  * @param ctx - Host context.
@@ -297,6 +322,10 @@ function formatBoundIdentity(
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(workspaceCommsSpec)
+  const swarmHistoryDomain = await ctx.storageDomain.open(swarmHistoryDomainSpec)
+  const swarmHistory = new SwarmHistoryStore(swarmHistoryDomain, (error) => {
+    ctx.logger.warn(`workspace-comms: swarm history write failed: ${String(error)}`)
+  })
   const boundResidents = new Map<string, ResidentId>()
   const boundDisposers = new Map<string, () => void>()
   const bindingDisposers = new Map<string, () => void>()
@@ -622,6 +651,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     floorQueue: channelId => missionScheduler?.floorQueue(channelId) ?? floorController?.snapshot(channelId),
     get floorController() { return floorController },
     get missionScheduler() { return missionScheduler },
+    swarmHistory,
     awaitPendingReply: sessionId => replyBridge?.awaitPendingReply(sessionId),
     syncChatPermissions,
     onDelivered: (channelId, resident, sessionId) => { replyBridge?.trackDelivery(channelId, resident, sessionId) },
@@ -678,6 +708,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       programmaticPresetSyncs.clear()
       programmaticTitleSyncs.clear()
       await c.revs.flush()
+      await swarmHistory.close()
       await domain.close()
     }
     for (const [, row] of domain.table('session').entries()) {
@@ -690,6 +721,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield ctx.provide('workspaceComms', {
       boundResidentId: (sessionId: SessionId) => resolveResidentForSession(sessionId),
     })
+    yield ctx.provide('swarmHistory', swarmHistory)
+    yield registerSwarmHistoryActions(c.workspace, swarmHistory)
     yield (ctx as Context & { on(event: 'llm/adapters-updated', listener: () => void): () => void })
       .on('llm/adapters-updated', () => { void primeResidentModelCache(ctx) })
     yield ctx.on('agent/created', ({ agent }) => {
@@ -703,9 +736,37 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       detachAgent(agent.id)
       detachExternalBinding(agent.id)
     })
+    const resolveSpaceForSession = (session: Agent['session']): string | undefined => {
+      const residentId = resolveResidentForSession(session.id)
+        ?? ctx.get('residentBindings')?.boundResidentId(session.id)
+      if (residentId !== undefined) {
+        const residentSpace = ctx.get('residents')?.get(residentId)?.charter.personaPage.spaceId
+        if (residentSpace !== undefined) return residentSpace
+      }
+      for (const [, row] of domain.table('session').entries()) {
+        if (row.sessionId === session.id) return row.spaceId
+      }
+      const headerSpace = readStringField(session.header, 'spaceId')
+      if (headerSpace !== undefined && headerSpace.trim() !== '') return headerSpace
+      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
+      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+    }
     yield ctx.on('session/event', (session, event) => {
       if (closed) return
       const eventType: string = event.type
+      if (isSwarmTeamEventType(eventType)) {
+        const spaceId = resolveSpaceForSession(session)
+        if (spaceId !== undefined) {
+          swarmHistory.recordTeamEvent({
+            spaceId,
+            sessionId: session.id,
+            type: eventType,
+            data: event.data,
+            timestamp: c.now(),
+          })
+        }
+        return
+      }
       if (eventType === 'model/selection') {
         const provider = readStringField(event.data, 'provider')?.trim() ?? ''
         const model = readStringField(event.data, 'model')?.trim() ?? ''
@@ -878,8 +939,43 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     })
     yield watchChanges(ctx, c)
     yield registerDomainInboxFeed(c)
+    yield c.workspace.watch((change) => {
+      if (closed) return
+      const manager = managerActorFor(change.spaceId)
+      if (manager === undefined) return
+      for (const patch of change.patches) {
+        if (patch.kind !== 'run' || patch.op === 'drop') continue
+        const entity = c.workspace.get('run', patch.id, manager)
+        if (entity !== undefined) swarmHistory.recordWorkRun(change.spaceId, entity)
+      }
+    })
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
   }, 'workspace-comms')
+  ctx.inject(['agentBus'], (scope) => {
+    scope.effect(() => scope.agentBus.onEnvelope((envelope) => {
+      if (closed) return
+      const candidateSpaces = new Set<string>()
+      const addAgentSpace = (residentId: ResidentId): void => {
+        const spaceId = ctx.residents.get(residentId)?.charter.personaPage.spaceId
+        if (spaceId !== undefined) candidateSpaces.add(spaceId)
+      }
+      if (envelope.from.kind === 'agent') addAgentSpace(envelope.from.resident)
+      if (envelope.to.kind === 'agent') addAgentSpace(envelope.to.resident)
+      for (const receipt of envelope.delivery.receipts) {
+        if (receipt.recipient.kind === 'agent') addAgentSpace(receipt.recipient.resident)
+      }
+      let targetSpaceId: string | undefined
+      if (candidateSpaces.size === 1) {
+        targetSpaceId = [...candidateSpaces][0]
+      } else if (candidateSpaces.size === 0) {
+        const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
+        if (activeSpaces.length === 1) targetSpaceId = activeSpaces[0]?.id
+      }
+      if (targetSpaceId !== undefined) {
+        swarmHistory.recordBusEnvelope(targetSpaceId, envelope, id => nameOf(c, id))
+      }
+    }), 'workspace-comms:swarm-history-bus')
+  })
   registerScheduleReminderPolicy(ctx)
   ctx.inject(['autonomy'], (scope) => {
     const readTools = new Set(['chat_list_channels', 'schedule_list', 'job_output'])

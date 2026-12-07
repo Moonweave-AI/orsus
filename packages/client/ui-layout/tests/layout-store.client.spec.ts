@@ -119,6 +119,16 @@ describe('main panel selection', () => {
     expect(store.getSnapshot().layoutInfo).toBe(selected.layoutInfo)
   })
 
+  it('invokes onSelectPanel when switching main panels or dropping the active panel', () => {
+    const onSelectPanel = vi.fn()
+    const { actions } = createLayoutStore({ onSelectPanel }).create()
+    actions.selectPanel(panelA)
+    actions.selectPanel(panelA)
+    actions.selectPanel(panelB)
+    actions.retainMainPanels(['conversation', panelA])
+    expect(onSelectPanel.mock.calls).toEqual([[panelA], [panelB], [null]])
+  })
+
   it.each(['setSidebar', 'toggleSidebar', 'setViewportWidth', 'setRightbar', 'openRightbar', 'closeRightbar'] as const)(
     'preserves panelInfo identity when %s changes layoutInfo', (action) => {
       const { store, actions } = createLayoutStore().create()

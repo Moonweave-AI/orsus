@@ -59,6 +59,8 @@ export interface OrgModel {
   readonly modelOptions?: readonly ModelOption[]
   /** Workspace default model route (`provider/model`), when available. */
   readonly defaultModel?: string | undefined
+  /** Workspace Space default autonomy mode (`ask` / `auto` / `full`), when loaded. */
+  readonly defaultAutonomy?: 'ask' | 'auto' | 'full' | undefined
   /** Live grantable plugin and connector catalog entries from the Host. */
   readonly plugins?: readonly OrgPluginOption[]
   /** False while the change stream is down; the page shows its offline notice. */
@@ -89,11 +91,31 @@ export type Outcome =
   | { readonly ok: false; readonly key: 'reason.in-use'; readonly bindings: readonly string[]; readonly message?: string | undefined }
 
 const REASONS = new Set<string>([
-  'role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken',
+  'role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken', 'team.has-roles',
   'agent.model-required', 'agent.name-taken', 'error.agent-profile/invalid-agent',
   'error.resident-profile/invalid-agent', 'error.resident-profile/agent-limit', 'error.resident-profile/agent-unavailable',
   'undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked',
 ])
+
+const LOADED_KINDS = ['person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill'] as const
+
+function isAutonomyMode(value: unknown): value is 'ask' | 'auto' | 'full' {
+  return value === 'ask' || value === 'auto' || value === 'full'
+}
+
+function readSpaceDefaultAutonomy(
+  spaceView: unknown,
+  activeSpaceId: string | undefined,
+): 'ask' | 'auto' | 'full' | undefined {
+  if (typeof spaceView !== 'object' || spaceView === null || !('items' in spaceView) || !Array.isArray(spaceView.items)) {
+    return undefined
+  }
+  const items = spaceView.items as readonly Record<string, unknown>[]
+  const active = (activeSpaceId === undefined ? undefined : items.find(item => item['id'] === activeSpaceId))
+    ?? items.find(item => item['status'] === 'active')
+    ?? items[0]
+  return active !== undefined && isAutonomyMode(active['defaultAutonomy']) ? active['defaultAutonomy'] : undefined
+}
 
 /**
  * Convert a store result into an outcome.
@@ -185,7 +207,7 @@ function readPluginOptions(items: readonly EntityBase[] | undefined): readonly O
 
 /** Commands and state of the organization page over one workspace store. */
 export class OrgController {
-  private last: { readonly views: Views; readonly inboxView: unknown; readonly pluginView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
+  private last: { readonly views: Views; readonly spaceView: unknown; readonly activeSpaceId: string | undefined; readonly inboxView: unknown; readonly pluginView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
   private modelOptions: readonly ModelOption[] = []
   private defaultModel: string | undefined = undefined
   private modelRefreshSeq = 0
@@ -206,8 +228,13 @@ export class OrgController {
   /**
    * @param store - the workspace store.
    * @param loadCatalog - optional Host model catalog loader.
+   * @param getActiveSpaceId - optional resolver returning the currently active Space id.
    */
-  constructor(private readonly store: WorkspaceStore, private readonly loadCatalog?: ModelCatalogLoader) {}
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly loadCatalog?: ModelCatalogLoader,
+    private readonly getActiveSpaceId?: () => string | null | undefined,
+  ) {}
 
   /** The model source the page reads. */
   readonly source: Source<OrgModel> = {
@@ -230,11 +257,14 @@ export class OrgController {
     const views: Views = [this.store.view('person'), this.store.view('team'), this.store.view('role'), this.store.view('allowance')]
     const snapshot = this.store.getSnapshot()
     const online = snapshot.link === 'live'
+    const activeSpaceId = this.getActiveSpaceId?.() ?? undefined
     const kindsObj = (snapshot as { readonly kinds?: typeof snapshot.kinds }).kinds
+    const spaceView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'space')?.[1]
     const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
     const pluginView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'plugin')?.[1]
     const last = this.last
-    if (last !== undefined && last.online === online && last.inboxView === inboxView && last.pluginView === pluginView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
+    if (last !== undefined && last.online === online && last.spaceView === spaceView && last.activeSpaceId === activeSpaceId && last.inboxView === inboxView && last.pluginView === pluginView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
+    const inboxReady = inboxView !== undefined && 'status' in inboxView && inboxView.status === 'ready'
     const rawInbox: readonly Record<string, unknown>[] = inboxView !== undefined && 'items' in inboxView && Array.isArray(inboxView.items)
       ? inboxView.items as readonly Record<string, unknown>[]
       : []
@@ -242,7 +272,25 @@ export class OrgController {
       ? pluginView.items as readonly EntityBase[]
       : undefined
     const [people, teams, roles, allowances] = views
-    lab.syncAgentLooks(people.items)
+    const closedInboxIds = new Set<string>()
+    if (inboxReady) {
+      for (const row of rawInbox) {
+        if (typeof row['id'] === 'string' && row['status'] !== 'open') closedInboxIds.add(row['id'])
+      }
+    }
+    const syncedPeople: readonly PersonEntity[] = closedInboxIds.size === 0
+      ? people.items
+      : people.items.map((person) => {
+        if (person.waiting === undefined || person.waiting.length === 0) return person
+        const liveWaiting = person.waiting.filter(item => !closedInboxIds.has(item.id))
+        if (liveWaiting.length === person.waiting.length) return person
+        if (liveWaiting.length === 0) {
+          const { waiting: _removed, ...rest } = person
+          return rest
+        }
+        return { ...person, waiting: liveWaiting }
+      })
+    lab.syncAgentLooks(syncedPeople)
     const required = [people, teams, roles]
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0
@@ -254,12 +302,15 @@ export class OrgController {
         approvals.push({ id, agent, title })
       }
     }
+    const defaultAutonomy = readSpaceDefaultAutonomy(spaceView, activeSpaceId)
     const plugins = readPluginOptions(rawPlugins)
     const value: OrgModel = {
-      status, people: people.items, teams: teams.items, roles: roles.items, allowances: allowances.items, approvals,
-      modelOptions: this.modelOptions, defaultModel: this.defaultModel, plugins, online,
+      status, people: syncedPeople, teams: teams.items, roles: roles.items, allowances: allowances.items, approvals,
+      modelOptions: this.modelOptions, defaultModel: this.defaultModel,
+      ...(defaultAutonomy === undefined ? {} : { defaultAutonomy }),
+      plugins, online,
     }
-    this.last = { views, inboxView, pluginView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
+    this.last = { views, spaceView, activeSpaceId, inboxView, pluginView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
     return value
   }
 
@@ -288,17 +339,15 @@ export class OrgController {
     } catch { /* retain previous model options when the catalog endpoint is temporarily unreachable */ }
   }
 
-  /** Load the three kinds, the plugin catalog, and the model catalog. */
+  /** Load the organization kinds, active Space, live Inbox, plugins, skills, and model catalog. */
   start(): void {
-    for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.load(kind)
-    void this.store.load('plugin' as KindName)
+    for (const kind of LOADED_KINDS) void this.store.load(kind as KindName)
     void this.refreshModels()
   }
 
-  /** Reload the kinds, plugin catalog, and model catalog after a failed read. */
+  /** Reload all organization kinds, Space, Inbox, plugins, skills, and model catalog after a failed read. */
   reload(): void {
-    for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.refetch(kind)
-    void this.store.refetch('plugin' as KindName)
+    for (const kind of LOADED_KINDS) void this.store.refetch(kind as KindName)
     void this.refreshModels()
   }
 
@@ -329,12 +378,16 @@ export class OrgController {
   }
 
   /**
-   * Create a vacant role in a team.
-   * @param role - name, team id, and optional description.
+   * Create a vacant role in a team (or in the Space's default team when `team` is omitted).
+   * @param role - name, optional team id, and optional description.
    * @returns the outcome.
    */
-  async createRole(role: { readonly name: string; readonly team: string; readonly desc?: string }): Promise<Outcome> {
-    return outcomeOf(await this.store.act('createRole', { name: role.name, team: role.team, ...role.desc === undefined ? {} : { desc: role.desc } }))
+  async createRole(role: { readonly name: string; readonly team?: string | undefined; readonly desc?: string }): Promise<Outcome> {
+    return outcomeOf(await this.store.act('createRole', {
+      name: role.name,
+      ...role.team === undefined || role.team === '' ? {} : { team: role.team },
+      ...role.desc === undefined ? {} : { desc: role.desc },
+    }))
   }
 
   /**
@@ -479,12 +532,16 @@ export class OrgController {
   }
 
   /**
-   * Delete a team.
+   * Delete a team, optionally merging its existing roles into another team.
    * @param id - team id.
+   * @param mergeInto - optional target team id to receive existing roles.
    * @returns the outcome.
    */
-  async deleteTeam(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('deleteTeam', { id }))
+  async deleteTeam(id: string, mergeInto?: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('deleteTeam', {
+      id,
+      ...mergeInto === undefined || mergeInto === '' ? {} : { mergeInto },
+    }))
   }
 
   /**

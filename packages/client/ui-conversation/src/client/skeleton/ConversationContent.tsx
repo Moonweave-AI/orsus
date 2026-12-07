@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
@@ -87,22 +87,35 @@ function FullConversationContent(props: ConversationContentProps) {
   // seat leaves visible. Callback ref, not an effect; stable identity prevents
   // observer churn while the first blank session fills the resident body
   // outlet.
+  const seatElement = useRef<HTMLDivElement | null>(null)
   const seatObserver = useRef<ResizeObserver | null>(null)
+  const publishSeatMetrics = useCallback((seat: HTMLDivElement): void => {
+    const scroller = seat.parentElement
+    if (scroller === null) return
+    const height = Math.max(seat.offsetHeight, Math.ceil(seat.getBoundingClientRect().height))
+    if (height > 0) scroller.style.setProperty('--dsh-composer-height', `${height}px`)
+    scroller.style.setProperty(
+      '--dsh-conversation-viewport-height',
+      `${scroller.clientHeight}px`,
+    )
+  }, [])
   const seatResizeRef = useCallback((seat: HTMLDivElement | null): void => {
     seatObserver.current?.disconnect()
     seatObserver.current = null
+    seatElement.current = seat
     const scroller = seat?.parentElement ?? null
     if (seat === null || scroller === null) return
+    publishSeatMetrics(seat)
     seatObserver.current = new ResizeObserver(() => {
-      scroller.style.setProperty('--dsh-composer-height', `${seat.offsetHeight}px`)
-      scroller.style.setProperty(
-        '--dsh-conversation-viewport-height',
-        `${scroller.clientHeight}px`,
-      )
+      publishSeatMetrics(seat)
     })
     seatObserver.current.observe(seat)
     seatObserver.current.observe(scroller)
-  }, [])
+  }, [publishSeatMetrics])
+
+  useLayoutEffect(() => {
+    if (seatElement.current !== null) publishSeatMetrics(seatElement.current)
+  }, [pendingInteraction, phase, publishSeatMetrics])
 
   const sessionWorkspace = sessionId === undefined
     ? undefined

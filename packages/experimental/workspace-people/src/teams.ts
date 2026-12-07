@@ -4,20 +4,103 @@
  */
 
 import { CircleId, RoleId, type Circle, type MemberRef, type Role } from '@moonweaveai/orsus-experimental-org'
+import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import {
   EntityId, type ApplyOutcome, type EntityPatch, type EntitySummary, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { personEntity } from './people.ts'
-import { openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity } from './orgEntities.ts'
+import {
+  DEFAULT_TEAM_KEY, DEFAULT_TEAM_NAME, openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity,
+} from './orgEntities.ts'
 import {
   PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, entityHref, humanTitle, invalid, memberRef, orderedPageOf,
-  putPatch, putPatches, requireManager, resolveFromEntities, revOf, translate, type PeopleContext, type PeopleEnv,
+  putPatch, putPatches, requireManager, resolveFromEntities, revOf, translate, type PeopleContext, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
 
 /** Name and purpose of the role a team's owner holds, minted the first time a team gets an owner. */
 const COORDINATOR_NAME = 'Coordinator'
 const COORDINATOR_PURPOSE = 'Coordinates the team'
+
+const DEFAULT_TEAM_NAMES = new Set(['默认', 'default'])
+
+const IN_FLIGHT_DEFAULT_TEAMS = new WeakMap<PeopleDomain, Map<string, Promise<{ readonly circle: Circle; readonly created: boolean }>>>()
+
+function inFlightMapOf(domain: PeopleDomain): Map<string, Promise<{ readonly circle: Circle; readonly created: boolean }>> {
+  let map = IN_FLIGHT_DEFAULT_TEAMS.get(domain)
+  if (map === undefined) {
+    map = new Map()
+    IN_FLIGHT_DEFAULT_TEAMS.set(domain, map)
+  }
+  return map
+}
+
+function existingDefaultOrFirstCircle(env: PeopleEnv, spaceId: string): Circle | undefined {
+  const recordedId = scopedTable(env.domain.table('default_team'), spaceId).get(DEFAULT_TEAM_KEY)?.teamId
+  if (recordedId !== undefined) {
+    const recorded = env.ctx.org.circle(CircleId(recordedId), false, spaceId)
+    if (inSpace(recorded, spaceId)) return recorded
+  }
+  const active = env.ctx.org.circles(false, spaceId).filter(circle => inSpace(circle, spaceId))
+  return active.find(circle => DEFAULT_TEAM_NAMES.has(circle.name.trim().toLowerCase())) ?? active[0]
+}
+
+/**
+ * Ensure `spaceId` has a real, renameable default team (`默认`), reusing the recorded or first active team when
+ * present and creating one lazily when none exists. Concurrent calls for the same Space coalesce cleanly.
+ * @param env - people services and storage domain.
+ * @param spaceId - target Space id.
+ * @param actorId - optional actor principal id recorded on org creation history.
+ * @param options - optional announcement and teardown guard flags.
+ * @returns the resolved or newly created default circle and whether it was newly created.
+ */
+export async function ensureDefaultTeam(
+  env: PeopleEnv,
+  spaceId: string,
+  actorId?: string,
+  options?: { readonly announce?: boolean; readonly isClosed?: () => boolean },
+): Promise<{ readonly circle: Circle; readonly created: boolean }> {
+  const inFlight = inFlightMapOf(env.domain)
+  const pending = inFlight.get(spaceId)
+  if (pending !== undefined) return await pending
+
+  const work = (async (): Promise<{ readonly circle: Circle; readonly created: boolean }> => {
+    const existing = existingDefaultOrFirstCircle(env, spaceId)
+    if (existing !== undefined) {
+      const recordedId = scopedTable(env.domain.table('default_team'), spaceId).get(DEFAULT_TEAM_KEY)?.teamId
+      if (recordedId !== existing.id && options?.isClosed?.() !== true) {
+        await env.domain.transaction((tx) => {
+          scopedTxTable(tx.table('default_team'), spaceId).put(DEFAULT_TEAM_KEY, { spaceId, teamId: existing.id })
+        })
+      }
+      return { circle: existing, created: false }
+    }
+    if (options?.isClosed?.() === true) {
+      throw invalid('team.not-found', { id: DEFAULT_TEAM_NAME })
+    }
+    const circle = await translate(() => env.ctx.org.createCircle(
+      { name: DEFAULT_TEAM_NAME, purpose: DEFAULT_TEAM_NAME, domains: [], spaceId },
+      undefined,
+      actorId === undefined ? undefined : { actorId },
+    ))
+    if (options?.isClosed?.() === true) return { circle, created: true }
+    await env.domain.transaction((tx) => {
+      scopedTxTable(tx.table('default_team'), spaceId).put(DEFAULT_TEAM_KEY, { spaceId, teamId: circle.id })
+    })
+    if (options?.announce === true && options.isClosed?.() !== true) {
+      await bump(env.domain, spaceId, TEAM_KIND, circle.id)
+      env.ctx.workspaceDomain.announce(spaceId, [putPatch(TEAM_KIND, teamEntity(env, spaceId, circle))])
+    }
+    return { circle, created: true }
+  })()
+
+  inFlight.set(spaceId, work)
+  try {
+    return await work
+  } finally {
+    if (inFlight.get(spaceId) === work) inFlight.delete(spaceId)
+  }
+}
 
 function inSpace(circle: Circle | undefined, spaceId: string): circle is Circle {
   if (circle === undefined) return false
@@ -294,7 +377,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
   const roleIdField = sk.entityRef(ROLE_KIND, { aliases: ['role', 'roleId'] })
   const createRoleInput = sk.object({
     name: nameField,
-    team: sk.entityRef(TEAM_KIND, { aliases: ['teamId'] }),
+    team: sk.optional(sk.nullable(sk.entityRef(TEAM_KIND, { aliases: ['teamId'] }))),
     holder: sk.optional(sk.entityRef(PERSON_KIND, { aliases: ['holderId'] })),
     desc: sk.optional(sk.string({ trim: true, max: 400, aliases: ['description'] })),
   })
@@ -319,25 +402,40 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
   return [
     workspace.registerAction('createRole', {
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
-      summary: 'Create an organization role inside a team.',
+      summary: 'Create an organization role inside a team (defaults to the Space default team when team is omitted).',
       input: createRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const team = activeCircle(ctx, input.team, actor.spaceId)
+        const explicitTeamId = typeof input.team === 'string' && input.team.trim() !== '' ? input.team.trim() : undefined
+        const explicitTeam = explicitTeamId === undefined ? undefined : activeCircle(ctx, explicitTeamId, actor.spaceId)
+        const fallbackTeam = explicitTeam ?? existingDefaultOrFirstCircle(env, actor.spaceId)
+        const teamLabel = fallbackTeam?.name ?? DEFAULT_TEAM_NAME
         const holder = input.holder === undefined ? undefined : memberRef(ctx, actor, input.holder)
         const minted = { id: input.name }
         return {
           // The id is minted by the registry; the activity row is written after apply and reads it here.
           get target() { return { kind: ROLE_KIND, id: EntityId(minted.id), label: input.name } },
-          text: { key: 'people.role-created', params: { name: input.name, team: team.name } },
+          text: { key: 'people.role-created', params: { name: input.name, team: teamLabel } },
           async apply() {
+            const ensured = explicitTeam !== undefined
+              ? { circle: explicitTeam, created: false }
+              : await ensureDefaultTeam(env, actor.spaceId, actor.id)
             const role = await translate(async () => {
-              const made = await ctx.org.createRole({ circleId: team.id, name: input.name, purpose: input.desc === undefined || input.desc === '' ? input.name : input.desc, accountabilities: [] })
+              const made = await ctx.org.createRole({
+                circleId: ensured.circle.id,
+                name: input.name,
+                purpose: input.desc === undefined || input.desc === '' ? input.name : input.desc,
+                accountabilities: [],
+              })
               if (holder !== undefined) await hold(ctx, made.id, holder)
               return made
             })
             minted.id = role.id
-            return await roleOutcome(env, actor.spaceId, role.id, await personPatches(env, actor.spaceId, [personId(holder)]))
+            const extra: EntityPatch[] = [
+              ...(ensured.created ? [putPatch(TEAM_KIND, teamEntity(env, actor.spaceId, ensured.circle))] : []),
+              ...await personPatches(env, actor.spaceId, [personId(holder)]),
+            ]
+            return await roleOutcome(env, actor.spaceId, role.id, extra)
           },
           inverse: () => ({ action: 'deleteRole', input: { id: minted.id } }),
         }
@@ -442,9 +540,10 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
 /**
  * Register the `team` and `role` kinds and their actions.
  * @param env - services and revision counters.
+ * @param isClosed - optional predicate reporting whether the owning plugin has started disposing.
  * @returns one disposer that removes every registration.
  */
-export function registerTeams(env: PeopleEnv): () => void {
+export function registerTeams(env: PeopleEnv, isClosed?: () => boolean): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(TEAM_KIND, {
@@ -459,12 +558,18 @@ export function registerTeams(env: PeopleEnv): () => void {
           return resolveFromEntities(TEAM_KIND, entities, summarizeTeam, query)
         },
       },
-      list: (filter, actor) => orderedPageOf(
-        ctx.org.circles(false, actor.spaceId)
-          .filter(circle => inSpace(circle, actor.spaceId))
-          .map(circle => teamEntity(env, actor.spaceId, circle)),
-        filter,
-      ),
+      list: (filter, actor) => {
+        const active = ctx.org.circles(false, actor.spaceId).filter(circle => inSpace(circle, actor.spaceId))
+        if (active.length === 0 && isClosed?.() !== true) {
+          const anyHistorical = ctx.org.circles(true, actor.spaceId).some(circle => inSpace(circle, actor.spaceId))
+          const space = ctx.spaceRegistry.getSpace(actor.spaceId)
+          if (!anyHistorical && space !== undefined && space.deleted == null) {
+            void ensureDefaultTeam(env, actor.spaceId, actor.id, { announce: true, ...(isClosed === undefined ? {} : { isClosed }) })
+              .catch(() => undefined)
+          }
+        }
+        return orderedPageOf(active.map(circle => teamEntity(env, actor.spaceId, circle)), filter)
+      },
       get: (id, actor) => {
         const circle = ctx.org.circle(CircleId(id), false, actor.spaceId)
         return !inSpace(circle, actor.spaceId) ? undefined : teamEntity(env, actor.spaceId, circle)

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Polymorphic entity adapters for person, agent, team, and role in client-ui-people. */
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type {
   EntityAdapter,
@@ -14,8 +15,10 @@ import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-work
 import { registerPeopleEntityAdapters } from '../src/client/entity-adapters.ts'
 import { apply, PANEL_ID, PEOPLE_PEEK } from '../src/client/index.ts'
 import { en, type PeopleKey, type PeopleT } from '../src/client/locales.ts'
-import { ROLE_PEEK_PREFIX } from '../src/client/Peek.tsx'
+import { ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from '../src/client/Peek.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from '../src/client/types.ts'
+
+afterEach(cleanup)
 
 const id = (raw: string): EntityId => brandString<EntityId>(raw)
 
@@ -228,6 +231,19 @@ describe('client-ui-people entity adapters', () => {
 
     registry.open({ kind: 'team', id: 't1' }, 'peek')
     expect(openPanel).toHaveBeenCalledTimes(2)
+    expect(openPeek).toHaveBeenCalledWith(`${TEAM_PEEK_PREFIX}t1`)
+
+    // Agent & Person adapters render custom chip using PersonAvatar with persisted look
+    const agentAdapter = registry.getAdapter('agent')!
+    expect(agentAdapter.renderChip).toBeDefined()
+    const chipView = render(agentAdapter.renderChip!({
+      ref: { kind: 'agent', id: 'a1' },
+      snapshot: scout,
+      open: vi.fn(),
+    }))
+    expect(chipView.container.textContent).toContain('Scout')
+    expect(chipView.container.querySelector('svg')).toBeTruthy()
+    cleanup()
 
     registry.open({ kind: 'role', id: 'r1' }, 'peek')
     expect(openPeek).toHaveBeenCalledWith('p1')

@@ -38,7 +38,10 @@ export function DialogContextTrail({
   const pages = useTrail(entries => entries)
   const dialogs = useDialogTrail(state => state)
   const panelId = usePanelInfo(state => state.activePanelId)
-  const session = useSessions(state => Object.values(state.byId).find(summary => (summary.retainedBy.mainView ?? 0) > 0)?.displayTitle)
+  const session = useSessions((state) => {
+    const raw = Object.values(state.byId).find(summary => (summary.retainedBy.mainView ?? 0) > 0)?.displayTitle
+    return raw !== undefined && raw.trim() !== '' ? raw : undefined
+  })
   const panelLabel = panelId === null ? session ?? trailText('trail.conversation') : getPanelTrailLabel(panelId) ?? trailText('trail.source')
   const trail = useMemo(() => {
     const sources = pages.length === 0 ? [{ id: 'page', label: panelLabel }] : pages.map(page => ({ id: `page:${page.id}`, label: page.label }))

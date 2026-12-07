@@ -10,6 +10,7 @@ import {
   EntityEmbedShell,
   EntityHoverFrame,
   EntityPillShell,
+  EntityRichText,
   EntitySkeletonPill,
   HoverCard,
   type EntityChipProps,
@@ -116,7 +117,9 @@ export function EntityChipSlot({
         statusTone={isDeleted ? undefined : snapshot.statusTone}
         footer={<span>{labels.clickToPeek}</span>}
       >
-        {snapshot.excerpt !== undefined && snapshot.excerpt !== '' ? snapshot.excerpt : undefined}
+        {snapshot.excerpt !== undefined && snapshot.excerpt !== ''
+          ? <EntityRichText text={snapshot.excerpt} interactive={false} />
+          : undefined}
       </EntityHoverFrame>
     )
 
@@ -126,7 +129,7 @@ export function EntityChipSlot({
       content={hoverContent}
       openDelayMs={HOVER_OPEN_DELAY_MS}
       inline
-      variant="preview"
+      flush
     />
   )
 }
@@ -181,7 +184,9 @@ export function EntityEmbedSlot({
         openEntity(event.metaKey || event.ctrlKey ? 'main' : 'peek')
       }}
     >
-      {snapshot.excerpt !== undefined && snapshot.excerpt !== '' ? snapshot.excerpt : undefined}
+      {snapshot.excerpt !== undefined && snapshot.excerpt !== ''
+        ? <EntityRichText text={snapshot.excerpt} interactive={false} />
+        : undefined}
     </EntityEmbedShell>
   )
 }

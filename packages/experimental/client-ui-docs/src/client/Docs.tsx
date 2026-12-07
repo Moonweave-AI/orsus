@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Docs main panel: the open doc or database, its comments column, banners, and the dialogs. */
+/** Docs main panel: the open page or database (Everything-is-a-Page), its comments column, banners, and dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { CommentsPanel } from './Comments.tsx'
 import type { DocsController, DocsModel, Outcome } from './controller.ts'
@@ -12,9 +12,7 @@ import {
 } from './Dialogs.tsx'
 import { DocPage } from './DocPage.tsx'
 import type { DocsT } from './locales.ts'
-import { SpaceDocHeader } from './SpaceDocHeader.tsx'
-import { buildTree, docIcon, flatten } from './tree.ts'
-import type { DocEntity } from './types.ts'
+import { buildTree, flatten } from './tree.ts'
 import css from './Docs.module.css'
 
 const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, Skeleton, en: labEn, zh: labZh } = lab
@@ -61,30 +59,8 @@ function PageSkeleton({ label }: { readonly label: string }): ReactNode {
   )
 }
 
-/** Page for a folder: shared header plus its sub-pages. */
-function FolderPage({
-  t, commands, doc, docs, onOpen,
-}: {
-  readonly t: DocsT
-  readonly commands: DocsController
-  readonly doc: DocEntity
-  readonly docs: readonly DocEntity[]
-  readonly onOpen: (id: string) => void
-}): ReactNode {
-  const children = docs.filter(child => child.trashed !== true && child.parent === doc.id).toSorted((a, b) => a.order - b.order)
-  return (
-    <SpaceDocHeader t={t} commands={commands} doc={doc} width="read">
-      <div className={css.hrSoft} />
-      {children.length === 0
-        ? <EmptyState icon={IconFolderOpenOutlineRegular} title={t('folder.empty.title')} desc={t('folder.empty.desc')} />
-        : children.map(child => <button key={child.id} type="button" className={css.backlink} onClick={() => { onOpen(child.id) }}>
-          {docIcon(child, 14)}<span className={css.grow}>{child.title}</span></button>)}
-    </SpaceDocHeader>
-  )
-}
-
 /**
- * Render the Docs panel.
+ * Render the Docs panel. Every non-database document (including legacy `folder` docs) opens as a full editable page.
  * @param props - model source, injected services, and the translator.
  * @returns the page in its loading, error, empty, or data state.
  */
@@ -95,8 +71,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   const live = useMemo(() => model.docs.filter(doc => doc.trashed !== true), [model.docs])
   const first = useMemo(() => {
     const rows = flatten(buildTree(model.docs))
-    return rows.find(row => row.node.doc.kind === 'page' && row.node.doc.fav === true)?.node.doc
-      ?? rows.find(row => row.node.doc.kind !== 'folder')?.node.doc
+    return rows.find(row => row.node.doc.kind !== 'db' && row.node.doc.fav === true)?.node.doc
       ?? rows[0]?.node.doc
   }, [model.docs])
   const pendingResolved = useMemo(() => {
@@ -126,6 +101,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   const dialogProps: DialogProps = { t, lang: language, now: now(), commands, docs: model.docs, people: model.people, report, onClose: () => { commands.openDialog(null) } }
   const dialog = node === undefined && ui.dialog !== 'trash' && ui.dialog !== 'templates' && ui.dialog !== 'manageTemplates' ? null : ui.dialog
   const templateParent = ui.templateParentId === null ? (node ?? null) : (live.find(d => d.id === ui.templateParentId) ?? null)
+  const isEditablePage = node !== undefined && node.kind !== 'db'
 
   let body: ReactNode
   if (model.status === 'loading') body = <PageSkeleton label={t('loading')} />
@@ -135,8 +111,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
       action={<Button v="primary" onClick={() => { commands.openDialog('templates') }}>{t('empty.action')}</Button>} /></div>
   } else if (node.kind === 'db') {
     body = <DbPage t={t} lang={language} now={now()} commands={commands} doc={node} docs={model.docs} people={model.people} report={report} onOpenDoc={(id) => { commands.select(id) }} />
-  } else if (node.kind === 'folder') body = <FolderPage t={t} commands={commands} doc={node} docs={model.docs} onOpen={(id) => { commands.select(id) }} />
-  else if (ui.body === null || ui.body.id !== node.id || ui.body.status === 'loading') body = <PageSkeleton label={t('loading')} />
+  } else if (ui.body === null || ui.body.id !== node.id || ui.body.status === 'loading') body = <PageSkeleton label={t('loading')} />
   else if (ui.body.status === 'error') {
     body = <div className={css.state}><ErrorState title={t('error.page.title')} desc={t('error.page.desc')} onRetry={() => { commands.reloadBody() }} retryLabel={t('retry')} /></div>
   } else {
@@ -149,6 +124,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
         doc={node}
         docs={model.docs}
         comments={model.comments}
+        syncedBlocks={model.syncedBlocks}
         people={model.people}
         tasks={model.tasks}
         files={model.files}
@@ -176,8 +152,8 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
             {body}
           </div>
         </div>
-        <OverlayPanel open={ui.commentsOpen && node !== undefined && node.kind === 'page'} onClose={() => { commands.toggleComments() }} dockKey="peek.docs" width={360} label={t('comments.title')}>
-          {node !== undefined && node.kind === 'page'
+        <OverlayPanel open={ui.commentsOpen && isEditablePage} onClose={() => { commands.toggleComments() }} dockKey="peek.docs" width={360} label={t('comments.title')}>
+          {isEditablePage
             ? <CommentsPanel t={t} lang={language} now={now()} commands={commands} docId={node.id} comments={model.comments} people={model.people} anchor={ui.anchor} report={report} />
             : null}
         </OverlayPanel>

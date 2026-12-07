@@ -10,6 +10,7 @@
 
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-agent-instructions'
 import {
@@ -125,6 +126,68 @@ interface ScopedPtcStart {
 export const name = 'experimental-auto-review'
 /** Complete host services required before Auto may be advertised. */
 export const inject = ['approval', 'llm', 'permissionPresets', 'sessions', 'tools', 'workingDirectory']
+
+/** Configuration of the auto-review plugin. */
+export interface Config {
+  /**
+   * Whether to publish the standalone current-session `auto` permission preset.
+   * Set to `false` under a unified 3-mode profile so contextual review is available
+   * to `workspace-write` ("Approve for me") without advertising a fourth preset option.
+   */
+  readonly registerAutoPreset: boolean
+  /** Maximum milliseconds allowed for one contextual Tier 2 review call before failing safe. */
+  readonly contextualTimeoutMs: number
+}
+
+/** Input shape accepted in `cordis.yml` / `cordis.patch.yml`. */
+export type ConfigInput = Partial<Config>
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  registerAutoPreset: z.boolean().default(true),
+  contextualTimeoutMs: z.number().step(1).min(500).default(15_000),
+})
+
+/** Request sent to {@link AutoReviewService.reviewContextualAction} for Tier 2 smart auto-approval. */
+export interface ContextualAutoReviewRequest {
+  /** Agent whose session history and configured model route authorize the review. */
+  readonly agent: Agent
+  /** Pending tool execution being evaluated. */
+  readonly exec: ToolExecution
+  /** Optional deterministic risk hint from the policy evaluator. */
+  readonly riskHint?: {
+    readonly tier?: number
+    readonly impactScope?: string
+    readonly reason?: string
+  }
+  /** Optional caller abort signal. */
+  readonly signal?: AbortSignal
+}
+
+/** Result returned by {@link AutoReviewService.reviewContextualAction}; never throws. */
+export type ContextualAutoReviewVerdict =
+  | { readonly decision: 'allow'; readonly risk: 'low' | 'medium'; readonly reason?: string }
+  | { readonly decision: 'ask'; readonly risk: 'medium' | 'high'; readonly reason: string }
+  | { readonly decision: 'uncertain'; readonly risk: 'medium'; readonly reason: string }
+
+/** Contextual LLM reviewer service exposed as `ctx.autoReview`. */
+export interface AutoReviewService {
+  /**
+   * Evaluate one pending tool call against the session's instructions and history.
+   * Fails safe to `{ decision: 'uncertain' }` on missing model route, timeout, abort,
+   * transport error, or invalid model output.
+   * @param request - agent, pending execution, optional risk hint, and abort signal.
+   * @returns structured verdict guiding whether smart auto-approval may proceed or must prompt.
+   */
+  reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict>
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Contextual LLM risk reviewer for Tier 2 smart auto-approval. */
+    autoReview: AutoReviewService
+  }
+}
 
 /** Return JSON text for one immutable logged value. */
 function json(value: unknown): string {
@@ -659,6 +722,80 @@ async function readDecision(stream: AsyncIterable<StreamChunk>): Promise<AutoRev
   return parseDecision(final.text)
 }
 
+/** Resolve the LLM provider/model route from the session request header or live agent options. */
+function resolveContextualRoute(agent: Agent): { readonly provider: string; readonly model: string } | undefined {
+  const header = agent.session.requestHeader()
+  if (header !== undefined && header.config.provider.length > 0 && header.config.model.length > 0) {
+    return { provider: header.config.provider, model: header.config.model }
+  }
+  const options = (agent as { readonly options?: { readonly provider?: unknown; readonly model?: unknown } }).options
+  if (typeof options?.provider === 'string' && options.provider.length > 0
+    && typeof options.model === 'string' && options.model.length > 0) {
+    return { provider: options.provider, model: options.model }
+  }
+  return undefined
+}
+
+/** Build a lightweight frozen contextual snapshot when invoked outside a full logged native step. */
+function snapshotContextualReview(
+  ctx: Context,
+  agent: Agent,
+  exec: ToolExecution,
+  cwd: string,
+  route: { readonly provider: string; readonly model: string },
+  riskHint?: ContextualAutoReviewRequest['riskHint'],
+): ReviewSnapshot {
+  const { session } = agent
+  // oxlint-disable-next-line typescript/no-deprecated -- Reviewer needs retained user messages to check authorization context.
+  const events = session.snapshotEvents()
+  const initialPromptSeq = directParentInitialPromptSeq(agent, events)
+  const projectInstructions: HistoricalUserMessage[] = []
+  const history: HistoricalEntry[] = []
+  for (const seq of session.surface.nodes) {
+    const event = events[seq]
+    if (event === undefined || event.type !== 'user/message' || event.data.source.kind === 'tool') continue
+    if (isProjectInstruction(event.data.source)) {
+      if (event.data.content.length > 0) {
+        projectInstructions.push({
+          kind: 'user-message',
+          role: 'constraint',
+          source: event.data.source,
+          content: event.data.content,
+        })
+      }
+    } else {
+      history.push(...filteredUserEntries(
+        event.seq,
+        event.data.source,
+        event.data.content,
+        initialPromptSeq,
+        session.header.parentSession,
+      ))
+    }
+  }
+  const definition = ctx.tools.get(exec.name, agent)
+  const description = [
+    definition?.description ?? exec.name,
+    ...(riskHint?.impactScope === undefined ? [] : [`[impactScope=${riskHint.impactScope}]`]),
+    ...(riskHint?.reason === undefined ? [] : [`[policyHint=${riskHint.reason}]`]),
+  ].join(' ')
+  const parameters = definition !== undefined && isRecord(definition.parameters) ? definition.parameters : {}
+  return deepFreeze({
+    provider: route.provider,
+    model: route.model,
+    cwd,
+    projectInstructions,
+    history,
+    action: {
+      mode: exec.parent === undefined ? 'native' : 'ptc-inner',
+      name: exec.name,
+      description,
+      parameters,
+      arguments: exec.arguments,
+    },
+  })
+}
+
 /** Review one frozen pending action with the fixed policy and current LLM route. */
 async function classifyRisk(
   ctx: Context,
@@ -681,6 +818,66 @@ async function classifyRisk(
     signal,
   })
   return readDecision(ctx.llm.stream(options))
+}
+
+/** Run fail-safe contextual LLM review for one Tier 2 action under smart auto-approval. */
+async function reviewContextualWithLlm(
+  ctx: Context,
+  request: ContextualAutoReviewRequest,
+  signal: AbortSignal,
+): Promise<ContextualAutoReviewVerdict> {
+  const route = resolveContextualRoute(request.agent)
+  if (route === undefined) {
+    return {
+      decision: 'uncertain',
+      risk: 'medium',
+      reason: 'No review model route is configured for contextual auto-review.',
+    }
+  }
+  let snapshot: ReviewSnapshot
+  try {
+    const cwd = await ctx.workingDirectory.ensure(request.agent, signal)
+    try {
+      snapshot = snapshotAutoReview(request.agent, request.exec, cwd)
+    } catch (_fullSnapshotError: unknown) {
+      // Direct tool invocations without a full native step header fall back to retained visible history.
+      snapshot = snapshotContextualReview(ctx, request.agent, request.exec, cwd, route, request.riskHint)
+    }
+  } catch (error: unknown) {
+    return {
+      decision: 'uncertain',
+      risk: 'medium',
+      reason: `Contextual auto-review could not read execution context: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+  try {
+    const options: GenerateOptions = deepFreeze({
+      provider: snapshot.provider,
+      model: snapshot.model,
+      system: REVIEW_POLICY,
+      messages: [{
+        role: 'user',
+        content: [{ type: 'text', text: reviewUserText(snapshot) }],
+      }],
+      temperature: 0,
+      signal,
+    })
+    const decision = await readDecision(ctx.llm.stream(options))
+    if (decision.decision === 'allow') {
+      return { decision: 'allow', risk: decision.risk }
+    }
+    return {
+      decision: 'ask',
+      risk: decision.risk,
+      reason: decision.reason ?? `Contextual auto-review flagged tool "${request.exec.name}" for human confirmation.`,
+    }
+  } catch (error: unknown) {
+    return {
+      decision: 'uncertain',
+      risk: 'medium',
+      reason: `Contextual auto-review unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
 }
 
 /** Materialize the fixed model-facing final Auto denial plus optional UI detail. */
@@ -720,62 +917,94 @@ function failed(exec: ToolExecution, error: unknown): PreToolDecision {
   }
 }
 
-/** Install the Auto preset and its prepended per-call review gate. */
-export function apply(ctx: Context): void {
+/**
+ * Install the contextual `ctx.autoReview` service and, unless disabled by config,
+ * the standalone `auto` preset and its prepended per-call review gate.
+ * @param ctx - Host Cordis context.
+ * @param config - validated plugin configuration.
+ */
+export function apply(ctx: Context, config: Config = Config({})): void {
   // Retain the injected service while this context drains on disposal.
   const permissionPresets = ctx.permissionPresets
   let accepting = true
   const active = new Set<Promise<void>>()
   const lifecycle = new AbortController()
 
-  ctx.effect(function* () {
-    const stopListener = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
-      const agent = exec.agent
-      if (agent === undefined || (exec.parent === undefined && exec.name === RUN_CODE_NAME)) {
-        return next()
-      }
-      if (permissionPresets.current(agent.session) !== AUTO_PRESET) {
-        return next()
-      }
+  const service: AutoReviewService = {
+    async reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict> {
       if (!accepting || lifecycle.signal.aborted) {
-        return { kind: 'cancel' }
+        return { decision: 'uncertain', risk: 'medium', reason: 'Auto review integration is closing.' }
       }
-
       const completed = Promise.withResolvers<void>()
       active.add(completed.promise)
       try {
-        const signal = AbortSignal.any([exec.signal, lifecycle.signal])
-        const review = await classifyRisk(ctx, agent, exec, signal).then(
-          decision => ({ ok: true as const, decision }),
-          (error: unknown) => ({ ok: false as const, error }),
-        )
-        if (isAborted(lifecycle.signal)) return { kind: 'cancel' }
-        if (!review.ok) return failed(exec, review.error)
-        const { decision } = review
-        // The permission owner pins an approval policy into every published Session.
-        if (decision.decision === 'deny' && ctx.approval.overrideOf(agent.session) === 'never') {
-          return denied(exec, decision.reason)
-        }
-        const downstream = await next()
-        if (isAborted(lifecycle.signal)) return { kind: 'cancel' }
-        if (decision.decision === 'allow' || downstream.kind !== 'allow') return downstream
-        return askUser(exec, decision.reason)
+        const signals: AbortSignal[] = [
+          request.exec.signal,
+          lifecycle.signal,
+          AbortSignal.timeout(config.contextualTimeoutMs),
+          ...(request.signal === undefined ? [] : [request.signal]),
+        ]
+        return await reviewContextualWithLlm(ctx, request, AbortSignal.any(signals))
       } finally {
         active.delete(completed.promise)
         completed.resolve()
       }
-    }, { prepend: true })
-    yield stopListener
-    const stopContribution = permissionPresets.registerAuto(() => {
-      if (!accepting) throw new Error('auto-review: integration is closing')
-    })
-    yield stopContribution
+    },
+  }
+
+  ctx.effect(function* () {
+    yield ctx.provide('autoReview', service)
+    if (config.registerAutoPreset) {
+      const stopListener = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
+        const agent = exec.agent
+        if (agent === undefined || (exec.parent === undefined && exec.name === RUN_CODE_NAME)) {
+          return next()
+        }
+        if (permissionPresets.current(agent.session) !== AUTO_PRESET) {
+          return next()
+        }
+        if (!accepting || lifecycle.signal.aborted) {
+          return { kind: 'cancel' }
+        }
+
+        const completed = Promise.withResolvers<void>()
+        active.add(completed.promise)
+        try {
+          const signal = AbortSignal.any([exec.signal, lifecycle.signal])
+          const review = await classifyRisk(ctx, agent, exec, signal).then(
+            decision => ({ ok: true as const, decision }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+          if (isAborted(lifecycle.signal)) return { kind: 'cancel' }
+          if (!review.ok) return failed(exec, review.error)
+          const { decision } = review
+          // The permission owner pins an approval policy into every published Session.
+          if (decision.decision === 'deny' && ctx.approval.overrideOf(agent.session) === 'never') {
+            return denied(exec, decision.reason)
+          }
+          const downstream = await next()
+          if (isAborted(lifecycle.signal)) return { kind: 'cancel' }
+          if (decision.decision === 'allow' || downstream.kind !== 'allow') return downstream
+          return askUser(exec, decision.reason)
+        } finally {
+          active.delete(completed.promise)
+          completed.resolve()
+        }
+      }, { prepend: true })
+      yield stopListener
+      const stopContribution = permissionPresets.registerAuto(() => {
+        if (!accepting) throw new Error('auto-review: integration is closing')
+      })
+      yield stopContribution
+    }
     yield async () => {
       accepting = false
       try {
-        for (const session of ctx.sessions.list()) {
-          if (permissionPresets.current(session) !== AUTO_PRESET) continue
-          permissionPresets.set(session, 'danger-full-access')
+        if (config.registerAutoPreset) {
+          for (const session of ctx.sessions.list()) {
+            if (permissionPresets.current(session) !== AUTO_PRESET) continue
+            permissionPresets.set(session, 'danger-full-access')
+          }
         }
       } finally {
         lifecycle.abort(new Error('auto-review integration disposed'))

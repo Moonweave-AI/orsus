@@ -15,8 +15,8 @@ import { EnvironmentSettingsSection } from './EnvironmentSettings.tsx'
 import css from './Settings.module.css'
 
 const {
-  AgentAvatar, AgentAvatarPicker, Avatar, Badge, Button, EmptyState, ErrorState, Field, I, Input, Segmented, SelectMenu,
-  SettingCard, SettingItem, SettingRow, SettingSection, Skeleton,
+  AgentAvatarPicker, Badge, Button, EmptyState, ErrorState, Field, I, Input, PersonAvatar, Segmented, SelectMenu,
+  SettingCard, SettingItem, SettingSection, Skeleton,
 } = lab
 
 /** Services the registration injects. */
@@ -92,20 +92,27 @@ function AgentsSection({
     <div className={css.sections}>
       <SettingSection title={t('workspaceDefault')} description={t('workspaceDefaultDesc')}>
         <SettingCard>
-          <div role="group" aria-label={t('workspaceDefault')}>
+          <div className={css.policyGroup} role="group" aria-label={t('workspaceDefault')}>
             {([
               ['ask', t('askForSensitiveActions'), t('askDesc')],
               ['auto', t('autoShort'), t('autoDesc')],
               ['full', t('fullAutonomy'), t('fullDesc')],
-            ] as const).map(([id, label, desc]) => (
-              <SettingRow
-                key={id}
-                label={label}
-                desc={desc}
-                selected={model.defaultAutonomy === id}
-                onClick={() => { onDefaultAutonomy(id) }}
-              />
-            ))}
+            ] as const).map(([id, label, desc]) => {
+              const selected = model.defaultAutonomy === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={css.policyRow}
+                  aria-pressed={selected}
+                  data-selected={selected ? 'true' : undefined}
+                  onClick={() => { onDefaultAutonomy(id) }}
+                >
+                  <span className={css.policyLabel}>{label}</span>
+                  <span className={css.policyDesc}>{desc}</span>
+                </button>
+              )
+            })}
           </div>
           {overrideCount > 0 && (
             <SettingItem
@@ -123,7 +130,7 @@ function AgentsSection({
             {model.agents.map(agent => (
               <SettingItem
                 key={agent.id}
-                label={<LeadLabel lead={<AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />}>{agent.name}</LeadLabel>}
+                label={<LeadLabel lead={<PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />}>{agent.name}</LeadLabel>}
                 control={(
                   <SelectMenu
                     ariaLabel={t('autonomyFor', { name: agent.name })}
@@ -143,7 +150,7 @@ function AgentsSection({
               {model.retiredAgents.map(agent => (
                 <SettingItem
                   key={agent.id}
-                  label={<LeadLabel lead={<AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />}>{agent.name}</LeadLabel>}
+                  label={<LeadLabel lead={<PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />}>{agent.name}</LeadLabel>}
                   control={<Button size="xs" icon={RotateCcw} onClick={() => { onRestore(agent.id) }}>{t('restore')}</Button>}
                 />
               ))}
@@ -157,7 +164,7 @@ function AgentsSection({
             {model.humans.map(human => (
               <SettingItem
                 key={human.id}
-                label={<LeadLabel lead={<Avatar kind="human" name={human.name} size={24} />}>{human.name}</LeadLabel>}
+                label={<LeadLabel lead={<PersonAvatar id={human.id} kind="human" name={human.name} size={24} />}>{human.name}</LeadLabel>}
                 description={human.role === 'admin' ? t('adminDecidesDesc') : t('memberDecidesDesc')}
                 control={<Badge v={human.role === 'admin' ? 'accent' : 'outline'}>{human.role === 'admin' ? t('roleAdmin') : human.role === 'viewer' ? t('roleViewer') : t('roleMember')}</Badge>}
               />
@@ -172,14 +179,17 @@ function AgentsSection({
           </SettingCard>
         ) : (
           <SettingCard>
-            {model.allowances.map(grant => (
-              <SettingItem
-                key={grant.id}
-                label={<LeadLabel lead={<Avatar kind="agent" name={name(grant.agent)} size={24} />}>{capabilityLabel(t, grant.capability)}</LeadLabel>}
-                description={`${name(grant.agent)} · ${grant.scope === 'hour' ? t('hour') : t('thisSession')} · ${left(grant.expiresAt)} · ${t('byApprover', { name: name(grant.by ?? '') })}`}
-                control={<Button size="xs" onClick={() => { onRevoke(grant.id) }}>{t('revoke')}</Button>}
-              />
-            ))}
+            {model.allowances.map((grant) => {
+              const grantAgent = model.agents.find(agent => agent.id === grant.agent) ?? model.retiredAgents.find(agent => agent.id === grant.agent)
+              return (
+                <SettingItem
+                  key={grant.id}
+                  label={<LeadLabel lead={<PersonAvatar id={grant.agent} kind="agent" name={name(grant.agent)} avatar={grantAgent?.avatar} size={24} />}>{capabilityLabel(t, grant.capability)}</LeadLabel>}
+                  description={`${name(grant.agent)} · ${grant.scope === 'hour' ? t('hour') : t('thisSession')} · ${left(grant.expiresAt)} · ${t('byApprover', { name: name(grant.by ?? '') })}`}
+                  control={<Button size="xs" onClick={() => { onRevoke(grant.id) }}>{t('revoke')}</Button>}
+                />
+              )
+            })}
           </SettingCard>
         )}
       </SettingSection>
@@ -432,9 +442,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                   <SettingItem
                     key={member.id}
                     label={(
-                      <LeadLabel lead={member.kind === 'agent'
-                        ? <AgentAvatar live={false} agentId={member.id} name={member.name} avatar={member.avatar} size={24} presence={false} />
-                        : <Avatar kind="human" name={member.name} size={24} />}>
+                      <LeadLabel lead={<PersonAvatar id={member.id} kind={member.kind} name={member.name} avatar={member.avatar} size={24} />}>
                         <span className={css.badges}>
                           <span>{member.name}</span>
                           {member.kind === 'agent' && <Badge v="outline">{t('agentLabel')}</Badge>}
