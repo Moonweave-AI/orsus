@@ -31,6 +31,7 @@ function load(path: string): Row[] {
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   private?: boolean
   publishConfig?: { access?: string }
+  orsus?: { bundle?: { patch?: string } }
   dsh?: { bundle?: { patch?: string } }
   dependencies?: Record<string, string>
 }
@@ -61,7 +62,7 @@ describe('organization system profile bundle', () => {
   it('declares a public bundle whose dependencies are exactly the mounted packages', () => {
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
-    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect((manifest.orsus ?? manifest.dsh)?.bundle?.patch).toBe('./cordis.patch.yml')
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
       { name: '@moonweaveai/orsus-agent-instructions', config: { maxBytes: 65536 } },

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopPaths } from '../src/paths.ts'
-import { DesktopProjectManager } from '../src/project-manager.ts'
+import { DesktopProjectManager, DESKTOP_DEFAULT_BUNDLES, ORG_SYSTEM_PROFILE_BUNDLE } from '../src/project-manager.ts'
 import { readProfilePlugins } from '@moonweaveai/orsus-app-boot'
 import { runtimeFixture } from './runtime-fixture.ts'
 
@@ -248,6 +248,42 @@ describe('desktop external plugin profile', () => {
     await expect(next.applyRelease()).resolves.toBeUndefined()
     await next.disableAllPlugins()
     expect(plugins(next)).toEqual([{ name: 'plugin', version: '1.0.0', enabled: false }])
+  })
+
+  it('enables org-system-profile by default and upgrades an unmodified legacy two-bundle profile when bundled', async () => {
+    const { manager } = setup()
+    const orgDir = join(manager.runtime.dsh, 'node_modules', ORG_SYSTEM_PROFILE_BUNDLE)
+    mkdirSync(orgDir, { recursive: true })
+    writeFileSync(join(orgDir, 'package.json'), JSON.stringify({
+      name: ORG_SYSTEM_PROFILE_BUNDLE,
+      version: '1.0.0',
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    mkdirSync(manager.paths.profile, { recursive: true })
+    const manifestPath = join(manager.paths.profile, 'package.json')
+    writeFileSync(manifestPath, `${JSON.stringify({
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: {},
+      orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'] } },
+    }, undefined, 2)}\n`)
+
+    await manager.applyRelease()
+
+    const upgraded = JSON.parse(readFileSync(manifestPath, 'utf8')) as { orsus: { profile: { bundles: string[] } } }
+    expect(upgraded.orsus.profile.bundles).toEqual([...DESKTOP_DEFAULT_BUNDLES])
+
+    // A user-customized bundle list is preserved across launches.
+    const custom = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@example/custom']
+    writeFileSync(manifestPath, `${JSON.stringify({
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: { '@example/custom': '^1.0.0' },
+      orsus: { profile: { bundles: custom } },
+    }, undefined, 2)}\n`)
+    await manager.applyRelease()
+    const preserved = JSON.parse(readFileSync(manifestPath, 'utf8')) as { orsus: { profile: { bundles: string[] } } }
+    expect(preserved.orsus.profile.bundles).toEqual(custom)
   })
 })
 

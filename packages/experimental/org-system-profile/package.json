@@ -1,6 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-org-system-profile",
   "description": "Organization system bundle: residents, org, workforce, duty, objectives, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
+  "icon": "./icon.svg",
   "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
@@ -24,6 +25,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "icon.svg",
     "locale/*.json",
     "lib/index.js",
     "cordis.patch.yml",
@@ -126,6 +128,17 @@
     "@moonweaveai/orsus-tool-web": "workspace:*",
     "@moonweaveai/orsus-tool-workflow": "workspace:*",
     "@moonweaveai/orsus-workflow-ptc": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@moonweaveai/orsus-experimental-pack-ai-research": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-algorithms": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-build": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-design": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-finance": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-hardware": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-life": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-science": "workspace:*",
+    "@moonweaveai/orsus-experimental-pack-systems": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

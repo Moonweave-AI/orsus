@@ -173,6 +173,21 @@ export function apply(ctx) {
     if (response.status !== 200 || !(await response.text()).includes('<html')) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
     }
+    if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
+      const bootPayload = JSON.stringify(ready.injections)
+      const requiredSidebarBundles = [
+        '@moonweaveai/orsus-experimental-client-ui-home-inbox',
+        '@moonweaveai/orsus-experimental-client-ui-comms',
+        '@moonweaveai/orsus-experimental-client-ui-work',
+        '@moonweaveai/orsus-experimental-client-ui-goals-dashboards',
+        '@moonweaveai/orsus-experimental-client-ui-people',
+        '@moonweaveai/orsus-experimental-client-ui-customize',
+      ]
+      const missingSidebarBundles = requiredSidebarBundles.filter(pkg => !bootPayload.includes(pkg))
+      if (missingSidebarBundles.length > 0) {
+        throw new Error(`desktop runtime: packaged boot graph omits sidebar UI bundle(s): ${missingSidebarBundles.join(', ')}`)
+      }
+    }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
     if (fast) {

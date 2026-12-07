@@ -220,7 +220,10 @@
 
     - id: environment-docker
       name: '@moonweaveai/orsus-experimental-environment-docker'
-      disabled: !!js "!process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? true) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? true)"
+      disabled: !!js "(() => { const h = process.env.DOCKER_HOST || ''; if (h) return !(h.startsWith('unix:///') || h.startsWith('npipe://') || h.startsWith('/') || /^\\\\\\\\[.?]\\\\pipe\\\\/.test(h)); const fs = process.getBuiltinModule?.('node:fs'); return !(fs?.existsSync?.('/var/run/docker.sock') ?? false) && !(fs?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false) })()"
+      config:
+        dataStreams: admin-only
+        socketPath: !!js "process.env.DOCKER_HOST || (process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ? '/var/run/docker.sock' : process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ? (process.env.HOME || '') + '/.docker/run/docker.sock' : '')"
 
     - id: tool-environment
       name: '@moonweaveai/orsus-experimental-tool-environment'
@@ -242,11 +245,11 @@
 
     - id: computer-use-env
       name: '@moonweaveai/orsus-experimental-computer-use-env'
-      disabled: !!js "process.platform === 'darwin' && !process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? false) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false)"
+      disabled: !!js "process.platform === 'darwin' && !process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? false) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false) && (process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
 
     - id: cua-macos
       name: '@moonweaveai/orsus-experimental-cua-macos'
-      disabled: !!js "process.platform !== 'darwin' || Boolean(process.env.DOCKER_HOST) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock')) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock'))"
+      disabled: !!js "process.platform !== 'darwin' || Boolean(process.env.DOCKER_HOST) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock')) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock')) || !(process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
 
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'

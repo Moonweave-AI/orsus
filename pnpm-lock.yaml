@@ -335,6 +335,9 @@ importers:
       '@moonweaveai/orsus-experimental-messages-profile':
         specifier: workspace:*
         version: link:../../packages/experimental/messages-profile
+      '@moonweaveai/orsus-experimental-org-system-profile':
+        specifier: workspace:*
+        version: link:../../packages/experimental/org-system-profile
       '@moonweaveai/orsus-experimental-plugin-market-bundle':
         specifier: workspace:*
         version: link:../../packages/experimental/plugin-market-bundle
@@ -13161,6 +13164,34 @@ importers:
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
+    optionalDependencies:
+      '@moonweaveai/orsus-experimental-pack-ai-research':
+        specifier: workspace:*
+        version: link:../pack-ai-research
+      '@moonweaveai/orsus-experimental-pack-algorithms':
+        specifier: workspace:*
+        version: link:../pack-algorithms
+      '@moonweaveai/orsus-experimental-pack-build':
+        specifier: workspace:*
+        version: link:../pack-build
+      '@moonweaveai/orsus-experimental-pack-design':
+        specifier: workspace:*
+        version: link:../pack-design
+      '@moonweaveai/orsus-experimental-pack-finance':
+        specifier: workspace:*
+        version: link:../pack-finance
+      '@moonweaveai/orsus-experimental-pack-hardware':
+        specifier: workspace:*
+        version: link:../pack-hardware
+      '@moonweaveai/orsus-experimental-pack-life':
+        specifier: workspace:*
+        version: link:../pack-life
+      '@moonweaveai/orsus-experimental-pack-science':
+        specifier: workspace:*
+        version: link:../pack-science
+      '@moonweaveai/orsus-experimental-pack-systems':
+        specifier: workspace:*
+        version: link:../pack-systems
 
   packages/experimental/otel-genai:
     dependencies:

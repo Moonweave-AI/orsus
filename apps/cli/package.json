@@ -41,6 +41,7 @@
     "@moonweaveai/orsus-experimental-agent-team-profile": "workspace:*",
     "@moonweaveai/orsus-experimental-inspector-profile": "workspace:*",
     "@moonweaveai/orsus-experimental-messages-profile": "workspace:*",
+    "@moonweaveai/orsus-experimental-org-system-profile": "workspace:*",
     "@moonweaveai/orsus-fs-local": "workspace:*",
     "@moonweaveai/orsus-goal": "workspace:*",
     "@moonweaveai/orsus-goal-round-driver": "workspace:*",

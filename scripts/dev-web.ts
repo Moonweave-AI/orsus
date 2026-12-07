@@ -38,12 +38,14 @@
  * `watch` through API-level inline config (tsdown workspace mode fills inline
  * keys under each package's file config, and no package config defines it).
  */
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
 import { build } from 'tsdown'
 import type { TsdownBundle } from 'tsdown'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/orsus-app-boot'
 import {
   CLIENT_BUILD_PROFILE_SELECTOR,
   clientBuildProcessEnvironment,
@@ -420,6 +422,37 @@ if (isMain) {
     // The same launch vector as the root `dsh` script, so the served Host runs
     // from source exactly as `pnpm dsh web` would.
     if (options.serve) {
+      const baseWebBundles = PROFILE_TEMPLATES.web?.bundles
+      if (process.env.ORSUS_WEB_MINIMAL !== '1' && baseWebBundles !== undefined) {
+        const orgBundle = '@moonweaveai/orsus-experimental-org-system-profile'
+        const webBundles = [...baseWebBundles, orgBundle]
+        const profileDir = join(resolveDshHome(), 'profiles', 'web')
+        mkdirSync(profileDir, { recursive: true })
+        initProfile(profileDir, webBundles)
+        const manifestPath = join(profileDir, 'package.json')
+        if (existsSync(manifestPath)) {
+          const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'))
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const record = parsed as Record<string, unknown>
+            const deps = record.dependencies
+            const hasNoDeps = deps === undefined || (deps !== null && typeof deps === 'object' && !Array.isArray(deps)
+              && Object.keys(deps).length === 0)
+            const meta = (record.orsus ?? record.dsh) as { profile?: { bundles?: unknown } } | undefined
+            const rawBundles = meta?.profile?.bundles
+            if (hasNoDeps && Array.isArray(rawBundles)
+              && rawBundles.length === baseWebBundles.length
+              && rawBundles.every((item, idx) => item === baseWebBundles[idx])) {
+              const { dsh: _legacyDsh, ...rest } = record
+              const currentMeta = (record.orsus ?? record.dsh) as Record<string, unknown>
+              const currentProfile = (currentMeta.profile ?? {}) as Record<string, unknown>
+              writeFileSync(
+                manifestPath,
+                `${JSON.stringify({ ...rest, orsus: { ...currentMeta, profile: { ...currentProfile, bundles: webBundles } } }, undefined, 2)}\n`,
+              )
+            }
+          }
+        }
+      }
       spawnStage(supervisor, 'dsh web', process.execPath, [
         '--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web', ...options.appArgs,
       ], false)

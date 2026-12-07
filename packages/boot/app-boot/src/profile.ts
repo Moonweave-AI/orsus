@@ -47,7 +47,10 @@ export interface ProfileTemplate {
 }
 
 /** Package metadata accepted by the profile reader; local profiles need no published identity. */
-export type ProfileManifest = Partial<DshPackageManifest>
+export type ProfileManifest = Partial<DshPackageManifest> & {
+  /** Optional dependencies that participate in installation resolution when materialized. */
+  optionalDependencies?: Record<string, string>
+}
 
 /**
  * The patch files a bundle declares, as written: one file for a string
@@ -233,6 +236,7 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
   '@moonweaveai/orsus-experimental-auto-review',
   '@moonweaveai/orsus-experimental-inspector-profile',
   '@moonweaveai/orsus-experimental-messages-profile',
+  '@moonweaveai/orsus-experimental-org-system-profile',
   '@moonweaveai/orsus-experimental-plugin-market-bundle',
   '@moonweaveai/orsus-experimental-tool-worktree',
 ]
@@ -376,7 +380,11 @@ function readPackageManifest(anchor: string): ProfileManifest {
 
 /** Return dependency names that may be imported by a loader-visible plugin. */
 function profileDependencyNames(manifest: ProfileManifest): string[] {
-  return [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})]
+  return [
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.optionalDependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ]
 }
 
 /** Resolve the installation packages that the runtime resolver supplies to every profile. */
