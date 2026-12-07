@@ -57,3 +57,11 @@ it('defers INSTALLER_BUILD_DIR definition until computeFinalScript so sharedHead
   expect(beforeFirstMacro).not.toContain('INSTALLER_BUILD_DIR')
   expect(adapterSource).toContain('!define /ifndef INSTALLER_BUILD_DIR')
 })
+
+it('guards APP_64_UNPACKED_SIZE with ARM64 and ESTIMATED_SIZE fallbacks for win-arm64 NSIS builds', () => {
+  const pathScript = readFileSync(new URL('../installer/path.nsh', import.meta.url), 'utf8')
+  expect(pathScript).toContain('!ifdef APP_64_UNPACKED_SIZE')
+  expect(pathScript).toContain('!ifdef APP_ARM64_UNPACKED_SIZE')
+  expect(pathScript).toContain('${ESTIMATED_SIZE}')
+  expect(pathScript).not.toContain('!else ifdef')
+})

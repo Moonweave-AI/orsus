@@ -38,6 +38,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
+        env:
+          NODE_OPTIONS: '--max-old-space-size=8192'
         run: pnpm run typecheck
 
       - name: Lint
@@ -76,9 +78,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build official artifacts
+        env:
+          NODE_OPTIONS: '--max-old-space-size=8192'
         run: pnpm run build:artifacts --profile official
 
       - name: Verify built consumers
+        env:
+          NODE_OPTIONS: '--max-old-space-size=8192'
         run: pnpm run build:check
 
       - name: Verify release package metadata
@@ -150,6 +156,8 @@ jobs:
 
       - name: Typecheck
         shell: pwsh
+        env:
+          NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
           $ErrorActionPreference = 'Stop'
           pnpm run typecheck

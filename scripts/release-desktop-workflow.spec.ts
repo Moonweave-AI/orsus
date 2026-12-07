@@ -16,13 +16,15 @@ interface WorkflowStep {
 
 interface WorkflowJob {
   name?: string
+  if?: string
   needs?: string | string[]
   'runs-on': string | string[]
   permissions?: Record<string, string>
+  outputs?: Record<string, string>
   strategy?: {
     'fail-fast'?: boolean
     matrix?: {
-      include?: Array<{
+      include?: string | Array<{
         id: string
         runs_on: string
         script: string
@@ -86,26 +88,41 @@ describe('release-desktop workflow', () => {
     expect(uploadStep?.with?.name).toBe('orsus-core-build')
   })
 
-  it('fans out across all 6 native platform targets using prebuilt core, fast smoke, and native pwsh on Windows', () => {
-    const build = workflow.jobs.build
-    expect(build).toBeDefined()
-    expect(build!.needs).toBe('preflight')
-    expect(build!.strategy?.['fail-fast']).toBe(false)
-    const matrix = build!.strategy?.matrix?.include ?? []
-    expect(matrix).toHaveLength(6)
-    expect(matrix.map(entry => [entry.id, entry.runs_on, entry.script])).toEqual([
+  it('fans out across all 6 native platform targets using incremental reuse, prebuilt core, fast smoke, and native pwsh on Windows', () => {
+    const preflight = workflow.jobs.preflight!
+    expect(preflight.outputs).toMatchObject({
+      reuse_core: '${{ steps.plan.outputs.reuse_core }}',
+      core_run_id: '${{ steps.plan.outputs.core_run_id }}',
+      reuse_run_id: '${{ steps.plan.outputs.reuse_run_id }}',
+      has_builds: '${{ steps.plan.outputs.has_builds }}',
+      matrix: '${{ steps.plan.outputs.matrix }}',
+    })
+    const planStep = preflight.steps.find(step => step.id === 'plan')
+    for (const [id, runsOn, script] of [
       ['macos-arm64', 'macos-15', 'package:desktop:mac:arm64'],
       ['macos-x64', 'macos-15-intel', 'package:desktop:mac:x64'],
       ['windows-x64', 'windows-2025', 'package:desktop:win:x64'],
       ['windows-arm64', 'windows-11-arm', 'package:desktop:win:arm64'],
       ['linux-x64', 'ubuntu-24.04', 'package:desktop:linux:x64'],
       ['linux-arm64', 'ubuntu-24.04-arm', 'package:desktop:linux:arm64'],
-    ])
+    ]) {
+      expect(planStep?.run).toContain(`id: "${id}"`)
+      expect(planStep?.run).toContain(`runs_on: "${runsOn}"`)
+      expect(planStep?.run).toContain(`script: "${script}"`)
+    }
+
+    const build = workflow.jobs.build
+    expect(build).toBeDefined()
+    expect(build!.needs).toBe('preflight')
+    expect(build!.permissions).toEqual({ contents: 'read', actions: 'read' })
+    expect(build!.strategy?.['fail-fast']).toBe(false)
+    expect(build!.strategy?.matrix?.include).toBe('${{ fromJSON(needs.preflight.outputs.matrix) }}')
     const checkout = build!.steps.find(step => step.uses === 'actions/checkout@v7.0.1')
     expect(checkout?.with).toMatchObject({ 'persist-credentials': false, clean: true })
     expect(build!.steps.some(step => step.uses === 'pnpm/action-setup@v5.0.0')).toBe(true)
     expect(build!.steps.some(step => step.uses === 'actions/setup-node@v7.0.0' && step.with?.['node-version'] === '24')).toBe(true)
     expect(build!.steps.some(step => step.uses === 'actions/download-artifact@v8.0.1' && step.with?.name === 'orsus-core-build')).toBe(true)
+    expect(build!.steps.some(step => step.uses === 'actions/download-artifact@v8.0.1' && step.with?.['run-id'] === '${{ needs.preflight.outputs.core_run_id }}')).toBe(true)
     expect(build!.steps.some(step => step.uses === 'actions/upload-artifact@v7.0.1')).toBe(true)
 
     for (const step of build!.steps) {
@@ -138,6 +155,7 @@ describe('release-desktop workflow', () => {
     expect(release!.needs).toEqual(['preflight', 'build'])
     expect(release!.permissions).toEqual({
       contents: 'write',
+      actions: 'write',
       'id-token': 'write',
       attestations: 'write',
     })
