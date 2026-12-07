@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import yaml from 'js-yaml'
-import { prepareSearxngRuntime } from '../scripts/prepare-searxng-runtime.ts'
+import { patchSearxngCrossPlatform, prepareSearxngRuntime } from '../scripts/prepare-searxng-runtime.ts'
 import { DESKTOP_SEARXNG_SETTINGS, desktopSearxngPortOpen, migrateDesktopWebSearchSettings, migrateWebSearchDocument, migrateWebSearchPatchText, startDesktopSearxng } from '../src/searxng-service.ts'
 
 const homes: string[] = []
@@ -87,6 +87,39 @@ describe('prepareSearxngRuntime', () => {
     const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-'))
     homes.push(root)
     await expect(prepareSearxngRuntime(root, process.platform, process.arch)).rejects.toThrow('cannot install SearXNG')
+  })
+
+  it('patches upstream valkeydb pwd import and Windows SelectorEventLoop for cross-platform boot', () => {
+    const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-patch-'))
+    homes.push(root)
+    const searxDir = join(root, 'searx')
+    mkdirSync(join(searxDir, 'network'), { recursive: true })
+    writeFileSync(join(searxDir, 'valkeydb.py'), [
+      'import os',
+      'import pwd',
+      'import logging',
+      'def initialize():',
+      '    try:',
+      '        pass',
+      '    except Exception:',
+      '        _pw = pwd.getpwuid(os.getuid())',
+      '        logger.exception("[%s (%s)] can\'t connect valkey DB ...", _pw.pw_name, _pw.pw_uid)',
+      '',
+    ].join('\n'))
+    writeFileSync(join(searxDir, 'network', 'client.py'), [
+      'import asyncio',
+      'import os',
+      'def loop_thread():',
+      '    LOOP = asyncio.new_event_loop()',
+      '',
+    ].join('\n'))
+    patchSearxngCrossPlatform(searxDir)
+    const valkey = readFileSync(join(searxDir, 'valkeydb.py'), 'utf8')
+    expect(valkey).toContain('except ImportError:\n    pwd = None')
+    expect(valkey).toContain('if pwd is not None and hasattr(os, "getuid"):')
+    const client = readFileSync(join(searxDir, 'network', 'client.py'), 'utf8')
+    expect(client).toContain('LOOP = asyncio.SelectorEventLoop() if os.name == "nt" else asyncio.new_event_loop()')
+    expect(() => { patchSearxngCrossPlatform(searxDir) }).toThrow('expected Unix pwd import')
   })
 })
 

@@ -46,8 +46,10 @@ export interface SearxngSearchProviderOptions {
  * @returns the origin the next search calls.
  */
 export function resolveSearxngBaseURL(configured: string | undefined): string {
-  if (configured === undefined || configured.trim().length === 0) return SEARXNG_DEFAULT_BASE_URL
-  return configured.replace(/\/+$/u, '')
+  if (configured !== undefined && configured.trim().length > 0) return configured.replace(/\/+$/u, '')
+  const desktopOrigin = process.env.ORSUS_SEARXNG_BASE_URL?.trim()
+  if (desktopOrigin !== undefined && desktopOrigin.length > 0) return desktopOrigin.replace(/\/+$/u, '')
+  return SEARXNG_DEFAULT_BASE_URL
 }
 
 /**
@@ -140,7 +142,11 @@ export class SearxngSearchProvider implements WebSearchProvider {
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
     throwIfAborted(signal)
     const { baseURL } = this.resolveOptions()
-    const allowFallback = baseURL.replace(/\/+$/u, '') === SEARXNG_DEFAULT_BASE_URL && !request.engines?.length
+    const normalizedBase = baseURL.replace(/\/+$/u, '')
+    const desktopOrigin = process.env.ORSUS_SEARXNG_BASE_URL?.trim().replace(/\/+$/u, '')
+    const allowFallback = (normalizedBase === SEARXNG_DEFAULT_BASE_URL
+      || (desktopOrigin !== undefined && desktopOrigin.length > 0 && normalizedBase === desktopOrigin))
+      && !request.engines?.length
     const endpoint = searchEndpoint(baseURL, request.query, request.engines)
     let response: Response
     try {

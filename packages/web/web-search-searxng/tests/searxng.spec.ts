@@ -16,9 +16,19 @@ import { mapSearxngResponse, mapSearxngResult } from '../src/provider.ts'
 const provider = (baseURL: string): SearxngSearchProvider => new SearxngSearchProvider(() => ({ baseURL }))
 
 describe('resolveSearxngBaseURL', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
   it('uses the local default when the setting is blank', () => {
+    vi.stubEnv('ORSUS_SEARXNG_BASE_URL', '')
     expect(resolveSearxngBaseURL(undefined)).toBe(SEARXNG_DEFAULT_BASE_URL)
     expect(resolveSearxngBaseURL('  ')).toBe(SEARXNG_DEFAULT_BASE_URL)
+  })
+
+  it('prefers ORSUS_SEARXNG_BASE_URL when configured baseURL is blank', () => {
+    vi.stubEnv('ORSUS_SEARXNG_BASE_URL', 'http://127.0.0.1:45123/')
+    expect(resolveSearxngBaseURL(undefined)).toBe('http://127.0.0.1:45123')
+    expect(resolveSearxngBaseURL('  ')).toBe('http://127.0.0.1:45123')
+    expect(resolveSearxngBaseURL('http://custom.test/')).toBe('http://custom.test')
   })
 
   it('strips one trailing slash', () => {

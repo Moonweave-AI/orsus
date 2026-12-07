@@ -5,7 +5,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -54,6 +54,48 @@ async function downloadSearxngArchive(cachePath: string): Promise<string> {
 }
 
 /**
+ * Patch upstream Unix-only assumptions inside an extracted SearXNG package tree so
+ * Windows x64 and Windows ARM64 can import `searx.webapp` and run `curl_cffi` queries.
+ * @param searxDirectory - Path to the extracted `searx/` package directory.
+ */
+export function patchSearxngCrossPlatform(searxDirectory: string): void {
+  const valkeyPath = join(searxDirectory, 'valkeydb.py')
+  const valkeySource = readFileSync(valkeyPath, 'utf8')
+  const importTarget = '\nimport pwd\n'
+  if (!valkeySource.includes(importTarget)) {
+    throw new Error(`desktop: expected Unix pwd import in ${valkeyPath}`)
+  }
+  const uidTarget = '_pw = pwd.getpwuid(os.getuid())\n        logger.exception("[%s (%s)] can\'t connect valkey DB ...", _pw.pw_name, _pw.pw_uid)'
+  if (!valkeySource.includes(uidTarget)) {
+    throw new Error(`desktop: expected pwd.getpwuid call in ${valkeyPath}`)
+  }
+  const patchedValkey = valkeySource
+    .replace(importTarget, '\ntry:\n    import pwd\nexcept ImportError:\n    pwd = None\n')
+    .replace(uidTarget, [
+      'if pwd is not None and hasattr(os, "getuid"):',
+      '            _pw = pwd.getpwuid(os.getuid())',
+      '            _user, _uid = _pw.pw_name, _pw.pw_uid',
+      '        else:',
+      '            _user = os.environ.get("USERNAME") or os.environ.get("USER") or "unknown"',
+      '            _uid = os.getpid()',
+      '        logger.exception("[%s (%s)] can\'t connect valkey DB ...", _user, _uid)',
+    ].join('\n'))
+  writeFileSync(valkeyPath, patchedValkey)
+
+  const clientPath = join(searxDirectory, 'network', 'client.py')
+  const clientSource = readFileSync(clientPath, 'utf8')
+  const loopTarget = 'LOOP = asyncio.new_event_loop()'
+  if (!clientSource.includes(loopTarget)) {
+    throw new Error(`desktop: expected asyncio event loop initialization in ${clientPath}`)
+  }
+  const patchedClient = clientSource.replace(
+    loopTarget,
+    'LOOP = asyncio.SelectorEventLoop() if os.name == "nt" else asyncio.new_event_loop()',
+  )
+  writeFileSync(clientPath, patchedClient)
+}
+
+/**
  * Install SearXNG into `<runtime>/searxng/packages` when that tree is absent.
  * A runtime built for another platform is left untouched because its interpreter cannot run here.
  * SearXNG's setup imports the package before its dependencies exist, so this copies the
@@ -95,6 +137,7 @@ export async function prepareSearxngRuntime(runtimeRoot: string, platform: NodeJ
       'GIT_BRANCH = "master"',
       '',
     ].join('\n'))
+    patchSearxngCrossPlatform(join(source, 'searx'))
     cpSync(join(source, 'searx'), join(packages, 'searx'), { recursive: true })
   } finally {
     rmSync(source, { recursive: true, force: true })

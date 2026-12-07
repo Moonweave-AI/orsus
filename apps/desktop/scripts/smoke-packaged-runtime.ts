@@ -1,12 +1,14 @@
 /** Validate the assembled application, including the feed worker and native Office conversion. */
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { readAsar } from 'app-builder-lib/out/asar/asar.js'
 import { desktopArtifactOutput, desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { desktopNodeEnvironment } from '../src/node-environment.ts'
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
+import { startDesktopSearxng } from '../src/searxng-service.ts'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 import { resolveDesktopPackageTarget } from './package-target.ts'
 import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
@@ -129,4 +131,35 @@ await promisify(execFile)(executable, ['--input-type=module', '--eval', `
   timeout: 15_000,
   windowsHide: true,
 })
+const searxngScratch = await mkdtemp(join(tmpdir(), 'orsus-searxng-smoke-'))
+const previousSearxngToggle = process.env.ORSUS_DESKTOP_SEARXNG
+delete process.env.ORSUS_DESKTOP_SEARXNG
+try {
+  const searxng = await startDesktopSearxng({
+    home: join(searxngScratch, 'home'),
+    dataDirectory: join(searxngScratch, 'data'),
+    primaryRuntime: join(resources, 'runtime', 'primary-runtime'),
+    port: 0,
+  })
+  try {
+    const configResponse = await fetch(`${searxng.origin}/config`, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!configResponse.ok) {
+      throw new Error(`desktop package: packaged SearXNG /config returned HTTP ${String(configResponse.status)}`)
+    }
+    const configBody = await configResponse.json() as { engines?: unknown }
+    if (!Array.isArray(configBody.engines) || configBody.engines.length === 0) {
+      throw new Error('desktop package: packaged SearXNG /config returned no engines')
+    }
+    console.log(`desktop package: packaged SearXNG smoke passed at ${searxng.origin}`)
+  } finally {
+    await searxng.stop()
+  }
+} finally {
+  if (previousSearxngToggle === undefined) delete process.env.ORSUS_DESKTOP_SEARXNG
+  else process.env.ORSUS_DESKTOP_SEARXNG = previousSearxngToggle
+  await rm(searxngScratch, { recursive: true, force: true })
+}
 await smokePreparedRuntime(join(archivePath, 'dsh'), executable, join(resources, 'runtime'), descriptor, { fast: values['fast-smoke'] })

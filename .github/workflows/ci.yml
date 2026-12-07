@@ -2,9 +2,19 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'README.zh.md'
+      - 'README.i18n.yaml'
+      - 'docs/assets/readme/**'
   push:
     branches:
       - main
+    paths-ignore:
+      - 'README.md'
+      - 'README.zh.md'
+      - 'README.i18n.yaml'
+      - 'docs/assets/readme/**'
   workflow_dispatch:
 
 permissions:

@@ -69,7 +69,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
-import { startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
+import { DESKTOP_SEARXNG_ORIGIN, startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
 
 let focusPrimaryWindow = (): void => {}
 let handleDeepLink = (_url: string): void => {}
@@ -496,6 +496,7 @@ async function main(): Promise<void> {
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US',
     process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : null)
   const authReturnTemplate = join(app.isPackaged ? app.getAppPath() + '.unpacked' : app.getAppPath(), 'renderer', 'auth-return.html')
+  let searxngOrigin = DESKTOP_SEARXNG_ORIGIN
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
     let acceptingHostFeeds = true
@@ -505,6 +506,7 @@ async function main(): Promise<void> {
         ...hostEnvironment,
         ORSUS_CLIENT_VERSION: desktopClientVersion(),
         ORSUS_DESKTOP_AUTH_RETURN_TEMPLATE: authReturnTemplate,
+        ORSUS_SEARXNG_BASE_URL: searxngOrigin,
       }, onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, {
@@ -677,12 +679,17 @@ async function main(): Promise<void> {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
       if (!stopSearxng) {
-        const searxng = await startDesktopSearxng({
-          home: join(paths.profile, '..', '..'),
-          dataDirectory: app.getPath('userData'),
-          primaryRuntime,
-        })
-        stopSearxng = () => searxng.stop()
+        try {
+          const searxng = await startDesktopSearxng({
+            home: join(paths.profile, '..', '..'),
+            dataDirectory: app.getPath('userData'),
+            primaryRuntime,
+          })
+          searxngOrigin = searxng.origin
+          stopSearxng = () => searxng.stop()
+        } catch (searxngError) {
+          console.warn('desktop: bundled SearXNG unavailable; continuing with direct web-search fallback', searxngError)
+        }
       }
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
