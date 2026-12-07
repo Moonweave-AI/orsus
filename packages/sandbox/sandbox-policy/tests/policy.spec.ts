@@ -9,12 +9,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import { isReadDenied } from '@moonweaveai/cantilune-sandbox'
-import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import { isReadDenied } from '@moonweaveai/orsus-sandbox'
+import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/orsus-system-prompt'
 
 async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string } = {}) {
   const ctx = new Context()
@@ -283,11 +283,11 @@ describe('Host-secret protection of ordinary Sessions', () => {
     expect(isReadDenied(store, protection)).toBe(true)
   })
 
-  it('allows reading $DSH_HOME/workspaces while keeping secrets and state directories denied', async () => {
+  it('allows reading $ORSUS_HOME/workspaces while keeping secrets and state directories denied', async () => {
     const home = mkdtempSync(join(tmpdir(), 'dsh-home-workspaces-'))
-    const previous = process.env.DSH_HOME
+    const previous = process.env.ORSUS_HOME
     try {
-      process.env.DSH_HOME = home
+      process.env.ORSUS_HOME = home
       const ctx = await mounted()
       const protection = ctx.sandboxPolicy.fileReadDenyOf(session('sess-home-workspaces', '/projects/other'))
       expect(isReadDenied(join(home, 'workspaces', 'default', 'note.txt'), protection)).toBe(false)
@@ -296,8 +296,8 @@ describe('Host-secret protection of ordinary Sessions', () => {
       expect(isReadDenied(join(home, 'storages', 'domain.json'), protection)).toBe(true)
       expect(isReadDenied(join(home, 'profiles', 'desktop', 'cordis.yml'), protection)).toBe(true)
     } finally {
-      if (previous === undefined) delete process.env.DSH_HOME
-      else process.env.DSH_HOME = previous
+      if (previous === undefined) delete process.env.ORSUS_HOME
+      else process.env.ORSUS_HOME = previous
       rmSync(home, { recursive: true, force: true })
     }
   })

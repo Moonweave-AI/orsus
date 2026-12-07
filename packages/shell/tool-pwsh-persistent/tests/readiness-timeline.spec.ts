@@ -1,8 +1,8 @@
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SubprocessOutcome, SubprocessTerminalForeground, SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
-import type { TerminalSendOperation, TerminalSendResult } from '@moonweaveai/cantilune-terminal'
-import { CONTROLLED_PROMPT, TerminalSanitizer } from '@moonweaveai/cantilune-terminal-bash/src/sanitize.ts'
+import type { SubprocessOutcome, SubprocessTerminalForeground, SubprocessTerminalHandle } from '@moonweaveai/orsus-subprocess'
+import type { TerminalSendOperation, TerminalSendResult } from '@moonweaveai/orsus-terminal'
+import { CONTROLLED_PROMPT, TerminalSanitizer } from '@moonweaveai/orsus-terminal-bash/src/sanitize.ts'
 import { ReadinessTimeline, TIMELINE_HEADER, replayPromptEvidence } from './readiness-timeline.ts'
 
 const MARKER = '\x1b]133;D;0\x07'

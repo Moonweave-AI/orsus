@@ -1,26 +1,26 @@
-/* Cantilune Display, shipped with the product semantics. Montserrat remains the licensed fallback. */
+/* Orsus Display, shipped with the product semantics. Montserrat remains the licensed fallback. */
 @font-face {
-  font-family: 'Cantilune Display';
+  font-family: 'Orsus Display';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(./cantilune-display-400.woff2) format('woff2');
+  src: url(./orsus-display-400.woff2) format('woff2');
 }
 
 @font-face {
-  font-family: 'Cantilune Display';
+  font-family: 'Orsus Display';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(./cantilune-display-500.woff2) format('woff2');
+  src: url(./orsus-display-500.woff2) format('woff2');
 }
 
 @font-face {
-  font-family: 'Cantilune Display';
+  font-family: 'Orsus Display';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(./cantilune-display-600.woff2) format('woff2');
+  src: url(./orsus-display-600.woff2) format('woff2');
 }
 
 /* Montserrat; SIL Open Font License in Montserrat-OFL.txt. */

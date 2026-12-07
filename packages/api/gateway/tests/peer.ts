@@ -1,7 +1,7 @@
 /** Owner Peers for Gateway specs: every in-process call names its Peer explicitly. */
 import type { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { PeerScope, Principal } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { PeerScope, Principal } from '@moonweaveai/orsus-typert-protocol'
 
 const owners = new WeakMap<Context, PeerScope>()
 

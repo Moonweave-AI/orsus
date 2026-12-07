@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import {
   ScheduleId,
   ScheduleInputError,

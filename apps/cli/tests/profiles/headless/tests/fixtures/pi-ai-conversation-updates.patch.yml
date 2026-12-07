@@ -5,7 +5,7 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: llm-pi-ai
@@ -13,7 +13,7 @@
     providers:
       moonshotai:
         apiKeyEnv: MOONSHOT_API_KEY
-        baseURL: !!js process.env.DSH_SNAPSHOT_BASE_URL
+        baseURL: !!js process.env.ORSUS_SNAPSHOT_BASE_URL
         streamIdleTimeoutMs: 1000
 
 - id: agent-loop

@@ -1,7 +1,7 @@
 /**
  * `ssh` environment provider: binds configured SSH aliases as persistent
- * `isolation: 'remote'` environments over `@moonweaveai/cantilune-ssh` helper links.
- * @module @moonweaveai/cantilune-experimental-environment-ssh/provider
+ * `isolation: 'remote'` environments over `@moonweaveai/orsus-ssh` helper links.
+ * @module @moonweaveai/orsus-experimental-environment-ssh/provider
  */
 
 import {
@@ -16,7 +16,7 @@ import {
   type ProbeResult,
   type ProviderCreateResult,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import { aliasConnectionOf, sshAliasOfImage, type SshAliasConfig } from './alias.ts'
 import type { SshHelperLink, SshHelperLinkFactory } from './link.ts'
 

@@ -14,7 +14,7 @@ afterEach(async () => {
 })
 
 async function project() {
-  const base = await mkdtemp(join(tmpdir(), 'cantilune-entries-'))
+  const base = await mkdtemp(join(tmpdir(), 'orsus-entries-'))
   roots.push(base)
   const root = join(base, 'project')
   await mkdir(join(root, 'guides', 'sub'), { recursive: true })

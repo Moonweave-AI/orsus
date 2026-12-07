@@ -1,6 +1,6 @@
 /**
  * Hugging Face papers adapter: paper search, lookup by arXiv id, and the daily listing.
- * @module @moonweaveai/cantilune-experimental-scholar/sources/huggingface
+ * @module @moonweaveai/orsus-experimental-scholar/sources/huggingface
  */
 
 import { z } from 'zod'

@@ -1,5 +1,5 @@
 /** The Guardian's cross-edition Most Read list in publisher order. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { parse } from 'parse5'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'

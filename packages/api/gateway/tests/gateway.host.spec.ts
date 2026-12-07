@@ -3,13 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { Context, Service, symbols } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/cantilune-client-connection'
+import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/orsus-client-connection'
 import type {
   ConnectionRpcHandler,
   HostConnectionHandle,
   PeerScope,
-} from '@moonweaveai/cantilune-client-connection'
-import type { WebServer, WebRoute } from '@moonweaveai/cantilune-host-webserver'
+} from '@moonweaveai/orsus-client-connection'
+import type { WebServer, WebRoute } from '@moonweaveai/orsus-host-webserver'
 import {
   bindTypertRemote,
   Remote,
@@ -20,10 +20,10 @@ import {
   type TypertContext,
   type TypertLookup,
   type TypertLookupProvider,
-} from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry, { type TypertContribution } from '@moonweaveai/cantilune-typert-registry'
-import TypertGatewayService, { TypertGatewayError } from '@moonweaveai/cantilune-api-gateway'
-import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
+} from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry, { type TypertContribution } from '@moonweaveai/orsus-typert-registry'
+import TypertGatewayService, { TypertGatewayError } from '@moonweaveai/orsus-api-gateway'
+import RemoteAccessService from '@moonweaveai/orsus-api-remote-access'
 import { provideBrowserCredentials } from './browser-credentials.ts'
 import { ownerPeer, peerFor } from './peer.ts'
 
@@ -35,7 +35,7 @@ interface MarkedContext extends Context {
   readonly fixtureScope?: string
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertLookupMap {
     gatewayFixture: TypertLookup<FixtureAgent, string>
     gatewayFixtureAlias: TypertLookup<FixtureAgent, string>

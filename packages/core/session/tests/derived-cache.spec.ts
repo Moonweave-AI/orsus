@@ -1,5 +1,5 @@
-import { createUserMessage, createMessage } from '@moonweaveai/cantilune-llm'
-import type { MessageSource } from '@moonweaveai/cantilune-llm'
+import { createUserMessage, createMessage } from '@moonweaveai/orsus-llm'
+import type { MessageSource } from '@moonweaveai/orsus-llm'
 /**
  * Derived-message cache contract against a scratch oracle: project new nodes
  * once, rebuild on surface replacements, return fresh arrays over shared
@@ -7,7 +7,7 @@ import type { MessageSource } from '@moonweaveai/cantilune-llm'
  */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 
 type CheckpointSource = Extract<MessageSource, { readonly kind: 'compact-checkpoint' }>
 

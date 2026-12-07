@@ -1,13 +1,13 @@
 /**
  * Attribution of a model request to the residents it spends for, for gates on `llm/stream`.
- * @module @moonweaveai/cantilune-experimental-resident/src/model-gate
+ * @module @moonweaveai/orsus-experimental-resident/src/model-gate
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-persistence'
+import type {} from '@moonweaveai/orsus-agent'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/orsus-llm'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-persistence'
 import { residentBindingForSession, storedResidentOf, type ResidentBindingService } from './binding.ts'
 import type { ResidentId } from './types.ts'
 

@@ -17,7 +17,7 @@ export const en = {
   'footnotes': 'Footnotes',
 } satisfies Record<MarkdownPreviewKey, string>
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Markdown document renderer and its code/footnote controls. */
     documentMarkdown: MarkdownPreviewKey

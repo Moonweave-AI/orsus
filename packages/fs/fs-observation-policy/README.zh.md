@@ -3,7 +3,7 @@ description: "编辑前读取的文件系统策略插件：面向选择或排查
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-fs-observation-policy
+# @moonweaveai/orsus-fs-observation-policy
 
 [English](README.md) | 中文
 
@@ -32,9 +32,9 @@ kind: "package-reference"
 先加载后端，再加载本插件，最后加载工具。策略监听器应当是 `fs/*` 意图 slot 上第一个注册的决策器。
 
 ```yaml
-- name: '@moonweaveai/cantilune-fs-local'
-- name: '@moonweaveai/cantilune-fs-observation-policy'
-- name: '@moonweaveai/cantilune-tool-fs'
+- name: '@moonweaveai/orsus-fs-local'
+- name: '@moonweaveai/orsus-fs-observation-policy'
+- name: '@moonweaveai/orsus-tool-fs'
 ```
 
 ### 对模型而言的变化

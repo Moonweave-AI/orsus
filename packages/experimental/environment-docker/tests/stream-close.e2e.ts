@@ -1,13 +1,13 @@
 /**
  * Opt-in acceptance of `admin-only` stream close against a real Engine: closing a process's data streams, by the
  * helper ending them or by the Host destroying them, finishes within a deadline and leaves no stream bridge process
- * in the container. Skips cleanly without an Engine or `DSH_ENV_IMAGE`.
+ * in the container. Skips cleanly without an Engine or `ORSUS_ENV_IMAGE`.
  */
 import { text } from 'node:stream/consumers'
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { doneSchema, preparedSchema, streamEndpointSchema } from '@moonweaveai/cantilune-remote-helper'
-import type { RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
+import { doneSchema, preparedSchema, streamEndpointSchema } from '@moonweaveai/orsus-remote-helper'
+import type { RemoteHelperConnection } from '@moonweaveai/orsus-experimental-environment'
 import { Config } from '../src/index.ts'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 

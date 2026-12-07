@@ -1,6 +1,6 @@
 /** Fixed, page-scoped navigation sequences for installed sidebar destinations. */
-import type { ShortcutCommandId, Shortcuts } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ShortcutCommandId, Shortcuts } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /** Second key of each `g` sequence (`U` reaches Customize, `C` the Calendar). */

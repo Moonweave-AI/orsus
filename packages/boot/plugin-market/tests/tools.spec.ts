@@ -1,8 +1,8 @@
 /** The read-only market listing tool over the same service the Discover page uses. */
 import { Context, Service } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import PluginMarket from '../src/index.ts'
 import * as tool from '../src/tools.ts'

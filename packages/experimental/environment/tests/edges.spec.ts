@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { z } from 'zod'
 import {
   CapacityScheduler,
@@ -18,7 +18,7 @@ import {
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, expectEnvError } from './support.ts'
 
-const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const DIGEST_CORE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 const OWNER: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
 const ACTOR: EnvironmentActor = { kind: 'human', id: 'alice' }
 const WORK: EnvironmentLeaseHolder = { id: 'turn-1', kind: 'session', priority: 'work' }
@@ -340,9 +340,9 @@ describe('environment service edge paths', () => {
       if (connection.kind !== 'remote-helper') throw new Error('expected a remote-helper connection')
 
       await expect(connection.connection.ready).resolves.toMatchObject({ workspace: '/workspace' })
-      expect(connection.connection.ptcLaunch).toEqual({ kind: 'embedded', executable: '/opt/cantilune/helper' })
+      expect(connection.connection.ptcLaunch).toEqual({ kind: 'embedded', executable: '/opt/orsus/helper' })
       await expect(connection.connection.request('fs.stat', { path: '/' }, z.unknown())).resolves.toEqual({ method: 'fs.stat', params: { path: '/' } })
-      await expect(connection.connection.connectStream({ path: '/run/cantilune-helper/s', capability: 'a'.repeat(64) })).rejects.toThrow('no streams')
+      await expect(connection.connection.connectStream({ path: '/run/orsus-helper/s', capability: 'a'.repeat(64) })).rejects.toThrow('no streams')
 
       await connection.connection.dispose()
       expect(helper.disposals).toBe(0)

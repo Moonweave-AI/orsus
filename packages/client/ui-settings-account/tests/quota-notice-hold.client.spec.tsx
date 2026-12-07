@@ -3,20 +3,20 @@
  * The account takeover inside the shipped composition: the frame-wide notice
  * chain, the account settings page, and the one shared native Platform host.
  */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen } from '@testing-library/react'
-import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
-import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
-import type { ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
+import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { AccountView } from '@moonweaveai/orsus-account/types'
+import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
 import {
   apply as applyConversation, inject as injectConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { apply as applyChat, inject as injectChat } from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { apply as applyChat, inject as injectChat } from '@moonweaveai/orsus-client-ui-chat/client'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 import { AccountSection, type AccountSectionInjected, type AccountSnapshot } from '../src/client/AccountSection.tsx'

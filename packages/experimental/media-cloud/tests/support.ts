@@ -5,8 +5,8 @@
 
 import { readFileSync } from 'node:fs'
 import { expect } from 'vitest'
-import { MediaError } from '@moonweaveai/cantilune-experimental-media'
-import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
+import { MediaError } from '@moonweaveai/orsus-experimental-media'
+import { solidPng } from '@moonweaveai/orsus-experimental-media/replay'
 import type { CloudDeps, FetchLike } from '../src/http.ts'
 
 /** The credential value every test provider reads. It is a stand-in, never a real key. */

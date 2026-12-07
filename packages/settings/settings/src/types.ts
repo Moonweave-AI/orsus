@@ -1,8 +1,8 @@
 /** Client-safe configuration form views and change notifications. */
 
 import type {} from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -30,7 +30,7 @@ export interface SettingsSecretView {
 export interface SettingsNamespaceView {
   /** Generate a page if no custom page is registered for this instance. */
   autoGenerate: boolean
-  /** Namespace key (`llm-cantilune`, `llm-pi-ai`, …). */
+  /** Namespace key (`llm-orsus`, `llm-pi-ai`, …). */
   ns: string
   /** Serialized schemastery schema envelope (`schema.toJSON()`); rehydrate with `new Schema(json)`. */
   schema: JsonValue

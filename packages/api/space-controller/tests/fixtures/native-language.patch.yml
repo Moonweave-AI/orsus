@@ -1,4 +1,4 @@
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false
 - id: session-title-llm

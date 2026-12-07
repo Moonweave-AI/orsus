@@ -1,6 +1,6 @@
 /** Customize Home: reorder the sections or hide the ones the member does not need. */
 import type { ReactNode } from 'react'
-import { SettingsDialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, type HomeFields, type HomeLayoutInput } from './entity.ts'
 import { IconEye, IconEyeOff, IconRotateCcw } from './icons.tsx'
 import type { HomeTranslate } from './model.ts'

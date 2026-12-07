@@ -1,6 +1,6 @@
 /** Fixed POSIX directory context for synthetic compaction pressure recordings. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/orsus-agent'
 
 /** Stable Loader identity. */
 export const name = 'compaction-working-directory'

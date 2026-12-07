@@ -1,6 +1,6 @@
 /**
  * Full database / collection page wrapping {@link DatabaseSurface} inside {@link SpaceDocHeader}.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/DbPage
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/DbPage
  */
 
 import type { ReactNode } from 'react'

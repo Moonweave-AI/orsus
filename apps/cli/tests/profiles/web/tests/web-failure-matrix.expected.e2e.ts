@@ -115,7 +115,7 @@ function fixture() {
 function start(f: ReturnType<typeof fixture>, extra: string[] = [], nodeArgs: string[] = []) {
   const child = execa(process.execPath, [...nodeArgs, bin, '--profile', 'web', '--patch', f.watcher, ...extra, '--no-open', '--port', '0'], {
     cwd: f.root,
-    env: { ...process.env, DSH_HOME: f.home, DSH_AGENTS_HOME: join(f.root, '.agents'), DSH_TELEMETRY_DISABLED: '1', CANTILUNE_API_KEY: 'keyless-matrix-no-call', NODE_NO_WARNINGS: '1' },
+    env: { ...process.env, ORSUS_HOME: f.home, ORSUS_AGENTS_HOME: join(f.root, '.agents'), ORSUS_TELEMETRY_DISABLED: '1', ORSUS_API_KEY: 'keyless-matrix-no-call', NODE_NO_WARNINGS: '1' },
     input: '', reject: false, timeout: 110_000, killSignal: 'SIGKILL',
   })
   let stdout = ''
@@ -142,7 +142,7 @@ function start(f: ReturnType<typeof fixture>, extra: string[] = [], nodeArgs: st
     const response = await fetch(new URL('/', url), { headers: { cookie }, signal: AbortSignal.timeout(10_000) })
     expect(response.status).toBe(200)
     const html = await response.text()
-    expect(html).toContain('__DSH_BOOT__')
+    expect(html).toContain('__ORSUS_BOOT__')
     const bundlePath = /<script src="(plugins\/[^"]+)"/u.exec(html)?.[1]?.replaceAll('&amp;', '&')
     if (!bundlePath) throw new Error('Missing bootstrap bundle URL')
     const bundle = await fetch(new URL(bundlePath, url), { headers: { cookie }, signal: AbortSignal.timeout(10_000) })
@@ -219,8 +219,8 @@ describe.skipIf(!built)('Web process failure matrix', () => {
     try {
       const result = await app.child
       exit(result, 1)
-      expect(result.stderr).toContain('cantilune: startup failed: 1 required plugin did not activate')
-      expect(result.stderr).toContain('  web-runtime (required)\n    Package: @moonweaveai/cantilune-web-app')
+      expect(result.stderr).toContain('orsus: startup failed: 1 required plugin did not activate')
+      expect(result.stderr).toContain('  web-runtime (required)\n    Package: @moonweaveai/orsus-web-app')
       expect(result.stderr).toContain(`bind address "${host}" carries an interface zone id`)
       expect(result.stderr).toContain('pass --public-url')
       expect(result.stdout).not.toContain('dsh web: http')

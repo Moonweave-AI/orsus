@@ -5,13 +5,13 @@ import { accessSync, constants as fsConstants, lstatSync, statSync } from 'node:
 import { extname, isAbsolute } from 'node:path'
 import { inspect } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { childEnv } from './spawn.ts'
 import { controlEnvironment } from './control-spawn.ts'
-import { SUBPROCESS_CONTROL_FD } from '@moonweaveai/cantilune-subprocess/control'
+import { SUBPROCESS_CONTROL_FD } from '@moonweaveai/orsus-subprocess/control'
 
 /** The one private environment variable consumed before target state is restored. */
-export const SUBPROCESS_RUNNER_ENV = 'DSH_SUBPROCESS_RUNNER' as const
+export const SUBPROCESS_RUNNER_ENV = 'ORSUS_SUBPROCESS_RUNNER' as const
 
 /** Sentinel used by the packaged bootstrap for the Windows IPC runner. */
 export const WINDOWS_RUNNER_SELECTION = 'windows' as const
@@ -31,7 +31,7 @@ export function spawnRunnerInvocation(): RunnerInvocation {
   /* v8 ignore next -- built-artifact smoke imports the emitted JavaScript runner entry;
    * source-unit coverage cannot change import.meta.url. */
   if (extname(fileURLToPath(import.meta.url)) !== '.ts') {
-    return [process.execPath, fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-subprocess-local/runner'))]
+    return [process.execPath, fileURLToPath(import.meta.resolve('@moonweaveai/orsus-subprocess-local/runner'))]
   }
   return [
     process.execPath,

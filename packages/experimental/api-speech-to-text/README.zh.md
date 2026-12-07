@@ -3,7 +3,7 @@ description: "通过带认证的 Web Remote 提供有界临时转写。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-api-speech-to-text
+# @moonweaveai/orsus-experimental-api-speech-to-text
 
 [English](README.md) | 中文
 

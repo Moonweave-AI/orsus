@@ -225,7 +225,7 @@ describe('Niconico tag videos', () => {
     expect(url.origin).toBe('https://snapshot.search.nicovideo.jp')
     expect(url.searchParams.get('q')).toBe('ゲーム')
     expect(url.searchParams.get('targets')).toBe('tagsExact')
-    expect(url.searchParams.get('_context')).toBe('cantilune')
+    expect(url.searchParams.get('_context')).toBe('orsus')
     expect(source.resolve('a/b', 'F3')).toBeUndefined()
     expect(source.resolve('ゲーム', 'F4')).toBeUndefined()
   })

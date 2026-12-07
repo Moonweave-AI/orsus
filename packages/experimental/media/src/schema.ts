@@ -1,15 +1,15 @@
 /**
  * Durable schema of the `media_job` domain.
- * @module @moonweaveai/cantilune-experimental-media/schema
+ * @module @moonweaveai/orsus-experimental-media/schema
  */
 
 import { z } from 'zod'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { MediaJobId, type MediaJobRecord, type StoredImageRef } from './types.ts'
 import type { MediaErrorCode } from './errors.ts'
-import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { FileAttachmentRef } from '@moonweaveai/orsus-attachment'
 
 const count = z.number().int().nonnegative()
 const attachmentId = z.string().min(1).transform(value => AttachmentId(value))

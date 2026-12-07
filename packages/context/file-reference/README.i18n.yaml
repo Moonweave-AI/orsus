@@ -5,51 +5,51 @@
 /:
   en: 21c486a1839068f4
   zh: 0333ad7c4f984794
-/moonweaveai-cantilune-file-reference:
-  en: 207657a9aac6e2d9
-  zh: a9339d9d411a23f2
-/moonweaveai-cantilune-file-reference/summary:
-  en: aaaf553bec2a43bc
-  zh: f1b8dedc231305e1
-/moonweaveai-cantilune-file-reference/table-of-contents:
+/moonweaveai-orsus-file-reference:
+  en: 93c319ed341425da
+  zh: 4984dc6860dad35d
+/moonweaveai-orsus-file-reference/summary:
+  en: 5424bc7ca5f70464
+  zh: 1d87f15399f85dc9
+/moonweaveai-orsus-file-reference/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-file-reference/use-this-package:
+/moonweaveai-orsus-file-reference/use-this-package:
   en: e37b5d4bf0020063
   zh: 2eb37494ea43228f
-/moonweaveai-cantilune-file-reference/use-this-package/mention-grammar:
+/moonweaveai-orsus-file-reference/use-this-package/mention-grammar:
   en: efbe0e9233f402a4
   zh: e3ec7c6ae2335a41
-/moonweaveai-cantilune-file-reference/use-this-package/getting-candidates:
+/moonweaveai-orsus-file-reference/use-this-package/getting-candidates:
   en: 4dc2d6289f532225
   zh: af06ce75299f23e5
-/moonweaveai-cantilune-file-reference/use-this-package/pairing-with-a-provider:
-  en: 23f25b8e59fb822c
-  zh: a4a5e4d1ebee6da3
-/moonweaveai-cantilune-file-reference/understand-the-implementation:
+/moonweaveai-orsus-file-reference/use-this-package/pairing-with-a-provider:
+  en: adfd506ebaad6efd
+  zh: d30f24f3d70b8449
+/moonweaveai-orsus-file-reference/understand-the-implementation:
   en: 92049fb7a6c345c3
   zh: 86efc4d17127f97f
-/moonweaveai-cantilune-file-reference/understand-the-implementation/design-concept:
+/moonweaveai-orsus-file-reference/understand-the-implementation/design-concept:
   en: 191332951f81b136
   zh: 8336659a9ffa20f1
-/moonweaveai-cantilune-file-reference/understand-the-implementation/source-map:
+/moonweaveai-orsus-file-reference/understand-the-implementation/source-map:
   en: 7ca26c752fab5c46
   zh: 961bc4283792155d
-/moonweaveai-cantilune-file-reference/understand-the-implementation/main-flow:
+/moonweaveai-orsus-file-reference/understand-the-implementation/main-flow:
   en: fd65f309c940de96
   zh: c1517e592d646d6c
-/moonweaveai-cantilune-file-reference/further-exploration:
-  en: e4a84c7928f2e23f
-  zh: 8ff1a8f0fa30d57d
-/moonweaveai-cantilune-file-reference/model-experience:
+/moonweaveai-orsus-file-reference/further-exploration:
+  en: e4121ff8b938bf6b
+  zh: 07580787a6682116
+/moonweaveai-orsus-file-reference/model-experience:
   en: ab69d93c10a1572c
   zh: b63720b1e6182805
-/moonweaveai-cantilune-file-reference/model-experience/kv-cache-effect:
+/moonweaveai-orsus-file-reference/model-experience/kv-cache-effect:
   en: 0aba47b2a2828b78
   zh: 83a1af441dac3074
-/moonweaveai-cantilune-file-reference/known-limitations-and-deferred-work:
+/moonweaveai-orsus-file-reference/known-limitations-and-deferred-work:
   en: cc83a00bd7d4ccc9
   zh: 130ba16bb567db5a
-/moonweaveai-cantilune-file-reference/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-file-reference/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

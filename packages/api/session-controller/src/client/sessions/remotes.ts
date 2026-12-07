@@ -2,16 +2,16 @@
  * Remote namespaces the Session cluster calls. One parameter for one concept:
  * the generated surface a Session and its manager reach the Host through.
  *
- * @module @moonweaveai/cantilune-api-session-controller/client/sessions/remotes
+ * @module @moonweaveai/orsus-api-session-controller/client/sessions/remotes
  */
 
-import type { ClientRemote } from '@moonweaveai/cantilune-api-gateway/client'
-import type { CommandSubmitAttachment } from '@moonweaveai/cantilune-commands/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ClientRemote } from '@moonweaveai/orsus-api-gateway/client'
+import type { CommandSubmitAttachment } from '@moonweaveai/orsus-commands/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   SubagentInterruptReceipt, SubagentPromptReceipt, SubagentPromptRequest,
-} from '@moonweaveai/cantilune-subagent/client'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-subagent/client'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionRemote } from '../transport.ts'
 
 /** Narrow Commands namespace consumed by a Client Session. */

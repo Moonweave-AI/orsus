@@ -1,13 +1,13 @@
 /**
  * Durable per-resident credential grants. Offboarding revokes them; rehire installs only names on the new approval.
  * Secret values are not stored.
- * @module @moonweaveai/cantilune-experimental-workforce/credential-grants
+ * @module @moonweaveai/orsus-experimental-workforce/credential-grants
  */
 
 import { randomUUID } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { z } from 'zod'
 import { WorkforceError } from './errors.ts'
 import type { ApprovalRef } from './types.ts'

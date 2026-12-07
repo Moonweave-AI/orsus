@@ -5,11 +5,11 @@ import { pathToFileURL } from 'node:url'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { DutyService } from '@moonweaveai/cantilune-experimental-duty'
-import type { ApprovalService } from '@moonweaveai/cantilune-user-approval'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { DutyService } from '@moonweaveai/orsus-experimental-duty'
+import type { ApprovalService } from '@moonweaveai/orsus-user-approval'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Connectors from '../src/index.ts'
 import * as GoogleModule from '../src/google.ts'
@@ -63,7 +63,7 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
   const transports = new FakeTransports()
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/cantilune-experimental-connectors'",
+    "- name: '@moonweaveai/orsus-experimental-connectors'",
     '  config:',
     '    listener: true',
     '    listenPort: 0',
@@ -72,10 +72,10 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
   ].join('\n'))
 
   const modules = new Map<string, object>([
-    ['@moonweaveai/cantilune-experimental-connectors', Connectors],
-    ['@moonweaveai/cantilune-experimental-connectors/google', GoogleModule],
-    ['@moonweaveai/cantilune-experimental-connectors/microsoft', MicrosoftModule],
-    ['@moonweaveai/cantilune-experimental-connectors/imap-caldav', ImapCaldavModule],
+    ['@moonweaveai/orsus-experimental-connectors', Connectors],
+    ['@moonweaveai/orsus-experimental-connectors/google', GoogleModule],
+    ['@moonweaveai/orsus-experimental-connectors/microsoft', MicrosoftModule],
+    ['@moonweaveai/orsus-experimental-connectors/imap-caldav', ImapCaldavModule],
   ])
   context = new Context()
   context.baseUrl = `${pathToFileURL(root).href}/`
@@ -109,7 +109,7 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
 }
 
 const google = (base: string): string[] => [
-  "- name: '@moonweaveai/cantilune-experimental-connectors/google'",
+  "- name: '@moonweaveai/orsus-experimental-connectors/google'",
   '  config:',
   '    enabled: true',
   '    instance: g1',
@@ -124,7 +124,7 @@ const google = (base: string): string[] => [
 ]
 
 const microsoft = (base: string): string[] => [
-  "- name: '@moonweaveai/cantilune-experimental-connectors/microsoft'",
+  "- name: '@moonweaveai/orsus-experimental-connectors/microsoft'",
   '  config:',
   '    enabled: true',
   '    instance: m1',
@@ -136,7 +136,7 @@ const microsoft = (base: string): string[] => [
 ]
 
 const imap = [
-  "- name: '@moonweaveai/cantilune-experimental-connectors/imap-caldav'",
+  "- name: '@moonweaveai/orsus-experimental-connectors/imap-caldav'",
   '  config:',
   '    enabled: true',
   '    instance: i1',
@@ -163,7 +163,7 @@ describe('real Loader composition', () => {
     const token = signer.token({ exp: Math.floor(Date.now() / 1000) + 3600 })
     const accepted = await fetch(`${target}/connectors/g1`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(fixture('google/pubsub-push.json')) })
     expect(accepted.status).toBe(204)
-    await vi.waitFor(() => { expect(duties.types()).toContain('ai.moonweave.cantilune.connector.mail.received') })
+    await vi.waitFor(() => { expect(duties.types()).toContain('ai.moonweave.orsus.connector.mail.received') })
     const handshake = await fetch(`${target}/connectors/m1?validationToken=hello`, { method: 'POST' })
     expect(await handshake.text()).toBe('hello')
     const wrongState = await fetch(`${target}/connectors/m1`, { method: 'POST', body: JSON.stringify({ value: [{ subscriptionId: 'sub-mail', clientState: 'forged', resource: 'me/messages/m' }] }) })
@@ -175,14 +175,14 @@ describe('real Loader composition', () => {
   })
 
   it('leaves a connector disabled unless it is enabled, registering nothing', { timeout: 60_000 }, async () => {
-    const { ctx } = await compose(() => ['google', 'microsoft', 'imap-caldav'].flatMap(module => [`- name: '@moonweaveai/cantilune-experimental-connectors/${module}'`, '  config:', `    instance: unused-${module}`]))
+    const { ctx } = await compose(() => ['google', 'microsoft', 'imap-caldav'].flatMap(module => [`- name: '@moonweaveai/orsus-experimental-connectors/${module}'`, '  config:', `    instance: unused-${module}`]))
     expect(ctx.connectors.list()).toEqual([])
   })
 
   it('fails loud at load for an enabled connector without its required settings', { timeout: 60_000 }, async () => {
-    const { ctx } = await compose(() => ["- name: '@moonweaveai/cantilune-experimental-connectors/google'", '  config:', '    enabled: true', '    instance: g1'])
+    const { ctx } = await compose(() => ["- name: '@moonweaveai/orsus-experimental-connectors/google'", '  config:', '    enabled: true', '    instance: g1'])
     expect(ctx.connectors.list()).toEqual([])
     const failed = [...ctx.loader.entries()].filter(entry => entry.fiber?.state === FiberState.FAILED).map(entry => entry.options.name)
-    expect(failed).toEqual(['@moonweaveai/cantilune-experimental-connectors/google'])
+    expect(failed).toEqual(['@moonweaveai/orsus-experimental-connectors/google'])
   })
 })

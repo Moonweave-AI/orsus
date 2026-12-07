@@ -3,13 +3,13 @@
  * failure toasts. One form serves two targets: the Session itself (a bare `/feedback`)
  * and one assistant message (Like or Dislike). The overlay view renders from
  * the store and raises the acknowledgement after a successful submission.
- * @module @moonweaveai/cantilune-client-ui-message-feedback/client/dialog
+ * @module @moonweaveai/orsus-client-ui-message-feedback/client/dialog
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { MessageId } from '@moonweaveai/cantilune-api-remotes/client'
-import type { FeedbackCategory, FeedbackRecord } from '@moonweaveai/cantilune-command-feedback/types'
-import type { MessageFeedbackRating } from '@moonweaveai/cantilune-message-feedback/types'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { MessageId } from '@moonweaveai/orsus-api-remotes/client'
+import type { FeedbackCategory, FeedbackRecord } from '@moonweaveai/orsus-command-feedback/types'
+import type { MessageFeedbackRating } from '@moonweaveai/orsus-message-feedback/types'
 import type { MessageFeedbackActionResult } from './controller.ts'
 
 /** What one open dialog submits to. */

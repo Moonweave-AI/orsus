@@ -6,7 +6,7 @@ const catalog = JSON.parse(readFileSync(new URL('./catalog.json', import.meta.ur
 const SHA256 = '17e96f1fc968dab5268b5073c3e14c5f421ecc37cb7e5c3a2d90602b894a5fa3'
 const DIR = `/workspace/parsed/${SHA256}/grobid`
 const PARSED = {
-  kind: 'cantilune.parsed-document',
+  kind: 'orsus.parsed-document',
   version: 1,
   engine: 'grobid',
   engineVersion: '0.9.1',

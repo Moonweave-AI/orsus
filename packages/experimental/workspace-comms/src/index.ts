@@ -1,19 +1,19 @@
 /**
  * Communication kinds of the workspace domain: groups, messages, work sessions, Inbox items, allowances, and
  * checkpoints, backed by space-chat, human-inbox, and autonomy, plus a thin read-only `person` kind.
- * @module @moonweaveai/cantilune-experimental-workspace-comms
+ * @module @moonweaveai/orsus-experimental-workspace-comms
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-session'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { installModelSelection, type Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import { systemClock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-session'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { installModelSelection, type Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-experimental-agent-bus'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import {
   autonomyVectorOf,
   latestSessionModelSelection,
@@ -25,12 +25,12 @@ import {
   type AutonomyMode,
   type ResidentId,
   type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-experimental-space-chat'
-import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type {} from '@moonweaveai/cantilune-space'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-user-questions'
+} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-experimental-space-chat'
+import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type {} from '@moonweaveai/orsus-space'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-user-questions'
 import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
 import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
@@ -899,7 +899,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       for (const entry of proactiveTools) {
         yield scope.tools.register(entry.tool)
         yield scope.tools.attestEffect(entry.tool, {
-          plugin: '@moonweaveai/cantilune-experimental-workspace-comms',
+          plugin: '@moonweaveai/orsus-experimental-workspace-comms',
           effect: entry.effect,
         })
       }

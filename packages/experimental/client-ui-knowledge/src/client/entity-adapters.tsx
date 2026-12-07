@@ -1,7 +1,7 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapters for `memory`, `evidence`, and `knowledge` backed by the
  * current member's {@link QuestionThread}.
- * @module @moonweaveai/cantilune-experimental-client-ui-knowledge/client/entity-adapters
+ * @module @moonweaveai/orsus-experimental-client-ui-knowledge/client/entity-adapters
  */
 
 import type { ReactNode } from 'react'
@@ -11,8 +11,8 @@ import type {
   EntityRenderProps,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import { EntityEmbedShell, EntityHoverFrame } from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { EntityEmbedShell, EntityHoverFrame } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import type { QuestionThread } from './question-thread.ts'

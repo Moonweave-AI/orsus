@@ -1,6 +1,6 @@
 /** A global search projection follows the same Space member and page access as the Store. */
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { createSpaceMemberAccess } from '../src/client/member-access.ts'
 import { createSpacePaletteSearch } from '../src/client/palette-search.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'

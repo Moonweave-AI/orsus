@@ -1,12 +1,12 @@
 /**
  * Keeps open decisions addressed to the people who can currently decide them: the active owners of the deciding Space.
  * Earlier recipients keep the item.
- * @module @moonweaveai/cantilune-experimental-human-inbox/decision-routing
+ * @module @moonweaveai/orsus-experimental-human-inbox/decision-routing
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-space'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-space'
 import type { HumanInboxProvider } from './service.ts'
 import { isGovernedApproval, type HumanInboxItem, type PrincipalId } from './types.ts'
 

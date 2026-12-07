@@ -1,12 +1,12 @@
 /** Unit and end-to-end tests for `createPackInstaller` and all nine Stage 2 domain packs through `capability_request`. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { scopeOf } from '@moonweaveai/cantilune-scope'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import { scopeOf } from '@moonweaveai/orsus-scope'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentOn, contribution, declare, harness, plugin } from '../../../preset/agent-preset-registry/tests/harness.ts'
 import {
@@ -40,7 +40,7 @@ const OTHER_PIN = `sha256:${'b'.repeat(64)}`
 
 function packEntry(overrides: Partial<CapabilityEntry> = {}): CapabilityEntry {
   const version = overrides.version ?? '0.2.1-rc.2'
-  const name = overrides.name ?? '@moonweaveai/cantilune-experimental-pack-finance'
+  const name = overrides.name ?? '@moonweaveai/orsus-experimental-pack-finance'
   return {
     id: capabilityEntryId('pack', name, version),
     kind: 'pack',
@@ -136,8 +136,8 @@ describe('createPackInstaller unit coverage', () => {
   it('mounts pack rows on the requesting Agent only, accumulates multiple packs, and rejects duplicate installs', async () => {
     const { installer, overlays } = makeInstaller()
     const agent = fakeAgent().agent
-    const first = packEntry({ name: '@moonweaveai/cantilune-experimental-pack-finance' })
-    const second = packEntry({ name: '@moonweaveai/cantilune-experimental-pack-science' })
+    const first = packEntry({ name: '@moonweaveai/orsus-experimental-pack-finance' })
+    const second = packEntry({ name: '@moonweaveai/orsus-experimental-pack-science' })
 
     expect(await installer.install({ entry: first, scope: 'agent', agent }, signal)).toEqual({
       packageName: first.name,
@@ -202,8 +202,8 @@ describe('createPackInstaller unit coverage', () => {
 
     // Aborted during activation triggers rollback (both first pack -> undefined and second pack -> previous overlay).
     const agent = fakeAgent().agent
-    const first = packEntry({ name: '@moonweaveai/cantilune-experimental-pack-finance' })
-    const second = packEntry({ name: '@moonweaveai/cantilune-experimental-pack-science' })
+    const first = packEntry({ name: '@moonweaveai/orsus-experimental-pack-finance' })
+    const second = packEntry({ name: '@moonweaveai/orsus-experimental-pack-science' })
     const abortFirst = new AbortController()
     let calls = 0
     const rollbackFirst = makeInstaller({

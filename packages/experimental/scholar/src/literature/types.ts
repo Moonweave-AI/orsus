@@ -1,12 +1,12 @@
 /**
  * Records, ports, and the `ctx.literature` service interface of the literature funnel. Types only.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/types
+ * @module @moonweaveai/orsus-experimental-scholar/literature/types
  */
 
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ClaimId } from '@moonweaveai/cantilune-experimental-evidence'
-import type { NotificationId, NotificationOutcome } from '@moonweaveai/cantilune-experimental-intervention'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ClaimId } from '@moonweaveai/orsus-experimental-evidence'
+import type { NotificationId, NotificationOutcome } from '@moonweaveai/orsus-experimental-intervention'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { CampaignRef, LiteratureWatchId, PaperKey } from './ids.ts'
 
 /** What one watch polls. */

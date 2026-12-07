@@ -1,6 +1,6 @@
 /** The credential inventory kind: names, providers, and the plugins that rely on each secret; never a value. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -66,7 +66,7 @@ describe('rotateCredential and deleteCredential', () => {
     const unset = vi.fn(() => Promise.resolve())
     ctx.provide('credentials' as never, { set, rotate, unset } as never)
     await act('createCredential', { name: 'Key', provider: 'pkg-a', secret: 's3cr3t' }, human(owner))
-    expect(set).toHaveBeenCalledWith('DSH_CRED_KEY', 's3cr3t')
+    expect(set).toHaveBeenCalledWith('ORSUS_CRED_KEY', 's3cr3t')
     const created = domain.get('credential', EntityId('key'), human(owner))!
     expect(created).toMatchObject({ usedBy: ['pkg-a'] })
     expect(created).not.toHaveProperty('secret')
@@ -74,7 +74,7 @@ describe('rotateCredential and deleteCredential', () => {
     vi.setSystemTime(before + 5000)
     const rotated = await act('rotateCredential', { id: 'key', secret: 'n3w-s3cr3t' }, human(owner))
     expect(rotated).toMatchObject({ ok: true })
-    expect(rotate).toHaveBeenCalledWith('DSH_CRED_KEY', 'n3w-s3cr3t')
+    expect(rotate).toHaveBeenCalledWith('ORSUS_CRED_KEY', 'n3w-s3cr3t')
     expect(domain.get('credential', EntityId('key'), human(owner))).toMatchObject({ rotatedAt: before + 5000, rev: 3 })
     expect((await undo(rotated, human(owner))).ok).toBe(true)
     expect(domain.get('credential', EntityId('key'), human(owner))).toMatchObject({ rotatedAt: before })

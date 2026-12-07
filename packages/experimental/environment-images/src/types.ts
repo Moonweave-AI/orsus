@@ -1,10 +1,10 @@
 /**
  * Types of the environment image recipes, catalog, SBOM manifest, and cache plan.
- * @module @moonweaveai/cantilune-experimental-environment-images/types
+ * @module @moonweaveai/orsus-experimental-environment-images/types
  */
 
-import type { ImageRef } from '@moonweaveai/cantilune-experimental-environment'
-import type { EnvironmentLazyService, EnvironmentVolumeSpec } from '@moonweaveai/cantilune-experimental-environment/types'
+import type { ImageRef } from '@moonweaveai/orsus-experimental-environment'
+import type { EnvironmentLazyService, EnvironmentVolumeSpec } from '@moonweaveai/orsus-experimental-environment/types'
 
 /** Platforms every image is built for. */
 export const IMAGE_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
@@ -51,7 +51,7 @@ export interface RecipeInput {
 export interface ImageRecipe {
   /** Short image name. */
   readonly name: ImageName
-  /** Repository path without registry, for example `cantilune/env-core`. */
+  /** Repository path without registry, for example `orsus/env-core`. */
   readonly repository: string
   /** Release label stored in the catalog; never used to select an image. */
   readonly version: string

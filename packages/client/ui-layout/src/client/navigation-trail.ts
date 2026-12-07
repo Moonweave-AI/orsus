@@ -1,5 +1,5 @@
 /** Restorable destinations in one application's navigation history. */
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 
 /** A page or detail whose owner can restore the original selection. */
 export interface NavigationDestination {

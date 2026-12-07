@@ -2,7 +2,7 @@
 /* oxlint-disable typescript/no-unsafe-assignment -- Jest asymmetric matchers are typed any. */
 /** Doc kind: projection of ledger pages, every doc action, undo, trash subtrees, sharing, and agent authority. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []

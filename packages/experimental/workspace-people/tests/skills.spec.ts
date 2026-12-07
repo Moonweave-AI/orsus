@@ -1,7 +1,7 @@
 /** The skill kind: stored skills, their assignment to agents, trash and restore, and the skill registry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []

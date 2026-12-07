@@ -3,7 +3,7 @@ description: "面向开发者与维护者的会话投影注册表说明，用于
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-session-projection
+# @moonweaveai/orsus-session-projection
 
 [English](README.md) | 中文
 

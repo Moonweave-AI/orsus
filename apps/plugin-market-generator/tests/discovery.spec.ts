@@ -55,34 +55,34 @@ describe('isBundle and dshRange', () => {
   })
 
   it('copies engines.dsh, else joins DSH peer ranges, and refuses ranges installation rejects', () => {
-    expect(dshRange({ engines: { dsh: '>=0.2.0' }, peerDependencies: { '@moonweaveai/cantilune': '1' } })).toBe('>=0.2.0')
-    expect(dshRange({ peerDependencies: { react: '18', '@moonweaveai/cantilune-agent': 'workspace:*', '@moonweaveai/cantilune': '*' } })).toBeUndefined()
+    expect(dshRange({ engines: { dsh: '>=0.2.0' }, peerDependencies: { '@moonweaveai/orsus': '1' } })).toBe('>=0.2.0')
+    expect(dshRange({ peerDependencies: { react: '18', '@moonweaveai/orsus-agent': 'workspace:*', '@moonweaveai/orsus': '*' } })).toBeUndefined()
     // Installation refuses an empty range, any `workspace:` engines.dsh, and a padded workspace peer on every DSH version.
     for (const manifest of [
-      { peerDependencies: { '@moonweaveai/cantilune': ' ' } }, { engines: { dsh: '' } }, { engines: { dsh: 'workspace:*' } },
-      { peerDependencies: { '@moonweaveai/cantilune': ' workspace:*' } },
+      { peerDependencies: { '@moonweaveai/orsus': ' ' } }, { engines: { dsh: '' } }, { engines: { dsh: 'workspace:*' } },
+      { peerDependencies: { '@moonweaveai/orsus': ' workspace:*' } },
     ]) expect(dshRange(manifest)).toBeInstanceOf(Error)
     expect(dshRange({ engines: { dsh: '>1 <1' } })).toEqual(new Error('no DSH version satisfies the DSH range: >1 <1'))
     expect(dshRange({ engines: { dsh: ' * ' } })).toBeUndefined()
     expect(dshRange({ engines: { node: '22' }, peerDependencies: [] })).toBeUndefined()
     expect(dshRange({
-      peerDependencies: { '@moonweaveai/cantilune-a': '^0.2.0 || ^0.3.0', '@moonweaveai/cantilune-b': '>=0.2.1', '@moonweaveai/cantilune-c': '>=0.2.1', '@moonweaveai/cantilune-d': '<1 ||' },
+      peerDependencies: { '@moonweaveai/orsus-a': '^0.2.0 || ^0.3.0', '@moonweaveai/orsus-b': '>=0.2.1', '@moonweaveai/orsus-c': '>=0.2.1', '@moonweaveai/orsus-d': '<1 ||' },
     })).toBe('>=0.2.0 <0.3.0-0 >=0.2.1 || >=0.3.0 <0.4.0-0 >=0.2.1')
     // A hyphen range is expanded before combining, and combinations no version satisfies are dropped.
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '1.0.0 - 2.0.0', '@moonweaveai/cantilune-x': '>=1.5.0 || <0.5.0' } })).toBe('>=1.0.0-0 <2.0.1-0 >=1.5.0')
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '^0.1.0', '@moonweaveai/cantilune-x': '^0.2.0' } }))
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '1.0.0 - 2.0.0', '@moonweaveai/orsus-x': '>=1.5.0 || <0.5.0' } })).toBe('>=1.0.0-0 <2.0.1-0 >=1.5.0')
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '^0.1.0', '@moonweaveai/orsus-x': '^0.2.0' } }))
       .toEqual(new Error('no DSH version satisfies every DSH peer range: ^0.1.0, ^0.2.0'))
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '^0.2.0-rc.1' } })).toBe('^0.2.0-rc.1')
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '>=0.1.0 || *', '@moonweaveai/cantilune-x': '^0.2.0 || *' } })).toBeUndefined()
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '<0.1.0', '@moonweaveai/cantilune-x': '>=0.2.0' } }))
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '^0.2.0-rc.1' } })).toBe('^0.2.0-rc.1')
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '>=0.1.0 || *', '@moonweaveai/orsus-x': '^0.2.0 || *' } })).toBeUndefined()
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '<0.1.0', '@moonweaveai/orsus-x': '>=0.2.0' } }))
       .toEqual(new Error('no DSH version satisfies every DSH peer range: <0.1.0, >=0.2.0'))
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '*', '@moonweaveai/cantilune-x': '>=0' } })).toBeUndefined()
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune-llm': '*', '@moonweaveai/cantilune-x': '*' } })).toBeUndefined()
-    const wide = Object.fromEntries(Array.from({ length: 3 }, (_, peer) => [`@moonweaveai/cantilune-${peer}`, Array.from({ length: 10 }, (_, minor) => `>=0.${minor}.${peer}`).join(' || ')]))
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '*', '@moonweaveai/orsus-x': '>=0' } })).toBeUndefined()
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus-llm': '*', '@moonweaveai/orsus-x': '*' } })).toBeUndefined()
+    const wide = Object.fromEntries(Array.from({ length: 3 }, (_, peer) => [`@moonweaveai/orsus-${peer}`, Array.from({ length: 10 }, (_, minor) => `>=0.${minor}.${peer}`).join(' || ')]))
     expect(dshRange({ peerDependencies: wide })).toEqual(new Error('DSH peer ranges combine into more than 256 alternatives'))
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune-a': 'workspace:>=1' } })).toEqual(new Error('DSH range "workspace:>=1" is not a valid SemVer range'))
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus-a': 'workspace:>=1' } })).toEqual(new Error('DSH range "workspace:>=1" is not a valid SemVer range'))
     expect(dshRange({ engines: { dsh: 'not a range' } })).toBeInstanceOf(Error)
-    expect(dshRange({ peerDependencies: { '@moonweaveai/cantilune': '>=0.2.0', '@moonweaveai/cantilune-x': 'not a range' } })).toEqual(new Error('DSH range "not a range" is not a valid SemVer range'))
+    expect(dshRange({ peerDependencies: { '@moonweaveai/orsus': '>=0.2.0', '@moonweaveai/orsus-x': 'not a range' } })).toEqual(new Error('DSH range "not a range" is not a valid SemVer range'))
   })
 })
 

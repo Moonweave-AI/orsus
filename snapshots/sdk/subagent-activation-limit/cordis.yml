@@ -1,5 +1,5 @@
 - id: subagent
-  name: '@moonweaveai/cantilune-subagent'
+  name: '@moonweaveai/orsus-subagent'
   config:
     maxActiveSubagents: 8
 

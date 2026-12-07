@@ -1,9 +1,9 @@
 /** Compact, read-only fields and lists for recorded Tool results. */
 import {
   CodeBlock, MarkdownText, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconPlayOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
-import type { OpenFileOptions } from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { OpenFileOptions } from '@moonweaveai/orsus-client-ui-chat/client'
 import { codeToolbarLabels, markdownLabels } from '../models/primitive-labels.ts'
 import css from './ToolDetails.module.css'
 

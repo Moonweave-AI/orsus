@@ -6,12 +6,12 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { createScope, scopeOf } from '@moonweaveai/cantilune-api-session-controller/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { apply, inject, InputTriggerService } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import type { MenuViewInjected } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { createScope, scopeOf } from '@moonweaveai/orsus-api-session-controller/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { apply, inject, InputTriggerService } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { MenuViewInjected } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 
 const sid = (k: string): SessionId => k as SessionId
 

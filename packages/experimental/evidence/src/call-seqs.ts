@@ -1,11 +1,11 @@
 /**
  * Position of each in-flight tool call in its Session log, so a claim cites the event that produced it.
- * @module @moonweaveai/cantilune-experimental-evidence/call-seqs
+ * @module @moonweaveai/orsus-experimental-evidence/call-seqs
  */
 
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
-import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import type { ToolRunContext } from '@moonweaveai/orsus-tools'
 import { EvidenceError } from './errors.ts'
 
 /**

@@ -2,38 +2,38 @@
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   createUserMessage, LlmAdapter,
   type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk, type SystemPromptUpdate,
-} from '@moonweaveai/cantilune-llm'
-import { SessionId, type Session } from '@moonweaveai/cantilune-session'
-import { renderContextSnapshot, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+} from '@moonweaveai/orsus-llm'
+import { SessionId, type Session } from '@moonweaveai/orsus-session'
+import { renderContextSnapshot, renderPrompt } from '@moonweaveai/orsus-system-prompt'
 import * as HarnessDevContext from '../src/index.ts'
 
-const SOURCE_PROMPT = 'The runtime context names the Cantilune implementation checkout. The checkout location and current working directory are separate values and may differ; never infer the working directory from the checkout path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'
+const SOURCE_PROMPT = 'The runtime context names the Orsus implementation checkout. The checkout location and current working directory are separate values and may differ; never infer the working directory from the checkout path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'
 const WEB_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
   + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
   + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
   + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
   + 'Starting another server does not update this GUI. '
-  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__ORSUS_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
-const WEB_PROMPT = `You are interacting with the user through the Cantilune Web GUI whose URL the runtime context names. ${WEB_GUIDANCE}`
+const WEB_PROMPT = `You are interacting with the user through the Orsus Web GUI whose URL the runtime context names. ${WEB_GUIDANCE}`
 
 /** The value-bearing paragraphs earlier releases rendered. */
-const LEGACY_SOURCE = 'The Cantilune implementation checkout is at /old/checkout/. The checkout location and current working directory are separate values and may differ; never infer the working directory from this path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'
+const LEGACY_SOURCE = 'The Orsus implementation checkout is at /old/checkout/. The checkout location and current working directory are separate values and may differ; never infer the working directory from this path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'
 // Frozen as earlier releases rendered it, independent of the current guidance.
-const LEGACY_WEB = 'You are interacting with the user through the Cantilune Web GUI at http://127.0.0.1:3100. '
+const LEGACY_WEB = 'You are interacting with the user through the Orsus Web GUI at http://127.0.0.1:3100. '
   + 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
   + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
   + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
   + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
   + 'Starting another server does not update this GUI. '
-  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__ORSUS_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 
 /** Records every request and answers each with one short text reply. */
@@ -142,8 +142,8 @@ describe('harness-dev-context', () => {
       .map(entry => entry.text)).toEqual([SOURCE_PROMPT, WEB_PROMPT])
     expect(renderPrompt(assembly)).not.toContain('127.0.0.1')
     expect(renderContextSnapshot(assembly).split('\n\n').slice(1)).toEqual([
-      expect.stringMatching(/^Current Cantilune implementation checkout: ".+"\.$/u),
-      'Current Cantilune Web GUI URL: "http://127.0.0.1:4567".',
+      expect.stringMatching(/^Current Orsus implementation checkout: ".+"\.$/u),
+      'Current Orsus Web GUI URL: "http://127.0.0.1:4567".',
     ])
 
     await fiber.dispose()
@@ -171,8 +171,8 @@ describe('harness-dev-context', () => {
       expect(systemPrompts(resumed.session)).toEqual(logged)
       expect(requestSystemPrompts(h.adapter.requests.at(-1))).toEqual(logged)
       expect(latestRuntimeContext(resumed.session))
-        .toContain(`Current Cantilune Web GUI URL: "http://127.0.0.1:${String(port)}".`)
-      expect(latestRuntimeContext(resumed.session)).toContain('Current Cantilune implementation checkout: "')
+        .toContain(`Current Orsus Web GUI URL: "http://127.0.0.1:${String(port)}".`)
+      expect(latestRuntimeContext(resumed.session)).toContain('Current Orsus implementation checkout: "')
       session = resumed.session
     }
   })
@@ -198,7 +198,7 @@ describe('harness-dev-context', () => {
   })
 
   it.each([
-    { variant: 'a paragraph without the fixed ending', source: 'The Cantilune implementation checkout is at /old/checkout/.' },
+    { variant: 'a paragraph without the fixed ending', source: 'The Orsus implementation checkout is at /old/checkout/.' },
     { variant: 'a paragraph broken across lines', source: LEGACY_SOURCE.replace('/old/checkout/', '/old/\ncheckout/') },
   ])('replaces text that only resembles an earlier paragraph: $variant', async ({ source }) => {
     const h = await promptLoop(undefined)
@@ -219,12 +219,12 @@ describe('harness-dev-context', () => {
     expect(logged[0]).toContain(SOURCE_PROMPT)
     expect(logged[0]).toContain(WEB_PROMPT)
     expect(logged[0]).not.toContain('127.0.0.1')
-    expect(latestRuntimeContext(agent.session)).toContain('Current Cantilune Web GUI URL: "http://127.0.0.1:4567".')
+    expect(latestRuntimeContext(agent.session)).toContain('Current Orsus Web GUI URL: "http://127.0.0.1:4567".')
 
     h.listener.port = 4568
     const resumed = await h.resume(agent.session, 'fresh-on-4568')
     await send(resumed, 'second')
     expect(systemPrompts(resumed.session)).toEqual(logged)
-    expect(latestRuntimeContext(resumed.session)).toContain('Current Cantilune Web GUI URL: "http://127.0.0.1:4568".')
+    expect(latestRuntimeContext(resumed.session)).toContain('Current Orsus Web GUI URL: "http://127.0.0.1:4568".')
   })
 })

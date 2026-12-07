@@ -2,7 +2,7 @@
  * Runtime registry for generated Typert reflection, Remote invocations, and
  * dependency-inverted lookup/Context providers. It performs no TypeScript
  * analysis or schema generation.
- * @module @moonweaveai/cantilune-typert-registry
+ * @module @moonweaveai/orsus-typert-registry
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
@@ -32,7 +32,7 @@ import type {
   TypertRegistryChange,
   TypertRegistryListener,
   TypertRegistryContract,
-} from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-typert-protocol'
 import type {
   TypertContribution,
   TypertFace,

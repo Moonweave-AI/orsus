@@ -1,8 +1,8 @@
 /** Deliver a person's direct message, written without a mention, to a resident through duty admission on the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
 import { apply as agentBus, Config as BusConfig } from '../../../packages/experimental/agent-bus/src/index.ts'
 import { Config as DutyConfig, createDutyPlugin } from '../../../packages/experimental/duty/src/index.ts'
 import { apply as humanInbox, Config as InboxConfig } from '../../../packages/experimental/human-inbox/src/index.ts'

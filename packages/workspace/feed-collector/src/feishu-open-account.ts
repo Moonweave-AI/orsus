@@ -1,6 +1,6 @@
 /** Owner-local Feishu OpenAPI consent for authorized Base and Docx resources. */
 import { randomBytes } from 'node:crypto'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'
@@ -317,8 +317,8 @@ export class FeishuOpenAccount {
       signal.addEventListener('abort', onAbort, { once: true })
       if (signal.aborted) onAbort()
       void this.register({
-        source: 'cantilune-feeds', signal, createOnly: true,
-        appPreset: { name: 'Cantilune Feeds' },
+        source: 'orsus-feeds', signal, createOnly: true,
+        appPreset: { name: 'Orsus Feeds' },
         addons: { preset: false, scopes: { user: [...feishuWorkspaceScopes] } },
         onQRCodeReady: ({ url, expireIn }) => {
           if (signal.aborted) return

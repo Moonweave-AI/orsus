@@ -10,16 +10,16 @@
  * throw (`gateway/internal`, or `gateway/cancelled` once the caller's signal
  * aborted), so product code that never awaits a rejection sees none; stream
  * items and failures pass through as the stream yields them.
- * @module @moonweaveai/cantilune-client-test-runtime/src/assembly/remote-proxies
+ * @module @moonweaveai/orsus-client-test-runtime/src/assembly/remote-proxies
  */
 import type { Context } from '@moonweaveai/cordis'
-import { cancelledFailure, carrierFailure } from '@moonweaveai/cantilune-api-gateway/client'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
-import type { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { cancelledFailure, carrierFailure } from '@moonweaveai/orsus-api-gateway/client'
+import type { ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
+import type { RemoteMock } from '@moonweaveai/orsus-remote-mock'
 import type { ClientPluginModule } from './roster.ts'
 
 /** The assembly row the proxies stand in for; its generated clients exist only in built `lib/`. */
-export const REMOTES_PACKAGE = '@moonweaveai/cantilune-api-remotes'
+export const REMOTES_PACKAGE = '@moonweaveai/orsus-api-remotes'
 
 const PREFIX = 'remote.'
 

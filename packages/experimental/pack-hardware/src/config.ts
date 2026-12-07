@@ -1,7 +1,7 @@
 /**
  * Validated configuration for the hardware domain pack: waveform parser limits, WaveDrom defaults,
  * KiCad fabrication layer rules, datasheet header prefix, and virtual-vs-physical flash safety patterns.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/config
+ * @module @moonweaveai/orsus-experimental-pack-hardware/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -94,7 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   ]),
   shellToolNames: z.array(z.string()).default(['bash', 'shell', 'terminal_exec', 'run_command']),
   commandArguments: z.array(z.string()).default(['command', 'cmd', 'script']),
-  registerHeaderGuardPrefix: z.string().default('DSH_HW_'),
+  registerHeaderGuardPrefix: z.string().default('ORSUS_HW_'),
 })
 
 /** Configuration after load-time validation, with compiled regular expressions. */

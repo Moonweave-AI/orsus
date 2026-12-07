@@ -1,10 +1,10 @@
 /**
  * Code-CAD part dimension and constraint checker: validates bounding box tolerances, minimum wall thickness,
  * hole edge clearances and inter-hole spacing, volume/mass tolerances, and parametric rules.
- * @module @moonweaveai/cantilune-experimental-pack-build/cad/checker
+ * @module @moonweaveai/orsus-experimental-pack-build/cad/checker
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ResolvedConfig } from '../config.ts'
 import { PackBuildError } from '../errors.ts'
 

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished } from 'vitest'
 import { applyEntryPatches } from '@moonweaveai/cordis-plugin-include'
-import { initProfile, loadOptionalPatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import { initProfile, loadOptionalPatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
 import { profilePatchRowIds, writePluginEnabled } from '../src/patch.ts'
 
 const TOOL = { id: 'tool', name: 'package' }

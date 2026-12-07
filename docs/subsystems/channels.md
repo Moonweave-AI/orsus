@@ -2,7 +2,7 @@
 
 English | [中文](channels.zh.md)
 
-The channels subsystem (`ctx.channels`, provided by [`@moonweaveai/cantilune-experimental-channels`](../../packages/experimental/channels/README.md)) connects residents to outside chat platforms. A `ChannelAdapter` is the platform side of one conversation channel: it verifies the platform's signature, hands the service a platform-neutral `InboundChannelMessage`, and sends text that the service has already approved. The service maps each sender to a principal, turns the message into a [duty](duty.md) trigger event, and decides whether an outbound text is a routine reply or needs approval. The package ships Telegram, email, WeCom WeChat, QQ bot, Slack, and Discord adapters; every adapter is off unless its configuration enables it.
+The channels subsystem (`ctx.channels`, provided by [`@moonweaveai/orsus-experimental-channels`](../../packages/experimental/channels/README.md)) connects residents to outside chat platforms. A `ChannelAdapter` is the platform side of one conversation channel: it verifies the platform's signature, hands the service a platform-neutral `InboundChannelMessage`, and sends text that the service has already approved. The service maps each sender to a principal, turns the message into a [duty](duty.md) trigger event, and decides whether an outbound text is a routine reply or needs approval. The package ships Telegram, email, WeCom WeChat, QQ bot, Slack, and Discord adapters; every adapter is off unless its configuration enables it.
 
 <a id="records-and-storage-domains"></a>
 ## Records and storage domains

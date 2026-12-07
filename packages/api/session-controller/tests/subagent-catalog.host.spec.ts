@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionSeq, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionSeq, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createSessionTestController,

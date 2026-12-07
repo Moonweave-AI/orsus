@@ -9,18 +9,18 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { remoteDefaultResponses } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/remote-default-responses.ts'
-import { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
-import type { CommandDecoration, PopupSelectSpec } from '@moonweaveai/cantilune-client-ui-commands/client'
-import { PopupSelectController } from '@moonweaveai/cantilune-client-ui-commands/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { remoteDefaultResponses } from '@moonweaveai/orsus-client-test-runtime/src/assembly/remote-default-responses.ts'
+import { RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
+import type { CommandDecoration, PopupSelectSpec } from '@moonweaveai/orsus-client-ui-commands/client'
+import { PopupSelectController } from '@moonweaveai/orsus-client-ui-commands/client'
 import type {
   PermissionCatalog, PermissionSelection,
-} from '@moonweaveai/cantilune-permission-presets/client'
+} from '@moonweaveai/orsus-permission-presets/client'
 import {
   PermissionRow, type PermissionRowInjected,
 } from '../src/client/PermissionRow.tsx'

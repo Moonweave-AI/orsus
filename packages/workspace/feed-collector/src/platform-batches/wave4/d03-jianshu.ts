@@ -1,5 +1,5 @@
 /** Selected public Jianshu author subscriptions. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { inputSources } from '../wave2/b06.ts'
 import { optionalRecord as record } from '../../value-readers.ts'
@@ -11,7 +11,7 @@ const NOTES_PATH = /^\/asimov\/users\/slug\/([a-f0-9]{12})\/public_notes$/
 
 const authorNotes = inputSources.get('简书')
 
-/** New publications by a Jianshu author chosen within Cantilune. */
+/** New publications by a Jianshu author chosen within Orsus. */
 export const jianshuSubscription: FeedInputAdapter = {
   input: 'account', flows: ['F2'], format: 'json', fixedOrigin: JIANSHU,
   resolve(input) {

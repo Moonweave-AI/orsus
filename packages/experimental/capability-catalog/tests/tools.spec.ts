@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Config, createCapabilityCatalogPlugin, describePlan, FIND_TOOL_NAME, readRequest, REQUEST_TOOL_NAME, resolveRequest,
@@ -53,14 +53,14 @@ async function boot(entries: CapabilityEntry[], config: Parameters<typeof Config
 }
 
 describe('capability_find', () => {
-  const many = Array.from({ length: 4 }, (_unused, index) => entry(`diagram-${index}`, { description: 'diagram renderer', publisher: 'cantilune' }))
+  const many = Array.from({ length: 4 }, (_unused, index) => entry(`diagram-${index}`, { description: 'diagram renderer', publisher: 'orsus' }))
 
   it('returns ranked entries with the facts a decision needs, bounded by find.maxResults', async () => {
     const h = await boot([...many, entry('other', { kind: 'skill', description: 'unrelated' })], { find: { maxResults: 2 } })
     const result = await h.run(FIND_TOOL_NAME, { query: 'diagram' }) as { total: number; truncated: boolean; results: { id: string; trust: string }[]; unavailableSources: string[] }
     expect(result).toMatchObject({ query: 'diagram', total: 4, truncated: true, unavailableSources: [] })
     expect(result.results).toHaveLength(2)
-    expect(result.results[0]).toMatchObject({ trust: 'official', publisher: 'cantilune', permissions: [], network: [], credentials: [], digest: null })
+    expect(result.results[0]).toMatchObject({ trust: 'official', publisher: 'orsus', permissions: [], network: [], credentials: [], digest: null })
     const filtered = await h.run(FIND_TOOL_NAME, { query: 'renderer', kind: 'skill' }) as { total: number; kind: string }
     expect(filtered).toMatchObject({ total: 0, kind: 'skill' })
   })

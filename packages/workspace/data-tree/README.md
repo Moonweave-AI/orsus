@@ -3,7 +3,7 @@ description: "Browse authoritative sources through stable references, preserve e
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-data-tree
+# @moonweaveai/orsus-data-tree
 
 English | [中文](README.zh.md)
 

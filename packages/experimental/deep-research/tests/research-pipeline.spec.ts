@@ -1,5 +1,5 @@
-import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
-import { PARSED_DOCUMENT_KIND, type ParsedDocument } from '@moonweaveai/cantilune-experimental-environment-images'
+import { hashContent } from '@moonweaveai/orsus-experimental-evidence'
+import { PARSED_DOCUMENT_KIND, type ParsedDocument } from '@moonweaveai/orsus-experimental-environment-images'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   CITATION_VERIFIER_KIND,
@@ -12,7 +12,7 @@ import {
   type CutoffViolation,
   type DeepResearchReport,
 } from '../src/index.ts'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import {
   FakeBrowser,
   FakeDocumentParser,

@@ -1,9 +1,9 @@
 /**
  * Branded identifiers of the benchmark runner.
- * @module @moonweaveai/cantilune-experimental-bench/ids
+ * @module @moonweaveai/orsus-experimental-bench/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Identifies one benchmark run; minted when the run starts. */
 export type BenchRunId = Branded<'BenchRunId'>

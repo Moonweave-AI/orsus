@@ -1,6 +1,6 @@
 /** Restorable PDF viewing preferences; document objects and canvases remain component-local. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { ZoomPreference } from '../zoom/types.ts'
 
 /** One tab's last visible page and optional PDF zoom preference. */

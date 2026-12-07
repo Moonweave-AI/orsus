@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   TEST_ACTOR,
   TEST_SESSION,
@@ -314,14 +314,14 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     }
   })
 
-  it('filters Cantilune web_search sources array and omits undated provider-synthesized content under frame.asOf', async () => {
+  it('filters Orsus web_search sources array and omits undated provider-synthesized content under frame.asOf', async () => {
     const booted = await bootResearchLoop({ withAgentLoop: true })
     fixtures.push(booted)
     const { ctx, researchLoop, agent } = booted
 
     ctx.tools.register(defineTool({
       name: 'web_search',
-      description: 'Search the web with Cantilune tool-web output fields',
+      description: 'Search the web with Orsus tool-web output fields',
       parameters: {
         queries: { type: 'array', required: true, items: { type: 'string' } },
       },

@@ -3,7 +3,7 @@ description: "SQLite provider for ctx.memory, for hosts and maintainers configur
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-memory-sqlite
+# @moonweaveai/orsus-experimental-memory-sqlite
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 `ctx.memoryExtractionEvidence` checks one resident’s episode and extraction receipt in a single read. It compares the original input digest and all episode fields, including the ordered commitment candidates, against the supplied extraction. It reads no current facts and changes no records.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-memory-sqlite'
+- name: '@moonweaveai/orsus-experimental-memory-sqlite'
   config:
     consolidationCron: '0 3 * * *'
     untrustedRecallWeight: 0.3
@@ -40,7 +40,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 
 | Field | Default | Meaning |
 |---|---|---|
-| `dshHome` | `$DSH_HOME`, then `~/.dsh` | Harness home that a relative `path` resolves against |
+| `dshHome` | `$ORSUS_HOME`, then `~/.dsh` | Harness home that a relative `path` resolves against |
 | `path` | `memory/memory.sqlite` | Relative to the Harness home; an absolute path is used as given; `:memory:` keeps the data in the process |
 | `journalMode` | `wal` | `wal`, `delete`, `truncate`, or `persist`; the last three suit filesystems without shared memory |
 | `untrustedRecallWeight` | `0.3` | Factor in [0, 1] applied to the score of `untrusted` facts |
@@ -58,7 +58,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 | `decayFloor` | `0.1` | Lowest recall weight decay reaches |
 | `embedding` | off | `{ model, dimensions }` enables the vector index; it also needs an embedder supplied by code |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-memory-sqlite) lists every field with its JSDoc. A value that cannot work fails when the plugin loads and opens nothing: an invalid cron rule or zone (`MEMORY_SQLITE_CONFIG`), `embedding` without an embedder (`MEMORY_SQLITE_EMBEDDER_MISSING`), or a file written by a newer schema (`MEMORY_SQLITE_SCHEMA_NEWER`).
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-memory-sqlite) lists every field with its JSDoc. A value that cannot work fails when the plugin loads and opens nothing: an invalid cron rule or zone (`MEMORY_SQLITE_CONFIG`), `embedding` without an embedder (`MEMORY_SQLITE_EMBEDDER_MISSING`), or a file written by a newer schema (`MEMORY_SQLITE_SCHEMA_NEWER`).
 
 The embedder and a replacement clock are constructor options, not configuration: a subclass passes `{ embedder, clock }` as the third constructor argument. `clock` takes a `MemoryClock` with one-shot timers. The shared [`Clock`](../../util/time/README.md) is also accepted.
 

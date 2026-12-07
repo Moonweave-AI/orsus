@@ -2,16 +2,16 @@
  * Provider-routed model-request retry policy on the agent loop's request
  * recovery extension point. Each scheduled retry is durable before its cancellable wait.
  *
- * @module @moonweaveai/cantilune-llm-retry
+ * @module @moonweaveai/orsus-llm-retry
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context, Events } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import type { Agent, RequestErrorAction } from '@moonweaveai/cantilune-agent'
-import type { LlmFailure, ResolvedRetryPolicy } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-session-projection'
+import type { Agent, RequestErrorAction } from '@moonweaveai/orsus-agent'
+import type { LlmFailure, ResolvedRetryPolicy } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-session-projection'
 import { RetryId } from './brand.ts'
 import type { LlmRetryEventData } from './types.ts'
 
@@ -113,7 +113,7 @@ const llmRetryStateSchema: zod.ZodType<LlmRetryState> = zod.record(zod.string(),
   retry: zod.number().int().nonnegative(),
   retryId: zod.string(),
 })) as unknown as zod.ZodType<LlmRetryState>
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Retry state for the current step by provider and policy. */
     llmRetry: LlmRetryState

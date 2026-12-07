@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import { CompactionId, compactCheckpointSource, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/cantilune-compaction'
-import { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/cantilune-session'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import { CompactionId, compactCheckpointSource, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/orsus-compaction'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/orsus-session'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

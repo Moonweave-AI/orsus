@@ -1,9 +1,9 @@
-use cantilune_message_store::credentials::{load_key, native_entry};
+use orsus_message_store::credentials::{load_key, native_entry};
 
 #[test]
 fn native_persistent_credential_roundtrip() {
-    if std::env::var("CANTILUNE_TEST_NATIVE_CREDENTIALS").as_deref() != Ok("1") {
-        eprintln!("native credential test requires CANTILUNE_TEST_NATIVE_CREDENTIALS=1 and an unlocked desktop credential store");
+    if std::env::var("ORSUS_TEST_NATIVE_CREDENTIALS").as_deref() != Ok("1") {
+        eprintln!("native credential test requires ORSUS_TEST_NATIVE_CREDENTIALS=1 and an unlocked desktop credential store");
         return;
     }
     let identity = format!("integration-test-{}", uuid::Uuid::new_v4());

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { MeasurementReport } from '@moonweaveai/cantilune-experimental-evolve'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { MeasurementReport } from '@moonweaveai/orsus-experimental-evolve'
 import { Config, resolveConfig } from '../src/config.ts'
 import { checkCadDimensions } from '../src/cad/checker.ts'
 import {

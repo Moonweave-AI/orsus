@@ -30,13 +30,13 @@ async function tempDir(): Promise<string> {
 describe('cordis.bench.yml overlay', () => {
   it('declares environment, environment-binding, environment-docker, and bench rows with the D1 default cap', async () => {
     const yaml = await readFile(new URL('../cordis.bench.yml', import.meta.url), 'utf8')
-    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment'")
-    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment/binding'")
-    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment-docker'")
-    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-bench'")
-    expect(yaml).toContain('DSH_BENCH_COST_CAP_USD ?? 80')
-    expect(yaml).toContain('DSH_BENCH_CAP_WINDOW_HOURS ?? 720')
-    expect(yaml).toContain('DSH_BENCH_REGRESSION_TOLERANCE ?? 0.03')
+    expect(yaml).toContain("name: '@moonweaveai/orsus-experimental-environment'")
+    expect(yaml).toContain("name: '@moonweaveai/orsus-experimental-environment/binding'")
+    expect(yaml).toContain("name: '@moonweaveai/orsus-experimental-environment-docker'")
+    expect(yaml).toContain("name: '@moonweaveai/orsus-experimental-bench'")
+    expect(yaml).toContain('ORSUS_BENCH_COST_CAP_USD ?? 80')
+    expect(yaml).toContain('ORSUS_BENCH_CAP_WINDOW_HOURS ?? 720')
+    expect(yaml).toContain('ORSUS_BENCH_REGRESSION_TOLERANCE ?? 0.03')
     expect(DEFAULT_D1_BENCHMARK_CAP_USD).toBe(80)
   })
 })
@@ -186,7 +186,7 @@ describe('runBenchCampaign', () => {
     expect(result.passed).toBe(true)
     expect(result.outcomes[0]?.baseline).toBeUndefined()
     expect(result.outcomes[0]?.gate).toBeUndefined()
-    expect(h.ctx.bench.baseline('two-task', 'cantilune-official/cantilune-v4-flash')).toBeUndefined()
+    expect(h.ctx.bench.baseline('two-task', 'orsus-official/orsus-v4-flash')).toBeUndefined()
   })
 
   it('refuses over-budget campaigns before launching any environment', async () => {

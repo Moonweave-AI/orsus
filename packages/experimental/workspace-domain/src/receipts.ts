@@ -1,12 +1,12 @@
 /**
  * Durable idempotency receipt ledger (`workspace_domain_receipts`, version 1) so retried tool calls carrying
  * the same `requestId` return the first committed outcome without duplicating entities.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/receipts
+ * @module @moonweaveai/orsus-experimental-workspace-domain/receipts
  */
 
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import type { ActResult } from './types.ts'
 
 /** Stored receipt record for one idempotent action invocation. */

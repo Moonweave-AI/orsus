@@ -3,15 +3,15 @@
  * for `ctx.evolve` and `ctx.verifiers`, counter-based instruction-count and peak-RSS evaluator specs,
  * Vega-Lite and SVG complexity plot generators for `ctx.render`, SAT/SMT/MIP solver helpers, bundled
  * Agent Skills, and role/duty templates.
- * @module @moonweaveai/cantilune-experimental-pack-algorithms
+ * @module @moonweaveai/orsus-experimental-pack-algorithms
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evolve'
-import type {} from '@moonweaveai/cantilune-experimental-render'
-import type {} from '@moonweaveai/cantilune-experimental-verify'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-evolve'
+import type {} from '@moonweaveai/orsus-experimental-render'
+import type {} from '@moonweaveai/orsus-experimental-verify'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-tools'
 import { buildComplexityPlotSpec, type ComplexityPlotRequest, type ComplexityPlotSpec } from './complexity-plot.ts'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import {
@@ -286,7 +286,7 @@ export function apply(ctx: Context, config: Config): void {
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-pack-algorithms', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/orsus-experimental-pack-algorithms', effect: 'read' })
       }
     }, 'pack-algorithms.tools')
   })

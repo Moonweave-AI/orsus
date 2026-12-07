@@ -1,11 +1,11 @@
 /** Current-surface projection and byte-bounded rendering. */
 
-import { isCompactCheckpointSource } from '@moonweaveai/cantilune-compaction'
-import type { SessionSurfaceSnapshot } from '@moonweaveai/cantilune-session-query'
-import { TextRetainer } from '@moonweaveai/cantilune-output-retention'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { OptionalSessionSeq, SessionId } from '@moonweaveai/cantilune-session'
+import { isCompactCheckpointSource } from '@moonweaveai/orsus-compaction'
+import type { SessionSurfaceSnapshot } from '@moonweaveai/orsus-session-query'
+import { TextRetainer } from '@moonweaveai/orsus-output-retention'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { OptionalSessionSeq, SessionId } from '@moonweaveai/orsus-session'
 import { stringifyTagSafeJson } from './serialization.ts'
 import type { ReferencedConversationItem } from './types.ts'
 

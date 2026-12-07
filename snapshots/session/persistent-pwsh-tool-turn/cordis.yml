@@ -1,87 +1,87 @@
 # Minimal live counterpart for the persistent-pwsh-tool-turn snapshot composition.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   config:
     models:
       - id: deepseek-v4-pro
 
 - id: sandbox-policy
-  name: '@moonweaveai/cantilune-sandbox-policy'
+  name: '@moonweaveai/orsus-sandbox-policy'
   config:
     mode: danger-full-access
     workspaceRoot: !!js process.cwd()
 
 - id: subprocess
-  name: '@moonweaveai/cantilune-subprocess-local'
+  name: '@moonweaveai/orsus-subprocess-local'
 
 - insert:
     - id: terminal
-      name: '@moonweaveai/cantilune-terminal'
+      name: '@moonweaveai/orsus-terminal'
 
 - insert:
     - id: terminal-pwsh
-      name: '@moonweaveai/cantilune-terminal-bash'
+      name: '@moonweaveai/orsus-terminal-bash'
       config:
         shellDialect: pwsh
         timeoutMs: 30000
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
+    provider: orsus-official
     model: deepseek-v4-pro
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''
+    compression: !!js 'process.env.ORSUS_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   disabled: true
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: You are a concise snapshot agent.
 
 - id: tool-jobs
-  name: '@moonweaveai/cantilune-tool-jobs'
+  name: '@moonweaveai/orsus-tool-jobs'
   disabled: true
 
 - id: goal
-  name: '@moonweaveai/cantilune-goal'
+  name: '@moonweaveai/orsus-goal'
   disabled: true
 
 - id: goal-round-driver
-  name: '@moonweaveai/cantilune-goal-round-driver'
+  name: '@moonweaveai/orsus-goal-round-driver'
   disabled: true
 
 - id: command-goal
-  name: '@moonweaveai/cantilune-command-goal'
+  name: '@moonweaveai/orsus-command-goal'
   disabled: true
 
 - id: tool-goal
-  name: '@moonweaveai/cantilune-tool-goal'
+  name: '@moonweaveai/orsus-tool-goal'
   disabled: true
 
 - id: skill
-  name: '@moonweaveai/cantilune-skill'
+  name: '@moonweaveai/orsus-skill'
   disabled: true
 
 - id: skill-filesystem
-  name: '@moonweaveai/cantilune-skill-filesystem'
+  name: '@moonweaveai/orsus-skill-filesystem'
   disabled: true
 
 - id: tool-skill
-  name: '@moonweaveai/cantilune-tool-skill'
+  name: '@moonweaveai/orsus-tool-skill'
   disabled: true
 
 - id: tool-bash
-  name: '@moonweaveai/cantilune-tool-bash'
+  name: '@moonweaveai/orsus-tool-bash'
   disabled: true
 
 - insert:
     - id: tool-pwsh-persistent
-      name: '@moonweaveai/cantilune-tool-pwsh-persistent'
+      name: '@moonweaveai/orsus-tool-pwsh-persistent'

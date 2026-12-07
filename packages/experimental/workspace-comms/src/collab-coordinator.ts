@@ -3,20 +3,20 @@
  * Plans single-agent fast paths, mutually exclusive multi-agent splits, and human-in-the-loop
  * elicitation gates, dispatches ready steps concurrently, tracks session settlements, and exposes
  * the `respondCollabStep` workspace action.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/collab-coordinator
+ * @module @moonweaveai/orsus-experimental-workspace-comms/collab-coordinator
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import type { InboxChange, InboxItemId, MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { InboxChange, InboxItemId, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ChannelId, SpaceChat,
   type ChatDelivery, type ChatFloorState, type ChatMessageId,
-} from '@moonweaveai/cantilune-experimental-space-chat'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-experimental-space-chat'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import {
   EntityId,
   type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest,
@@ -24,7 +24,7 @@ import {
   type CollabWaveMode, type CollabWavePlan, type CollabWaveSnapshot, type CollabWaveStep,
   type CollabWaveStepState, type ExecuteWorkNodeRequest, type ResumeHumanStepRequest,
   type WorkNodeStatus, type WorkspaceDomainService,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { extractAssistantText } from './chat-reply-bridge.ts'
 import { bumpPatch, nameOf, plain, refuse, spacesOf, type CommsContext } from './core.ts'
 import { planDynamicWorkSlices } from './dynamic-planner.ts'

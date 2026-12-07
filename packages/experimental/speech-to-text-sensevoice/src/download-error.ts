@@ -1,6 +1,6 @@
 /** Download failures retain their cause locally and expose only safe, structured diagnostics to clients. */
-import type { SpeechDownloadFailure } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
-import { TimeoutReason } from '@moonweaveai/cantilune-timeout'
+import type { SpeechDownloadFailure } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import { TimeoutReason } from '@moonweaveai/orsus-timeout'
 
 type FailureKind = Pick<SpeechDownloadFailure, 'reason' | 'code'>
 

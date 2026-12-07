@@ -1,8 +1,8 @@
 /** PDF page presentation; binary content and tab information come from the document owner. */
 import { useCallback, useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import type { PdfStore, PdfView } from './store.ts'
 import { renderPdfPage, type PdfDocument } from './document.ts'

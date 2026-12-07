@@ -13,9 +13,9 @@ import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { TIMED_WAIT_PARAMETER } from '@moonweaveai/cantilune-user-questions'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { TIMED_WAIT_PARAMETER } from '@moonweaveai/orsus-user-questions'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchFilesystemReplay, launchWebScaffold, recordedReplayInitialModel, recordFixture, seedSession, watchConsole,

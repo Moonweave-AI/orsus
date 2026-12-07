@@ -8,18 +8,18 @@
 
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import {
   BusError, Config as BusConfig, createAgentBusPlugin,
   type AgentBusService, type BusDirectory, type MemberRef, type ThreadId,
-} from '@moonweaveai/cantilune-experimental-agent-bus'
-import type { HumanInboxService, InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-agent-bus'
+import type { HumanInboxService, InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { stub } from './stub.ts'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { summarizeLatencies, tenths, type LatencySummary } from './stats.ts'
@@ -216,7 +216,7 @@ async function hops(host: BusHost): Promise<{ phase: BusPhaseReport; chainMs: La
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/cantilune-experimental-agent-bus': import.meta.resolve('@moonweaveai/cantilune-experimental-agent-bus'),
+  '@moonweaveai/orsus-experimental-agent-bus': import.meta.resolve('@moonweaveai/orsus-experimental-agent-bus'),
 })
 const host = await mountBus()
 try {

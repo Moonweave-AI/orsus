@@ -5,7 +5,7 @@
  * resolved differently from the code under test could exempt a file whose
  * suites actually run.
  *
- * @module @moonweaveai/cantilune-pwsh-local/resolve
+ * @module @moonweaveai/orsus-pwsh-local/resolve
  */
 
 import { lstatSync } from 'node:fs'

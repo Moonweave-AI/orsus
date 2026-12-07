@@ -2,16 +2,16 @@
  * The steps of an archive that hand over or pause what the agent owned in other packages. Each step calls the owning
  * service's public API when that service is mounted, and reports `unavailable` when it is not. Every step can be
  * repeated: records it already handled are no longer the agent's, so a resumed archive reports only new work.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/archive-cascade
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller/src/archive-cascade
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-automations'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-objectives'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-experimental-space-chat'
-import type {} from '@moonweaveai/cantilune-schedule'
+import type {} from '@moonweaveai/orsus-experimental-automations'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-objectives'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-experimental-space-chat'
+import type {} from '@moonweaveai/orsus-schedule'
 import type { RevokedItem } from './types.ts'
 
 /** Who receives the agent's objectives and acts for the archive. */

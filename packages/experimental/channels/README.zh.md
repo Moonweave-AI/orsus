@@ -3,7 +3,7 @@ description: "驻留智能体的外部聊天渠道：带签名的 Telegram、电
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-channels
+# @moonweaveai/orsus-experimental-channels
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当驻留智能体需要通过 Telegram、电子邮件、企业微信（微信）、QQ、Slack 或 Discord 接收工作区之外人员的消息并回复他们时，选择本包。它需要 `storageDomain`、`duties`、`approval` 与 `credentials` 服务，每个 webhook 路由另需 `webServer` 服务。请先挂载 `@moonweaveai/cantilune-experimental-duty` 与 `@moonweaveai/cantilune-host-webserver`。
+当驻留智能体需要通过 Telegram、电子邮件、企业微信（微信）、QQ、Slack 或 Discord 接收工作区之外人员的消息并回复他们时，选择本包。它需要 `storageDomain`、`duties`、`approval` 与 `credentials` 服务，每个 webhook 路由另需 `webServer` 服务。请先挂载 `@moonweaveai/orsus-experimental-duty` 与 `@moonweaveai/orsus-host-webserver`。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-channels'
+- name: '@moonweaveai/orsus-experimental-channels'
   config:
     adapters:
       telegram:
@@ -88,7 +88,7 @@ kind: "package-reference"
 电子邮件适配器通过类型化的 `MailTransport`（`fetchNew` 与 `send`）与邮件服务器通信，宿主经 `createChannelsPlugin({ clock, httpClient, mailTransport })` 提供它。本包不附带 IMAP 或 SMTP 客户端；传输会收到已解析的账户，其中包含该次调用从 `ctx.credentials` 读取的密码，且不得记录它。
 
 ```ts
-import type { MailTransport } from '@moonweaveai/cantilune-experimental-channels'
+import type { MailTransport } from '@moonweaveai/orsus-experimental-channels'
 
 declare const transport: MailTransport
 ```
@@ -96,9 +96,9 @@ declare const transport: MailTransport
 ### 从工具或控制器发送
 
 ```ts
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
-import type { ChannelThreadId } from '@moonweaveai/cantilune-experimental-channels'
+import type { ChannelThreadId } from '@moonweaveai/orsus-experimental-channels'
 
 declare const ctx: Context
 declare const agent: Agent, threadId: ChannelThreadId
@@ -142,7 +142,7 @@ const result = await ctx.channels.send({ threadId, text: 'Done: the report is at
 2. 在 `cordis.yml` 中启用适配器；宿主随后在 `/channels/wecom` 提供回调，`principals` 列出可以向应用发消息的企业微信用户 id。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-channels'
+- name: '@moonweaveai/orsus-experimental-channels'
   config:
     adapters:
       wecomWechat:

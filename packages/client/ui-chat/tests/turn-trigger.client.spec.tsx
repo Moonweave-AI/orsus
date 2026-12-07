@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { IconClockOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatNode } from '../src/client/contract/chat-nodes.ts'
 import { TurnTriggerNodeView } from '../src/client/chat/TurnTriggerNodeView.tsx'
 import { turnTriggerDetails } from '../src/client/chat/turn-trigger.ts'

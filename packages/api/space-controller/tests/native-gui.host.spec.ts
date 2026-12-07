@@ -1,40 +1,40 @@
-import ProjectGraph, { type ProjectGraphAccess } from '@moonweaveai/cantilune-project-graph'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
+import ProjectGraph, { type ProjectGraphAccess } from '@moonweaveai/orsus-project-graph'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
 /** GUI Remote admission uses real SQLite, project, and review services with inert Session actors. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { structuredPlan } from '@moonweaveai/cantilune-space/types'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { SubagentRunId, type SubagentActivationSpec, type SubagentResult } from '@moonweaveai/cantilune-subagent'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneTools, { createNativeWorkExecution, nativeTaskRevision } from '@moonweaveai/cantilune-cantilune-tools'
-import * as Space from '@moonweaveai/cantilune-cantilune-tools/space'
-import * as Content from '@moonweaveai/cantilune-cantilune-tools/content'
-import * as Work from '@moonweaveai/cantilune-cantilune-tools/work'
-import * as Agency from '@moonweaveai/cantilune-cantilune-tools/agency'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { SessionCreateRequest, SessionPromptRequest, SessionSelectModelRequest } from '@moonweaveai/cantilune-api-session-controller'
-import type { PeerId, Principal, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { structuredPlan } from '@moonweaveai/orsus-space/types'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { SubagentRunId, type SubagentActivationSpec, type SubagentResult } from '@moonweaveai/orsus-subagent'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createScope } from '@moonweaveai/orsus-scope'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusTools, { createNativeWorkExecution, nativeTaskRevision } from '@moonweaveai/orsus-workspace-tools'
+import * as Space from '@moonweaveai/orsus-workspace-tools/space'
+import * as Content from '@moonweaveai/orsus-workspace-tools/content'
+import * as Work from '@moonweaveai/orsus-workspace-tools/work'
+import * as Agency from '@moonweaveai/orsus-workspace-tools/agency'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId, type StreamChunk } from '@moonweaveai/orsus-llm'
+import type { SessionCreateRequest, SessionPromptRequest, SessionSelectModelRequest } from '@moonweaveai/orsus-api-session-controller'
+import type { PeerId, Principal, RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import SpaceController from '../src/index.ts'
 import { nativeReviewObservation } from '../src/native-review-observation.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** A remote space member cannot impersonate the authenticated product owner. */
     'native-gui-test-member': { readonly kind: 'native-gui-test-member'; readonly principalId: string }
@@ -54,7 +54,7 @@ afterEach(async () => {
 })
 
 async function fixture(submit = true, includeReadonlyInput = false) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-gui-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-gui-'))
   const ctx = new Context(); resources.push({ ctx, root })
   await ctx.plugin(Storage)
   await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
@@ -71,7 +71,7 @@ async function fixture(submit = true, includeReadonlyInput = false) {
   await ctx.plugin(LlmRuntime)
   ctx.llm.registerAdapter(['fixture'], new MetadataOnlyAdapter())
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneTools)
+  await ctx.plugin(OrsusTools)
   for (const provider of [Space, Content, Work, Agency]) await ctx.plugin(provider)
   await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
   ctx.provide('shell', { sandboxMode: 'workspace-write' })

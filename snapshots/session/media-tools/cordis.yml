@@ -3,9 +3,9 @@
 
 - insert:
     - id: media-replay
-      name: '@moonweaveai/cantilune-experimental-media/replay'
+      name: '@moonweaveai/orsus-experimental-media/replay'
     - id: media
-      name: '@moonweaveai/cantilune-experimental-media'
+      name: '@moonweaveai/orsus-experimental-media'
       config:
         provider: replay
         refuseNamedPersons:

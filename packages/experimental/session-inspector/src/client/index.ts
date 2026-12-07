@@ -1,8 +1,8 @@
 /** Browser plugin contributing the Session Inspector Log sidebar tab. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import { en, NS, zh } from './locales.ts'
 import { registerInspectorTab } from './views/index.ts'
 

@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,7 +22,7 @@ async function identity(path: string) {
 
 describe.each(['none', 'zstd'] as const)('V3 interrupted-turn publication (%s)', (compression) => {
   async function fixture(openStep = false) {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-v3-restart-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-v3-restart-'))
     roots.push(root)
     const id = SessionId('restart')
     const path = generationLogPath(root, undefined, id, 3, compression)

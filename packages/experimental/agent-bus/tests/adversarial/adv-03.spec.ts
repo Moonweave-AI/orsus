@@ -1,8 +1,8 @@
 /** ADV-03: caller identity and delegation links come from the Host. */
 
 import { describe, expect, it } from 'vitest'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
+import { TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { textResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, provisionRequest } from '../../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../../resident/tests/threads-fixtures.ts'

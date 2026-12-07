@@ -5,63 +5,63 @@
 /:
   en: 50e574eada34df78
   zh: 2cd08d40d11d0059
-/moonweaveai-cantilune-command-compact:
-  en: f22869869a13068c
-  zh: c453681ae0c30c32
-/moonweaveai-cantilune-command-compact/summary:
+/moonweaveai-orsus-command-compact:
+  en: 396a6f88fb19fa15
+  zh: f0190af976b6add3
+/moonweaveai-orsus-command-compact/summary:
   en: 5b2c62d3505485bb
   zh: a4d71e8106312e8e
-/moonweaveai-cantilune-command-compact/table-of-contents:
+/moonweaveai-orsus-command-compact/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-command-compact/use-this-package:
+/moonweaveai-orsus-command-compact/use-this-package:
   en: ee457d37a1769e9d
   zh: 60bf7402563034a4
-/moonweaveai-cantilune-command-compact/use-this-package/using-the-command:
+/moonweaveai-orsus-command-compact/use-this-package/using-the-command:
   en: f04f6a29f4170376
   zh: 16f838e848eadeb2
-/moonweaveai-cantilune-command-compact/use-this-package/what-you-see:
+/moonweaveai-orsus-command-compact/use-this-package/what-you-see:
   en: ee0cd9f39afcad64
   zh: ba8e5feb9f72cae7
-/moonweaveai-cantilune-command-compact/use-this-package/composing-the-command:
+/moonweaveai-orsus-command-compact/use-this-package/composing-the-command:
   en: 7f1922f277c46d93
   zh: 531edb1176829c6a
-/moonweaveai-cantilune-command-compact/use-this-package/what-happens-to-the-conversation:
+/moonweaveai-orsus-command-compact/use-this-package/what-happens-to-the-conversation:
   en: 97bb54fca90ac8b9
   zh: a7e59ba0678f7359
-/moonweaveai-cantilune-command-compact/understand-the-implementation:
+/moonweaveai-orsus-command-compact/understand-the-implementation:
   en: 55197024cba97312
   zh: ff3a096d2d46cd05
-/moonweaveai-cantilune-command-compact/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-command-compact/understand-the-implementation/design-philosophy:
   en: 1877e628fa664a42
   zh: 8e438bf9d0dccba9
-/moonweaveai-cantilune-command-compact/understand-the-implementation/lifecycle-and-correlation:
+/moonweaveai-orsus-command-compact/understand-the-implementation/lifecycle-and-correlation:
   en: 498a645054ff192f
   zh: f993a288e1408355
-/moonweaveai-cantilune-command-compact/understand-the-implementation/source-map:
+/moonweaveai-orsus-command-compact/understand-the-implementation/source-map:
   en: d68c7fb0aa68ce47
   zh: 069462827640bc18
-/moonweaveai-cantilune-command-compact/further-exploration:
+/moonweaveai-orsus-command-compact/further-exploration:
   en: 55d8dea719cd4d79
   zh: 2eca08303b5b4acf
-/moonweaveai-cantilune-command-compact/model-experience:
+/moonweaveai-orsus-command-compact/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-command-compact/model-experience/human-compact-control:
+/moonweaveai-orsus-command-compact/model-experience/human-compact-control:
   en: 0233c5bd155d0c78
   zh: a0c2d5cefd9c3503
-/moonweaveai-cantilune-command-compact/model-experience/human-compact-control/what-the-model-sees:
+/moonweaveai-orsus-command-compact/model-experience/human-compact-control/what-the-model-sees:
   en: bfe6aa41237c0194
   zh: f1b577b15b5988c3
-/moonweaveai-cantilune-command-compact/model-experience/human-compact-control/token-effect:
+/moonweaveai-orsus-command-compact/model-experience/human-compact-control/token-effect:
   en: f18e2c4147b62a08
   zh: 00409233f610a4fe
-/moonweaveai-cantilune-command-compact/model-experience/human-compact-control/kv-cache-effect:
+/moonweaveai-orsus-command-compact/model-experience/human-compact-control/kv-cache-effect:
   en: 41db62c6b45d9361
   zh: 2a1b13410fb2e96d
-/moonweaveai-cantilune-command-compact/known-limitations-and-deferred-work:
+/moonweaveai-orsus-command-compact/known-limitations-and-deferred-work:
   en: beeea87558d2f6ea
   zh: 9d6115543013aa61
-/moonweaveai-cantilune-command-compact/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-command-compact/known-limitations-and-deferred-work/dev-note:
   en: 8cdea65425c059ef
   zh: 2afb257d7a61aa16

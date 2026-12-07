@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   CredentialGrantId, ResidentCredentialGrantLedger, credentialGrantDomainSpec,
 } from '../src/credential-grants.ts'

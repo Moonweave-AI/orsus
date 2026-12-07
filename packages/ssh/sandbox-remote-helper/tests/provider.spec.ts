@@ -1,6 +1,6 @@
 /** Each confinement request resolves remotely before any subprocess receives its argv. */
 import { Context, Service } from '@moonweaveai/cordis'
-import { SandboxUnavailableError, type SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import { SandboxUnavailableError, type SandboxPolicy } from '@moonweaveai/orsus-sandbox'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteHelperSandboxProvider } from '../src/index.ts'

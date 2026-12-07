@@ -2,13 +2,13 @@
 # provider/tool and replace only the external model adapter.
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -18,12 +18,12 @@
     - id: subagent-result-diagnostic
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/subagent-result-diagnostic.ts'
     - id: tool-subagent-codex
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: snapshot-diagnostic
         toolName: subagent_codex
         maxDepth: provider-managed
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true

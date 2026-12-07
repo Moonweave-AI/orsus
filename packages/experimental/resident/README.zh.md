@@ -3,7 +3,7 @@ description: "面向组合持久 agent（智能体）身份的维护者，说明
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-resident
+# @moonweaveai/orsus-experimental-resident
 
 [English](README.md) | 中文
 
@@ -31,7 +31,7 @@ kind: "package-reference"
 
 章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`dsh-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。可选的 `heartbeat` 分区（`CharterHeartbeat`：间隔、抖动、时区、活跃与静默时段、检查清单和闲置预算份额）配置 `dsh-experimental-heartbeat` 的 tick；resident 只校验并存储它，运行时从不读取，变更需要审批。
 
-`capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/cantilune-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
+`capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/orsus-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
 
 章程的 `role` 是可选的。`resident:identity` 渲染首个对该常驻 agent 作答的 `registerRoleTitles` 来源所返回的角色名，否则渲染章程的 `role`：一个角色为 `Role: "<title>"`，零个或多个为 `Roles: [...]`。
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-resident'
+- name: '@moonweaveai/orsus-experimental-resident'
   config:
     maxResidents: 24
 ```
@@ -55,7 +55,7 @@ kind: "package-reference"
 | `requireBudgetAdmission` | `false` | 在没有已加载插件注册 `budget` 准入前置条件时拒绝常驻 agent。 |
 | `requireWorkforceAdmission` | `false` | 对 `workforce` 准入前置条件同样如此。 |
 
-两个数值字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。当必需的所有者缺席（尚未加载、加载失败、已卸载或正在重载）时，线程打开、已绑定 Session 的使用、归属于常驻 agent 的模型请求，以及在常驻 agent 发起的 Agent 下进行的凭证访问，都会以 `ResidentAdmissionDenied` 或凭证拒绝被挡下。这些检查随常驻插件本身一起停止，也无法覆盖既没有发起 Agent、也没有标记 Session 的凭证或模型调用。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
+两个数值字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。当必需的所有者缺席（尚未加载、加载失败、已卸载或正在重载）时，线程打开、已绑定 Session 的使用、归属于常驻 agent 的模型请求，以及在常驻 agent 发起的 Agent 下进行的凭证访问，都会以 `ResidentAdmissionDenied` 或凭证拒绝被挡下。这些检查随常驻插件本身一起停止，也无法覆盖既没有发起 Agent、也没有标记 Session 的凭证或模型调用。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-resident)是所有受支持字段的完整真源。
 
 省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。提取提示对单一主体事实请求可选的 `entity`（主体名称，也包含在 `entities` 中）和 `predicate`（稳定的属性名称，而非属性值）；不明确时省略两者，属性值变化时复用两者，以便整合解决冲突。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 片段信任从来源会话的 `seq 0` 折叠至 `job.to`（与 `taint` 规则一致，使较早被污染的轮次在计划触发或摘录截断后仍保持不可信，直到经人工验证的消息将其清除）。
 
@@ -63,13 +63,13 @@ kind: "package-reference"
 
 提供方可以通过 `residentToolPolicy.admit({ sessionId, residentId, plugin, tools, open })` 为单个会话准入特定工具，`tools` 中的每一项将一个定义与其声明的 `read` 或 `write` 效果配对。准入只匹配该常驻代理该会话中完全相同的已注册定义对象，并随其释放函数或策略停用而移除。它只免除插件权限和定义认证要求：准入冻结、读取隔离、缺少策略委托以及 `open()` 返回 false 仍然拒绝，委托的自治规则按声明的效果评估。`admitted(agent, definition)` 供该委托识别这类调用。`recheck(agent, definition)` 返回拒绝原因，供紧邻提交前使用；`permits(residentId, effect)` 报告常设限制；委托未提供限制时两者都按拒绝处理。
 
-当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`DSH_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `dsh-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。凭据提供方所改写文件的 `<file>.*` 同级文件同样被拒绝。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
+当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`ORSUS_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `orsus-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。凭据提供方所改写文件的 `<file>.*` 同级文件同样被拒绝。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
 
 该限制不覆盖这些路径之外的文件（例如 `~/.ssh`、浏览器配置目录或桌面应用数据）、配置在主目录之外的存储根目录、可通过套接字或网络访问的同一用户服务（容器守护进程、终端复用器、到本机的 SSH）、授予常驻代理且运行在 Host 进程环境中的 MCP 服务器，以及子进程清理规则无法识别名称的环境变量。网络访问不受限制，且不依赖自主级别分类器对联网命令的识别。
 
 ### 知识问答
 
-`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。问答线程、命令面板模式、按提问者授权的检索，以及保存为页面或创建任务，由 `@moonweaveai/cantilune-experimental-client-ui-knowledge` 提供。
+`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。问答线程、命令面板模式、按提问者授权的检索，以及保存为页面或创建任务，由 `@moonweaveai/orsus-experimental-client-ui-knowledge` 提供。
 
 本包不回答问题，不搜索 Session，不召回记忆，也不创建页面。
 
@@ -133,7 +133,7 @@ kind: "package-reference"
 
 注册表并不了解预设、技能、Space 或审批收件箱。拥有这些答案的提供方通过 `registerCharterResolver` 回答；`CharterResolver` 只实现它所拥有的检查（`hasPreset`、`hasSkill`、`hasScope`、`hasHuman`、`verifyApproval`）。只要任一实现了该检查的解析器确认，对象即存在；审批结论必须全部为 `accepted`。当调用所需的检查没有解析器实现，或某个解析器抛出异常时，调用以 `CharterVerificationFailed` 拒绝而不是猜测，并且不写入任何内容。
 
-`@moonweaveai/cantilune-experimental-resident/types` 为客户端包导出浏览器安全的类型（`ResidentId`、`Charter`、`DutySpec`、`AutonomyLevel`、`ActionClass`、`MemberRef`、`ResidentView`）。
+`@moonweaveai/orsus-experimental-resident/types` 为客户端包导出浏览器安全的类型（`ResidentId`、`Charter`、`DutySpec`、`AutonomyLevel`、`ActionClass`、`MemberRef`、`ResidentView`）。
 
 <a id="work-threads"></a>
 ### 工作线程
@@ -148,7 +148,7 @@ Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承
 
 卸载插件时，新的与排队中的打开请求会以 `ResidentThreadsClosed` 拒绝。插件等待已开始的线程操作完成后再释放存储领域。插件所属的线程 Agent 会停止。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。
 
-需要其他时间源的 Host 或测试加载 `createResidentPlugin({ clock })`，它基于 `@moonweaveai/cantilune-util-time` 的 `Clock` 构建同一个插件。
+需要其他时间源的 Host 或测试加载 `createResidentPlugin({ clock })`，它基于 `@moonweaveai/orsus-util-time` 的 `Clock` 构建同一个插件。
 
 -----
 

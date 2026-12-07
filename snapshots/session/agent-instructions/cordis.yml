@@ -1,27 +1,27 @@
-# Workspace-context snapshot patch: the harness exports DSH_HOME=<cwd>/.dsh and
-# DSH_AGENTS_HOME=<cwd>/.agents, so project-root and both user-global root
+# Workspace-context snapshot patch: the harness exports ORSUS_HOME=<cwd>/.dsh and
+# ORSUS_AGENTS_HOME=<cwd>/.agents, so project-root and both user-global root
 # discoveries stay inside the scenario's temporary cwd.
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
+    provider: orsus-official
     model: deepseek-v4-pro
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''
+    compression: !!js 'process.env.ORSUS_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
     projectRootMarkers:
       - .dsh-project
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-jobs-local",
-  "description": "Process-local implementation of the Cantilune background job registry seam",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-jobs-local",
+  "description": "Process-local implementation of the Orsus background job registry seam",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/jobs/jobs-local"
   },
   "type": "module",
@@ -29,10 +29,10 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -41,13 +41,13 @@
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

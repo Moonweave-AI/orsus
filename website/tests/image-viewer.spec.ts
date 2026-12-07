@@ -94,7 +94,7 @@ function render(complete = true) {
   const container = document.createElement('p')
   const image = document.createElement('img')
   image.src = 'https://docs.example/provider.png'
-  image.alt = 'Cantilune API settings'
+  image.alt = 'Orsus API settings'
   container.append(image)
   required(document.querySelector('main')).append(container)
   return { image, container, state: imageState(image, complete) }
@@ -106,12 +106,12 @@ function install(): ImageViewer {
 }
 
 function entry(): HTMLElement {
-  return getByRole(document.body, 'button', { name: 'View image fullscreen: Cantilune API settings' })
+  return getByRole(document.body, 'button', { name: 'View image fullscreen: Orsus API settings' })
 }
 
 function open(): HTMLDialogElement {
   entry().click()
-  return getByRole(document.body, 'dialog', { name: 'Cantilune API settings' }) as HTMLDialogElement
+  return getByRole(document.body, 'dialog', { name: 'Orsus API settings' }) as HTMLDialogElement
 }
 
 function enlarged(dialog: HTMLElement): HTMLImageElement {
@@ -166,8 +166,8 @@ describe('documentation image viewer', () => {
   })
 
   it.each([
-    { locale: 'en-US', title: 'Cantilune API settings', name: 'View image fullscreen: Cantilune API settings', trigger: 'image' },
-    { locale: 'zh-CN', title: 'Cantilune API 配置', name: '全屏查看图片：Cantilune API 配置', trigger: 'button' },
+    { locale: 'en-US', title: 'Orsus API settings', name: 'View image fullscreen: Orsus API settings', trigger: 'image' },
+    { locale: 'zh-CN', title: 'Orsus API 配置', name: '全屏查看图片：Orsus API 配置', trigger: 'button' },
   ])('opens the loaded image with accessible controls in $locale', async ({ locale, title, name, trigger }) => {
     const { image, state } = render()
     language = locale

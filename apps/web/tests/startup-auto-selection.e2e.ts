@@ -132,7 +132,7 @@ describe('web e2e: startup auto-selection', () => {
       expect(await page.locator('[data-composer-input]').first().isVisible()).toBe(true)
 
       releaseOpening()
-      await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Message Cantilune, / for commands, @ for files or sessions"]')
+      await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
         .waitFor({ timeout: 15_000 })
       acknowledgeReloadConnectionLoss(tripwire, warningsBefore)
 

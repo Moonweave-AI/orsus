@@ -1,10 +1,10 @@
 /**
  * ComfyUI HTTP API client: image upload, workflow submission, completion polling, output download, and cancellation.
  * Provider failures use {@link MediaError} with fixed diagnostics and protocol status codes.
- * @module @moonweaveai/cantilune-experimental-media-comfyui/client
+ * @module @moonweaveai/orsus-experimental-media-comfyui/client
  */
 
-import { MediaError, type ProviderImageOutput } from '@moonweaveai/cantilune-experimental-media'
+import { MediaError, type ProviderImageOutput } from '@moonweaveai/orsus-experimental-media'
 import { z } from 'zod'
 import type { ComfyRequest, ComfyResponse, ComfyTransport } from './transport.ts'
 import type { Workflow } from './template.ts'
@@ -87,7 +87,7 @@ export class ComfyClient {
    * @throws MediaError `MEDIA_PROVIDER_FAILED` when the server is unreachable or rejects the file.
    */
   async upload(file: ComfyUpload, signal: AbortSignal): Promise<string> {
-    const boundary = `cantilune-${this.options.newId()}`
+    const boundary = `orsus-${this.options.newId()}`
     const field = (name: string, value: string): Buffer => Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
     )

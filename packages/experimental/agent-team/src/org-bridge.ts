@@ -2,10 +2,10 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { OrgMemberIdentity } from './types.ts'
 
-/** Least-to-most plugin access level matching `@moonweaveai/cantilune-experimental-resident`. */
+/** Least-to-most plugin access level matching `@moonweaveai/orsus-experimental-resident`. */
 export type OrgPluginPermission = 'read' | 'ask' | 'write'
 
 /** Minimal duck-typed resident record read from `ctx.residents` when mounted. */

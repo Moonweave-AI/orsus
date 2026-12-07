@@ -3,17 +3,17 @@ import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-direc
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { assembleContextFor } from '@moonweaveai/cantilune-agent'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { Session, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { bindScopeParent, createScope, scopeOf, scopeTarget } from '@moonweaveai/cantilune-scope'
+import { assembleContextFor } from '@moonweaveai/orsus-agent'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { Session, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { bindScopeParent, createScope, scopeOf, scopeTarget } from '@moonweaveai/orsus-scope'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import * as SubagentSpawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import * as SubagentSpawn from '@moonweaveai/orsus-subagent-spawn-in-process'
 import * as tool from '../src/index.ts'
 import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
 import {
@@ -373,7 +373,7 @@ describe('SubagentModelSelectionConfig', () => {
       provider: 'missing',
       modelSelectionSettings: true,
       maxDepth: 'provider-managed',
-    })).rejects.toThrow('requires @moonweaveai/cantilune-tool-subagent/model-selection-settings')
+    })).rejects.toThrow('requires @moonweaveai/orsus-tool-subagent/model-selection-settings')
     await withoutSettings.fiber.dispose()
 
     const withoutAgent = await boot(false)

@@ -1,4 +1,4 @@
-You are an AI agent powered by Cantilune.
+You are an AI agent powered by Orsus.
 
 Echo where you run.
 

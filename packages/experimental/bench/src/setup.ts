@@ -1,6 +1,6 @@
 /**
  * Setup step shared by the task runners: runs the suite's setup script in the task environment.
- * @module @moonweaveai/cantilune-experimental-bench/setup
+ * @module @moonweaveai/orsus-experimental-bench/setup
  */
 
 import { BenchError } from './errors.ts'

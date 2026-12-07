@@ -3,13 +3,13 @@ description: "ctx.media 的托管媒体提供方：OpenAI、Google 与 Black For
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-media-cloud
+# @moonweaveai/orsus-experimental-media-cloud
 
 [English](README.md) | 中文
 
 ## 概述
 
-向 `ctx.media` 注册托管提供方：`openai`（`gpt-image-1` 图像与 `gpt-4o-mini-tts` 语音）、`google`（Imagen 与 Gemini 图像、Gemini 语音）和 `bfl`（FLUX 图像，经由 `api.bfl.ai` 或 fal）。每个提供方都是各自子路径下的插件。每次调用都从 `ctx.credentials` 读取 API 密钥，在配置的超时、重试和大小限制下运行，并以 `@moonweaveai/cantilune-experimental-media` 的类型化错误失败。包根只导出共享的传输辅助工具。
+向 `ctx.media` 注册托管提供方：`openai`（`gpt-image-1` 图像与 `gpt-4o-mini-tts` 语音）、`google`（Imagen 与 Gemini 图像、Gemini 语音）和 `bfl`（FLUX 图像，经由 `api.bfl.ai` 或 fal）。每个提供方都是各自子路径下的插件。每次调用都从 `ctx.credentials` 读取 API 密钥，在配置的超时、重试和大小限制下运行，并以 `@moonweaveai/orsus-experimental-media` 的类型化错误失败。包根只导出共享的传输辅助工具。
 
 ## 目录
 
@@ -27,13 +27,13 @@ kind: "package-reference"
 
 ### 何时选择
 
-当部署方向托管提供方付费生成图像或语音时，选择本包。挂载 `@moonweaveai/cantilune-experimental-media`，将 `provider` 设为某个适配器的 id，再挂载 `@moonweaveai/cantilune-credentials-local` 之类的凭据存储，并把提供方密钥存放在适配器读取的引用名下。适配器运行在 Host 上；环境永远拿不到密钥。
+当部署方向托管提供方付费生成图像或语音时，选择本包。挂载 `@moonweaveai/orsus-experimental-media`，将 `provider` 设为某个适配器的 id，再挂载 `@moonweaveai/orsus-credentials-local` 之类的凭据存储，并把提供方密钥存放在适配器读取的引用名下。适配器运行在 Host 上；环境永远拿不到密钥。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-media-cloud/openai'
-- name: '@moonweaveai/cantilune-experimental-media'
+- name: '@moonweaveai/orsus-experimental-media-cloud/openai'
+- name: '@moonweaveai/orsus-experimental-media'
   config:
     provider: openai
 ```
@@ -80,7 +80,7 @@ kind: "package-reference"
 
 ### 录制测试
 
-录制的交换代替提供方的 HTTP 响应。针对构建产物的 Loader 冒烟测试从测试专用的 `cordis.yml` 启动，并通过每个已发布的适配器运行 `image_generate`。付费适配器测试使用 `CANTILUNE_MEDIA_CLOUD_E2E=1` 和提供方密钥。Lead 按 D1 和 D9 管理这些付费运行。
+录制的交换代替提供方的 HTTP 响应。针对构建产物的 Loader 冒烟测试从测试专用的 `cordis.yml` 启动，并通过每个已发布的适配器运行 `image_generate`。付费适配器测试使用 `ORSUS_MEDIA_CLOUD_E2E=1` 和提供方密钥。Lead 按 D1 和 D9 管理这些付费运行。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

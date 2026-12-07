@@ -3,19 +3,19 @@
  * appearance, custom themes, reply language, quiet hours, and region as the
  * Settings pages read and write them.
  *
- * @module @moonweaveai/cantilune-api-settings-controller/src/member-preferences.ts
+ * @module @moonweaveai/orsus-api-settings-controller/src/member-preferences.ts
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { MemberPreferencesView, MemberProfilePatch, SavedTheme, ThemeSpec } from '@moonweaveai/cantilune-member-preferences/types'
-import { MemberPreferencesError } from '@moonweaveai/cantilune-member-preferences'
+import type { MemberPreferencesView, MemberProfilePatch, SavedTheme, ThemeSpec } from '@moonweaveai/orsus-member-preferences/types'
+import { MemberPreferencesError } from '@moonweaveai/orsus-member-preferences'
 import {
   activeAccountReader,
   extractActiveUserId,
   observeActiveAccountUserId,
   resolveVerifiedSpaceMemberId,
-} from '@moonweaveai/cantilune-member-preferences/member-identity'
-import { principalOf, Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-member-preferences/member-identity'
+import { principalOf, Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 
 /** Member key of the Host's local owner, whose devices share one preference record. */
 export const OWNER_MEMBER = 'owner'
@@ -163,7 +163,7 @@ export class MemberPreferencesController extends TypertRemoteService {
   private service(): NonNullable<Context['memberPreferences']> {
     const service = this.ctx.get('memberPreferences')
     if (service === undefined) {
-      throw new RemoteError('gateway/internal', 'member-preferences service is absent: mount @moonweaveai/cantilune-member-preferences in the profile composition', {})
+      throw new RemoteError('gateway/internal', 'member-preferences service is absent: mount @moonweaveai/orsus-member-preferences in the profile composition', {})
     }
     return service
   }

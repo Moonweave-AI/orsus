@@ -21,7 +21,7 @@ Agent 不能画图、渲染图表、查看自己的视觉输出、生成图像�
 ### 协议
 
 - **MCP 2026-07-28。** 客户端迁移到无状态核心，远程服务器使用 Client ID Metadata Documents。Tasks 扩展下的长时间调用成为 `ctx.jobs` 任务，Agent 之后用 `job_*` 工具收取结果。
-- **MCP Apps。** `mcp-apps-host` 把 MCP App 的 UI 资源渲染为沙箱化的会话节点（非同源、严格 CSP、禁止顶层跳转）。领域可视化（回测图、分子、CAD 视图、波形）来自该领域的 MCP 服务器，因此 Cantilune 不提供领域页面。来自 App 的调用经过正常工具管线，并使用该 Session 的审批。
+- **MCP Apps。** `mcp-apps-host` 把 MCP App 的 UI 资源渲染为沙箱化的会话节点（非同源、严格 CSP、禁止顶层跳转）。领域可视化（回测图、分子、CAD 视图、波形）来自该领域的 MCP 服务器，因此 Orsus 不提供领域页面。来自 App 的调用经过正常工具管线，并使用该 Session 的审批。
 - **Agent Skills。** 技能加载器遵循 Agent Skills 规范。技能脚本在所绑定的环境中运行。第三方技能带有发布者、版本和摘要，启用前需要审查。
 - **CloudEvents。** webhook、频道消息、连接器推送和信息源在进入职责准入前统一为 CloudEvents 1.0 信封，带来源、类型、主题、信任标签、去重键和跨来源聚类键。
 - **A2A v1.0** 推迟到领域包完成之后。排期时作为新的 `a2a` 包实现；第一阶段的包保持删除状态。

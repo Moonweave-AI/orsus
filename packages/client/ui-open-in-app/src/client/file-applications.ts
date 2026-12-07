@@ -1,7 +1,7 @@
 /** File association reads shared by mounted controls using the same reader and target. */
 import { useCallback, useSyncExternalStore } from 'react'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionWorkspacePathApplication } from '@moonweaveai/cantilune-api-session-controller/types'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionWorkspacePathApplication } from '@moonweaveai/orsus-api-session-controller/types'
 
 type Query = (target: string, signal: AbortSignal) => Promise<readonly SessionWorkspacePathApplication[] | null>
 interface Result {

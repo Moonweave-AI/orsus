@@ -1,6 +1,6 @@
 /** Deployment configuration for the managed local SenseVoice recognizer. */
 import z from '@moonweaveai/schemastery'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 
 /** Local runtime, inference, and retention settings. */
 export interface Config {

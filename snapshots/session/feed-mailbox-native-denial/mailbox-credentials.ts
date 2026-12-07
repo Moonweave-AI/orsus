@@ -1,7 +1,7 @@
 /** Scenario credential store: in-memory, holding one made-up Gmail app password so the native mailbox is protected. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { credentialKey } from '@moonweaveai/cantilune-credentials'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
 import { MemoryCredentials } from '../../../packages/credentials/credentials/tests/memory.ts'
 
 export const name = 'feed-mailbox-credentials'

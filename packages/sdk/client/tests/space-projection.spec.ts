@@ -2,8 +2,8 @@
 import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-api-space-controller/src/events.ts'
+import SessionStore, { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-api-space-controller/src/events.ts'
 import { finalResponse, validatedSessionEvent } from '../src/api.ts'
 
 it('preserves committed workspace context and page-use records in the SDK projection', async () => {

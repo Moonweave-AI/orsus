@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import type { MemberFilter } from './view-config.ts'
 
 /** Identifier of a resident agent; the same brand name as the resident package so values are interchangeable. */

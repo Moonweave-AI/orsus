@@ -1,6 +1,6 @@
 import type { PreparationField } from './form.ts'
 /** Typed dictionaries for the message configuration plugin. */
-import type { CaptureState, QQHealth } from '@moonweaveai/cantilune-experimental-messages/capture-types'
+import type { CaptureState, QQHealth } from '@moonweaveai/orsus-experimental-messages/capture-types'
 import type { SourceField } from './source-form.ts'
 import type { Field } from './form.ts'
 import type { QQField } from './qq-form.ts'
@@ -13,7 +13,7 @@ type DataKey = 'dataImport' | 'dataImportDescription' | 'dataResult.imported' | 
 export type Key = `qqPreparation.${PreparationField}` | 'localQQDownloads' | 'localQQSubmitted' | 'localQQPending' | 'localQQCallbackWithPath' | 'localQQCallbackWithoutPath' | 'localQQRejected' | 'localQQExpired' | 'localQQPrepare' | 'localQQPrepareFailed' | 'sourceReauthorize' | 'sourceAuthorizationFailed' | 'localQQLogin' | 'credentialHint' | 'bundledNativeHint' | 'credentialAuthorize' | 'credentialBusy' | 'credentialFailed' | 'localQQ' | 'localQQHint' | DataKey | `qq.${QQField}` | `qqState.${QQHealth['state']}` | `qqAuth.${NonNullable<QQHealth['authorization']>}` | 'qqAction.prepare' | 'qqAction.start' | 'qqAction.stop' | 'qqTitle' | 'qqHint' | 'qqAdd' | 'qqEnabled' | 'qqOnline' | 'qqOffline' | 'qqQr' | 'qqAuthLink' | 'qqToken' | 'qqTokenHint' | 'qqTokenStored' | 'qqTokenWriteOnly' | 'qqAuthorize' | 'qqBusy' | 'qqFailed' | Field | `state.${CaptureState}` | 'statusUnavailable' | 'runtimeDisabled' | 'lastSuccess' | 'observations' | 'sourceReadFailed' | 'sourceAccessDenied' | 'syncHistory' | 'cancelSync' | 'syncFailed' | `source.${SourceField}` | 'sources' | 'sourceHint' | 'sourceTitle' | 'sourceEnabled' | 'sourceInvalid' | 'removeSource' | 'addSource' | 'description' | 'unavailable' | 'readOnly' | 'saveFailed' | 'save' | 'saving' | 'overridden' | 'reset' | 'invalid' | 'scopeHint' | 'captureUnavailable'
 /** English page dictionary. */
 export const en: Record<Key, string> = {
-  sourceAccessDenied: 'macOS denied access to the WeChat data directory. Add the running Cantilune app in System Settings → Privacy & Security → Full Disk Access, then retry.',
+  sourceAccessDenied: 'macOS denied access to the WeChat data directory. Add the running Orsus app in System Settings → Privacy & Security → Full Disk Access, then retry.',
   'source.mediaMaxBytes': 'Attachment cache byte limit (leave both media limits empty to disable)',
   'source.mediaMaxPixels': 'Decoded image pixel limit',
   'source.mediaFileRoots': 'WeChat download directories (JSON array of absolute paths)',
@@ -40,7 +40,7 @@ export const en: Record<Key, string> = {
   'qq.operation_timeout_ms': 'Provider operation deadline (ms)',
   supervisorCheckMs: 'Native health check interval (ms)', supervisorRetryMs: 'Native reconnect delay (ms)',
   cancelSync: 'Cancel historical synchronization',
-  dataImport: 'Import text JSONL archive', dataImportDescription: 'Pause capture first. Import updates matching message identities. Only Cantilune version 1 text exports are supported; media and original-source completeness are not restored.', 'dataResult.imported': 'Text archive imported.',
+  dataImport: 'Import text JSONL archive', dataImportDescription: 'Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.', 'dataResult.imported': 'Text archive imported.',
   dataTitle: 'Collected account data', dataAccount: 'Account data', dataExport: 'Export captured messages', dataDelete: 'Delete captured local data', dataPauseFirst: 'Disable and save automatic capture, then stop the provider before deletion.', dataBusy: 'Data operation in progress…',
   'dataResult.exported': 'Complete archive download started.', 'dataResult.deleted': 'Authorized local records deleted. Future capture skips the deleted records.', 'dataResult.failed': 'Data operation failed. Check runtime availability and pause every source before deletion.',
   dataDeleteDescription: 'This deletes collected records and their local attachments in the current scope, revokes its consumer receipts, and retains message identifiers to prevent re-import. Original WeChat and QQ records remain in their clients. Existing downloaded archives are separate copies.', dataAcknowledge: 'I understand this local deletion cannot be undone.', dataCancel: 'Cancel', dataConfirmDelete: 'Delete local records',
@@ -49,9 +49,9 @@ export const en: Record<Key, string> = {
   'qq.history_pages': 'Historical pages per conversation per round',
   'qq.history_rows': 'Rows per historical page',
   'qqTitle': 'Managed QQ provider',
-  'qqHint': 'Cantilune downloads and owns the pinned provider. Authorize the upstream signature service and scan the provider login QR. Desktop QQ login alone does not authorize this provider. Message capture acceptance is separate from login.',
+  'qqHint': 'Orsus downloads and owns the pinned provider. Authorize the upstream signature service and scan the provider login QR. Desktop QQ login alone does not authorize this provider. Message capture acceptance is separate from login.',
   'qqAdd': 'Configure QQ provider',
-  'qqEnabled': 'Start provider with Cantilune',
+  'qqEnabled': 'Start provider with Orsus',
   'qqOnline': 'Expected QQ account is online.',
   'qqOffline': 'QQ is not online.',
   'qqQr': 'Scan in mobile QQ to authorize the managed provider',
@@ -92,7 +92,7 @@ export const en: Record<Key, string> = {
 }
 /** Simplified Chinese page dictionary. */
 export const zh: Record<Key, string> = {
-  sourceAccessDenied: 'macOS 拒绝访问微信数据目录。请在系统设置 → 隐私与安全性 → 完全磁盘访问权限中加入正在运行的 Cantilune 应用，再重试。',
+  sourceAccessDenied: 'macOS 拒绝访问微信数据目录。请在系统设置 → 隐私与安全性 → 完全磁盘访问权限中加入正在运行的 Orsus 应用，再重试。',
   'source.mediaMaxBytes': '附件缓存字节上限（两项媒体上限均留空时关闭）',
   'source.mediaMaxPixels': '解码图片像素上限',
   'source.mediaFileRoots': '微信下载目录（绝对路径的 JSON 数组）',
@@ -119,7 +119,7 @@ export const zh: Record<Key, string> = {
   'qq.operation_timeout_ms': 'Provider \u64cd\u4f5c\u603b\u8d85\u65f6\uff08\u6beb\u79d2\uff09',
   supervisorCheckMs: '\u539f\u751f\u8fde\u63a5\u68c0\u67e5\u95f4\u9694\uff08\u6beb\u79d2\uff09', supervisorRetryMs: '\u539f\u751f\u8fde\u63a5\u91cd\u8bd5\u95f4\u9694\uff08\u6beb\u79d2\uff09',
   cancelSync: '\u53d6\u6d88\u5386\u53f2\u540c\u6b65',
-  dataImport: '导入文本 JSONL 归档', dataImportDescription: '请先暂停采集。导入会更新相同标识的消息；仅支持 Cantilune 第 1 版文本导出，不恢复媒体或原始来源的完整覆盖。', 'dataResult.imported': '文本归档已导入。',
+  dataImport: '导入文本 JSONL 归档', dataImportDescription: '请先暂停采集。导入会更新相同标识的消息；仅支持 Orsus 第 1 版文本导出，不恢复媒体或原始来源的完整覆盖。', 'dataResult.imported': '文本归档已导入。',
   dataTitle: '已采集账号数据', dataAccount: '账号数据', dataExport: '导出已采集消息', dataDelete: '删除本地已采集数据', dataPauseFirst: '删除前请关闭自动采集并保存，再停止 provider', dataBusy: '正在处理数据操作…',
   'dataResult.exported': '完整归档已开始下载', 'dataResult.deleted': '已删除授权范围内的本地记录，后续采集会跳过这些记录', 'dataResult.failed': '数据操作失败，请检查运行时，删除前需暂停该账号的全部来源',
   dataDeleteDescription: '删除当前账号和会话授权范围内的采集记录与本地附件，撤销消费回执，并保留消息标识以防再次导入。微信、QQ 客户端中的原始记录仍由其客户端保存，已下载的归档属于独立副本。', dataAcknowledge: '我理解此本地删除无法撤销', dataCancel: '取消', dataConfirmDelete: '删除本地记录',
@@ -128,9 +128,9 @@ export const zh: Record<Key, string> = {
   'qq.history_pages': '每会话每轮历史页数',
   'qq.history_rows': '每页历史记录数',
   'qqTitle': '内置 QQ provider',
-  'qqHint': 'Cantilune 自动下载并管理固定版本 provider。需授权上游签名服务，再用手机 QQ 扫描 provider 登录码。桌面 QQ 已登录不会自动授权此 provider；登录成功与消息采集验收分别显示。',
+  'qqHint': 'Orsus 自动下载并管理固定版本 provider。需授权上游签名服务，再用手机 QQ 扫描 provider 登录码。桌面 QQ 已登录不会自动授权此 provider；登录成功与消息采集验收分别显示。',
   'qqAdd': '配置 QQ provider',
-  'qqEnabled': '随 Cantilune 启动 provider',
+  'qqEnabled': '随 Orsus 启动 provider',
   'qqOnline': '预期 QQ 账号已上线',
   'qqOffline': 'QQ 尚未上线',
   'qqQr': '请用手机 QQ 扫码授权内置 provider',

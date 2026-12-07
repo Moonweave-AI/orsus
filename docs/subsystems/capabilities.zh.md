@@ -2,7 +2,7 @@
 
 [English](capabilities.md) | 中文
 
-能力目录（`ctx.capabilities`，由 [`@moonweaveai/cantilune-experimental-capability-catalog`](../../packages/experimental/capability-catalog/README.zh.md) 提供）索引智能体可以安装或启用的内容。包 README 记录配置与限制；本页记录条目字段、来源约定、报告与失败代码。
+能力目录（`ctx.capabilities`，由 [`@moonweaveai/orsus-experimental-capability-catalog`](../../packages/experimental/capability-catalog/README.zh.md) 提供）索引智能体可以安装或启用的内容。包 README 记录配置与限制；本页记录条目字段、来源约定、报告与失败代码。
 
 ## 条目
 

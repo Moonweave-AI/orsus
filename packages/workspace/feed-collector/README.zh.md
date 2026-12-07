@@ -2,7 +2,7 @@
 description: "读取公开信息流和已连接账号的信息流，搜索保留的快照或支持的平台，并打开条目正文。"
 kind: "package-reference"
 ---
-# @moonweaveai/cantilune-feed-collector
+# @moonweaveai/orsus-feed-collector
 
 [English](README.md) | 中文
 
@@ -79,9 +79,9 @@ LinkedIn Jobs F4 列出 LinkedIn News 美国 2026 年 Jobs on the Rise 报告中
 
 Himalayas Jobs F1 必须输入公开的 `https://himalayas.app/companies/<company>/jobs/<job>` URL，读取该职位的原生相关职位推荐。打开结果可读取其原生职位描述。
 
-在桌面版连接活动行账号后，F2 接受已关注主办方的数字 ID 或主页地址。Cantilune 核实当前关注状态，并从该主办方的前四页读取最多 30 条公开活动。
+在桌面版连接活动行账号后，F2 接受已关注主办方的数字 ID 或主页地址。Orsus 核实当前关注状态，并从该主办方的前四页读取最多 30 条公开活动。
 
-在桌面版连接巴哈姆特账号，可读取近期订阅通知所指向的新闻、小屋创作、哈啦板主题、动态墙贴文或公会贴文。每次读取都使用当前登录的账号。在 F2 输入巴哈姆特创作者账号 ID，可在 Cantilune 订阅其公开作品。
+在桌面版连接巴哈姆特账号，可读取近期订阅通知所指向的新闻、小屋创作、哈啦板主题、动态墙贴文或公会贴文。每次读取都使用当前登录的账号。在 F2 输入巴哈姆特创作者账号 ID，可在 Orsus 订阅其公开作品。
 
 Brunchstory、巴哈姆特和 Mixcloud 的推荐流按平台展示顺序读取公开的推荐文章、精選閣樓创作和精选音频。订阅 Mixcloud 时，输入创作者用户名可读取其发布的音频。订阅 Apple Podcasts 时，输入节目 URL 中 `id` 后的数字可读取节目单集。
 
@@ -99,11 +99,11 @@ Fanbox F6 仅能解析已保存在浏览器历史存储中的至多二十位创�
 
 Micro.blog F4 读取原生 Bookshelves 中纽约时报纸质与电子书综合虚构类畅销榜。条目是排名书籍，版本日期表示榜单期次。打开同一 ISBN 可返回可用的图书简介摘要。
 
-在 Desktop 信息流面板登录 Gumroad，即可读取买家资料库中的订阅更新。Cantilune 在读取预算内核对资料库的每一页，然后采集有内容访问权限的购买项更新。保留条目包含订阅商品、更新标题和投递日期。无法核对完整资料库时，本次刷新会显示失败。
+在 Desktop 信息流面板登录 Gumroad，即可读取买家资料库中的订阅更新。Orsus 在读取预算内核对资料库的每一页，然后采集有内容访问权限的购买项更新。保留条目包含订阅商品、更新标题和投递日期。无法核对完整资料库时，本次刷新会显示失败。
 
-Pocket Casts 支持搜索公开节目目录。打开已保留的节目条目可读取节目简介。输入节目的 `https://pocketcasts.com/podcast/…` 地址，可通过同一个公开只读服务采集最多 20 条近期单集。可在 Cantilune 中订阅所选节目并持续采集。
+Pocket Casts 支持搜索公开节目目录。打开已保留的节目条目可读取节目简介。输入节目的 `https://pocketcasts.com/podcast/…` 地址，可通过同一个公开只读服务采集最多 20 条近期单集。可在 Orsus 中订阅所选节目并持续采集。
 
-输入 Steam 商店的游戏地址可采集该游戏的公开公告。结果包括 Steam RSS 提供的链接与摘要。可在 Cantilune 中订阅所选游戏并持续采集公告。
+输入 Steam 商店的游戏地址可采集该游戏的公开公告。结果包括 Steam RSS 提供的链接与摘要。可在 Orsus 中订阅所选游戏并持续采集公告。
 
 SteamDB F4 从 SteamDB 的官方 Steam 社群订阅源读取最新一期每周全球畅销榜公告。它保留前十条的发布顺序、榜期和对应的 SteamDB 应用链接。该榜单不含免费游玩的游戏。打开已保留的条目可查看排名摘要。
 
@@ -111,9 +111,9 @@ SteamDB F4 从 SteamDB 的官方 Steam 社群订阅源读取最新一期每周�
 
 在 Desktop 登录 Steam 后，可在 F2 输入 `friends` 或 `followed` 采集该账号的好友或关注游戏。在 F6 输入 `wishlist` 或 `recent` 可采集该账号自己的愿望单或近期游玩游戏。手动读取和订阅均使用同一账号。
 
-输入 `https://tann.itch.io/slice-dice` 等 itch.io 项目地址，可在 Cantilune 中订阅该项目的公开开发日志。打开已保留的条目即可阅读开发者发布的正文。
+输入 `https://tann.itch.io/slice-dice` 等 itch.io 项目地址，可在 Orsus 中订阅该项目的公开开发日志。打开已保留的条目即可阅读开发者发布的正文。
 
-输入 Ameba 博客 ID 或 Brunchstory 作者主页地址，可在 Cantilune 中订阅该博客的公开 RSS。在桌面版登录并留空选择项，可以读取 Ameba 的关注流，或 Brunchstory 账号所关注的最多 30 位作者的公开文章。Ameba 读取最多两页近期文章的标题和链接。Brunchstory 保留 RSS 提供的文章摘要，杂志和图书动态属于独立的信息流。
+输入 Ameba 博客 ID 或 Brunchstory 作者主页地址，可在 Orsus 中订阅该博客的公开 RSS。在桌面版登录并留空选择项，可以读取 Ameba 的关注流，或 Brunchstory 账号所关注的最多 30 位作者的公开文章。Ameba 读取最多两页近期文章的标题和链接。Brunchstory 保留 RSS 提供的文章摘要，杂志和图书动态属于独立的信息流。
 
 在 Steam 的「话题或社区」流中输入游戏的数字应用 ID，或该游戏的 Steam 社区综合讨论区地址，即可采集公开主题。打开已采集的主题可阅读主帖。打开已保留的 Steam 商店游戏条目可阅读完整商店介绍。
 
@@ -149,7 +149,7 @@ Epic Games Store F2 必须输入 `gmail` 并单独通过浏览器登录 Gmail。
 
 Hugging Face 中文社区榜单按 Hugging Face 的热门顺序采集标记为 `chinese` 的公开模型。Maven Central 榜单采集 Sonatype 首页过去 90 天的热门包。在 Maven Central 更新中输入 `groupId:artifactId`，即可读取公开仓库中至多 20 个带日期的发行版本。
 
-在桌面端信息流面板登录微信读书，即可采集首页「猜你喜欢」展示的书籍。Product Hunt 榜单按平台发布的顺序采集太平洋时区当天的「每日精选」。Desktop F2 必须输入一个已关注创作者的网址，如 `https://www.producthunt.com/@maker`，或发布标签网址，如 `https://www.producthunt.com/topics/robotics`。Cantilune 在可见的原生关注名单中核验该选择，只读取所选对象展示的发布；名单之外的选择会报错。在发行方授权可用时，独立的发行方连接会逐页读取关注的创作者和标签，并返回近期发布。Instructables 在 Desktop 登录后读取当前账号所关注作者及分类的最新已发布项目。已采集的公开项目可读取发行方提供的分步说明文字。
+在桌面端信息流面板登录微信读书，即可采集首页「猜你喜欢」展示的书籍。Product Hunt 榜单按平台发布的顺序采集太平洋时区当天的「每日精选」。Desktop F2 必须输入一个已关注创作者的网址，如 `https://www.producthunt.com/@maker`，或发布标签网址，如 `https://www.producthunt.com/topics/robotics`。Orsus 在可见的原生关注名单中核验该选择，只读取所选对象展示的发布；名单之外的选择会报错。在发行方授权可用时，独立的发行方连接会逐页读取关注的创作者和标签，并返回近期发布。Instructables 在 Desktop 登录后读取当前账号所关注作者及分类的最新已发布项目。已采集的公开项目可读取发行方提供的分步说明文字。
 
 Booking.com F4 接受 `2025` 或 `2026`，读取官方最热情好客城市榜。Airbnb F4 接受 `2026/uk-rural` 或 `2026/uk-city-fringe`，读取英国夏季搜索增长榜。Skyscanner F4 接受 `2026/emea/searches`、`2026/emea/growth` 及 `apac`、`amer` 的同类选项，读取发布方的 Horizons 报告。Skyscanner F5 读取官方 Partners News and Case Studies RSS，并支持在该新闻中心搜索与读取文章正文。Expedia F4 接受 `2026-q1/ski` 或 `2026-q1/beach`，读取 Traveler Insights 的搜索增长榜。选择 `2026-q3/apac`、`2026-q3/emea`、`2026-q3/latam` 或 `2026-q3/noram`，读取 Q3 Travel Trends 报告中对应地区旅客搜索量最高的十个目的地。打开默认的 Expedia 2026 年度海岛榜时，若站方要求验证，请在桌面端浏览器完成验证后重试。Google Maps 商家 F4 接受 `2026/chicago/directions` 或 `2026/atlanta/budget` 等选项，读取 Fan-Favorite Dining List 中所选城市的第一名。支持亚特兰大、芝加哥、纽约、旧金山、西雅图、伦敦、墨尔本、蒙特利尔、圣地亚哥及东京；城市名使用英文小写，空格替换成连字符，不加重音符号。AP F4 按 AP News 首页 Most Read 栏目显示的顺序读取标题链接。
 
@@ -191,7 +191,7 @@ Investing.com F6 读取所有观察列表和持仓组合中保存的标的。选
 
 在桌面端的 Tripadvisor F3 中输入目的地论坛的 `https://www.tripadvisor.com/ShowForum-…html` 链接，可读取或订阅该论坛首页的公开主题。原生搜索查询 Tripadvisor 论坛。打开留存主题可阅读原帖和最多两页的回复。
 
-在 Yahoo Finance 的 F2 或 F5 输入 `AAPL`、`0700.HK` 或 `VOD.L` 等代码，可采集 Latest News 栏目中标有该代码的文章。`2330.TW` 等 Yahoo 台湾股票代码使用官方个股新闻 RSS。F5 也接受 Yahoo Finance 作者页面网址。Yelp 全美年度餐厅榜接受 `2025` 或 `2026`，读取发布方的前十名。追加 `/2` 至 `/10` 可读取其余排名，每组十名。在 Yelp F3 中输入 `la` 等 Talk 城市代号，或 `https://www.yelp.com/talk/la/category/Food` 等分类网址，可读取最多两页公开讨论。Talk 原生搜索使用 Yelp 为访客选择的地区。打开留存的讨论可读取首帖。在桌面端 Yelp F5 中输入商家别名或其 `https://www.yelp.com/biz/…` 链接，可从 Updates From This Business 栏目采集最多 30 篇商家帖文。在同一选择值前加上 `reviews:` 可采集 Recommended Reviews 的首页评论。Yelp 展示评论全文时，Cantilune 会留存全文。显示 Read more 控件时则留存摘要。
+在 Yahoo Finance 的 F2 或 F5 输入 `AAPL`、`0700.HK` 或 `VOD.L` 等代码，可采集 Latest News 栏目中标有该代码的文章。`2330.TW` 等 Yahoo 台湾股票代码使用官方个股新闻 RSS。F5 也接受 Yahoo Finance 作者页面网址。Yelp 全美年度餐厅榜接受 `2025` 或 `2026`，读取发布方的前十名。追加 `/2` 至 `/10` 可读取其余排名，每组十名。在 Yelp F3 中输入 `la` 等 Talk 城市代号，或 `https://www.yelp.com/talk/la/category/Food` 等分类网址，可读取最多两页公开讨论。Talk 原生搜索使用 Yelp 为访客选择的地区。打开留存的讨论可读取首帖。在桌面端 Yelp F5 中输入商家别名或其 `https://www.yelp.com/biz/…` 链接，可从 Updates From This Business 栏目采集最多 30 篇商家帖文。在同一选择值前加上 `reviews:` 可采集 Recommended Reviews 的首页评论。Yelp 展示评论全文时，Orsus 会留存全文。显示 Read more 控件时则留存摘要。
 
 Yelp F1 必须输入 Discover 城市 slug 或准确的 `https://www.yelp.com/collections/city/<city>` URL。它读取公开精选集合，打开集合后跨原生分页读取其中的商家。
 
@@ -283,7 +283,7 @@ F3 可输入 Bangumi 小组网址或标识、AniList 动画或漫画页面网址
 
 央视新闻 F4 按央视新闻频道页面顺序采集 CCTV-13 的「热门栏目」，并可打开所选栏目的公开简介。Engadget F4 采集该媒体 Best of 2026 年度奖项的各类别获奖产品，并可打开相应的公开获奖理由。桌面端 Bloomberg F4 采集每日彭博亿万富豪指数的前 30 名，并可打开对应人物的公开财富资料。若 Bloomberg 要求浏览器验证，请在平台验证窗口完成。
 
-在 macOS 上可通过信息流授权读取本机 Apple News 的 Saved Stories。若 macOS 拒绝访问，请授予 Cantilune 完全磁盘访问权限后重试。授权绑定当前系统用户和固定的 News 存储并持久保存；断开连接会隐藏已保留条目。F6 读取近期保存的文章 ID 和原生保存时间，再获取匹配的公开分享标题及可用摘要。保存时间不是文章发布时间。此操作不登录 Apple 账号，不读取浏览历史、云端内容集合或文章全文；其他系统显示不支持。
+在 macOS 上可通过信息流授权读取本机 Apple News 的 Saved Stories。若 macOS 拒绝访问，请授予 Orsus 完全磁盘访问权限后重试。授权绑定当前系统用户和固定的 News 存储并持久保存；断开连接会隐藏已保留条目。F6 读取近期保存的文章 ID 和原生保存时间，再获取匹配的公开分享标题及可用摘要。保存时间不是文章发布时间。此操作不登录 Apple 账号，不读取浏览历史、云端内容集合或文章全文；其他系统显示不支持。
 
 Apple News F5 必须输入原生频道 `T…` ID 或准确的 `https://apple.news/T…` 分享 URL，并在“收藏文章”之外单独授权本机频道缓存读取。它读取当前操作系统用户缓存中的频道文章 ID，以及匹配的公开分享标题和可用简介。News 应用本身须填充并刷新缓存。这一仅限 macOS 的读取不提供实时 Apple 云端账号身份、完整文章或 Today、Following、Trending 集合。
 
@@ -357,11 +357,11 @@ SSRN F4 必须输入 `blog.ssrn.com` 上准确的带日期季度期次 URL。它
 
 小红书 F6 读取当前登录账号的首屏收藏笔记和浏览记录。如果小红书尚未为该账号开放网页「浏览记录」标签，信息流会读取收藏笔记。
 
-主机所有者可以在信息流面板为支持的来源、流和资源启用自动收集。存储域保存订阅、最近一次成功快照及最近尝试状态。启用的订阅会在 Cantilune 启动后恢复。每轮按顺序读取订阅，再等待 `refreshIntervalMs`；停止订阅会取消该项读取。尝试失败会保留原快照，同时单独显示失败状态。在 Desktop 上，自动采集还要求桌面外壳公布该流支持后台读取。私有浏览器快照只在已验证的账号范围匹配时可见。断开连接或切换账号可能隐藏已保存的快照。移除订阅可删除其已保存的副本。
+主机所有者可以在信息流面板为支持的来源、流和资源启用自动收集。存储域保存订阅、最近一次成功快照及最近尝试状态。启用的订阅会在 Orsus 启动后恢复。每轮按顺序读取订阅，再等待 `refreshIntervalMs`；停止订阅会取消该项读取。尝试失败会保留原快照，同时单独显示失败状态。在 Desktop 上，自动采集还要求桌面外壳公布该流支持后台读取。私有浏览器快照只在已验证的账号范围匹配时可见。断开连接或切换账号可能隐藏已保存的快照。移除订阅可删除其已保存的副本。
 
 主机所有者通过提供方的授权页面连接发行方账号。授权代理保存并刷新平台访问令牌，主机通过已配置的凭据提供方保存代理会话。访问过期时，重新连接并完成授权。如果提供方还要求指定资源，请在读取前选定。
 
-在 Cantilune 中配置 F2 订阅时，可以选择 Slack 或 Teams 频道、已连接邮箱的发件人、已共享的 Notion 数据源，或已授权的 Google Drive 文件或文件夹。自动采集使用已连接的账号刷新选定范围。Drive 返回有限数量的近期活动快照。
+在 Orsus 中配置 F2 订阅时，可以选择 Slack 或 Teams 频道、已连接邮箱的发件人、已共享的 Notion 数据源，或已授权的 Google Drive 文件或文件夹。自动采集使用已连接的账号刷新选定范围。Drive 返回有限数量的近期活动快照。
 
 Gmail、Fastmail、iCloud Mail、Yahoo Mail、QQ、126、163、Mail.ru、Yandex、新浪、腾讯企业邮箱、阿里企业邮箱和 GMX 使用独立的应用专用密码连接。根据邮箱要求启用 IMAP。Gmail 需要允许使用应用专用密码的个人账号。Fastmail 需要支持 IMAP 的套餐。F2 和 F5 请输入确切的发件人地址。F6 读取收件箱中的标旗邮件。Google Alerts 在已连接的 Gmail 收件箱中选取固定的出版方发件人。完整邮件在 MIME 读取限额内时，主机会保留可读文本。读取不会改变未读状态，不会保存附件或加载远程资源。
 
@@ -371,7 +371,7 @@ Outlook.com 使用 Microsoft 授权读取个人邮箱。F2 和 F5 需要指定�
 
 Trustpilot F3 和 F5 使用出版方席位，查看获许可的 Business Unit ID 下近期公开评论及回复。评论视图不会保存，也不会发送给模型工具。
 
-要采集 Google Scholar 提醒，请在 Desktop 信息流面板登录 Gmail，并确保此浏览器会话中的首个 Gmail 账号是提醒的收件账号。Cantilune 核对 Google Scholar 的准确发件地址和 Gmail 对原始邮件的验证，保留首个匹配页至多 20 封邮件的主题、日期和可读文本。采集省略链接和附件，并保留邮件的已读状态。已有连接的 GMX 收件箱可选择「GMX 提醒」。要读取收藏的论文，请在 Desktop 单独登录 Google Scholar。采集覆盖「我的图书馆」首页并核对账号。
+要采集 Google Scholar 提醒，请在 Desktop 信息流面板登录 Gmail，并确保此浏览器会话中的首个 Gmail 账号是提醒的收件账号。Orsus 核对 Google Scholar 的准确发件地址和 Gmail 对原始邮件的验证，保留首个匹配页至多 20 封邮件的主题、日期和可读文本。采集省略链接和附件，并保留邮件的已读状态。已有连接的 GMX 收件箱可选择「GMX 提醒」。要读取收藏的论文，请在 Desktop 单独登录 Google Scholar。采集覆盖「我的图书馆」首页并核对账号。
 
 连接 Mastodon 时，输入实例的 HTTPS 站点地址并授予读取权限。实例须公布 S256 PKCE 和采集所需的权限。连接后可读取首页时间线、书签和平台提供的帖子正文。Mastodon 和 ActivityPub 实例的搜索使用已连接的 Mastodon 站点索引，返回公开帖子及平台提供的正文。如果实例公布了 `read:search`，可重新连接已有账号以授予该权限。读取会跳过私信、敏感帖子和带内容警告的帖子。断开连接时先撤销令牌，再移除已保存的凭据。
 
@@ -389,7 +389,7 @@ Semantic Scholar F4 按累计引用次数排列索引中发表年份为当前 UT
 
 在 Desktop 中，ACL Anthology 使用其站内搜索。bioRxiv、medRxiv 和 ACM Digital Library 通过匿名浏览器打开各自的出版物搜索页面。ACL Anthology 和两个预印本平台在有公开摘要时返回摘要，预印本详情会核对保留的版本。ACM 返回以 HTML 公开展示的正文，或已发表的摘要。OSF 的 F4 搜索公开预印本标题，F5 搜索公开项目标题。打开 OSF 结果可查看预印本摘要或项目说明，项目说明为空时显示元数据。OpenML 搜索有效公开数据集的名称，打开条目可查看对应版本的说明。F4 按数据集目录中的运行次数降序排列。在 F5 输入数据集 ID 或 OpenML 网址，例如 `https://www.openml.org/d/61`，即可按版本从新到旧读取名称完全匹配的最多 20 个公开版本。
 
-OpenReview F4 采集历年 TMLR Outstanding Certification 获奖论文，可打开 OpenReview 的公开摘要。 ACM Digital Library F4 采集 ACM SIGCOMM 2026 并列获得最佳论文奖的两篇论文，并按 ACM DOI 打开对应的官方会议摘要。高校实验室公告 F4 接受 Wyss Institute 的官方年度回顾网址，例如 `https://wyss.harvard.edu/news/a-year-in-review-2025/`。Cantilune 按页面发布顺序采集阅读量最高的报道，并可打开实验室公告原文。
+OpenReview F4 采集历年 TMLR Outstanding Certification 获奖论文，可打开 OpenReview 的公开摘要。 ACM Digital Library F4 采集 ACM SIGCOMM 2026 并列获得最佳论文奖的两篇论文，并按 ACM DOI 打开对应的官方会议摘要。高校实验室公告 F4 接受 Wyss Institute 的官方年度回顾网址，例如 `https://wyss.harvard.edu/news/a-year-in-review-2025/`。Orsus 按页面发布顺序采集阅读量最高的报道，并可打开实验室公告原文。
 
 在 Desktop 中，Product Hunt 商店发现 F4 读取 Product Hunt 电商总榜首页，保留页面上的榜位和产品卡片摘要。如果 Product Hunt 要求浏览器验证，可在信息流面板打开电商话题页进行验证。
 
@@ -417,9 +417,9 @@ Git提交Release Atom 原生 F2 搜索使用 `repo:owner/name terms` 检索公�
 
 GitHub F3 接受 `owner/repository` 以读取公开工单和拉取请求，追加 `/discussions` 可读取平台原生讨论板。GitLab F3 接受公开 `group/project` 以读取工单和合并请求，也可粘贴指定工单、工作项或合并请求的 URL 读取公开回复。GitLab F5 默认读取所选项目默认分支的提交，以 `/-/releases` 结尾时读取已发布版本。Replicate F2 和 F5 接受 `owner/model` 或模型 URL 以采集已发布版本。Scholar Inbox F5 接受确切的作者姓名，也可追加 `#author-id` 缩小范围。
 
-Scholar Inbox 读取当前个性化摘要、账号所选学科过去一周阅读量最高的论文，以及至多五个选中合集内的论文。启用推荐邮件订阅后，F2 读取当前摘要中达到推荐阈值的论文，并附上配置的投递星期。请通过 Desktop 信息流面板登录后采集。Scholar Inbox 提供公开标题搜索和论文摘要。Crossref 搜索接受完整的 DOI，并在成员提交了摘要时读取该摘要。在 Desktop 中，ResearchGate 可读取所选公开问题的回答和所选研究者公开主页上的论文。ResearchGate F4 接受期刊公开主页 URL 或带 ISSN 的标识，如 `Scientific-Reports-2045-2322`，读取该刊过去 30 天的 **Top-read articles** 榜单。F2 必须登录并输入一个已关注研究者、问题或期刊的 HTTPS 网址。Cantilune 在账号原生 Following 名单中核验该关系，必要时沿站方下一页链接查找，再读取所选对象展示的更新。收藏流读取当前账号收藏的论文。在 Desktop 登录 Civitai 后，可以读取站方为首页提供的 Featured Models 推荐模型池。Civitai 在渲染首页卡片时会应用账号显示偏好。打开保留条目可查看平台发布的模型说明。
+Scholar Inbox 读取当前个性化摘要、账号所选学科过去一周阅读量最高的论文，以及至多五个选中合集内的论文。启用推荐邮件订阅后，F2 读取当前摘要中达到推荐阈值的论文，并附上配置的投递星期。请通过 Desktop 信息流面板登录后采集。Scholar Inbox 提供公开标题搜索和论文摘要。Crossref 搜索接受完整的 DOI，并在成员提交了摘要时读取该摘要。在 Desktop 中，ResearchGate 可读取所选公开问题的回答和所选研究者公开主页上的论文。ResearchGate F4 接受期刊公开主页 URL 或带 ISSN 的标识，如 `Scientific-Reports-2045-2322`，读取该刊过去 30 天的 **Top-read articles** 榜单。F2 必须登录并输入一个已关注研究者、问题或期刊的 HTTPS 网址。Orsus 在账号原生 Following 名单中核验该关系，必要时沿站方下一页链接查找，再读取所选对象展示的更新。收藏流读取当前账号收藏的论文。在 Desktop 登录 Civitai 后，可以读取站方为首页提供的 Featured Models 推荐模型池。Civitai 在渲染首页卡片时会应用账号显示偏好。打开保留条目可查看平台发布的模型说明。
 
-F-Droid 榜单使用为 Android 客户端「下载量最高」名单提供数据的镜像统计，显示一年内的下载量及报告日期。Springer Nature Link 显示首页「热门研究」栏目中的文章。ScienceDirect 接受期刊标识或完整期刊 URL，采集该期刊「下载量最高」选项卡中过去 90 天的文章。输入 `keai:ai-open` 或 `keai:natural-hazards-research` 可采集合作出版方 KeAi 的对应期刊下载榜及其提供的文章预览。KeAi 未公布榜单的统计时段。Desktop 在隔离的访客浏览器中读取 Roboflow Universe 的编辑精选项目及涵盖所有任务类型的每日项目榜。在 Cantilune 中订阅时，输入创作者的工作区标识或公开主页 URL，即可读取该主页上的项目。在 Desktop 订阅公开项目版本时，输入 Universe 项目网址即可采集已发布的版本列表，并打开所选版本的摘要。连接 Roboflow 账号后，也可输入 `工作区/项目` 并读取已授权的私有项目版本。
+F-Droid 榜单使用为 Android 客户端「下载量最高」名单提供数据的镜像统计，显示一年内的下载量及报告日期。Springer Nature Link 显示首页「热门研究」栏目中的文章。ScienceDirect 接受期刊标识或完整期刊 URL，采集该期刊「下载量最高」选项卡中过去 90 天的文章。输入 `keai:ai-open` 或 `keai:natural-hazards-research` 可采集合作出版方 KeAi 的对应期刊下载榜及其提供的文章预览。KeAi 未公布榜单的统计时段。Desktop 在隔离的访客浏览器中读取 Roboflow Universe 的编辑精选项目及涵盖所有任务类型的每日项目榜。在 Orsus 中订阅时，输入创作者的工作区标识或公开主页 URL，即可读取该主页上的项目。在 Desktop 订阅公开项目版本时，输入 Universe 项目网址即可采集已发布的版本列表，并打开所选版本的摘要。连接 Roboflow 账号后，也可输入 `工作区/项目` 并读取已授权的私有项目版本。
 
 对于 ActivityPub，请输入账号的 HTTPS actor 地址或 `@name@host` 格式的账号。账号查找使用 WebFinger，并且只接受同源 actor 链接。采集器读取账号文档、同源 outbox 及必要的第一页。结果只包含该账号在这一页发布的公开作品，不另外请求链接帖子或后续页面。实例需要允许匿名 ActivityPub 请求。
 
@@ -474,7 +474,7 @@ F-Droid 榜单使用为 Android 客户端「下载量最高」名单提供数据
 按需运行联网测试，读取每条已注册的公开路由，搜索保留快照并打开其中的条目。结果取决于上游可用性。
 
 ```sh
-DSH_TEST_PUBLIC_FEEDS=1 pnpm exec vitest run --config vitest.e2e.config.ts packages/workspace/feed-collector/tests/public-feeds.e2e.ts
+ORSUS_TEST_PUBLIC_FEEDS=1 pnpm exec vitest run --config vitest.e2e.config.ts packages/workspace/feed-collector/tests/public-feeds.e2e.ts
 ```
 
 </details>

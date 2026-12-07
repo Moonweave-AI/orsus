@@ -7,10 +7,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
-import { composeEntries, loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
-import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import { HostConnectionService } from '@moonweaveai/orsus-client-connection'
+import { composeEntries, loadOverlayPatches } from '@moonweaveai/orsus-app-boot'
+import type { BrowserAuth } from '@moonweaveai/orsus-client-connection/src/browser-auth.ts'
 import open from 'open'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Inspector from '../src/index.ts'
@@ -38,7 +38,7 @@ describe('experimental Inspector through a real Loader composition', () => {
     ))])
     const inspector = entries.find(entry => entry.id === 'experimental-inspector')!
     await writeFile(configPath, JSON.stringify([
-      { name: '@moonweaveai/cantilune-host-webserver', config: { host: '127.0.0.1', port: 0 } },
+      { name: '@moonweaveai/orsus-host-webserver', config: { host: '127.0.0.1', port: 0 } },
       { name: 'fixture:connection' },
     ]))
 
@@ -56,9 +56,9 @@ describe('experimental Inspector through a real Loader composition', () => {
     })
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/cantilune-host-webserver', WebServer],
+      ['@moonweaveai/orsus-host-webserver', WebServer],
       ['fixture:connection', (ctx: Context) => { new HostConnectionService(ctx, [], {} as BrowserAuth) }],
-      ['@moonweaveai/cantilune-experimental-inspector', Inspector],
+      ['@moonweaveai/orsus-experimental-inspector', Inspector],
     ])
     context.loader.internal = {
       version: 'v2',
@@ -80,7 +80,7 @@ describe('experimental Inspector through a real Loader composition', () => {
       .filter(entry => entry.fiber === undefined && !entry.disabled))
       .toEqual([])
     const inspectorEntry = [...context.loader.entries()]
-      .find(entry => entry.options.name === '@moonweaveai/cantilune-experimental-inspector')
+      .find(entry => entry.options.name === '@moonweaveai/orsus-experimental-inspector')
     expect(inspectorEntry?.disabled).toBe(false)
     expect(open).toHaveBeenCalledTimes(flag ? 1 : 0)
     const connection = context.connection as HostConnectionService

@@ -1,5 +1,5 @@
 /**
- * @moonweaveai/cantilune-headless — one-shot direct Agent driver. The bundle patch
+ * @moonweaveai/orsus-headless — one-shot direct Agent driver. The bundle patch
  * rides over dsh-base without Host, HTTP, or browser plugins; this runner
  * creates one Agent through the core registry (or adopts the exact Session a
  * `--session-id` names), drives the task to quiescence, streams provider
@@ -7,29 +7,29 @@
  * stdout, and exits. With `--json` it projects the run as newline-delimited
  * events instead of the final text.
  *
- * @module @moonweaveai/cantilune-headless
+ * @module @moonweaveai/orsus-headless
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { installModelSelection } from '@moonweaveai/cantilune-agent'
-import type { Agent, ModelSelectionRef } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-agent-default-model'
-import type {} from '@moonweaveai/cantilune-fs'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { installModelSelection } from '@moonweaveai/orsus-agent'
+import type { Agent, ModelSelectionRef } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-agent-default-model'
+import type {} from '@moonweaveai/orsus-fs'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import { SessionQueryError } from '@moonweaveai/orsus-session-query'
 // Empty type imports carry the loader Context merge for the settlement await,
 // the cmdline Context merge for the appExit host value, and the sessionQuery
 // Context merge for exact Session adoption.
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-cmdline'
-import type {} from '@moonweaveai/cantilune-session-query'
-import type {} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/orsus-cmdline'
+import type {} from '@moonweaveai/orsus-session-query'
+import type {} from '@moonweaveai/orsus-subagent'
 import { internals } from './runner-internals.ts'
 import { projectJsonRun, boundJsonLine } from './json-stream.ts'
 
@@ -134,7 +134,7 @@ function streamReasoning(
       case 'reasoning-delta':
         if (chunk.text === '') return
         if (!open) {
-          stderr.write('cantilune: reasoning:\n')
+          stderr.write('orsus: reasoning:\n')
           open = true
         }
         stderr.write(chunk.text)
@@ -297,7 +297,7 @@ async function resolveAgent(
 function fail(io: HeadlessIo, error: unknown, json: boolean): void {
   const message = error instanceof Error ? error.message : String(error)
   if (json) io.stdout.write(`${boundJsonLine({ type: 'error', message })}\n`)
-  io.stderr.write(`cantilune: ${message}\n`)
+  io.stderr.write(`orsus: ${message}\n`)
   io.exit(1)
 }
 
@@ -328,7 +328,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     ? await internals.readStdin()
     : config.task
   if (task.trim() === '') {
-    throw new Error('a task is required, for example: cantilune --profile headless "run the tests"')
+    throw new Error('a task is required, for example: orsus --profile headless "run the tests"')
   }
 
   const selection = defaultModel.currentSelection()
@@ -336,7 +336,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
   // This bundle composes no preset roster, so the model-facing rows sit in the
   // host plane and the agent reads them from the global layer. A deployment
   // that DOES configure one has to join it here first
-  // (@moonweaveai/cantilune-agent-preset-registry README, "Composing a child agent").
+  // (@moonweaveai/orsus-agent-preset-registry README, "Composing a child agent").
   const setup = (agentCtx: Context): void => {
     const selected: ModelSelectionRef = { current: selection, assembled: undefined }
     installModelSelection(agentCtx, selected)
@@ -393,7 +393,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     if (projection === undefined) io.stdout.write(outcome.text + '\n')
     else projection.finish(outcome.text)
     if (outcome.reason?.kind === 'error') {
-      io.stderr.write(`cantilune: ${outcome.reason.error.code}: ${outcome.reason.error.message}\n`)
+      io.stderr.write(`orsus: ${outcome.reason.error.code}: ${outcome.reason.error.message}\n`)
     }
     io.exit(outcome.reason?.kind === 'completed' ? 0 : 1)
   } finally {

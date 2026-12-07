@@ -11,6 +11,6 @@ export default defineConfig([
     fixedExtension: false,
     dts: false,
     clean: false,
-    noExternal: ['@moonweaveai/cantilune-mcp-client/src/relay.ts'],
+    noExternal: ['@moonweaveai/orsus-mcp-client/src/relay.ts'],
   },
 ])

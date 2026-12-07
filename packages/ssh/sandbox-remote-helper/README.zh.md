@@ -3,7 +3,7 @@ description: "面向使用 remote-helper 文件系统和子进程提供方的组
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-sandbox-remote-helper
+# @moonweaveai/orsus-sandbox-remote-helper
 
 [English](README.md) | 中文
 

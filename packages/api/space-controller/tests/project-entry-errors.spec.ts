@@ -47,7 +47,7 @@ afterEach(async () => {
 })
 
 async function project(): Promise<string> {
-  const base = await mkdtemp(join(tmpdir(), 'cantilune-entry-errors-'))
+  const base = await mkdtemp(join(tmpdir(), 'orsus-entry-errors-'))
   roots.push(base)
   await mkdir(join(base, 'dir'))
   await writeFile(join(base, 'a.md'), 'alpha')

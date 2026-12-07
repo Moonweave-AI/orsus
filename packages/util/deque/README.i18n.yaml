@@ -5,42 +5,42 @@
 /:
   en: d0d9e1665b0ea874
   zh: 6a8366be71b5d6d9
-/moonweaveai-cantilune-deque:
-  en: 8877ec58525ab51e
-  zh: d5f1d76a05f9accd
-/moonweaveai-cantilune-deque/summary:
+/moonweaveai-orsus-deque:
+  en: 3811242d0afdc5a3
+  zh: cf6c28eda602c10a
+/moonweaveai-orsus-deque/summary:
   en: 321f05cea32f6f72
   zh: c47b11b14c151ae0
-/moonweaveai-cantilune-deque/table-of-contents:
+/moonweaveai-orsus-deque/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-deque/use-this-package:
+/moonweaveai-orsus-deque/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-deque/use-this-package/when-to-use-it:
+/moonweaveai-orsus-deque/use-this-package/when-to-use-it:
   en: e9c6c998f8d0542a
   zh: edc2133eaf273054
-/moonweaveai-cantilune-deque/use-this-package/entry-point:
+/moonweaveai-orsus-deque/use-this-package/entry-point:
   en: 3e3fca15c9656d45
   zh: 43e70c7381fc21f9
-/moonweaveai-cantilune-deque/understand-the-implementation:
+/moonweaveai-orsus-deque/understand-the-implementation:
   en: 1439df275cf4305f
   zh: 09fb7ae6048c065c
-/moonweaveai-cantilune-deque/understand-the-implementation/source-map:
+/moonweaveai-orsus-deque/understand-the-implementation/source-map:
   en: 6444d79a894f4251
   zh: e13d851b2f691f6c
-/moonweaveai-cantilune-deque/further-exploration:
+/moonweaveai-orsus-deque/further-exploration:
   en: 0b3c7ebb1012b51a
   zh: f35eb5cebe4ddeba
-/moonweaveai-cantilune-deque/model-experience:
+/moonweaveai-orsus-deque/model-experience:
   en: 8347ed3429dab61e
   zh: c634a286fa463342
-/moonweaveai-cantilune-deque/model-experience/kv-cache-effect:
+/moonweaveai-orsus-deque/model-experience/kv-cache-effect:
   en: e7ba08477bf22c4e
   zh: f365439c69beb722
-/moonweaveai-cantilune-deque/known-limitations-and-deferred-work:
+/moonweaveai-orsus-deque/known-limitations-and-deferred-work:
   en: ade2165d7c740ba7
   zh: 05296ebd057e9beb
-/moonweaveai-cantilune-deque/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-deque/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

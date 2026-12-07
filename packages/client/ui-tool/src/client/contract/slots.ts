@@ -1,17 +1,17 @@
 /** Tool UI slot declarations and their composed component props. */
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionIdOf,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { RemoteHostFacts } from '@moonweaveai/cantilune-api-remotes/client'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { RemoteHostFacts } from '@moonweaveai/orsus-api-remotes/client'
 import type {
   OpenFileOptions, PreparingToolCall, StartedToolCall,
   ToolResultNode, UseDisclosure,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { MessageImageLoader, MessageImageSource } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { AskUserQuestionAnswerItem, AskUserQuestionItem } from '@moonweaveai/cantilune-user-questions/types'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { MessageImageLoader, MessageImageSource } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { AskUserQuestionAnswerItem, AskUserQuestionItem } from '@moonweaveai/orsus-user-questions/types'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /**
      * Keyed Tool call view dispatched by wire Tool name (`key: '<tool name>'`; unclaimed keys use the generic row).

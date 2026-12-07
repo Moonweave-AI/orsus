@@ -3,7 +3,7 @@ description: "Settings shell, ownerless copy, and durable product-onboarding nam
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings-general
+# @moonweaveai/orsus-client-ui-settings-general
 
 English | [中文](README.zh.md)
 
@@ -51,7 +51,7 @@ When Inbox is available, Autonomy includes a profile preference for in-app notif
 
 Privacy settings write anonymous diagnostics and local Space document indexing preferences to the active Host profile. A failed write keeps the previously confirmed values.
 
-General places the week start under Work and groups the remaining preferences under More general settings. About offers the local settings file action when the Host provides one. About shows the current release version from the build’s `DSH_CLIENT_VERSION` metadata. Desktop also offers the native update action when the updater is available. Partial builds without version metadata omit the row.
+General places the week start under Work and groups the remaining preferences under More general settings. About offers the local settings file action when the Host provides one. About shows the current release version from the build’s `ORSUS_CLIENT_VERSION` metadata. Desktop also offers the native update action when the updater is available. Partial builds without version metadata omit the row.
 
 The Coding Tools switch controls the shared `ui-settings.enabled` preference described by [ui-settings](../ui-settings/README.md#use-this-package). It is available in both Web and desktop, follows accepted changes immediately, and disables duplicate input while a write settles. A failed write displays localized retry guidance.
 

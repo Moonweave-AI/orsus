@@ -1,7 +1,7 @@
 /**
  * Tenant-partitioned KV table wrappers (`ScopedTable`, `ScopedTransactionTable`) enforcing a mandatory
  * non-empty `scopeId` prefix (`${scopeId}\0${id}`) on every physical key read and write.
- * @module @moonweaveai/cantilune-storage-domain/scoped
+ * @module @moonweaveai/orsus-storage-domain/scoped
  */
 
 import type { DomainTransactionTable, KvTable } from './domain.ts'

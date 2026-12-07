@@ -3,10 +3,10 @@ import { chmod, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:f
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import { GitRunner, blobText, diffTrees, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob } from '../src/git.ts'
 import { TurnRecorder } from '../src/recorder.ts'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
 import { git, scratchDir, startTurn, toolCall } from './support.ts'
 
 /** An object directory factory under a scratch root. */

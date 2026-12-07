@@ -1,7 +1,7 @@
 /** The right column's claim on the frame's single right-side panel. */
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { RightPanelCoordinator } from '@moonweaveai/cantilune-client-ui-layout/src/client/right-panel.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { RightPanelCoordinator } from '@moonweaveai/orsus-client-ui-layout/src/client/right-panel.ts'
 import { createDockClaim } from '../src/client/dock-claim.ts'
 
 const FIRST = 'first' as SessionId

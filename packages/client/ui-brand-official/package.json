@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-brand-official",
-  "description": "Official Cantilune brand occupants for the Web client's sidebar slots",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-client-ui-brand-official",
+  "description": "Official Orsus brand occupants for the Web client's sidebar slots",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-brand-official"
   },
   "type": "module",
@@ -26,12 +26,12 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-renderer",
-        "@moonweaveai/cantilune-client-ui-sidebar"
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-sidebar"
       ],
       "platform": "web"
     }
@@ -45,10 +45,10 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",

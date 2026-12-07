@@ -687,7 +687,7 @@
 }
 
 .tag[data-tone='3'] {
-  background: color-mix(in srgb, var(--dsw-static-cantilune-500) 16%, transparent);
+  background: color-mix(in srgb, var(--dsw-static-orsus-500) 16%, transparent);
 }
 
 .choiceMenu {

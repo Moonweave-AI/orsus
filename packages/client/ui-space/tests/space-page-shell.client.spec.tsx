@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
-import type { NavigationDestination } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { SpaceScreen } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
 import type { SpaceDocsPort } from '../src/client/SpaceDocsAccess.tsx'
@@ -143,7 +143,7 @@ it('reads and archives the inbox and lists templates, access requests, and trash
 
 it('shows the resolved reference, its fallback title, and cancels the Space creation page', async () => {
   const { store, spaceId, mount } = await fixture(screen => screen.surface === 'reference' ? { ...screen,
-    contentReference: { kind: 'page', title: 'Pinned page', url: 'dsh://x', pinned: true,
+    contentReference: { kind: 'page', title: 'Pinned page', url: 'orsus://x', pinned: true,
       reference: { type: 'page', spaceId: screen.spaceId ?? '', pageId: 'p', revisionId: 'r' } } as NonNullable<SpaceScreen['contentReference']> } : screen)
   await act(async () => { store.show('reference') })
   mount()

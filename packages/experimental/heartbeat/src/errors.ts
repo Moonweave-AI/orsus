@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the heartbeat plugin.
- * @module @moonweaveai/cantilune-experimental-heartbeat/errors
+ * @module @moonweaveai/orsus-experimental-heartbeat/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable failure taxonomy of the heartbeat plugin.

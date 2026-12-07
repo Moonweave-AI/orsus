@@ -1,15 +1,15 @@
 /** Recorded todo predecessors follow incremental history repair and nested invocations. */
 import { describe, expect, it } from 'vitest'
-import { ConversationNodeAssembler } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { en } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { ConversationNodeAssembler } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { SessionLiveEventEntry } from '@moonweaveai/orsus-api-session-controller/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { en } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { todoCallDefinition, todoHistoryView, todoWriteDefinition, type TodoHistory } from '../src/client/tool/models/todo-history.ts'
 import { todoDiffModel } from '../src/client/tool/models/todo-diff-model.ts'
-import type { ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 const t = makeTranslate(en, commonEn)
 const first = [{ content: 'Build', status: 'in_progress' }, { content: 'Review', status: 'pending' }, { content: 'Old task', status: 'pending' }] as const

@@ -1,9 +1,9 @@
 /** Running Turn clock isolated from the transcript's render cycle. */
 import { memo, useEffect, useState } from 'react'
-import { TextShimmer } from '@moonweaveai/cantilune-client-ui-primitives'
+import { TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatRunDuration, LIVE_RUN_CLOCK_INTERVAL_MS } from './message-chrome.ts'
-import { CantiluneStatusMark } from './CantiluneStatusMark.tsx'
+import { OrsusStatusMark } from './OrsusStatusMark.tsx'
 import a11yCss from './accessibility.module.css'
 import css from './ChatView.module.css'
 
@@ -33,7 +33,7 @@ export const RunningStatus = memo(function RunningStatus({ startTime, t }: Runni
       <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{t('chat.deepDiving')}</span>
       <span className={css.runningDivider} aria-hidden="true" />
       <span className={css.runningContent}>
-        <CantiluneStatusMark />
+        <OrsusStatusMark />
         <TextShimmer active className={css.runningText}>{label}</TextShimmer>
       </span>
     </div>

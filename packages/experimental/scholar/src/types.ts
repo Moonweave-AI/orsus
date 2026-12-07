@@ -1,6 +1,6 @@
 /**
  * Records, requests, the transport and cache ports, and the `ctx.scholar` service interface.
- * @module @moonweaveai/cantilune-experimental-scholar/types
+ * @module @moonweaveai/orsus-experimental-scholar/types
  */
 
 import type {} from '@moonweaveai/cordis'

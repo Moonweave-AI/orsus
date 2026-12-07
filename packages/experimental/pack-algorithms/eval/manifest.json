@@ -1,14 +1,14 @@
 {
   "suite": "pack-algorithms",
   "version": "1",
-  "image": "cantilune/pack-algorithms@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "image": "orsus/pack-algorithms@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "setup": "",
   "preset": {
     "id": "headless-default",
-    "model": "cantilune-official/cantilune-v4-flash",
+    "model": "orsus-official/orsus-v4-flash",
     "packVersion": "0.2.1-rc.2",
     "patches": [
-      "@moonweaveai/cantilune-experimental-pack-algorithms/cordis.patch.yml"
+      "@moonweaveai/orsus-experimental-pack-algorithms/cordis.patch.yml"
     ]
   },
   "tasks": "tasks.json",

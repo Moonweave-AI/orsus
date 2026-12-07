@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import {
   MemoryStorageMedia,
   createFakeClock,
@@ -13,13 +13,13 @@ import {
   mountMemoryStorageDomain,
   provideWorkingDirectoryFixture,
   type FakeClock,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import WebRuntime, { type WebFetchResult } from '@moonweaveai/cantilune-web'
+} from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import WebRuntime, { type WebFetchResult } from '@moonweaveai/orsus-web'
 import { MockAdapter } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, RunId, createEvidencePlugin, type ConfigInput } from '../../src/index.ts'
 

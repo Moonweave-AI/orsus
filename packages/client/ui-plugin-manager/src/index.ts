@@ -2,8 +2,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

@@ -1,7 +1,7 @@
 /**
  * Keyed per-entity async mutex preventing lost updates when multiple agents concurrently mutate
  * the same document, database table, file tree, or entity.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/mutex
+ * @module @moonweaveai/orsus-experimental-workspace-domain/mutex
  */
 
 /**

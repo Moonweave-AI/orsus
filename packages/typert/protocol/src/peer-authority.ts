@@ -2,7 +2,7 @@
 
 import type { PeerScope } from './types.ts'
 
-const unaryRestriction = Symbol.for('@moonweaveai/cantilune-typert-protocol/peer-unary-restriction.v1')
+const unaryRestriction = Symbol.for('@moonweaveai/orsus-typert-protocol/peer-unary-restriction.v1')
 
 interface RestrictedPeerScope extends PeerScope {
   readonly [unaryRestriction]?: (endpoint: string) => boolean

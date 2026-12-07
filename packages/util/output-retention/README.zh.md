@@ -3,7 +3,7 @@ description: "为必须限制返回上下文量的工具提供有界的面向模
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-output-retention
+# @moonweaveai/orsus-output-retention
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-library"
 ### 限制项列表
 
 ```ts
-import { ItemRetainer } from '@moonweaveai/cantilune-output-retention'
+import { ItemRetainer } from '@moonweaveai/orsus-output-retention'
 
 declare const globMaxResults: number
 declare const candidates: AsyncIterable<{ path: string }>
@@ -46,7 +46,7 @@ const { items, truncated, omitted } = retainer.finish()
 ### 限制文本流
 
 ```text
-import { TextRetainer } from '@moonweaveai/cantilune-output-retention'
+import { TextRetainer } from '@moonweaveai/orsus-output-retention'
 
 const out = new TextRetainer({ kind: 'headTail', headBytes: headCap, tailBytes: tailCap })
 child.stdout.on('data', (chunk: Buffer) => { out.push(chunk) })
@@ -58,11 +58,11 @@ const { text, omittedBytes } = out.finish()
 ### 构建省略页脚
 
 ```ts
-import { formatRetentionNotice } from '@moonweaveai/cantilune-output-retention'
+import { formatRetentionNotice } from '@moonweaveai/orsus-output-retention'
 
 declare const grepMaxMatches: number
 declare const items: { length: number }
-import type { Omitted } from '@moonweaveai/cantilune-output-retention'
+import type { Omitted } from '@moonweaveai/orsus-output-retention'
 
 declare const omitted: Omitted
 

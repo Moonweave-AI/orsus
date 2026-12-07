@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ApprovalCardView, approvalCardOf } from '@moonweaveai/cantilune-client-ui-approval/client'
-import { lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
+import { lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'

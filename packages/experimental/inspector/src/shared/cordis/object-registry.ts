@@ -1,6 +1,6 @@
 /** Realm-local retention and identity for live objects referenced by Inspector snapshots. */
 
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { inspectorId } from '../identity.ts'
 import {
   type InspectorObjectHandle,

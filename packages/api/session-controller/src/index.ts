@@ -2,21 +2,21 @@
 
 import { hostname } from 'node:os'
 import { resolve } from 'node:path'
-import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-fs'
+import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-fs'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-client-file-upload'
-import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@moonweaveai/cantilune-native-command'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionInspection } from '@moonweaveai/cantilune-session-persistence'
-import type {} from '@moonweaveai/cantilune-session-projection-cache'
-import { SessionQueryError, type SessionObservation } from '@moonweaveai/cantilune-session-query'
-import { Remote, RemoteError, TypertRemoteService, peerUnaryRestriction, principalOf } from '@moonweaveai/cantilune-typert-protocol'
-import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import type {} from '@moonweaveai/cantilune-api-remote-access'
+import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-client-file-upload'
+import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@moonweaveai/orsus-native-command'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
+import type {} from '@moonweaveai/orsus-session-projection-cache'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
+import { Remote, RemoteError, TypertRemoteService, peerUnaryRestriction, principalOf } from '@moonweaveai/orsus-typert-protocol'
+import { canonicalClientTimeZone } from '@moonweaveai/orsus-util-time'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import type {} from '@moonweaveai/orsus-api-remote-access'
 import {
   ApiSessionAgentController,
   inspectApiSession,
@@ -410,7 +410,7 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote
   async initializeDefaultModel(): Promise<void> {
-    const provider = 'cantilune-account'
+    const provider = 'orsus-account'
     if (await hasProviderApiKey(this.ctx)) return
     const catalog = await buildModelCatalog(this.ctx)
     const model = catalog.groups.find(group => group.id === provider)?.models[0]
@@ -826,7 +826,7 @@ interface AccountSessionScope {
 
 /** Account service when the account plugin is mounted; absent in a session-only host. */
 function accountScope(ctx: Context): AccountSessionScope | undefined {
-  const account = ctx.get('cantiluneAccount') as Partial<AccountSessionScope> | undefined
+  const account = ctx.get('orsusAccount') as Partial<AccountSessionScope> | undefined
   if (account?.sessionVisibleIds === undefined || account.noteSession === undefined) return undefined
   return account as AccountSessionScope
 }

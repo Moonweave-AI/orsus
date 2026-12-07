@@ -2,14 +2,14 @@
 /** The Settings page and its controller: autonomy, allowances, and credential references. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Outcome } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from '../src/client/Settings.tsx'
 import { sectionFromForm } from '../src/client/EnvironmentSettings.tsx'
 import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
 
 afterEach(cleanup)

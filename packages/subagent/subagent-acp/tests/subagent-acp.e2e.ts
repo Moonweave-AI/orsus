@@ -6,26 +6,26 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
 import * as acp from '../src/index.ts'
 
 /**
  * With-key cross-process boundary proof: the backend spawns the real dsh ACP profile, speaks ACP over
  * stdio, and returns its real model answer. This is the out-of-process counterpart to in-process
- * spawn coverage and self-skips without `CANTILUNE_API_KEY`.
+ * spawn coverage and self-skips without `ORSUS_API_KEY`.
  */
 
-// The real ACP profile: dsh plus the example's live Cantilune patch.
+// The real ACP profile: dsh plus the example's live Orsus patch.
 const binScript = fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url))
 const exampleConfig = fileURLToPath(new URL('../../../../snapshots/acp/escalation-approved/cordis.yml', import.meta.url))
 const transportPatch = fileURLToPath(new URL('./fixtures/acp-transport.patch.yml', import.meta.url))
 const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))
 
-// How to launch the child ACP profile (src via tsx / lib via plain node, per DSH_EXAMPLE_MODE).
+// How to launch the child ACP profile (src via tsx / lib via plain node, per ORSUS_EXAMPLE_MODE).
 // The subprocess seam scrubs ambient creds while spec.env merges after it, so the model key is
 // forwarded explicitly; TSX_TSCONFIG_PATH is added by the resolver in src mode only.
 function resolveChildLaunch(dshHome: string) {
@@ -35,10 +35,10 @@ function resolveChildLaunch(dshHome: string) {
     configArgs: ['--profile', 'acp', '--patch', exampleConfig, '--patch', transportPatch],
     tsconfigPath: repoTsconfig,
     env: {
-      ...process.env.CANTILUNE_API_KEY !== undefined ? { CANTILUNE_API_KEY: process.env.CANTILUNE_API_KEY } : {},
-      ...process.env.CANTILUNE_BASE_URL !== undefined ? { CANTILUNE_BASE_URL: process.env.CANTILUNE_BASE_URL } : {},
-      DSH_HOME: dshHome,
-      DSH_PERMISSION_MODE: 'danger-full-access',
+      ...process.env.ORSUS_API_KEY !== undefined ? { ORSUS_API_KEY: process.env.ORSUS_API_KEY } : {},
+      ...process.env.ORSUS_BASE_URL !== undefined ? { ORSUS_BASE_URL: process.env.ORSUS_BASE_URL } : {},
+      ORSUS_HOME: dshHome,
+      ORSUS_PERMISSION_MODE: 'danger-full-access',
     },
   })
 }
@@ -56,7 +56,7 @@ afterEach(async () => {
   workdir = undefined
 })
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('ACP backend with-key e2e (drive our own acp-agent)', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('ACP backend with-key e2e (drive our own acp-agent)', () => {
   it('drives the real acp-agent example process to answer a prompt', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-subagent-acp-e2e-'))
     const childLaunch = resolveChildLaunch(join(workdir, '.dsh-child'))

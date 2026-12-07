@@ -5,9 +5,9 @@
  * handed over from here. This is a projection of the dictionary, not a second
  * home for copy: the strings live in `locales.ts`.
  */
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { DockLabels } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { DockLabels } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 
 /**
  * Project the dictionary into the kit's label contract.

@@ -1,9 +1,9 @@
 /** Browser plugin registration follows the owning fiber through unload and reload. */
 import { Context } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import { expect,it } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { registerPage } from '../src/client/mount.ts'
 const inject = ['slots', 'locale']
 const apply = (ctx: Context) => {
@@ -22,7 +22,7 @@ it('registers the row page and withdraws it on unload',async()=>{
     const fiber=ctx.plugin({ inject,apply })
     await fiber.await()
     expect(slots.entries('plugins.row.config')).toHaveLength(1)
-    expect(slots.entries('plugins.row.config')[0]?.options.key).toBe('@moonweaveai/cantilune-experimental-messages-profile#messages')
+    expect(slots.entries('plugins.row.config')[0]?.options.key).toBe('@moonweaveai/orsus-experimental-messages-profile#messages')
     await fiber.dispose()
     expect(slots.entries('plugins.row.config')).toHaveLength(0)
     const restored=ctx.plugin({ inject,apply })

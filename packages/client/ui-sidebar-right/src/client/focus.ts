@@ -1,6 +1,6 @@
 /** Live DOM ownership for docked and floating sidebar pages. */
-import type { LayoutState, PaneId, TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { LayoutState, PaneId, TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TabOccurrence } from './tab-domain.ts'
 
 /** A page captured from the currently mounted Session and its current occurrence. */

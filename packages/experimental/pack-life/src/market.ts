@@ -1,9 +1,9 @@
 /**
- * Typed pack market listing descriptor for `@moonweaveai/cantilune-experimental-pack-life`, backed synchronously by
+ * Typed pack market listing descriptor for `@moonweaveai/orsus-experimental-pack-life`, backed synchronously by
  * `eval/market.json` so `S7-8` (`plugin-market-bundle`) and `capability-catalog` can ingest publisher, version,
  * digest-pinned image reference, action-class permissions, bundled skills, role/duty templates, and latest evaluator
  * results directly.
- * @module @moonweaveai/cantilune-experimental-pack-life/market
+ * @module @moonweaveai/orsus-experimental-pack-life/market
  */
 
 import { readFileSync } from 'node:fs'
@@ -321,7 +321,7 @@ export function loadLifePackMarketListing(marketUrl: URL = DEFAULT_MARKET_URL): 
 export function buildLifePackMarketListing(report: LifePackEvaluationReport): PackMarketListing {
   const imageDigest = IMAGE_DIGEST_PATTERN.exec(report.image)?.[1]
   if (imageDigest === undefined) invalidMarket('evaluation report image must be pinned by @sha256 digest.')
-  const packageName = '@moonweaveai/cantilune-experimental-pack-life'
+  const packageName = '@moonweaveai/orsus-experimental-pack-life'
   const proactiveSubset: PackMarketSubsetSummary = {
     subset: 'proactive-internal',
     tasks: report.subsets.proactive.total,
@@ -403,7 +403,7 @@ export function buildLifePackMarketListing(report: LifePackEvaluationReport): Pa
 }
 
 /**
- * Validated market listing descriptor for `@moonweaveai/cantilune-experimental-pack-life`,
+ * Validated market listing descriptor for `@moonweaveai/orsus-experimental-pack-life`,
  * loaded synchronously from `eval/market.json`.
  */
 export const LIFE_PACK_MARKET_LISTING: PackMarketListing = loadLifePackMarketListing()

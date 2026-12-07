@@ -6,10 +6,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { UseProjection } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { UseProjection } from '@moonweaveai/orsus-api-session-controller/client'
 // Type-only: the `contextPressure` / `contextBreakdown` projection key merges.
-import type {} from '@moonweaveai/cantilune-token-meter/client'
-import { Tooltip, useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-token-meter/client'
+import { Tooltip, useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { contextOccupancy } from '../context-occupancy.ts'
 import css from './ContextMeter.module.css'

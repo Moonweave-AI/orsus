@@ -1,20 +1,20 @@
 - insert:
-    - id: cantilune-fetch-fixture
-      name: './cantilune-fetch-fixture.mjs'
+    - id: orsus-fetch-fixture
+      name: './orsus-fetch-fixture.mjs'
 
 - id: web
-  name: '@moonweaveai/cantilune-web'
+  name: '@moonweaveai/orsus-web'
   config:
     searchProvider: searxng
-    fetchProvider: cantilune-fetch-api
+    fetchProvider: orsus-fetch-api
 
-- id: web-cantilune-api
-  name: '@moonweaveai/cantilune-web-cantilune-api'
+- id: web-orsus-api
+  name: '@moonweaveai/orsus-web-orsus-api'
   config:
     apiKey: snapshot-key
     baseURL: http://127.0.0.1:43118/api/v1/tools
 
 - id: tool-web
-  name: '@moonweaveai/cantilune-tool-web'
+  name: '@moonweaveai/orsus-tool-web'
   config:
     search: false

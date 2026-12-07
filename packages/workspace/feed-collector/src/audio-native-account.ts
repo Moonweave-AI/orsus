@@ -1,5 +1,5 @@
 /** Verified-actor attempt and collection lifecycle shared by the native audio accounts. */
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { FeedAccountError } from './account-errors.ts'
 import {
   nativeRevision, NativeGrantAccount, type NativeAttempt, type NativeGrantSource,

@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process'
 import { join, posix } from 'node:path'
 import { PassThrough } from 'node:stream'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import type { BrowserWorld } from '../../src/chromium.ts'
 import { CHROMIUM_MANAGED_POLICY_DIR } from '../../src/policy.ts'
 

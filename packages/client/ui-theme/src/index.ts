@@ -1,12 +1,12 @@
 /** Host registration for the browser theme preference and pre-plugin palette. */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type { Volatile } from '@moonweaveai/cordis'
 import type { ThemeAccent, ThemeDensity, ThemePreference } from './theme-settings.ts'
 import z from '@moonweaveai/schemastery'
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/orsus-host-webserver'
 import { bootThemeInjections } from './boot-theme.ts'
 import { DEFAULT_PREFERENCE, FONT_SIZE_SPECS, fontSizeSchema, THEME_PREFERENCES, themeAccentSchema, themeDensitySchema } from './theme-settings.ts'
 

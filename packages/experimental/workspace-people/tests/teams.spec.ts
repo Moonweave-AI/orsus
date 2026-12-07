@@ -1,7 +1,7 @@
 /** Team, role, and assignment actions and the kinds they change. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RoleId, OrgRoleNotFound } from '@moonweaveai/cantilune-experimental-org'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { RoleId, OrgRoleNotFound } from '@moonweaveai/orsus-experimental-org'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []

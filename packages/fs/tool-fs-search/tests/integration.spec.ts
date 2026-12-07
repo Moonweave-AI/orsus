@@ -9,19 +9,19 @@
  * fake-service suite (tools.spec.ts) carries the coverage gate.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, symlinkSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import * as ToolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import * as ToolFsSearch from '@moonweaveai/orsus-tool-fs-search'
 
 const testToolSignal = new AbortController().signal
 

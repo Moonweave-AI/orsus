@@ -1,4 +1,4 @@
-import { defineMod } from '@moonweaveai/cantilune-experimental-claude-code-mods'
+import { defineMod } from '@moonweaveai/orsus-experimental-claude-code-mods'
 
 /**
  * Scenario mod: adds prompt context, reports current-directory operations,

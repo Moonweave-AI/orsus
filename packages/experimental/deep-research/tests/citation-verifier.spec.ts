@@ -4,8 +4,8 @@ import {
   SourceId,
   hashContent,
   type EvidenceActor,
-} from '@moonweaveai/cantilune-experimental-evidence'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   CITATION_VERIFIER_KIND,

@@ -1,13 +1,13 @@
 import { ProjectStore } from './project-store.ts'
 /**
  * Browser state for one product space. Every read and write goes through the host Remote.
- * @module @moonweaveai/cantilune-client-ui-space/client/store
+ * @module @moonweaveai/orsus-client-ui-space/client/store
  */
 
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/cantilune-api-space-controller/types'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/cantilune-space/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/orsus-api-space-controller/types'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/orsus-space/types'
 import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import { projectLinkRefusal } from './project-links.ts'

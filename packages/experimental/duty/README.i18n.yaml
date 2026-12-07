@@ -5,51 +5,51 @@
 /:
   en: c7719cc4de356f93
   zh: b2aa9b36a37e5e1c
-/moonweaveai-cantilune-experimental-duty:
-  en: 75cd066001a13ada
-  zh: a95c60cac5e2c980
-/moonweaveai-cantilune-experimental-duty/summary:
+/moonweaveai-orsus-experimental-duty:
+  en: 34e219c0bfa6ef41
+  zh: d82dc419a8311541
+/moonweaveai-orsus-experimental-duty/summary:
   en: f0a046a8840e0960
   zh: d52aa198b459f609
-/moonweaveai-cantilune-experimental-duty/table-of-contents:
+/moonweaveai-orsus-experimental-duty/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-duty/use-this-package:
+/moonweaveai-orsus-experimental-duty/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-duty/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-duty/use-this-package/when-to-choose-it:
   en: 0b2ce365e23e78d2
   zh: cc5b78aeafeab64b
-/moonweaveai-cantilune-experimental-duty/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-duty/use-this-package/minimal-configuration:
   en: e0544489bf56b43a
   zh: 7fe3de2d55ad01c5
-/moonweaveai-cantilune-experimental-duty/use-this-package/using-the-service:
+/moonweaveai-orsus-experimental-duty/use-this-package/using-the-service:
   en: 1f0aa72862278524
   zh: 9caf15edbaf2d1a1
-/moonweaveai-cantilune-experimental-duty/use-this-package/direct-message-route:
+/moonweaveai-orsus-experimental-duty/use-this-package/direct-message-route:
   en: 61db257d40021187
   zh: 2e4f15ceece3494f
-/moonweaveai-cantilune-experimental-duty/use-this-package/interruption-score-and-briefs:
+/moonweaveai-orsus-experimental-duty/use-this-package/interruption-score-and-briefs:
   en: 5656572879f32057
   zh: 36aeae6d98601b28
-/moonweaveai-cantilune-experimental-duty/understand-the-implementation:
-  en: f7a208552385ec44
-  zh: f1307221330aeade
-/moonweaveai-cantilune-experimental-duty/understand-the-implementation/admission-pipeline-stages:
+/moonweaveai-orsus-experimental-duty/understand-the-implementation:
+  en: 5531eafb7eba4b33
+  zh: b2028417839c7f2b
+/moonweaveai-orsus-experimental-duty/understand-the-implementation/admission-pipeline-stages:
   en: 180613946c4b6d6e
   zh: 2015b7ca88c8f017
-/moonweaveai-cantilune-experimental-duty/further-exploration:
-  en: 85850fc7359f0c0c
-  zh: 488124c9bef20083
-/moonweaveai-cantilune-experimental-duty/model-experience:
+/moonweaveai-orsus-experimental-duty/further-exploration:
+  en: 955ce634dc987f6f
+  zh: c8cc47534c0e67ae
+/moonweaveai-orsus-experimental-duty/model-experience:
   en: 0baca745f80ee577
   zh: 33dda94d1a0524e5
-/moonweaveai-cantilune-experimental-duty/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-duty/model-experience/kv-cache-effect:
   en: a779a38e4a509ada
   zh: a32d6d3c3e085293
-/moonweaveai-cantilune-experimental-duty/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-duty/known-limitations-and-deferred-work:
   en: dede19180b580ab8
   zh: d7ff53e6e4dda8a1
-/moonweaveai-cantilune-experimental-duty/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-duty/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: b23ea3e6cbd56734

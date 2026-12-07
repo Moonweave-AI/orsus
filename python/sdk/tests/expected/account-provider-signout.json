@@ -5,7 +5,7 @@
     "kind": "aborted",
     "reason": {
       "kind": "hook",
-      "reason": "cantilune-account/signed-out"
+      "reason": "orsus-account/signed-out"
     }
   }
 }

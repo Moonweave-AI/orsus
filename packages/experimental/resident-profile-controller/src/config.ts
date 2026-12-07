@@ -1,13 +1,13 @@
 /**
  * Deployment settings of directly created agents.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/config
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller/src/config
  */
 
 import type { Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import {
   AUTONOMY_CAPS, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, type ActionClass, type AutonomyLevel, type AutonomyVectorName,
-} from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-resident'
 
 /** A complete autonomy matrix, or the name of a vector over every action class. */
 export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, AutonomyLevel>>
@@ -85,7 +85,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     dailyCostLimitUsd: z.number().min(0).default(5),
     monthlyDays: z.natural().min(1).max(366).default(30),
     breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),
-    supportPlugins: z.array(z.string()).default(['@moonweaveai/cantilune-skill-filesystem']),
+    supportPlugins: z.array(z.string()).default(['@moonweaveai/orsus-skill-filesystem']),
     maxAgentsPerCreator: z.natural().min(1).default(5),
   }),
 })

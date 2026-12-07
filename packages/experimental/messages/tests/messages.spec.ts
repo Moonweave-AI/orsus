@@ -370,11 +370,11 @@ describe('journal', () => {
 
 describe('stdio entry', () => {
   it('requires a home directory and answers one handshake', async () => {
-    await expect(main({}, (async function* () {})(), { write() {} })).rejects.toThrow(/DSH_MESSAGES_HOME/)
+    await expect(main({}, (async function* () {})(), { write() {} })).rejects.toThrow(/ORSUS_MESSAGES_HOME/)
     const home = mkdtempSync(join(tmpdir(), 'messages-home-'))
     const frames: Buffer[] = []
     await main(
-      { DSH_MESSAGES_HOME: home, DSH_MESSAGES_ACCOUNTS: 'account-1' },
+      { ORSUS_MESSAGES_HOME: home, ORSUS_MESSAGES_ACCOUNTS: 'account-1' },
       (async function* () {
         yield encodeFrame({ jsonrpc: '2.0', id: 7, method: 'get_capabilities', params: {} })
       })(),

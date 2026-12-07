@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -17,8 +17,8 @@ describe.skipIf(!built)('built migration verifier (plain node)', () => {
       import { join } from 'node:path'
       import { Worker } from 'node:worker_threads'
       import { Context } from '@moonweaveai/cordis'
-      import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-      import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+      import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+      import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 
       const terminate = Worker.prototype.terminate
       let terminations = 0

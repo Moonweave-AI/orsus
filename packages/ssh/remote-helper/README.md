@@ -3,13 +3,13 @@ description: "Transport-agnostic remote-helper protocol, schemas, stream authent
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-remote-helper
+# @moonweaveai/orsus-remote-helper
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/cantilune-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/cantilune-fs-remote-helper`, `@moonweaveai/cantilune-subprocess-remote-helper`, and `@moonweaveai/cantilune-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
+`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/orsus-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/orsus-fs-remote-helper`, `@moonweaveai/orsus-subprocess-remote-helper`, and `@moonweaveai/orsus-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Mount `RemoteHelperService` to use the pre-registered `exec-stdio` and `vsock` t
 
 Implement `HelperTransport` (`kind`, `open(signal): Promise<HelperChannel>`, `close()`) to carry the framed RPC streams and raw data streams over a new carrier. `RemoteHelperClient` runs the versioned handshake, verifies the helper digest, runtime kind, and optional PTC bootstrap digest through `verifyHelperArtifact`, maintains the heartbeat loop through `startHelperHeartbeat`, and authenticates every data stream through `authenticateStream`.
 
-This package ships two carriers. `ExecStdioTransport` runs administrative RPC over the stdio of an `ExecSession` that the environment provider opens, negotiates `socketRoot` during `hello` so the helper allocates per-session sockets inside the bind-mounted host directory (default guest path `/run/cantilune-helper`), and dials data streams over those Unix sockets. `VsockTransport` dials a guest vsock port for the administrative channel and one port per data stream, whose number is the suffix of the helper-published path `<root>/vsock-<port>`; `hybridVsockDialer` serves Firecracker and Cloud Hypervisor host sockets, while Apple Virtualization providers supply their own `VsockDialer`. Resolve settings with `resolveExecStdioTransportConfig` or `resolveVsockTransportConfig` before constructing a transport; every field is explicit, and paths, deadlines, and ports are validated at load.
+This package ships two carriers. `ExecStdioTransport` runs administrative RPC over the stdio of an `ExecSession` that the environment provider opens, negotiates `socketRoot` during `hello` so the helper allocates per-session sockets inside the bind-mounted host directory (default guest path `/run/orsus-helper`), and dials data streams over those Unix sockets. `VsockTransport` dials a guest vsock port for the administrative channel and one port per data stream, whose number is the suffix of the helper-published path `<root>/vsock-<port>`; `hybridVsockDialer` serves Firecracker and Cloud Hypervisor host sockets, while Apple Virtualization providers supply their own `VsockDialer`. Resolve settings with `resolveExecStdioTransportConfig` or `resolveVsockTransportConfig` before constructing a transport; every field is explicit, and paths, deadlines, and ports are validated at load.
 
 -----
 
@@ -75,7 +75,7 @@ This package contributes no request-prefix content. Its consumers own model-visi
 - The wire protocol remains POSIX-oriented; Windows helper endpoints are not supported.
 - Transport loss leaves in-flight remote operations unconfirmed and never replays them automatically.
 - The installed helper does not yet publish `vsock-<port>` stream paths or listen on a vsock administrative port; `VsockTransport` is verified against a fake helper until the guest image work lands.
-- Real-environment acceptance for `exec-stdio` is opt-in: `DSH_EXEC_STDIO_TEST_CONFIG` names an exec command and bind-mounted directory, and the test skips without it.
+- Real-environment acceptance for `exec-stdio` is opt-in: `ORSUS_EXEC_STDIO_TEST_CONFIG` names an exec command and bind-mounted directory, and the test skips without it.
 
 <a id="dev-note"></a>
 ### Dev Note

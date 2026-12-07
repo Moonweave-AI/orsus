@@ -3,13 +3,13 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
+import type { PlatformSession } from '@moonweaveai/orsus-account'
 import {
   DESKTOP_FEED_IPC_ARGUMENT, parseDesktopFeedRequest,
   type DesktopFeedDetailItem, type DesktopFeedNativeScope, type DesktopFeedReply, type DesktopFeedRequest,
-} from '@moonweaveai/cantilune-feed-collector/desktop-provider'
-import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/cantilune-feed-collector/desktop-types'
-import type { FeedFlow, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+} from '@moonweaveai/orsus-feed-collector/desktop-provider'
+import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/orsus-feed-collector/desktop-types'
+import type { FeedFlow, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
 
 interface ReadyEvent {
@@ -114,8 +114,8 @@ const MAX_HOST_DIAGNOSTIC_CHARS = 64 * 1024
 
 /**
  * Derive the default working directory for the spawned Desktop Host.
- * When `projectDir` lives under `$DSH_HOME/profiles/<name>`, create and use
- * `$DSH_HOME/workspaces/default` so the Host's working directory stays outside
+ * When `projectDir` lives under `$ORSUS_HOME/profiles/<name>`, create and use
+ * `$ORSUS_HOME/workspaces/default` so the Host's working directory stays outside
  * the denied `profiles/` subtree while the profile path still boots the app.
  * @param projectDir - Desktop profile directory passed to the Host.
  * @returns Absolute working directory for the child process.
@@ -147,7 +147,7 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
         || Array.isArray(session.requestHeaders)
         || Object.entries(session.requestHeaders).some(([name, value]) => typeof value !== 'string'
           || name !== name.toLowerCase() || /[\r\n]/.test(value)
-          || ['authorization', 'x-dsh-auth-token', 'host', 'content-length', 'transfer-encoding', 'connection', 'content-type'].includes(name)))) return false
+          || ['authorization', 'x-orsus-auth-token', 'host', 'content-length', 'transfer-encoding', 'connection', 'content-type'].includes(name)))) return false
       try {
         const url = new URL(session.origin)
         return url.origin === session.origin && !url.username && !url.password
@@ -267,7 +267,7 @@ export class DesktopHostProcess {
    */
   async start(): Promise<DesktopHostReady> {
     if (this.child !== undefined) return this.readyPromise
-    const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'cantilune-desktop-host', 'lib', 'index.js')
+    const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'orsus-desktop-host', 'lib', 'index.js')
     const cwd = defaultDesktopWorkspaceDir(this.projectDir)
     const child = spawn(this.node, [
       '--expose-internals',

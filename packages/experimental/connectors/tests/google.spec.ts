@@ -63,10 +63,10 @@ describe('google mail push', () => {
     const g = await boot()
     const response = await g.world.connectors.handlePush('g1', push(mailPush(g.signer)))
     expect(response.status).toBe(204)
-    expect(g.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.mail.received', 'ai.moonweave.cantilune.connector.mail.received', 'ai.moonweave.cantilune.connector.mail.received'])
+    expect(g.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.mail.received', 'ai.moonweave.orsus.connector.mail.received', 'ai.moonweave.orsus.connector.mail.received'])
     const subjects = g.world.duties.delivered.map(event => envelopeOf(event).data)
     expect(subjects).toMatchObject([{ id: 'm-1', subject: 'Quarterly plan', from: 'Ann Lee <ann@example.com>' }, { id: 'm-2' }, { id: 'm-3' }])
-    expect(g.world.duties.delivered.map(event => envelopeOf(event).source)).toEqual(Array(3).fill('cantilune:connector/g1'))
+    expect(g.world.duties.delivered.map(event => envelopeOf(event).source)).toEqual(Array(3).fill('orsus:connector/g1'))
     expect(cursor(g, 'mail')?.cursor).toBe('1050')
     const history = g.server.to('GET', '/gmail/v1/users/me/history')
     expect(history.map(request => request.query.startHistoryId)).toEqual(['1000', '1000'])
@@ -147,9 +147,9 @@ describe('google mail push', () => {
     const list = g.server.to('GET', '/gmail/v1/users/me/messages')[0]
     expect(list?.query).toMatchObject({ maxResults: '50', labelIds: 'INBOX' })
     expect(g.world.duties.types()).toEqual([
-      'ai.moonweave.cantilune.connector.mail.received',
-      'ai.moonweave.cantilune.connector.mail.received',
-      'ai.moonweave.cantilune.connector.mail.resync',
+      'ai.moonweave.orsus.connector.mail.received',
+      'ai.moonweave.orsus.connector.mail.received',
+      'ai.moonweave.orsus.connector.mail.resync',
     ])
     expect(envelopeOf(g.world.duties.delivered[2]!).data).toEqual({ reason: 'history-expired', listed: 2 })
     expect(cursor(g, 'mail')).toMatchObject({ cursor: '2000', resyncs: 1, lastResyncReason: 'history-expired' })
@@ -197,7 +197,7 @@ describe('google calendar push', () => {
     const g = await boot()
     const response = await g.world.connectors.handlePush('g1', push(channelPush({})))
     expect(response.status).toBe(200)
-    expect(g.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.calendar.changed', 'ai.moonweave.cantilune.connector.calendar.cancelled'])
+    expect(g.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.calendar.changed', 'ai.moonweave.orsus.connector.calendar.cancelled'])
     expect(envelopeOf(g.world.duties.delivered[0]!).data).toMatchObject({ id: 'ev-1', title: 'Planning', start: '2026-12-04T09:00:00Z' })
     expect(cursor(g, 'calendar')?.cursor).toBe('sync-1')
     expect(g.server.to('GET', '/calendar/v3/calendars/primary/events').at(-1)?.query.syncToken).toBe('sync-0')
@@ -235,7 +235,7 @@ describe('google calendar push', () => {
         : { body: { items: (fixture('google/calendar-changes.json') as { items: never[] }).items, nextPageToken: 'more' } }
     }
     await g.world.connectors.handlePush('g1', push(channelPush({})))
-    expect(g.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.calendar.changed', 'ai.moonweave.cantilune.connector.calendar.cancelled'])
+    expect(g.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.calendar.changed', 'ai.moonweave.orsus.connector.calendar.cancelled'])
     expect(cursor(g, 'calendar')).toMatchObject({ cursor: 'sync-9', resyncs: 1, lastResyncReason: 'sync-token-expired' })
   })
 

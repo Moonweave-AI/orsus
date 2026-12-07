@@ -15,9 +15,9 @@ afterEach(() => {
 describe('migrateWebSearchDocument', () => {
   it('replaces a retired search provider and drops the Messages search row', () => {
     const migrated = migrateWebSearchDocument([
-      { id: 'web', config: { searchProvider: 'cantilune-official', fetchProvider: 'http' } },
-      { id: 'web-search-cantilune', config: { baseURL: 'https://api.example.test' } },
-      { insert: [{ id: 'web', config: { searchProvider: 'cantilune-search-api' } }] },
+      { id: 'web', config: { searchProvider: 'orsus-official', fetchProvider: 'http' } },
+      { id: 'web-search-orsus', config: { baseURL: 'https://api.example.test' } },
+      { insert: [{ id: 'web', config: { searchProvider: 'orsus-search-api' } }] },
       { id: 'other', config: { searchProvider: 'kept' } },
     ])
     expect(migrated.changed).toBe(true)
@@ -38,9 +38,9 @@ describe('migrateWebSearchDocument', () => {
     const migrated = migrateWebSearchPatchText([
       '- id: web',
       '  config:',
-      '    searchProvider: cantilune-search-api',
+      '    searchProvider: orsus-search-api',
       '    fetchProvider: !!js "\'http\'"',
-      '- id: web-search-cantilune',
+      '- id: web-search-orsus',
       '  config:',
       '    maxUses: 5',
       '',
@@ -48,7 +48,7 @@ describe('migrateWebSearchDocument', () => {
     expect(migrated.changed).toBe(true)
     expect(migrated.text).toContain('searchProvider: searxng')
     expect(migrated.text).toContain('!!js')
-    expect(migrated.text).not.toContain('web-search-cantilune')
+    expect(migrated.text).not.toContain('web-search-orsus')
   })
 })
 
@@ -62,7 +62,7 @@ describe('migrateDesktopWebSearchSettings', () => {
     writeFileSync(join(profile, 'cordis.patch.yml'), [
       '- id: web',
       '  config:',
-      '    searchProvider: cantilune-official',
+      '    searchProvider: orsus-official',
       '',
     ].join('\n'))
     expect(await migrateDesktopWebSearchSettings(home)).toBe(1)
@@ -94,13 +94,13 @@ describe('startDesktopSearxng', () => {
   afterEach(() => { vi.unstubAllEnvs() })
 
   it('does nothing when desktop search is disabled', async () => {
-    vi.stubEnv('DSH_DESKTOP_SEARXNG', '0')
+    vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '0')
     const started = await startDesktopSearxng({ home: '/missing', dataDirectory: '/missing', primaryRuntime: '/missing' })
     await started.stop()
   })
 
   it('reports a runtime that was not prepared', async () => {
-    vi.stubEnv('DSH_DESKTOP_SEARXNG', '')
+    vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '')
     const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-'))
     homes.push(root)
     if (await desktopSearxngPortOpen()) {

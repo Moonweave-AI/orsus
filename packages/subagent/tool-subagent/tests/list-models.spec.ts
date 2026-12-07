@@ -5,17 +5,17 @@ import LlmRuntime, {
   ToolCallId,
   LlmAdapter,
   ReasoningEffortId,
-} from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-llm'
 import type {
   GenerateOptions,
   LlmModelInfo,
   LlmResolvedModelInfo,
   StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+} from '@moonweaveai/orsus-llm'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import * as tool from '../src/index.ts'
 import { registerListSubagentModels } from '../src/list-models.ts'
 import { testToolSignal, text } from './harness.ts'

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/orsus-rebrand/guide.md
+/:
+  en: e39b8b80e2bb368b
+  zh: ec9ef7f663ab88d7
+/orsus-0-3-0-beta-1-rebrand:
+  en: 7df766f54c1594b2
+  zh: 42c628a54bcdebf7
+/orsus-0-3-0-beta-1-rebrand/change:
+  en: 9d0d954ae2191af6
+  zh: a2d5a1185a926b4f
+/orsus-0-3-0-beta-1-rebrand/migration:
+  en: a862544c226f342a
+  zh: fd2c06b4bca7495f

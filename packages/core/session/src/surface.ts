@@ -5,10 +5,10 @@
  * Browser-safe: web clients consume this subpath export, so it must stay free
  * of `node:` imports (they break the vite bundle).
  *
- * @module @moonweaveai/cantilune-session/surface
+ * @module @moonweaveai/orsus-session/surface
  */
 
-import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
+import type { Message, ToolSchema } from '@moonweaveai/orsus-llm'
 import { SessionLogOffset, SessionSeq } from './types.ts'
 import { KNOWN_SESSION_EVENT_TYPES, MESSAGE_PROJECTION_EVENT_TYPES } from './known-event-types.ts'
 import type {

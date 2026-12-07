@@ -1,12 +1,12 @@
 /** Real private AI conversations, restored in a second profile process. */
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { installLlmReplay } from '@moonweaveai/cantilune-llm-replay'
-import { pageMutationRevision } from '@moonweaveai/cantilune-space'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { installLlmReplay } from '@moonweaveai/orsus-llm-replay'
+import { pageMutationRevision } from '@moonweaveai/orsus-space'
 import type {} from '../../src/index.ts'
 
 /** Profile plugin identity. */
@@ -26,20 +26,20 @@ export async function apply(ctx: Context): Promise<void> {
 }
 
 async function exercise(ctx: Context): Promise<void> {
-  const recording = process.env['CANTILUNE_SPACE_CONVERSATION_REPLAY']
+  const recording = process.env['ORSUS_SPACE_CONVERSATION_REPLAY']
   const replay = recording === undefined ? undefined : installLlmReplay(ctx, {
     file: recording,
-    providers: [{ id: 'cantilune-official', name: 'Recorded provider', models: [{ id: 'deepseek-flash', contextWindow: 128_000 }] }],
+    providers: [{ id: 'orsus-official', name: 'Recorded provider', models: [{ id: 'deepseek-flash', contextWindow: 128_000 }] }],
   })
   if (replay !== undefined) ctx.effect(() => replay.dispose)
   const api = ctx.spaceController
-  const restore = process.env['CANTILUNE_SPACE_CONVERSATION_AGENT']
-  if (process.env['CANTILUNE_SPACE_CONVERSATION_MENTION'] === '1') {
+  const restore = process.env['ORSUS_SPACE_CONVERSATION_AGENT']
+  if (process.env['ORSUS_SPACE_CONVERSATION_MENTION'] === '1') {
     await exerciseMention(ctx, restore, () => replay?.assertConsumed())
     return
   }
   if (restore !== undefined) {
-    const expected = process.env['CANTILUNE_SPACE_CONVERSATION_SESSION']
+    const expected = process.env['ORSUS_SPACE_CONVERSATION_SESSION']
     if (expected === undefined) throw new Error('restore needs the recorded session identity')
     if (ctx.agents.get(SessionId(expected)) !== undefined) throw new Error('restore fixture began with a live agent')
     const resolved = await ctx.sessionController.resolveAgent(SessionId(expected))
@@ -61,7 +61,7 @@ async function exercise(ctx: Context): Promise<void> {
   }
   const space = (await api.createSpace({ title: 'Private conversations' })).space
   const member = (await api.upsertAgent({ actorId: 'owner', spaceId: space.id, name: 'Collaborator', duty: 'Answer the requesting person',
-    instructions: 'Answer the user directly. Do not call tools for greetings.', modelId: 'cantilune-official/deepseek-flash',
+    instructions: 'Answer the user directly. Do not call tools for greetings.', modelId: 'orsus-official/deepseek-flash',
     toolPreset: 'danger-full-access', mayOwnTasks: true, avatar: { kind: 'monogram' } })).agent
   const [opened, duplicate] = await Promise.all([
     api.openAgentConversation({ agentId: member.id, actorId: 'owner' }),
@@ -233,7 +233,7 @@ async function exercise(ctx: Context): Promise<void> {
 async function exerciseMention(ctx: Context, restore: string | undefined, assertConsumed: () => void): Promise<void> {
   const api = ctx.spaceController
   if (restore !== undefined) {
-    const sessionId = process.env['CANTILUNE_SPACE_CONVERSATION_SESSION']
+    const sessionId = process.env['ORSUS_SPACE_CONVERSATION_SESSION']
     if (sessionId === undefined) throw new Error('mention restore needs its actual session')
     const resolved = await ctx.sessionController.resolveAgent(SessionId(sessionId))
     if ('error' in resolved) throw new Error(resolved.error.message)
@@ -249,7 +249,7 @@ async function exerciseMention(ctx: Context, restore: string | undefined, assert
   const space = (await api.createSpace({ title: 'Pinned discussion' })).space
   const member = (await api.upsertAgent({ actorId: 'owner', spaceId: space.id, name: 'Collaborator', duty: 'Answer comments',
     instructions: 'Answer the comment directly using its supplied evidence. Do not call tools for a requested exact acknowledgment.',
-    modelId: 'cantilune-official/deepseek-flash', toolPreset: 'danger-full-access', mayOwnTasks: true,
+    modelId: 'orsus-official/deepseek-flash', toolPreset: 'danger-full-access', mayOwnTasks: true,
     avatar: { kind: 'monogram' } })).agent
   const page = await api.createPage({ spaceId: space.id, actorId: 'owner', title: 'Approved evidence', kind: 'content',
     bodyKind: 'prose', mediaType: 'text/plain', text: 'Pinned original: the approved color is blue.' })

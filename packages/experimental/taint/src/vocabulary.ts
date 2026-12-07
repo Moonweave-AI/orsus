@@ -1,6 +1,6 @@
 /**
  * Closed vocabularies of the taint package: trust levels, sink classes, sink policies, and observation reasons.
- * @module @moonweaveai/cantilune-experimental-taint/vocabulary
+ * @module @moonweaveai/orsus-experimental-taint/vocabulary
  */
 
 /** Trust levels from most to least trusted; `verified` is the clean level after human-verified input. */

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-host-plugin-inventory",
+  "name": "@moonweaveai/orsus-host-plugin-inventory",
   "description": "Read-only Remote projection of current Cordis Loader plugin state",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/host/plugin-inventory"
   },
   "type": "module",
@@ -50,23 +50,23 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-agent-preset-registry": {
+    "@moonweaveai/orsus-agent-preset-registry": {
       "optional": true
     }
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-package-manifest": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

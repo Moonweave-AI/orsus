@@ -1,21 +1,21 @@
 /**
  * Opt-in acceptance of the probation spawner against a real Docker-compatible Engine: a run gets a fresh container,
  * network, and volume, and the Engine holds none of them afterwards. Skips without an Engine socket or a
- * digest-pinned `DSH_ENV_IMAGE`; the image needs `sh`, `cat`, a writable `/workspace` for uid 1000, a long-running
- * default command, and `/opt/cantilune/helper.sha256`. A test helper replaces the in-image helper, so the run
- * exercises container lifecycle, not the helper protocol. `DSH_ENV_SOCKET_ROOT` names the Host directory that holds
+ * digest-pinned `ORSUS_ENV_IMAGE`; the image needs `sh`, `cat`, a writable `/workspace` for uid 1000, a long-running
+ * default command, and `/opt/orsus/helper.sha256`. A test helper replaces the in-image helper, so the run
+ * exercises container lifecycle, not the helper protocol. `ORSUS_ENV_SOCKET_ROOT` names the Host directory that holds
  * the per-environment socket directories (default `/tmp`); a VM-backed Engine such as Colima needs a path it shares.
  */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/cantilune-experimental-environment'
-import { Config as DockerConfig, createEnvironmentDockerPlugin, EngineClient } from '@moonweaveai/cantilune-experimental-environment-docker'
-import { CircleId } from '@moonweaveai/cantilune-experimental-org'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/orsus-experimental-environment'
+import { Config as DockerConfig, createEnvironmentDockerPlugin, EngineClient } from '@moonweaveai/orsus-experimental-environment-docker'
+import { CircleId } from '@moonweaveai/orsus-experimental-org'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { createFakeHelperConnection } from '../../environment/tests/support.ts'
 import { discoverTargets, E2E_IMAGE } from '../../environment-docker/tests/support/runtime.ts'
 import { apply, Config, inject, name, RequisitionId, workforceRecordDomainSpec, type WorkforceRecord } from '../src/index.ts'
@@ -32,7 +32,7 @@ describe.skipIf(target?.ready !== true)(`probation spawner on a real Docker Engi
 
   beforeAll(async () => {
     const socketPath = target?.socketPath as string
-    root = await mkdtemp(join(process.env.DSH_ENV_SOCKET_ROOT ?? '/tmp', 'dsh-probation-e2e-'))
+    root = await mkdtemp(join(process.env.ORSUS_ENV_SOCKET_ROOT ?? '/tmp', 'dsh-probation-e2e-'))
     engine = new EngineClient({ socketPath, apiVersion: '1.41', requestTimeoutMs: 30_000 })
     ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })

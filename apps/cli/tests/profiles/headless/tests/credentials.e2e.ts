@@ -5,8 +5,8 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
-import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
+import { runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
 import { describe, expect, it } from 'vitest'
 
 const binScript = fileURLToPath(new URL('../../../../../../apps/cli/src/bin.ts', import.meta.url))
@@ -51,7 +51,7 @@ async function startAnthropicServer() {
 
 const credentials = JSON.stringify({
   version: 1,
-  refs: { CANTILUNE_API_KEY: savedKey, ANTHROPIC_API_KEY: savedKey },
+  refs: { ORSUS_API_KEY: savedKey, ANTHROPIC_API_KEY: savedKey },
   records: {
     'llm-pi-ai/anthropic': { kind: 'api-key', key: savedKey },
     'llm-pi-ai/openai-codex': {
@@ -73,13 +73,13 @@ describe('headless credential policy', { retry: 0 }, () => {
         tempDirPrefix: 'headless-credentials-', binScript, tsconfigPath, sourceImport: 'tsx/esm',
         configPath: '', binArgs: ['headless', 'Reply briefly.'], processTimeoutMs,
         env: {
-          CANTILUNE_API_KEY: scenario.launch, CANTILUNE_BASE_URL: server.baseURL, DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: scenario.launch, ORSUS_BASE_URL: server.baseURL, ORSUS_TELEMETRY_DISABLED: '1',
         },
         prepare: async (cwd) => {
           await mkdir(join(cwd, '.dsh'), { recursive: true })
           await writeFile(join(cwd, '.dsh', '.credentials.yaml'), credentials, { mode: 0o600 })
-          if (scenario.project !== undefined) await writeFile(join(cwd, '.env'), `CANTILUNE_API_KEY=${scenario.project}\n`)
-          if (scenario.home !== undefined) await writeFile(join(cwd, '.dsh', '.env'), `CANTILUNE_API_KEY=${scenario.home}\n`)
+          if (scenario.project !== undefined) await writeFile(join(cwd, '.env'), `ORSUS_API_KEY=${scenario.project}\n`)
+          if (scenario.home !== undefined) await writeFile(join(cwd, '.dsh', '.env'), `ORSUS_API_KEY=${scenario.home}\n`)
         },
         inspect: async (cwd) => {
           expect(await readFile(join(cwd, '.dsh', '.credentials.yaml'), 'utf8')).toBe(credentials)
@@ -105,7 +105,7 @@ describe('headless credential policy', { retry: 0 }, () => {
           ANTHROPIC_API_KEY: launchKey, ANTHROPIC_AUTH_TOKEN: undefined, ANTHROPIC_OAUTH_TOKEN: undefined,
           ANTHROPIC_FEDERATION_RULE_ID: undefined, ANTHROPIC_ORGANIZATION_ID: undefined,
           ANTHROPIC_IDENTITY_TOKEN_FILE: undefined, ANTHROPIC_SERVICE_ACCOUNT_ID: undefined, ANTHROPIC_WORKSPACE_ID: undefined,
-          CANTILUNE_API_KEY: undefined, DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: undefined, ORSUS_TELEMETRY_DISABLED: '1',
         },
         prepare: async (cwd) => {
           await mkdir(join(cwd, '.dsh'), { recursive: true })
@@ -145,13 +145,13 @@ describe('headless credential policy', { retry: 0 }, () => {
         configPath: '',
         binArgs: ['headless', ...restoring ? ['--patch', './auth.patch.json'] : [], 'Reply briefly.'],
         processTimeoutMs, expectedExitCode: missing ? 1 : 0,
-        env: { CANTILUNE_API_KEY: empty ? '' : missing ? undefined : launchKey, CANTILUNE_BASE_URL: server.baseURL, DSH_TELEMETRY_DISABLED: '1' },
+        env: { ORSUS_API_KEY: empty ? '' : missing ? undefined : launchKey, ORSUS_BASE_URL: server.baseURL, ORSUS_TELEMETRY_DISABLED: '1' },
         prepare: async (cwd) => {
           await mkdir(join(cwd, '.dsh'), { recursive: true })
           await writeFile(join(cwd, '.dsh', '.credentials.yaml'), document, { mode: 0o600 })
-          if (empty) await writeFile(join(cwd, '.env'), `CANTILUNE_API_KEY=${projectKey}\n`)
+          if (empty) await writeFile(join(cwd, '.env'), `ORSUS_API_KEY=${projectKey}\n`)
           if (restoring) await writeFile(join(cwd, 'auth.patch.json'), JSON.stringify(
-            ['credentials', 'authorization', 'cantilune-account'].map(id => ({ id, disabled: false })),
+            ['credentials', 'authorization', 'orsus-account'].map(id => ({ id, disabled: false })),
           ))
         },
         inspect: async (cwd) => {
@@ -173,7 +173,7 @@ describe('headless credential policy', { retry: 0 }, () => {
   }, processTimeoutMs + 15_000)
 
   it.each([
-    { provider: 'cantilune-account', model: 'cantilune-v4-flash', code: 'ACCOUNT_SIGN_IN_REQUIRED' },
+    { provider: 'orsus-account', model: 'orsus-v4-flash', code: 'ACCOUNT_SIGN_IN_REQUIRED' },
     { provider: 'openai-codex', model: 'gpt-5.4', code: 'PI_AI_ERROR: Provider is not configured: openai-codex' },
   ])('fails without saved sign-in for $provider', async ({ provider, model, code }) => {
     const result = await runLoaderSmoke({
@@ -181,7 +181,7 @@ describe('headless credential policy', { retry: 0 }, () => {
       tempDirPrefix: 'headless-saved-sign-in-', binScript, tsconfigPath, sourceImport: 'tsx/esm',
       configPath: '', binArgs: ['headless', '--patch', './auth.patch.json', 'Reply briefly.'],
       processTimeoutMs, expectedExitCode: 1,
-      env: { CANTILUNE_API_KEY: undefined, OPENAI_API_KEY: undefined, DSH_TELEMETRY_DISABLED: '1' },
+      env: { ORSUS_API_KEY: undefined, OPENAI_API_KEY: undefined, ORSUS_TELEMETRY_DISABLED: '1' },
       prepare: async (cwd) => {
         await mkdir(join(cwd, '.dsh'), { recursive: true })
         await writeFile(join(cwd, '.dsh', '.credentials.yaml'), credentials, { mode: 0o600 })

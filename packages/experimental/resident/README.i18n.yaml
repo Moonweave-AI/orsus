@@ -5,60 +5,60 @@
 /:
   en: 816dfeb7c514797d
   zh: 9559c53b3b5a1c26
-/moonweaveai-cantilune-experimental-resident:
-  en: fd2f087ee97aceaa
-  zh: 94918ebf283fb188
-/moonweaveai-cantilune-experimental-resident/summary:
+/moonweaveai-orsus-experimental-resident:
+  en: 339274b1dd079110
+  zh: 1113fafbdd65f09d
+/moonweaveai-orsus-experimental-resident/summary:
   en: 7ddb0a99d041306e
   zh: 86457cff84f3c420
-/moonweaveai-cantilune-experimental-resident/table-of-contents:
+/moonweaveai-orsus-experimental-resident/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-resident/use-this-package:
-  en: 5a05be1f8cb4795d
-  zh: bc5c77c70eb65118
-/moonweaveai-cantilune-experimental-resident/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-resident/use-this-package:
+  en: 9422d968ed6a1954
+  zh: 3811bc62c780e22e
+/moonweaveai-orsus-experimental-resident/use-this-package/when-to-choose-it:
   en: d8d8825a46d90c00
   zh: f93bc1b876d8463c
-/moonweaveai-cantilune-experimental-resident/use-this-package/minimal-configuration:
-  en: 775e5195dce5256e
-  zh: a53bc3968c88e0b7
-/moonweaveai-cantilune-experimental-resident/use-this-package/knowledge-questions:
-  en: 1fdb6ee06c41e878
-  zh: 5f396fedd9c25dc6
-/moonweaveai-cantilune-experimental-resident/use-this-package/using-the-service:
+/moonweaveai-orsus-experimental-resident/use-this-package/minimal-configuration:
+  en: 2f2025a2dceb0428
+  zh: 4d44c96b44d6e15f
+/moonweaveai-orsus-experimental-resident/use-this-package/knowledge-questions:
+  en: 64c898357aa4d2af
+  zh: b6f33d36e34c3807
+/moonweaveai-orsus-experimental-resident/use-this-package/using-the-service:
   en: 6539bc6b7025fc84
   zh: 5cd734c38e78394f
-/moonweaveai-cantilune-experimental-resident/use-this-package/charter-validation-and-approvals:
-  en: f25dafef50919172
-  zh: cfdfb94c95e96f00
-/moonweaveai-cantilune-experimental-resident/use-this-package/work-threads:
-  en: e715cfbdc41f7574
-  zh: 56a67844d81c6240
-/moonweaveai-cantilune-experimental-resident/understand-the-implementation:
+/moonweaveai-orsus-experimental-resident/use-this-package/charter-validation-and-approvals:
+  en: 0601a126cecef81d
+  zh: 58e6c8ee452a2e77
+/moonweaveai-orsus-experimental-resident/use-this-package/work-threads:
+  en: c5ca5d0cf6d9e0c8
+  zh: 5e3d2c68aea53a9a
+/moonweaveai-orsus-experimental-resident/understand-the-implementation:
   en: 13329b2c19f63aea
   zh: 7874f5cacbb5e2fa
-/moonweaveai-cantilune-experimental-resident/further-exploration:
+/moonweaveai-orsus-experimental-resident/further-exploration:
   en: baeed614432710a5
   zh: 9ef1fa76ed55b3d0
-/moonweaveai-cantilune-experimental-resident/model-experience:
+/moonweaveai-orsus-experimental-resident/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-resident/model-experience/durable-resident-records:
+/moonweaveai-orsus-experimental-resident/model-experience/durable-resident-records:
   en: 1c900df58a80bb1a
   zh: 4a3c089474ffdf4d
-/moonweaveai-cantilune-experimental-resident/model-experience/durable-resident-records/what-the-model-sees:
+/moonweaveai-orsus-experimental-resident/model-experience/durable-resident-records/what-the-model-sees:
   en: abe88c31d6bd96b6
   zh: 640861b5e58d7a59
-/moonweaveai-cantilune-experimental-resident/model-experience/durable-resident-records/token-effect:
+/moonweaveai-orsus-experimental-resident/model-experience/durable-resident-records/token-effect:
   en: 122d2a4ebc735d58
   zh: acf49e47c1ef971a
-/moonweaveai-cantilune-experimental-resident/model-experience/durable-resident-records/kv-cache-effect:
+/moonweaveai-orsus-experimental-resident/model-experience/durable-resident-records/kv-cache-effect:
   en: 0d42410bde67626c
   zh: 880576f36d4d0efd
-/moonweaveai-cantilune-experimental-resident/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-resident/known-limitations-and-deferred-work:
   en: ca5d5b68703fd6a3
   zh: d46c57e755ea5049
-/moonweaveai-cantilune-experimental-resident/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-resident/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

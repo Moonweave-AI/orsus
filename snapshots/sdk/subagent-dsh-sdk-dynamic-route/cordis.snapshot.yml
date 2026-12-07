@@ -2,11 +2,11 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
               - id: mock-delegate
           - id: deepseek-official
@@ -20,11 +20,11 @@
                 reasoningEfforts: [max]
 
     - id: sdk-jsonrpc-server-dynamic-replay
-      name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
+      name: '@moonweaveai/orsus-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
       config:
         maxTokensAsSuccess: true
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

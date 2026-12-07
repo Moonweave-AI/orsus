@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
-import { EnvironmentId, EnvironmentSnapshotId, type EnvironmentLifecycleEvent } from '@moonweaveai/cantilune-experimental-environment'
-import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { EgressAuditEvent } from '@moonweaveai/orsus-experimental-environment-egress'
+import { EnvironmentId, EnvironmentSnapshotId, type EnvironmentLifecycleEvent } from '@moonweaveai/orsus-experimental-environment'
+import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { egressRecord, lifecycleRecord, registerAuditProducers } from '../src/audit-producers.ts'
 
 const id = EnvironmentId('env-1')

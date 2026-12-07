@@ -1,6 +1,6 @@
 /** Loaded Office previews survive body remounts until reload or tab closure. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { OfficeFileBytes } from './cache.ts'
 
 /** One requested source revision and its settled preview. */

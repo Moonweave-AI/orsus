@@ -1,4 +1,4 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 /**
  * The `session-telemetry/record` waterfall contract: pass-through when no listener is
  * mounted, listener stacking and replacement, ops-record coverage, the
@@ -7,7 +7,7 @@ import { createUserMessage } from '@moonweaveai/cantilune-llm'
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
 import {
   SessionTelemetryCoordinator,
   type SessionTelemetrySink,

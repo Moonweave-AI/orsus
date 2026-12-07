@@ -1,11 +1,11 @@
 /**
  * Public configuration and measurement vocabulary for replay token metering.
  *
- * @module @moonweaveai/cantilune-token-meter/types
+ * @module @moonweaveai/orsus-token-meter/types
  */
 
-import type { TokenUsage } from '@moonweaveai/cantilune-llm'
-import type { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { TokenUsage } from '@moonweaveai/orsus-llm'
+import type { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session/types'
 
 export type { ContextBreakdownProjection, ContextPressureProjection, TokenUsageProjection } from './projection.ts'
 

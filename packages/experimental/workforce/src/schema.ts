@@ -1,14 +1,14 @@
 /**
  * Stored-record schemas of the committed `requisition`, `workforce_record`, and `workforce_review_sessions`
  * domains. Their names and versions stay fixed so stored rows remain readable.
- * @module @moonweaveai/cantilune-experimental-workforce/schema
+ * @module @moonweaveai/orsus-experimental-workforce/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { CircleId, RoleId } from '@moonweaveai/cantilune-experimental-org'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { agentCapabilityConfigSchema } from '@moonweaveai/cantilune-experimental-resident'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { CircleId, RoleId } from '@moonweaveai/orsus-experimental-org'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { agentCapabilityConfigSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
   OFFBOARDING_REASON_KINDS, PROPOSAL_STATES, REQUISITION_KINDS, REVIEW_OUTCOMES, RequisitionId, SIGNAL_KINDS,
   WORKFORCE_STATES, WorkforceProposalId,

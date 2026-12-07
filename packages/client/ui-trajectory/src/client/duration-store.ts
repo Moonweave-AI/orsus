@@ -1,6 +1,6 @@
 import {
   createSnapshotStore, type SnapshotStore,
-} from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-client-store'
 
 /**
  * Create the browser-wide trajectory duration preference source.

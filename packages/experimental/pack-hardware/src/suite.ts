@@ -3,13 +3,13 @@
  * module-scope `await`. Covers VerilogEval/RTLLM RTL checks, EmbedGym-style firmware checks,
  * KiCad ERC/DRC coordinate triage, seeded waveform setup-time violation detection, and datasheet
  * C register header generation.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/suite
+ * @module @moonweaveai/orsus-experimental-pack-hardware/suite
  */
 
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/cantilune-experimental-bench'
+import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
 import { z } from 'zod'
 import { Config, resolveConfig } from './config.ts'
 import { generateRegisterHeader } from './datasheet/header.ts'

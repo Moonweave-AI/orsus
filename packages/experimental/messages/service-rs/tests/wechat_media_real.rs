@@ -1,5 +1,5 @@
 //! Opt-in, read-only comparison against independently decoded local cache evidence.
-use cantilune_message_store::wechat_media::read_dat;
+use orsus_message_store::wechat_media::read_dat;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -19,10 +19,10 @@ fn files(root: &Path, output: &mut Vec<PathBuf>) {
 #[ignore = "requires authorized local account root and content-free independent decode evidence"]
 fn native_v2_matches_independently_decoded_real_cache_without_resaving() {
     let root = PathBuf::from(
-        std::env::var_os("CANTILUNE_WECHAT_ACCOUNT_ROOT").expect("account root required"),
+        std::env::var_os("ORSUS_WECHAT_ACCOUNT_ROOT").expect("account root required"),
     );
     let evidence =
-        std::env::var_os("CANTILUNE_WECHAT_MEDIA_EVIDENCE").expect("evidence path required");
+        std::env::var_os("ORSUS_WECHAT_MEDIA_EVIDENCE").expect("evidence path required");
     let expected: Vec<serde_json::Value> =
         serde_json::from_slice(&std::fs::read(evidence).unwrap()).unwrap();
     assert!(!expected.is_empty());
@@ -55,7 +55,7 @@ fn native_v2_matches_independently_decoded_real_cache_without_resaving() {
 #[ignore = "requires an authorized local account with static WXGF caches"]
 fn native_wxgf_decodes_real_static_cache_in_memory() {
     let root = PathBuf::from(
-        std::env::var_os("CANTILUNE_WECHAT_ACCOUNT_ROOT").expect("account root required"),
+        std::env::var_os("ORSUS_WECHAT_ACCOUNT_ROOT").expect("account root required"),
     );
     let mut paths = Vec::new();
     files(&root.join("msg/attach"), &mut paths);
@@ -68,7 +68,7 @@ fn native_wxgf_decodes_real_static_cache_in_memory() {
         if !data.starts_with(b"wxgf") {
             continue;
         }
-        let image = cantilune_message_store::wxgf::decode(&data, 64000000, 16777216).unwrap();
+        let image = orsus_message_store::wxgf::decode(&data, 64000000, 16777216).unwrap();
         assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
         let width = u32::from_be_bytes(image[16..20].try_into().unwrap());
         let height = u32::from_be_bytes(image[20..24].try_into().unwrap());

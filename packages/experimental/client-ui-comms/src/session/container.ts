@@ -1,6 +1,6 @@
 /** Inject-face container of the Session chrome panel: reactive sources and the action entry point. */
 
-import type { EntityBase, KindName, KindView, Source, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { EntityBase, KindName, KindView, Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 
 /** Minimal installed-plugin projection read by the unified Session permission popover. */

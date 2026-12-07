@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import Storage, { StorageError, storageBackendServiceKey } from '@moonweaveai/cantilune-storage'
+import Storage, { StorageError, storageBackendServiceKey } from '@moonweaveai/orsus-storage'
 import { apply, defineDomain, descriptorOf, DomainFacility, domainTable } from '../src/index.ts'
 import type { Config, DomainTransactionTable } from '../src/index.ts'
 import type { DomainChanged } from '../src/events.ts'

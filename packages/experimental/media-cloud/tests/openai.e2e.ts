@@ -5,7 +5,7 @@ import { e2eEnabled, envCredentials } from './e2e-gate.ts'
 
 const deps = { fetch: (url: string, init: RequestInit) => fetch(url, init), sleep: timerSleep, credentials: envCredentials }
 
-// Spends money: one low-quality image and one short speech clip. Needs CANTILUNE_MEDIA_CLOUD_E2E=1 and OPENAI_API_KEY.
+// Spends money: one low-quality image and one short speech clip. Needs ORSUS_MEDIA_CLOUD_E2E=1 and OPENAI_API_KEY.
 describe.skipIf(!e2eEnabled('OPENAI_API_KEY'))('openai media adapter (real API)', () => {
   const provider = createOpenAiProvider(Config({ imageQuality: 'low' }), deps)
   const signal = AbortSignal.timeout(120_000)

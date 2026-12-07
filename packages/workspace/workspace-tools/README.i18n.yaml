@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/workspace/workspace-tools/README.md
+/:
+  en: 76246b14c7666fe8
+  zh: 53d1114f9b82e5db
+/moonweaveai-orsus-workspace-tools:
+  en: 6926e9d9776e781d
+  zh: d07e698545c7b0ca
+/moonweaveai-orsus-workspace-tools/summary:
+  en: 5448627f065b68ef
+  zh: 2435669280a96116
+/moonweaveai-orsus-workspace-tools/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 5b6bd00fce5371c3
+/moonweaveai-orsus-workspace-tools/use-this-package:
+  en: 24e44f30b8311ebb
+  zh: 67e321cbd268bee9
+/moonweaveai-orsus-workspace-tools/understand-the-implementation:
+  en: d6dd3350a879887c
+  zh: fca822f47f64ea4c
+/moonweaveai-orsus-workspace-tools/further-exploration:
+  en: 45d16fc333ca54a1
+  zh: d8d0ca848ebbde5b
+/moonweaveai-orsus-workspace-tools/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-workspace-tools/model-experience/scoped-tool-schemas:
+  en: a6eee50dba07e42c
+  zh: 69a0c310eae39e66
+/moonweaveai-orsus-workspace-tools/model-experience/scoped-tool-schemas/what-the-model-sees:
+  en: c7b977319085dc2a
+  zh: 6f21210e26dd99b4
+/moonweaveai-orsus-workspace-tools/model-experience/scoped-tool-schemas/token-effect:
+  en: 31d4ec5a6d627506
+  zh: dd6496a23579f238
+/moonweaveai-orsus-workspace-tools/model-experience/scoped-tool-schemas/kv-cache-effect:
+  en: 8bbcbba7b883966c
+  zh: ef52a8c4e7a73c70
+/moonweaveai-orsus-workspace-tools/model-experience/tool-results:
+  en: beaabb79f229692a
+  zh: 8573891441963be4
+/moonweaveai-orsus-workspace-tools/model-experience/tool-results/what-the-model-sees:
+  en: d958630b3da5cdfe
+  zh: 9c9fce9ddb79f570
+/moonweaveai-orsus-workspace-tools/model-experience/tool-results/token-effect:
+  en: 616903de54b38262
+  zh: b0960dd8f404085b
+/moonweaveai-orsus-workspace-tools/model-experience/tool-results/kv-cache-effect:
+  en: 5ff659e0e307e91d
+  zh: 14671670f30d4710
+/moonweaveai-orsus-workspace-tools/known-limitations-and-deferred-work:
+  en: b8578f4e8ca52fdb
+  zh: 9a94bd5a3563e986
+/moonweaveai-orsus-workspace-tools/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

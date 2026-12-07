@@ -51,7 +51,7 @@ afterEach(async () => {
 })
 
 async function project() {
-  const base = await mkdtemp(join(tmpdir(), 'cantilune-create-race-'))
+  const base = await mkdtemp(join(tmpdir(), 'orsus-create-race-'))
   directories.push(base)
   const root = join(base, 'root'), outside = join(base, 'outside')
   await mkdir(join(root, 'area'), { recursive: true })

@@ -1,6 +1,6 @@
 /**
  * Named backend registry of the storage hub.
- * @module @moonweaveai/cantilune-storage/src/registry
+ * @module @moonweaveai/orsus-storage/src/registry
  */
 
 import type { StorageBackend } from './backend.ts'

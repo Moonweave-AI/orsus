@@ -1,11 +1,11 @@
 /** Unified 3-mode permission enforcement for both ordinary Work Sessions and Resident sessions. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
-import { AUTONOMY_VECTORS } from '@moonweaveai/cantilune-experimental-resident'
-import { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
+import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
+import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AutonomyDraftId } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, boot, charter, turnToken } from './harness.ts'
 
@@ -51,7 +51,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
 
     // External file edit, internet calls, and risky shell commands pause in-flight via approval.request and run when approved.
     expect((await host.run(agent, 'write', { file_path: '/etc/hosts', content: 'x' })).isError).toBe(false)
-    expect((await host.run(agent, 'web_search', { query: 'cantilune' })).isError).toBe(false)
+    expect((await host.run(agent, 'web_search', { query: 'orsus' })).isError).toBe(false)
     expect((await host.run(agent, 'web_fetch', { url: 'https://example.com' })).isError).toBe(false)
     expect((await host.run(agent, 'canti_feed_search', { query: 'ai' })).isError).toBe(false)
     expect((await host.run(agent, 'scholar_search', { query: 'agents' })).isError).toBe(false)

@@ -3,18 +3,18 @@
 import assert from 'node:assert/strict'
 import { describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { apply } from '../src/client/index.ts'
 import { ENVIRONMENT_ID, ENVIRONMENT_KIND, inject, mountEnvironmentView } from '../src/client/mount.ts'
 import type { EnvironmentTabInjected } from '../src/client/EnvironmentTab.tsx'
 import { fakeOf, FakeRemote, SESSION, sid } from './support/client-fakes.client.ts'
 
-const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-client-ui-environment-view', descriptors: [] }
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-client-ui-environment-view', descriptors: [] }
 
 async function fixture(mounted: boolean, autoMount = true) {
   const ctx = new Context()

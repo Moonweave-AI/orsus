@@ -1,25 +1,25 @@
 /**
  * Host controller for agent management, resident profiles, and memory corrections.
  * Authenticates callers through Space member peer bindings and verifies persona page grants.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller
  */
 
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-experimental-duty'
 import { Context, Service } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-experimental-budget'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/cantilune-experimental-memory'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-experimental-budget'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/orsus-experimental-memory'
 import {
   MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, residentBindingForSession, resolvePluginPermissions, type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-experimental-resident'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import { activityReader } from './agent-activity.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
 import { registerCharterAccess } from './charter-access.ts'

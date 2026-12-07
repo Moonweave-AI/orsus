@@ -3,7 +3,7 @@ import { chromium, type Page } from 'playwright'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
+import type {} from '@moonweaveai/orsus-api-space-controller'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { REPO_ROOT, newEnglishPage, saveFailureShot, connectFreshWorkspace } from './support.ts'
 

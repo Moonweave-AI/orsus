@@ -27,14 +27,14 @@ describe('activeAccountReader', () => {
   it('is undefined without an account service or a reader function', () => {
     const ctx = host()
     expect(activeAccountReader(ctx)).toBeUndefined()
-    provide(ctx, 'cantiluneAccount', {})
+    provide(ctx, 'orsusAccount', {})
     expect(activeAccountReader(ctx)).toBeUndefined()
   })
 
   it('returns the mounted account service', () => {
     const ctx = host()
     const account = { getActiveIdentity: () => Promise.resolve(null) }
-    provide(ctx, 'cantiluneAccount', account)
+    provide(ctx, 'orsusAccount', account)
     expect(activeAccountReader(ctx)).toBe(account)
   })
 })
@@ -57,14 +57,14 @@ describe('observeActiveAccountUserId', () => {
     observeActiveAccountUserId(ctx, (userId) => { seen.push(userId) })
     await settle()
     expect(seen).toEqual([])
-    provide(ctx, 'cantiluneAccount', { getActiveIdentity: () => Promise.resolve({ userId: 'late' }) })
+    provide(ctx, 'orsusAccount', { getActiveIdentity: () => Promise.resolve({ userId: 'late' }) })
     await settle()
     expect(seen).toEqual(['late'])
   })
 
   it('resolves the identity of an account mounted before observation', async () => {
     const ctx = host()
-    provide(ctx, 'cantiluneAccount', { getActiveIdentity: () => Promise.resolve({ userId: 'early' }) })
+    provide(ctx, 'orsusAccount', { getActiveIdentity: () => Promise.resolve({ userId: 'early' }) })
     const seen: Array<string | null> = []
     observeActiveAccountUserId(ctx, (userId) => { seen.push(userId) })
     await settle()
@@ -74,7 +74,7 @@ describe('observeActiveAccountUserId', () => {
 
   it('leaves the user id unset when the identity read rejects', async () => {
     const ctx = host()
-    provide(ctx, 'cantiluneAccount', { getActiveIdentity: () => Promise.reject(new Error('offline')) })
+    provide(ctx, 'orsusAccount', { getActiveIdentity: () => Promise.reject(new Error('offline')) })
     const seen: Array<string | null> = []
     observeActiveAccountUserId(ctx, (userId) => { seen.push(userId) })
     await settle()
@@ -86,7 +86,7 @@ describe('observeActiveAccountUserId', () => {
     const seen: Array<string | null> = []
     observeActiveAccountUserId(ctx, (userId) => { seen.push(userId) })
     const emit = (identity: { userId: string } | null): void => {
-      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', identity)
+      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('orsus-account/identity-changed', identity)
     }
     emit({ userId: 'next' })
     emit(null)

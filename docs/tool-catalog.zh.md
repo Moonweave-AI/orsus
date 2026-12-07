@@ -19,55 +19,55 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
-| `@moonweaveai/cantilune-cantilune-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `可信 Cantilune 应用操作`, `所属 Agent` | `tool/call`, `tool/result`, `已授权 Cantilune 聚合及原生执行引用` | - | 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。 |
-| `@moonweaveai/cantilune-feed-collector` | `canti_feed_read`, `canti_feed_search`, `feed_list`, `feed_read`, `feed_search`, `feed_sources`, `feed_subscribe` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `所有者发起的会话` | `tool/call`, `tool/result` | - | 受保护内容需要所有者的一次性授权。采集器在返回内容前再次核验账号和会话。 |
-| `@moonweaveai/cantilune-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
-| `@moonweaveai/cantilune-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/cantilune-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/cantilune-experimental-browser-use-stagehand-native` | `stagehand_act`、`stagehand_extract`、`stagehand_navigate`、`stagehand_observe`、`stagehand_screenshot`、`stagehand_tabs` | `ctx.browserUse`、`ctx.agents`、`ctx.tools`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | - |
-| `@moonweaveai/cantilune-tool-ask-user` | `ask_user_question` | `ctx.tools`、`ctx.userQuestions` | `tool/call`、`tool/result after an answer or timeout`、`late user/message` | - | ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才启用前台超时与 pending 结果，同时问题仍可回答；timed 模式内 `timeout: -1` 让本次调用无限期阻塞。 |
-| `@moonweaveai/cantilune-tools` | `run_code` | `ctx.workingDirectory (Agent executions)`、`ctx.tools`、`ctx.ptcRuntime (execution time)`、`ctx.systemPrompt` | `tool/call`、`one tool/ptc-dispatch-start + tool/ptc-dispatch pair per bridged sub-call`、`tool/result` | - | 在 `mode: ptc` 下，它由工具注册表所有，作为可过滤能力层之外的保留传输机制（参见 PTC mode Agent Note）。在 `ptc` 下，它是注册表对协议格式（wire format）的唯一贡献；其他可见能力在使用已加载运行时语言生成的 SDK 章节中声明。程序通过 binding 调用这些能力，调用按照原生并发约定调度：启动顺序和策略遵循提交顺序，并发安全的函数体最多重叠执行 `maxParallelSubCalls` 个。调用会重新进入完整且受守卫保护的工具流水线，并将每个嵌套执行关联到此外层结果。 |
-| `@moonweaveai/cantilune-plan-mode` | `exit_plan_mode` | `ctx.tools`、`ctx.systemPrompt`、`ctx.userQuestions (execution time, opportunistic)` | `tool/call`、`plan/mode inactive on an approved review`、`tool/result` | - | 规划未激活时，exit_plan_mode 仍保留在面向模型的 schema 中，这样状态转换不会在规划策略变更之外额外造成工具目录变动。其执行路径会拒绝规划模式之外的调用；在规划模式下，它通过用户交互 seam 提交计划（批准／根据反馈继续规划），批准后会在步骤边界记录规划模式已停用。 |
-| `@moonweaveai/cantilune-tool-bash` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@moonweaveai/cantilune-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。 |
-| `@moonweaveai/cantilune-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.sessionProjections` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
-| `@moonweaveai/cantilune-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@moonweaveai/cantilune-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@moonweaveai/cantilune-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
-| `@moonweaveai/cantilune-tool-cordis` | `cordis_inspect_list`, `cordis_inspect_query` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | 创造模式提供两个只读运行时检查工具。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
-| `@moonweaveai/cantilune-tool-bash-persistent` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 bash 工具；部署组合提供 PTY 后端，并可覆盖面向模型的环境描述。 |
-| `@moonweaveai/cantilune-tool-pwsh-persistent` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 pwsh 工具，持久 bash 工具的 Windows 对应物；部署组合提供 pwsh 方言的 PTY 后端，并可覆盖面向模型的环境描述。 |
-| `@moonweaveai/cantilune-tool-str-replace-editor` | `str_replace_editor` | `ctx.tools`、`ctx.fs` | `tool/call`、`fs/observed after view presence/absence, edit absence, or successful mutation`、`tool/result` | - | 基于文件系统 seam 的独立查看／创建／唯一字面量替换／按行插入工具；可与任何 shell 或终端接口组合。 |
-| `@moonweaveai/cantilune-tool-fs` | `edit`、`read`、`read_image`、`write` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.systemPrompt`、`ctx.attachments (image-tool registration)`、`ctx.llm + an image-capable route (image-tool execution)` | `tool/call`、`fs/write-intent or fs/edit-intent for mutations`、`fs/observed after read presence/absence or successful file operation`、`durable attachment (read_image)`、`tool/result` | - | 先读后写／编辑策略由 `@moonweaveai/cantilune-fs-observation-policy` 添加；它是一个 `fs/*` 事件门禁插件，不会改变 schema。加载这些工具的部署按预期也应加载该插件。没有 `ctx.attachments` 时图片工具不会注册；其 schema 与路由无关，执行时除非确切路由的模型声明图片输入，否则拒绝。 |
-| `@moonweaveai/cantilune-tool-fs-search` | `glob`、`grep` | `ctx.workingDirectory`、`ctx.tools`、`ctx.subprocess`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn 随包提供的 ripgrep 二进制文件（`@vscode/ripgrep`），并作为普通前台调用运行，绝不作为后台任务；无需在宿主机安装 `rg`，也不经过 shell 层。本目录使用 `sampleOverCapGlobResults: true`；部署必须显式选择该行为。结果超过上限时，会通过可选的 ctx.spillStore 后端保存完整的格式化列表；在共置部署中，如果后端公开本地路径，返回的定位信息可供后续读取／搜索。 |
-| `@moonweaveai/cantilune-tool-terminal` | `terminal_close`、`terminal_list`、`terminal_open`、`terminal_read`、`terminal_send`、`terminal_signal` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`ctx.systemPrompt`、`ctx.jobs at call time for run_in_background` | `tool/call`、`tool/result` | - | 这 6 个终端工具需要选择启用，用于补充一次性 bash／文件系统工具。`terminal_send(run_in_background: true)` 会注册到 `ctx.jobs`；schema 不包含 TUI、具名按键序列、BEL、调整尺寸、自动启动和跨 agent 共享。 |
-| `@moonweaveai/cantilune-tool-goal` | `create_goal`、`get_goal`、`update_goal` | `ctx.tools`、`ctx.agents`、`ctx.goals`、`ctx.systemPrompt`、`a calling Agent in an authorized open turn` | `tool/call`、`goal/change for mutations`、`tool/result` | - | create、edit、pause 和 resume 要求直接来自人类的根权限；complete 和 blocked 也接受确切的当前 Goal Round。blocked 的默认下限是 3 个获准的 Round。 |
-| `@moonweaveai/cantilune-tool-schedule` | `schedule_create`、`schedule_delete`、`schedule_list`、`schedule_update` | `ctx.tools`、`ctx.schedule` | `tool/call`、Schedule storage domain 创建、更新或删除、`tool/result` | - | preset 或 Agent scope 挂载本包；由 preset 决定哪些 agent 获得这四个管理工具。每次调用都作用于调用方 Agent 的 Session。接受 after_seconds、显式绝对 at、有界固定速率 every_seconds、带显式 IANA 时区的每日与每周本地时间，以及作为五字段表达式的 cron。管理使用宿主 storage domain；到期消息会恢复原 Session。 |
-| `@moonweaveai/cantilune-tool-lsp` | `lsp` | `ctx.workingDirectory`、`ctx.tools`、`ctx.lsp`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@moonweaveai/cantilune-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。 |
-| `@moonweaveai/cantilune-tool-ralph` | `ralph` | `ctx.tools`、`ctx.workflowEngine`、`ctx.subagents`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents every fresh round)` | `tool/call`、`tool/result`、`workflow and child session events during execution` | - | 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。 |
-| `@moonweaveai/cantilune-tool-skill` | `skill` | `ctx.workingDirectory`、`ctx.tools`、`ctx.agents`、`ctx.skills` | `tool/call`、`tool/result`、`user/message replacement catalogs via agent.inject()` | - | - |
-| `@moonweaveai/cantilune-tool-session-query` | `session_event_read`、`session_event_search`、`session_event_trace`、`session_search`、`session_trace` | `ctx.tools`、`ctx.systemPrompt`、`ctx.sessionQuery`、`a calling Agent for workspace authority` | `tool/call`、`tool/result` | - | 这 5 个只读工具会隐藏提供方游标，并根据不可变的调用 agent 会话为每个结果授权。该包需要选择启用；需要强制截止时间或限制行内输出的组合还会挂载通用超时或 spill 策略。 |
-| `@moonweaveai/cantilune-tool-subagent` | `list_subagent_models`、`subagent` | `ctx.tools`、`ctx.subagents`、`ctx.systemPrompt`、`用于模型发现和所选路由校验的 ctx.llm` | `tool/call`、`tool/result`、`child session events through the chosen provider` | `subagent`、`subagent_fork` | 注册的委派工具名称取决于加载时 `toolName` 配置（默认为 `subagent`）；上述默认 schema 关闭模型选择，而发现 schema 则展示为已启用 Session 中可用的固定配套工具。Web preset 会在每个新顶层 Session 创建时读取插件页偏好，并为其子 Session 保留该决定；`subagent_fork` 始终使用固定路由。每个实例通过 `provider` 选择后端，通过 `modelSelectionSettings` 读取模型选择设置。每次委派都会立即返回子代理 id；本地子代理接受后续消息，外部后端自动汇报单次执行结果。 |
-| `@moonweaveai/cantilune-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message` | `ctx.tools`、`ctx.subagents`、`ctx.agents and ctx.sessionProjections (list_agents only)` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 这些是用于发现、中断托管 subagent 和向本地子代理发送消息的全局命名工具：绑定提供方的 `tool-subagent` 实例注册不同的委派工具；本包注册一次 `send_message` 和 `interrupt_agent`，另由 `list_agents` 通过单独加载的 `/list-agents` 插件提供，其目录行使用 sessionProjections 和实时 Agent 注册表。 |
-| `@moonweaveai/cantilune-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
-| `@moonweaveai/cantilune-experimental-tool-agent-team` | `dispatch_swarm_wave`、`handoff_teammate`、`interrupt_agent`、`list_agents`、`query_team_memory`、`record_team_insight`、`send_message`、`spawn_teammate`、`team_task_create`、`team_task_get`、`team_task_list`、`team_task_update`、`wait_agent` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agentTeams`、`an exact live Team member Agent` | `tool/call`、`team/member`、`team/task`、`agent/inbox/spliced`、`user/message on inbox claim`、`tool/result` | - | 这 13 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。 |
-| `@moonweaveai/cantilune-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
-| `@moonweaveai/cantilune-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
-| `@moonweaveai/cantilune-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
-| `@moonweaveai/cantilune-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
-| `@moonweaveai/cantilune-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | 通过显式实验组合加载。`notify` 经干预策略发送主动消息：策略立即送入收件箱、留待摘要或丢弃；自主性门控把发给所有者的调用归为 `message-human`，发给其他成员的调用归为 `external-send`。 |
-| `@moonweaveai/cantilune-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
-| `@moonweaveai/cantilune-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | 显式实验性组合。`capability_find` 对目录条目排序，不改变任何内容。`capability_request` 是 `capability-install` 调用，始终带着准确的安装差异（类型、版本、发布者、智能体、预设、环境、范围、权限、网络域名、凭据、内容固定值）请求审批；常驻智能体的请求在其人类收件箱中等待。批准后，包被安装进请求方智能体自己的组合，其工具在下一步出现；拒绝或安装失败不改变工具集。`deployment` 范围需要所有者的 `install.allowDeploymentScope` 设置。 |
-| `@moonweaveai/cantilune-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
-| `@moonweaveai/cantilune-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
-| `@moonweaveai/cantilune-experimental-pack-life` | `commerce_checkout`, `ledger_import`, `ledger_review` | `ctx.tools`, `ctx.residents`, `ctx.workspaceDomain`, `a calling Agent whose Session a resident or Space owner holds` | `tool/call`, `tool/result`, `Bills and Subscriptions database rows`, `approval/request` | - | 通过显式实验组合加载。账本工具写入常驻智能体所在空间的“账单与订阅”数据库。`commerce_checkout` 向所有者请求批准，不转移任何资金；工具管线上的商务守卫会把对完成购买或具有约束力的确认的控件的点击拒绝为 `purchase-confirm`。 |
-| `@moonweaveai/cantilune-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/cantilune-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。 |
-| `@moonweaveai/cantilune-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | 仅通过显式实验组合加载。URL、文件或 experiment-run 来源所需的服务（`web`、`fs` 或 `evidenceRerunner`）未挂载时，`evidence_verify` 以 `EVIDENCE_VERIFY_UNAVAILABLE` 失败并指明缺失的服务；此时不记录任何内容。运行命令存储时，类似凭据的值被替换为 [REDACTED]。 |
-| `@moonweaveai/cantilune-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
-| `@moonweaveai/cantilune-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/cantilune-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
+| `@moonweaveai/orsus-workspace-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `可信 Orsus 应用操作`, `所属 Agent` | `tool/call`, `tool/result`, `已授权 Orsus 聚合及原生执行引用` | - | 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。 |
+| `@moonweaveai/orsus-feed-collector` | `canti_feed_read`, `canti_feed_search`, `feed_list`, `feed_read`, `feed_search`, `feed_sources`, `feed_subscribe` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `所有者发起的会话` | `tool/call`, `tool/result` | - | 受保护内容需要所有者的一次性授权。采集器在返回内容前再次核验账号和会话。 |
+| `@moonweaveai/orsus-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
+| `@moonweaveai/orsus-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/orsus-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/orsus-experimental-browser-use-stagehand-native` | `stagehand_act`、`stagehand_extract`、`stagehand_navigate`、`stagehand_observe`、`stagehand_screenshot`、`stagehand_tabs` | `ctx.browserUse`、`ctx.agents`、`ctx.tools`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | - |
+| `@moonweaveai/orsus-tool-ask-user` | `ask_user_question` | `ctx.tools`、`ctx.userQuestions` | `tool/call`、`tool/result after an answer or timeout`、`late user/message` | - | ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才启用前台超时与 pending 结果，同时问题仍可回答；timed 模式内 `timeout: -1` 让本次调用无限期阻塞。 |
+| `@moonweaveai/orsus-tools` | `run_code` | `ctx.workingDirectory (Agent executions)`、`ctx.tools`、`ctx.ptcRuntime (execution time)`、`ctx.systemPrompt` | `tool/call`、`one tool/ptc-dispatch-start + tool/ptc-dispatch pair per bridged sub-call`、`tool/result` | - | 在 `mode: ptc` 下，它由工具注册表所有，作为可过滤能力层之外的保留传输机制（参见 PTC mode Agent Note）。在 `ptc` 下，它是注册表对协议格式（wire format）的唯一贡献；其他可见能力在使用已加载运行时语言生成的 SDK 章节中声明。程序通过 binding 调用这些能力，调用按照原生并发约定调度：启动顺序和策略遵循提交顺序，并发安全的函数体最多重叠执行 `maxParallelSubCalls` 个。调用会重新进入完整且受守卫保护的工具流水线，并将每个嵌套执行关联到此外层结果。 |
+| `@moonweaveai/orsus-plan-mode` | `exit_plan_mode` | `ctx.tools`、`ctx.systemPrompt`、`ctx.userQuestions (execution time, opportunistic)` | `tool/call`、`plan/mode inactive on an approved review`、`tool/result` | - | 规划未激活时，exit_plan_mode 仍保留在面向模型的 schema 中，这样状态转换不会在规划策略变更之外额外造成工具目录变动。其执行路径会拒绝规划模式之外的调用；在规划模式下，它通过用户交互 seam 提交计划（批准／根据反馈继续规划），批准后会在步骤边界记录规划模式已停用。 |
+| `@moonweaveai/orsus-tool-bash` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@moonweaveai/orsus-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。 |
+| `@moonweaveai/orsus-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.sessionProjections` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
+| `@moonweaveai/orsus-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@moonweaveai/orsus-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `ORSUS_*` 环境来自 `@moonweaveai/orsus-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
+| `@moonweaveai/orsus-tool-cordis` | `cordis_inspect_list`, `cordis_inspect_query` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | 创造模式提供两个只读运行时检查工具。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
+| `@moonweaveai/orsus-tool-bash-persistent` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 bash 工具；部署组合提供 PTY 后端，并可覆盖面向模型的环境描述。 |
+| `@moonweaveai/orsus-tool-pwsh-persistent` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 pwsh 工具，持久 bash 工具的 Windows 对应物；部署组合提供 pwsh 方言的 PTY 后端，并可覆盖面向模型的环境描述。 |
+| `@moonweaveai/orsus-tool-str-replace-editor` | `str_replace_editor` | `ctx.tools`、`ctx.fs` | `tool/call`、`fs/observed after view presence/absence, edit absence, or successful mutation`、`tool/result` | - | 基于文件系统 seam 的独立查看／创建／唯一字面量替换／按行插入工具；可与任何 shell 或终端接口组合。 |
+| `@moonweaveai/orsus-tool-fs` | `edit`、`read`、`read_image`、`write` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.systemPrompt`、`ctx.attachments (image-tool registration)`、`ctx.llm + an image-capable route (image-tool execution)` | `tool/call`、`fs/write-intent or fs/edit-intent for mutations`、`fs/observed after read presence/absence or successful file operation`、`durable attachment (read_image)`、`tool/result` | - | 先读后写／编辑策略由 `@moonweaveai/orsus-fs-observation-policy` 添加；它是一个 `fs/*` 事件门禁插件，不会改变 schema。加载这些工具的部署按预期也应加载该插件。没有 `ctx.attachments` 时图片工具不会注册；其 schema 与路由无关，执行时除非确切路由的模型声明图片输入，否则拒绝。 |
+| `@moonweaveai/orsus-tool-fs-search` | `glob`、`grep` | `ctx.workingDirectory`、`ctx.tools`、`ctx.subprocess`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn 随包提供的 ripgrep 二进制文件（`@vscode/ripgrep`），并作为普通前台调用运行，绝不作为后台任务；无需在宿主机安装 `rg`，也不经过 shell 层。本目录使用 `sampleOverCapGlobResults: true`；部署必须显式选择该行为。结果超过上限时，会通过可选的 ctx.spillStore 后端保存完整的格式化列表；在共置部署中，如果后端公开本地路径，返回的定位信息可供后续读取／搜索。 |
+| `@moonweaveai/orsus-tool-terminal` | `terminal_close`、`terminal_list`、`terminal_open`、`terminal_read`、`terminal_send`、`terminal_signal` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`ctx.systemPrompt`、`ctx.jobs at call time for run_in_background` | `tool/call`、`tool/result` | - | 这 6 个终端工具需要选择启用，用于补充一次性 bash／文件系统工具。`terminal_send(run_in_background: true)` 会注册到 `ctx.jobs`；schema 不包含 TUI、具名按键序列、BEL、调整尺寸、自动启动和跨 agent 共享。 |
+| `@moonweaveai/orsus-tool-goal` | `create_goal`、`get_goal`、`update_goal` | `ctx.tools`、`ctx.agents`、`ctx.goals`、`ctx.systemPrompt`、`a calling Agent in an authorized open turn` | `tool/call`、`goal/change for mutations`、`tool/result` | - | create、edit、pause 和 resume 要求直接来自人类的根权限；complete 和 blocked 也接受确切的当前 Goal Round。blocked 的默认下限是 3 个获准的 Round。 |
+| `@moonweaveai/orsus-tool-schedule` | `schedule_create`、`schedule_delete`、`schedule_list`、`schedule_update` | `ctx.tools`、`ctx.schedule` | `tool/call`、Schedule storage domain 创建、更新或删除、`tool/result` | - | preset 或 Agent scope 挂载本包；由 preset 决定哪些 agent 获得这四个管理工具。每次调用都作用于调用方 Agent 的 Session。接受 after_seconds、显式绝对 at、有界固定速率 every_seconds、带显式 IANA 时区的每日与每周本地时间，以及作为五字段表达式的 cron。管理使用宿主 storage domain；到期消息会恢复原 Session。 |
+| `@moonweaveai/orsus-tool-lsp` | `lsp` | `ctx.workingDirectory`、`ctx.tools`、`ctx.lsp`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@moonweaveai/orsus-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。 |
+| `@moonweaveai/orsus-tool-ralph` | `ralph` | `ctx.tools`、`ctx.workflowEngine`、`ctx.subagents`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents every fresh round)` | `tool/call`、`tool/result`、`workflow and child session events during execution` | - | 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。 |
+| `@moonweaveai/orsus-tool-skill` | `skill` | `ctx.workingDirectory`、`ctx.tools`、`ctx.agents`、`ctx.skills` | `tool/call`、`tool/result`、`user/message replacement catalogs via agent.inject()` | - | - |
+| `@moonweaveai/orsus-tool-session-query` | `session_event_read`、`session_event_search`、`session_event_trace`、`session_search`、`session_trace` | `ctx.tools`、`ctx.systemPrompt`、`ctx.sessionQuery`、`a calling Agent for workspace authority` | `tool/call`、`tool/result` | - | 这 5 个只读工具会隐藏提供方游标，并根据不可变的调用 agent 会话为每个结果授权。该包需要选择启用；需要强制截止时间或限制行内输出的组合还会挂载通用超时或 spill 策略。 |
+| `@moonweaveai/orsus-tool-subagent` | `list_subagent_models`、`subagent` | `ctx.tools`、`ctx.subagents`、`ctx.systemPrompt`、`用于模型发现和所选路由校验的 ctx.llm` | `tool/call`、`tool/result`、`child session events through the chosen provider` | `subagent`、`subagent_fork` | 注册的委派工具名称取决于加载时 `toolName` 配置（默认为 `subagent`）；上述默认 schema 关闭模型选择，而发现 schema 则展示为已启用 Session 中可用的固定配套工具。Web preset 会在每个新顶层 Session 创建时读取插件页偏好，并为其子 Session 保留该决定；`subagent_fork` 始终使用固定路由。每个实例通过 `provider` 选择后端，通过 `modelSelectionSettings` 读取模型选择设置。每次委派都会立即返回子代理 id；本地子代理接受后续消息，外部后端自动汇报单次执行结果。 |
+| `@moonweaveai/orsus-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message` | `ctx.tools`、`ctx.subagents`、`ctx.agents and ctx.sessionProjections (list_agents only)` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 这些是用于发现、中断托管 subagent 和向本地子代理发送消息的全局命名工具：绑定提供方的 `tool-subagent` 实例注册不同的委派工具；本包注册一次 `send_message` 和 `interrupt_agent`，另由 `list_agents` 通过单独加载的 `/list-agents` 插件提供，其目录行使用 sessionProjections 和实时 Agent 注册表。 |
+| `@moonweaveai/orsus-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
+| `@moonweaveai/orsus-experimental-tool-agent-team` | `dispatch_swarm_wave`、`handoff_teammate`、`interrupt_agent`、`list_agents`、`query_team_memory`、`record_team_insight`、`send_message`、`spawn_teammate`、`team_task_create`、`team_task_get`、`team_task_list`、`team_task_update`、`wait_agent` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agentTeams`、`an exact live Team member Agent` | `tool/call`、`team/member`、`team/task`、`agent/inbox/spliced`、`user/message on inbox claim`、`tool/result` | - | 这 13 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。 |
+| `@moonweaveai/orsus-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
+| `@moonweaveai/orsus-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
+| `@moonweaveai/orsus-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
+| `@moonweaveai/orsus-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
+| `@moonweaveai/orsus-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | 通过显式实验组合加载。`notify` 经干预策略发送主动消息：策略立即送入收件箱、留待摘要或丢弃；自主性门控把发给所有者的调用归为 `message-human`，发给其他成员的调用归为 `external-send`。 |
+| `@moonweaveai/orsus-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
+| `@moonweaveai/orsus-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | 显式实验性组合。`capability_find` 对目录条目排序，不改变任何内容。`capability_request` 是 `capability-install` 调用，始终带着准确的安装差异（类型、版本、发布者、智能体、预设、环境、范围、权限、网络域名、凭据、内容固定值）请求审批；常驻智能体的请求在其人类收件箱中等待。批准后，包被安装进请求方智能体自己的组合，其工具在下一步出现；拒绝或安装失败不改变工具集。`deployment` 范围需要所有者的 `install.allowDeploymentScope` 设置。 |
+| `@moonweaveai/orsus-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
+| `@moonweaveai/orsus-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
+| `@moonweaveai/orsus-experimental-pack-life` | `commerce_checkout`, `ledger_import`, `ledger_review` | `ctx.tools`, `ctx.residents`, `ctx.workspaceDomain`, `a calling Agent whose Session a resident or Space owner holds` | `tool/call`, `tool/result`, `Bills and Subscriptions database rows`, `approval/request` | - | 通过显式实验组合加载。账本工具写入常驻智能体所在空间的“账单与订阅”数据库。`commerce_checkout` 向所有者请求批准，不转移任何资金；工具管线上的商务守卫会把对完成购买或具有约束力的确认的控件的点击拒绝为 `purchase-confirm`。 |
+| `@moonweaveai/orsus-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/orsus-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。 |
+| `@moonweaveai/orsus-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | 仅通过显式实验组合加载。URL、文件或 experiment-run 来源所需的服务（`web`、`fs` 或 `evidenceRerunner`）未挂载时，`evidence_verify` 以 `EVIDENCE_VERIFY_UNAVAILABLE` 失败并指明缺失的服务；此时不记录任何内容。运行命令存储时，类似凭据的值被替换为 [REDACTED]。 |
+| `@moonweaveai/orsus-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
+| `@moonweaveai/orsus-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/orsus-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
 
-<a id="moonweaveaidsh-cantilune-tools"></a>
+<a id="moonweaveaidsh-workspace-tools"></a>
 
-## `@moonweaveai/cantilune-cantilune-tools`
+## `@moonweaveai/orsus-workspace-tools`
 
 ### `canti_activity_undo`
 
@@ -96,7 +96,7 @@
 }
 ```
 
-Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+Source: [`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_agent_control`
 
@@ -147,7 +147,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_agent_dispatch`
 
@@ -205,7 +205,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
               "provider": {
                 "type": "string",
                 "enum": [
-                  "cantilune",
+                  "orsus",
                   "filesystem",
                   "git",
                   "external"
@@ -251,7 +251,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_agent_observe`
 
@@ -290,7 +290,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_artifact_submit`
 
@@ -355,7 +355,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "cantilune",
+                      "orsus",
                       "filesystem",
                       "git",
                       "external"
@@ -413,7 +413,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_content_edit`
 
@@ -681,7 +681,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_content_find`
 
@@ -762,7 +762,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_content_organize`
 
@@ -851,7 +851,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_content_read`
 
@@ -887,7 +887,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
               "provider": {
                 "type": "string",
                 "enum": [
-                  "cantilune",
+                  "orsus",
                   "filesystem",
                   "git",
                   "external"
@@ -948,7 +948,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_project_apply`
 
@@ -1091,7 +1091,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_project_plan`
 
@@ -1255,7 +1255,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_project_query`
 
@@ -1323,7 +1323,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_project_run`
 
@@ -1371,7 +1371,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_review_decide`
 
@@ -1485,7 +1485,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_review_request`
 
@@ -1526,7 +1526,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_space_apply`
 
@@ -1572,7 +1572,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_space_query`
 
@@ -1607,7 +1607,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_task_apply`
 
@@ -1818,7 +1818,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "cantilune",
+                      "orsus",
                       "filesystem",
                       "git",
                       "external"
@@ -1867,7 +1867,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "cantilune",
+                      "orsus",
                       "filesystem",
                       "git",
                       "external"
@@ -1907,7 +1907,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_task_plan`
 
@@ -2071,7 +2071,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_task_query`
 
@@ -2137,7 +2137,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_task_transition`
 
@@ -2183,7 +2183,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_team_apply`
 
@@ -2250,7 +2250,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `canti_team_query`
 
@@ -2306,7 +2306,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_change_apply`
 
@@ -2431,7 +2431,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_change_observe`
 
@@ -2477,7 +2477,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_history_query`
 
@@ -2521,7 +2521,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_object_read`
 
@@ -2630,7 +2630,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_reference_resolve`
 
@@ -2731,7 +2731,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_snapshot_create`
 
@@ -2792,7 +2792,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `data_tree_query`
 
@@ -2836,7 +2836,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_checkpoint`
 
@@ -2887,7 +2887,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_command`
 
@@ -3437,7 +3437,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                               "provider": {
                                 "type": "string",
                                 "enum": [
-                                  "cantilune",
+                                  "orsus",
                                   "filesystem",
                                   "git",
                                   "external"
@@ -3486,7 +3486,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                               "provider": {
                                 "type": "string",
                                 "enum": [
-                                  "cantilune",
+                                  "orsus",
                                   "filesystem",
                                   "git",
                                   "external"
@@ -3818,7 +3818,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                           "provider": {
                             "type": "string",
                             "enum": [
-                              "cantilune",
+                              "orsus",
                               "filesystem",
                               "git",
                               "external"
@@ -3937,7 +3937,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
                               "provider": {
                                 "type": "string",
                                 "enum": [
-                                  "cantilune",
+                                  "orsus",
                                   "filesystem",
                                   "git",
                                   "external"
@@ -4064,7 +4064,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_execution_next`
 
@@ -4106,7 +4106,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_graph_changes`
 
@@ -4152,7 +4152,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_graph_expand`
 
@@ -4250,7 +4250,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_graph_inspect`
 
@@ -4296,7 +4296,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_graph_overview`
 
@@ -4391,7 +4391,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_graph_path`
 
@@ -4473,7 +4473,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 ### `project_review_request`
 
@@ -4514,13 +4514,13 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 }
 ```
 
-源码：[`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
+源码：[`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts)
 
 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。
 
 <a id="moonweaveaidsh-feed-collector"></a>
 
-## `@moonweaveai/cantilune-feed-collector`
+## `@moonweaveai/orsus-feed-collector`
 
 ### `canti_feed_read`
 
@@ -4820,7 +4820,7 @@ feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源�
 
 <a id="moonweaveaidsh-plugin-manager"></a>
 
-## `@moonweaveai/cantilune-plugin-manager`
+## `@moonweaveai/orsus-plugin-manager`
 
 ### `plugin_manager`
 
@@ -4892,7 +4892,7 @@ feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源�
 
 <a id="moonweaveaidsh-plugin-market"></a>
 
-## `@moonweaveai/cantilune-plugin-market`
+## `@moonweaveai/orsus-plugin-market`
 
 ### `plugin_market`
 
@@ -4942,7 +4942,7 @@ feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源�
 
 <a id="moonweaveaidsh-mcp-resources"></a>
 
-## `@moonweaveai/cantilune-mcp-resources`
+## `@moonweaveai/orsus-mcp-resources`
 
 ### `list_mcp_resource_templates`
 
@@ -5022,7 +5022,7 @@ feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源�
 
 <a id="moonweaveaidsh-experimental-browser-use-stagehand-native"></a>
 
-## `@moonweaveai/cantilune-experimental-browser-use-stagehand-native`
+## `@moonweaveai/orsus-experimental-browser-use-stagehand-native`
 
 ### `stagehand_act`
 
@@ -5269,7 +5269,7 @@ feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源�
 
 <a id="moonweaveaidsh-tool-ask-user"></a>
 
-## `@moonweaveai/cantilune-tool-ask-user`
+## `@moonweaveai/orsus-tool-ask-user`
 
 ### `ask_user_question`
 
@@ -5343,7 +5343,7 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
 
 <a id="moonweaveaidsh-tools"></a>
 
-## `@moonweaveai/cantilune-tools`
+## `@moonweaveai/orsus-tools`
 
 ### `run_code`
 
@@ -5391,7 +5391,7 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
 
 <a id="moonweaveaidsh-plan-mode"></a>
 
-## `@moonweaveai/cantilune-plan-mode`
+## `@moonweaveai/orsus-plan-mode`
 
 ### `exit_plan_mode`
 
@@ -5418,11 +5418,11 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
 
 <a id="moonweaveaidsh-tool-bash"></a>
 
-## `@moonweaveai/cantilune-tool-bash`
+## `@moonweaveai/orsus-tool-bash`
 
 ### `bash`
 
-执行 bash 命令（`bash -c`）并返回 stdout/stderr。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
+执行 bash 命令（`bash -c`）并返回 stdout/stderr。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$ORSUS_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
 
 ```json
 {
@@ -5458,11 +5458,11 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
 
 来源：[`packages/shell/tool-bash/src/index.ts`](../packages/shell/tool-bash/src/index.ts)
 
-bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@moonweaveai/cantilune-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。
+bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@moonweaveai/orsus-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。
 
 <a id="moonweaveaidsh-tool-present"></a>
 
-## `@moonweaveai/cantilune-tool-present`
+## `@moonweaveai/orsus-tool-present`
 
 ### `present`
 
@@ -5513,11 +5513,11 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
 
 <a id="moonweaveaidsh-tool-pwsh"></a>
 
-## `@moonweaveai/cantilune-tool-pwsh`
+## `@moonweaveai/orsus-tool-pwsh`
 
 ### `pwsh`
 
-执行 PowerShell 命令（`pwsh -Command`）并返回 stdout/stderr。每次调用都在新的 pwsh 进程中运行；请传入 `workdir`，不要使用 `cd`。路径采用 Windows 原生形式（`C:\...`）；使用 `$env:NAME` 读取环境变量。托管的 `$env:DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。在 Windows 上，被强制终止的命令会以 `[exit code: 1]` 结算且不带信号标记，请将其视为中断，而不是命令失败。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。不要给 `$HOME` 等自动变量赋值；变量名不区分大小写，因此 `$home` 就是同一个只读变量。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
+执行 PowerShell 命令（`pwsh -Command`）并返回 stdout/stderr。每次调用都在新的 pwsh 进程中运行；请传入 `workdir`，不要使用 `cd`。路径采用 Windows 原生形式（`C:\...`）；使用 `$env:NAME` 读取环境变量。托管的 `$env:ORSUS_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。在 Windows 上，被强制终止的命令会以 `[exit code: 1]` 结算且不带信号标记，请将其视为中断，而不是命令失败。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。不要给 `$HOME` 等自动变量赋值；变量名不区分大小写，因此 `$home` 就是同一个只读变量。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
 
 ```json
 {
@@ -5553,11 +5553,11 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
 
 来源：[`packages/shell/tool-pwsh/src/index.ts`](../packages/shell/tool-pwsh/src/index.ts)
 
-pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@moonweaveai/cantilune-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@moonweaveai/cantilune-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。
+pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@moonweaveai/orsus-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `ORSUS_*` 环境来自 `@moonweaveai/orsus-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。
 
 <a id="moonweaveaidsh-tool-cordis"></a>
 
-## `@moonweaveai/cantilune-tool-cordis`
+## `@moonweaveai/orsus-tool-cordis`
 
 ### `cordis_inspect_list`
 
@@ -5614,7 +5614,7 @@ pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费
 
 <a id="moonweaveaidsh-tool-bash-persistent"></a>
 
-## `@moonweaveai/cantilune-tool-bash-persistent`
+## `@moonweaveai/orsus-tool-bash-persistent`
 
 ### `bash`
 
@@ -5641,7 +5641,7 @@ pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费
 
 <a id="moonweaveaidsh-tool-pwsh-persistent"></a>
 
-## `@moonweaveai/cantilune-tool-pwsh-persistent`
+## `@moonweaveai/orsus-tool-pwsh-persistent`
 
 ### `pwsh`
 
@@ -5668,7 +5668,7 @@ pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费
 
 <a id="moonweaveaidsh-tool-str-replace-editor"></a>
 
-## `@moonweaveai/cantilune-tool-str-replace-editor`
+## `@moonweaveai/orsus-tool-str-replace-editor`
 
 ### `str_replace_editor`
 
@@ -5776,7 +5776,7 @@ pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费
 
 <a id="moonweaveaidsh-tool-fs"></a>
 
-## `@moonweaveai/cantilune-tool-fs`
+## `@moonweaveai/orsus-tool-fs`
 
 ### `edit`
 
@@ -5889,11 +5889,11 @@ pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费
 
 来源：[`packages/fs/tool-fs/src/index.ts`](../packages/fs/tool-fs/src/index.ts)
 
-先读后写／编辑策略由 `@moonweaveai/cantilune-fs-observation-policy` 添加；它是一个 `fs/*` 事件门禁插件，不会改变 schema。加载这些工具的部署按预期也应加载该插件。没有 `ctx.attachments` 时图片工具不会注册；其 schema 与路由无关，执行时除非确切路由的模型声明图片输入，否则拒绝。
+先读后写／编辑策略由 `@moonweaveai/orsus-fs-observation-policy` 添加；它是一个 `fs/*` 事件门禁插件，不会改变 schema。加载这些工具的部署按预期也应加载该插件。没有 `ctx.attachments` 时图片工具不会注册；其 schema 与路由无关，执行时除非确切路由的模型声明图片输入，否则拒绝。
 
 <a id="moonweaveaidsh-tool-fs-search"></a>
 
-## `@moonweaveai/cantilune-tool-fs-search`
+## `@moonweaveai/orsus-tool-fs-search`
 
 ### `glob`
 
@@ -5953,7 +5953,7 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
 
 <a id="moonweaveaidsh-experimental-tool-terminal"></a>
 
-## `@moonweaveai/cantilune-tool-terminal`
+## `@moonweaveai/orsus-tool-terminal`
 
 ### `terminal_close`
 
@@ -6118,7 +6118,7 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
 
 <a id="moonweaveaidsh-tool-goal"></a>
 
-## `@moonweaveai/cantilune-tool-goal`
+## `@moonweaveai/orsus-tool-goal`
 
 ### `create_goal`
 
@@ -6212,7 +6212,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
 
 <a id="moonweaveaidsh-tool-schedule"></a>
 
-## `@moonweaveai/cantilune-tool-schedule`
+## `@moonweaveai/orsus-tool-schedule`
 
 ### `schedule_create`
 
@@ -6509,7 +6509,7 @@ preset 或 Agent scope 挂载本包；由 preset 决定哪些 agent 获得这四
 
 <a id="moonweaveaidsh-tool-lsp"></a>
 
-## `@moonweaveai/cantilune-tool-lsp`
+## `@moonweaveai/orsus-tool-lsp`
 
 ### `lsp`
 
@@ -6553,11 +6553,11 @@ preset 或 Agent scope 挂载本包；由 preset 决定哪些 agent 获得这四
 
 来源：[`packages/lsp/tool-lsp/src/index.ts`](../packages/lsp/tool-lsp/src/index.ts)
 
-lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@moonweaveai/cantilune-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。
+lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@moonweaveai/orsus-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。
 
 <a id="moonweaveaidsh-experimental-tool-ralph"></a>
 
-## `@moonweaveai/cantilune-tool-ralph`
+## `@moonweaveai/orsus-tool-ralph`
 
 ### `ralph`
 
@@ -6588,7 +6588,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-skill"></a>
 
-## `@moonweaveai/cantilune-tool-skill`
+## `@moonweaveai/orsus-tool-skill`
 
 ### `skill`
 
@@ -6613,7 +6613,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-session-query"></a>
 
-## `@moonweaveai/cantilune-tool-session-query`
+## `@moonweaveai/orsus-tool-session-query`
 
 ### `session_event_read`
 
@@ -6848,7 +6848,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-subagent"></a>
 
-## `@moonweaveai/cantilune-tool-subagent`
+## `@moonweaveai/orsus-tool-subagent`
 
 ### `list_subagent_models`
 
@@ -6906,7 +6906,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-subagent-control"></a>
 
-## `@moonweaveai/cantilune-tool-subagent-control`
+## `@moonweaveai/orsus-tool-subagent-control`
 
 ### `interrupt_agent`
 
@@ -6981,7 +6981,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-jobs"></a>
 
-## `@moonweaveai/cantilune-tool-jobs`
+## `@moonweaveai/orsus-tool-jobs`
 
 ### `job_kill`
 
@@ -7054,7 +7054,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-agent-team`
+## `@moonweaveai/orsus-experimental-tool-agent-team`
 
 ### `dispatch_swarm_wave`
 
@@ -7631,7 +7631,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 <a id="moonweaveaidsh-tool-todo"></a>
 
-## `@moonweaveai/cantilune-tool-todo`
+## `@moonweaveai/orsus-tool-todo`
 
 ### `todo_write`
 
@@ -7681,7 +7681,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 <a id="moonweaveaidsh-tool-working-directory"></a>
 
-## `@moonweaveai/cantilune-tool-working-directory`
+## `@moonweaveai/orsus-tool-working-directory`
 
 ### `working_directory`
 
@@ -7705,7 +7705,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 <a id="moonweaveaidsh-experimental-tool-worktree"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-worktree`
+## `@moonweaveai/orsus-experimental-tool-worktree`
 
 ### `create_worktree`
 
@@ -7733,7 +7733,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 <a id="moonweaveaidsh-experimental-tool-memory"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-memory`
+## `@moonweaveai/orsus-experimental-tool-memory`
 
 ### `memory_recall`
 
@@ -7842,7 +7842,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 <a id="moonweaveaidsh-experimental-intervention"></a>
 
-## `@moonweaveai/cantilune-experimental-intervention`
+## `@moonweaveai/orsus-experimental-intervention`
 
 ### `notify`
 
@@ -7905,7 +7905,7 @@ Source: [`packages/experimental/intervention/src/tool.ts`](../packages/experimen
 
 <a id="moonweaveaidsh-experimental-tool-resident"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-resident`
+## `@moonweaveai/orsus-experimental-tool-resident`
 
 ### `resident_charter_read`
 
@@ -7924,7 +7924,7 @@ Source: [`packages/experimental/intervention/src/tool.ts`](../packages/experimen
 
 <a id="moonweaveaidsh-experimental-capability-catalog"></a>
 
-## `@moonweaveai/cantilune-experimental-capability-catalog`
+## `@moonweaveai/orsus-experimental-capability-catalog`
 
 ### `capability_find`
 
@@ -7996,7 +7996,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-experimental-tool-environment"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-environment`
+## `@moonweaveai/orsus-experimental-tool-environment`
 
 ### `environment`
 
@@ -8087,7 +8087,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-experimental-tool-agent-bus"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-agent-bus`
+## `@moonweaveai/orsus-experimental-tool-agent-bus`
 
 ### `bus_list_threads`
 
@@ -8226,7 +8226,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-experimental-pack-life"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-life`
+## `@moonweaveai/orsus-experimental-pack-life`
 
 ### `commerce_checkout`
 
@@ -8376,7 +8376,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-tool-recall"></a>
 
-## `@moonweaveai/cantilune-tool-recall`
+## `@moonweaveai/orsus-tool-recall`
 
 ### `history_recall`
 
@@ -8402,7 +8402,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-experimental-render"></a>
 
-## `@moonweaveai/cantilune-experimental-render`
+## `@moonweaveai/orsus-experimental-render`
 
 ### `look`
 
@@ -8548,7 +8548,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 <a id="moonweaveaidsh-experimental-evidence"></a>
 
-## `@moonweaveai/cantilune-experimental-evidence`
+## `@moonweaveai/orsus-experimental-evidence`
 
 ### `evidence_add`
 
@@ -8911,7 +8911,7 @@ Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 
-## `@moonweaveai/cantilune-tool-workflow`
+## `@moonweaveai/orsus-tool-workflow`
 
 ### `workflow`
 
@@ -9007,7 +9007,7 @@ Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental
 
 <a id="moonweaveaidsh-tool-workspace-dependencies"></a>
 
-## `@moonweaveai/cantilune-tool-workspace-dependencies`
+## `@moonweaveai/orsus-tool-workspace-dependencies`
 
 ### `load_workspace_dependencies`
 
@@ -9024,7 +9024,7 @@ Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental
 
 <a id="moonweaveaidsh-tool-web"></a>
 
-## `@moonweaveai/cantilune-tool-web`
+## `@moonweaveai/orsus-tool-web`
 
 ### `web_fetch`
 

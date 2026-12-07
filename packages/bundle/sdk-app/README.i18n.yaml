@@ -5,36 +5,36 @@
 /:
   en: 8148fef9eb6f852e
   zh: f4419bed153c9760
-/moonweaveai-cantilune-sdk-app:
-  en: ea41cf04748a1117
-  zh: 802141653cf1c86c
-/moonweaveai-cantilune-sdk-app/summary:
+/moonweaveai-orsus-sdk-app:
+  en: 3885a7503436035e
+  zh: d9477de2f37ace2d
+/moonweaveai-orsus-sdk-app/summary:
   en: 5583f814d74d685f
   zh: 7d52ecc2cdcd78d4
-/moonweaveai-cantilune-sdk-app/table-of-contents:
+/moonweaveai-orsus-sdk-app/table-of-contents:
   en: 4e53164159b5ce41
   zh: 89582dc0294d0776
-/moonweaveai-cantilune-sdk-app/use-this-package:
-  en: 63573087d1db9aff
-  zh: 638612ac3f0da2c0
-/moonweaveai-cantilune-sdk-app/model-experience:
+/moonweaveai-orsus-sdk-app/use-this-package:
+  en: 6f1e662f2c845e8c
+  zh: ddfd337de893012b
+/moonweaveai-orsus-sdk-app/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-sdk-app/model-experience/sdk-model-context:
+/moonweaveai-orsus-sdk-app/model-experience/sdk-model-context:
   en: 4f88e647c6df4f42
   zh: 2bd3e4b0bdfe9412
-/moonweaveai-cantilune-sdk-app/model-experience/sdk-model-context/what-the-model-sees:
-  en: 37e647552f5ae740
-  zh: df6f5e78988b4fb6
-/moonweaveai-cantilune-sdk-app/model-experience/sdk-model-context/token-effect:
+/moonweaveai-orsus-sdk-app/model-experience/sdk-model-context/what-the-model-sees:
+  en: 67bbe8ba55546d18
+  zh: 55be66c6cbed1cfe
+/moonweaveai-orsus-sdk-app/model-experience/sdk-model-context/token-effect:
   en: 4a0cdca06d358f53
   zh: d27080dcb68c661c
-/moonweaveai-cantilune-sdk-app/model-experience/sdk-model-context/kv-cache-effect:
+/moonweaveai-orsus-sdk-app/model-experience/sdk-model-context/kv-cache-effect:
   en: 5b0e33295fb90e19
   zh: 4d48ca75bb677202
-/moonweaveai-cantilune-sdk-app/known-limitations-and-deferred-work:
+/moonweaveai-orsus-sdk-app/known-limitations-and-deferred-work:
   en: 416e2793f9786480
   zh: 05cc4fd289d0185d
-/moonweaveai-cantilune-sdk-app/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sdk-app/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

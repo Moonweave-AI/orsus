@@ -6,23 +6,23 @@
   en: 0958da34d1ea9b49
   zh: 66a024ba2f2faba2
 /package-and-install-a-plugin/two-concepts-two-manifests:
-  en: 341c334cee646f58
-  zh: 1ac8f40609a71123
+  en: afd92990f3a70ae9
+  zh: 29699207f5ebafd8
 /package-and-install-a-plugin/two-concepts-two-manifests/the-bundle-manifest:
-  en: 4b9c89af796d91fa
-  zh: bb0a01f54b9d4fa7
+  en: 249789d4348aa5b5
+  zh: 13bda381b425bbef
 /package-and-install-a-plugin/two-concepts-two-manifests/the-profile-manifest:
   en: 00c4218e1af87e9d
   zh: bd49e41ae376606c
 /package-and-install-a-plugin/install-into-a-profile:
-  en: 6dbe098f46ede41d
-  zh: 365399b3332688d9
+  en: ff15287b37b85445
+  zh: 87fee0d9c19726ae
 /package-and-install-a-plugin/the-loading-order:
-  en: 69fc4a30752cd637
-  zh: 1ea0b06e17362a0e
+  en: 51acbcc59f6bbd35
+  zh: a2d69cad8f3fca31
 /package-and-install-a-plugin/give-a-surface-bundle-its-own-command-line:
-  en: 37341ead798f48fe
-  zh: a8660acb9623bbd4
+  en: 0ce7dd97c615d081
+  zh: add779816bbfd2fa
 /package-and-install-a-plugin/installing-from-github-the-build-script-catch:
   en: 974a37cd652bdfc0
   zh: db9dd766c8ad7182

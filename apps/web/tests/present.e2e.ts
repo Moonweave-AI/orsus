@@ -6,9 +6,9 @@ import { chromium, type Browser, type Page } from 'playwright'
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { tmpdir, release } from 'node:os'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-tool-present/types'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-tool-present/types'
 import {
   acknowledgeReloadConnectionLoss, assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria,
   compareOrRefreshGolden, fixtureUserPrompts, launchWebScaffold, recordFixture,

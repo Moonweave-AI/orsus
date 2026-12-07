@@ -3,7 +3,7 @@ description: "工作区领域的通信类型：群组、消息、工作会话、
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-comms
+# @moonweaveai/orsus-experimental-workspace-comms
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 [workspace-domain](../workspace-domain/README.zh.md) 之后挂载本包，并提供 `ctx.spaceChat`、`ctx.humanInbox`、`ctx.autonomyAllowances`、`ctx.residents`、`ctx.spaceRegistry` 和 `ctx.storageDomain`。组织配置文件会挂载它。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-comms'
+- name: '@moonweaveai/orsus-experimental-workspace-comms'
   config:
     historyWindow: 200
     inboxWindow: 500

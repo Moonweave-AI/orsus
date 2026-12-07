@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-tool-ask-user",
+  "name": "@moonweaveai/orsus-tool-ask-user",
   "description": "Model-facing ask_user_question tool over the ctx.userQuestions seam",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/interaction/tool-ask-user"
   },
   "type": "module",
@@ -29,17 +29,17 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {

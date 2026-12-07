@@ -7,7 +7,7 @@ import {
   IconWarningOutlineRegular,
   IconWarningTriangleOutlineRegular,
   lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import css from './AppFrame.module.css'
 
 /** Auto-dismiss hold duration matching Lab's 4s toast timeout. */

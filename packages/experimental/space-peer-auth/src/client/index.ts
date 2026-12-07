@@ -1,6 +1,6 @@
 /** Client entry that mounts generated Space search before exposing member authorization. */
 import type { Context } from '@moonweaveai/cordis'
-import remote from '@moonweaveai/cantilune-experimental-space-peer-auth/remote'
+import remote from '@moonweaveai/orsus-experimental-space-peer-auth/remote'
 import { mountSpacePeerAuth } from './mount.ts'
 
 export { bindSpacePeer, inject, SpacePeerBindError } from './mount.ts'

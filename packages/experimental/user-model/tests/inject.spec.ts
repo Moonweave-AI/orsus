@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { CompactionId, compactCheckpointSource } from '@moonweaveai/cantilune-compaction'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { CompactionId, compactCheckpointSource } from '@moonweaveai/orsus-compaction'
 import { alice, human, setup, source, teardown } from './harness.ts'
 
 afterEach(teardown)

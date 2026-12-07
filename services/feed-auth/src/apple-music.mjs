@@ -2,7 +2,7 @@
 const ORIGIN = 'https://auth.moonweaveai.org'
 const DEVICE_PATH = '/oauth/feeds/applemusic/device'
 const SDK = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js'
-const TITLE = 'Cantilune Feeds'
+const TITLE = 'Orsus Feeds'
 const NO_STORE = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
 
 function base64url(bytes) {
@@ -209,7 +209,7 @@ function initializeDevicePage(developer, title, createBridge) {
   })
   // Every operation returns only the documented projected output from this device.
   const invoke = (operation, value) => available.then(music => createBridge(music, globalThis.fetch.bind(globalThis), developer)[operation](value))
-  Object.defineProperty(globalThis, 'cantiluneAppleMusicDevice', {
+  Object.defineProperty(globalThis, 'orsusAppleMusicDevice', {
     value: Object.freeze({
       actor: () => invoke('actor'), read: () => invoke('read'),
       recommendations: () => invoke('recommendations'),
@@ -224,8 +224,8 @@ function initializeDevicePage(developer, title, createBridge) {
       disconnect.hidden = !music.isAuthorized
       status.textContent = music.isAuthorized
         ? text('Apple Music connected on this device.', 'Apple Music 已在本设备上连接。')
-        : text('Allow Cantilune to read your recommendations, library, and recent listening.',
-          '允许 Cantilune 读取您的个性化推荐、音乐库和最近收听记录。')
+        : text('Allow Orsus to read your recommendations, library, and recent listening.',
+          '允许 Orsus 读取您的个性化推荐、音乐库和最近收听记录。')
     }
     sync()
     button.disabled = false
@@ -280,7 +280,7 @@ export async function appleMusicDevicePage(request, env) {
   }
   const body = `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apple Music · Cantilune</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apple Music · Orsus</title></head>
 <body>
 <main>
 <h1>Apple Music</h1>

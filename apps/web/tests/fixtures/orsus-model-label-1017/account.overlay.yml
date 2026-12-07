@@ -1,0 +1,7 @@
+# The replay catalog supplies the account route without account authentication or network I/O.
+- id: llm-orsus-account
+  disabled: true
+- id: agent-default-model
+  config:
+    provider: orsus-official
+    model: deepseek-flash

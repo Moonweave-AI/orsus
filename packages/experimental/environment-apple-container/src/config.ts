@@ -1,13 +1,13 @@
 /**
  * Validated configuration schema and explicit resolution step for
- * `@moonweaveai/cantilune-experimental-environment-apple-container`.
+ * `@moonweaveai/orsus-experimental-environment-apple-container`.
  * Every binary path, timeout, port, resource default, and directory is a validated Config field.
- * @module @moonweaveai/cantilune-experimental-environment-apple-container/config
+ * @module @moonweaveai/orsus-experimental-environment-apple-container/config
  */
 
 import { arch, homedir, platform, release } from 'node:os'
 import { isAbsolute, join, posix, resolve } from 'node:path'
-import type { HelperLaunch } from '@moonweaveai/cantilune-remote-helper'
+import type { HelperLaunch } from '@moonweaveai/orsus-remote-helper'
 import { z as zod } from 'zod'
 import { assertHostPathNotHome } from './isolation.ts'
 import type { Config } from './index.ts'
@@ -164,7 +164,7 @@ export function resolveAppleContainerConfig(
 
   const data = parsed.data
   const helperLaunch = normalizeLaunch(data.helperLaunch)
-  const defaultVolumesDir = join(host.homeDir, '.cantilune', 'environments', 'apple-container', 'volumes')
+  const defaultVolumesDir = join(host.homeDir, '.orsus', 'environments', 'apple-container', 'volumes')
   const uidSegment = host.uid === undefined ? 'u' : String(host.uid)
   const defaultSocketDir = `/tmp/dsh-ac-${uidSegment}`
 

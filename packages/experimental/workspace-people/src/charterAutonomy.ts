@@ -1,18 +1,18 @@
 /**
  * Reads and writes of the autonomy choice that `createAgent` and the autonomy actions share: the workspace default, an
  * agent's override, and the charter matrix a choice stands for.
- * @module @moonweaveai/cantilune-experimental-workspace-people/charterAutonomy
+ * @module @moonweaveai/orsus-experimental-workspace-people/charterAutonomy
  */
 
 import {
   ACTION_CLASSES, AUTONOMY_VECTORS, MCP_PLUGIN_PREFIX, normalizeAutonomyMode, resolvePluginPermissions,
   type AgentCapabilityConfig, type AutonomyMode, type PluginPermission, type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-resident'
 import {
   agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, type AgentPluginPermission,
-} from '@moonweaveai/cantilune-experimental-resident-profile-controller'
-import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTable } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import type { PeopleContext, PeopleDomain } from './support.ts'
 
 /** Monotonic version of the startup Resident plugin-permission backfill pass. */
@@ -23,59 +23,59 @@ export const DEFAULT_AGENT_PLUGIN_PERMS: Readonly<Record<string, AgentPluginPerm
   files: 'write',
   web: 'write',
   shell: 'write',
-  '@moonweaveai/cantilune-api-space-controller': 'write',
-  '@moonweaveai/cantilune-feed-collector': 'write',
-  '@moonweaveai/cantilune-tool-todo': 'write',
-  '@moonweaveai/cantilune-tool-goal': 'write',
-  '@moonweaveai/cantilune-tool-subagent': 'write',
-  '@moonweaveai/cantilune-tool-skill': 'write',
-  '@moonweaveai/cantilune-tool-present': 'write',
-  '@moonweaveai/cantilune-tool-schedule': 'write',
-  '@moonweaveai/cantilune-mcp-resources': 'write',
-  '@moonweaveai/cantilune-experimental-tool-memory': 'write',
-  '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-  '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-  '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
-  '@moonweaveai/cantilune-experimental-scholar': 'write',
-  '@moonweaveai/cantilune-experimental-deep-research': 'write',
-  '@moonweaveai/cantilune-experimental-research-loop': 'write',
-  '@moonweaveai/cantilune-experimental-evidence': 'write',
-  '@moonweaveai/cantilune-experimental-render': 'write',
-  '@moonweaveai/cantilune-experimental-verify': 'write',
-  '@moonweaveai/cantilune-experimental-capability-catalog': 'write',
-  '@moonweaveai/cantilune-experimental-browser-use-env': 'write',
+  '@moonweaveai/orsus-api-space-controller': 'write',
+  '@moonweaveai/orsus-feed-collector': 'write',
+  '@moonweaveai/orsus-tool-todo': 'write',
+  '@moonweaveai/orsus-tool-goal': 'write',
+  '@moonweaveai/orsus-tool-subagent': 'write',
+  '@moonweaveai/orsus-tool-skill': 'write',
+  '@moonweaveai/orsus-tool-present': 'write',
+  '@moonweaveai/orsus-tool-schedule': 'write',
+  '@moonweaveai/orsus-mcp-resources': 'write',
+  '@moonweaveai/orsus-experimental-tool-memory': 'write',
+  '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+  '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+  '@moonweaveai/orsus-experimental-workspace-domain': 'write',
+  '@moonweaveai/orsus-experimental-scholar': 'write',
+  '@moonweaveai/orsus-experimental-deep-research': 'write',
+  '@moonweaveai/orsus-experimental-research-loop': 'write',
+  '@moonweaveai/orsus-experimental-evidence': 'write',
+  '@moonweaveai/orsus-experimental-render': 'write',
+  '@moonweaveai/orsus-experimental-verify': 'write',
+  '@moonweaveai/orsus-experimental-capability-catalog': 'write',
+  '@moonweaveai/orsus-experimental-browser-use-env': 'write',
 }
 
 /** Baseline built-in plugin permissions backfilled on startup for active legacy Residents. */
 export const BASELINE_BUILTIN_PLUGIN_PERMS: Readonly<Record<string, PluginPermission>> = {
-  '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
-  '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-  '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-  '@moonweaveai/cantilune-experimental-tool-memory': 'write',
-  '@moonweaveai/cantilune-experimental-scholar': 'write',
-  '@moonweaveai/cantilune-experimental-deep-research': 'write',
-  '@moonweaveai/cantilune-experimental-research-loop': 'write',
-  '@moonweaveai/cantilune-experimental-evidence': 'write',
-  '@moonweaveai/cantilune-experimental-render': 'write',
-  '@moonweaveai/cantilune-experimental-verify': 'write',
-  '@moonweaveai/cantilune-experimental-capability-catalog': 'write',
-  '@moonweaveai/cantilune-experimental-browser-use-env': 'write',
-  '@moonweaveai/cantilune-feed-collector': 'write',
-  '@moonweaveai/cantilune-api-space-controller': 'write',
-  '@moonweaveai/cantilune-experimental-workspace-knowledge': 'write',
-  '@moonweaveai/cantilune-tool-fs': 'write',
-  '@moonweaveai/cantilune-tool-fs-search': 'write',
-  '@moonweaveai/cantilune-tool-str-replace-editor': 'write',
-  '@moonweaveai/cantilune-tool-working-directory': 'write',
-  '@moonweaveai/cantilune-tool-web': 'write',
-  '@moonweaveai/cantilune-tool-skill': 'write',
-  '@moonweaveai/cantilune-tool-present': 'write',
-  '@moonweaveai/cantilune-tool-schedule': 'write',
-  '@moonweaveai/cantilune-mcp-resources': 'write',
-  '@moonweaveai/cantilune-tool-subagent': 'write',
-  '@moonweaveai/cantilune-tool-subagent-control': 'write',
-  '@moonweaveai/cantilune-tool-todo': 'write',
-  '@moonweaveai/cantilune-tool-goal': 'write',
+  '@moonweaveai/orsus-experimental-workspace-domain': 'write',
+  '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+  '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+  '@moonweaveai/orsus-experimental-tool-memory': 'write',
+  '@moonweaveai/orsus-experimental-scholar': 'write',
+  '@moonweaveai/orsus-experimental-deep-research': 'write',
+  '@moonweaveai/orsus-experimental-research-loop': 'write',
+  '@moonweaveai/orsus-experimental-evidence': 'write',
+  '@moonweaveai/orsus-experimental-render': 'write',
+  '@moonweaveai/orsus-experimental-verify': 'write',
+  '@moonweaveai/orsus-experimental-capability-catalog': 'write',
+  '@moonweaveai/orsus-experimental-browser-use-env': 'write',
+  '@moonweaveai/orsus-feed-collector': 'write',
+  '@moonweaveai/orsus-api-space-controller': 'write',
+  '@moonweaveai/orsus-experimental-workspace-knowledge': 'write',
+  '@moonweaveai/orsus-tool-fs': 'write',
+  '@moonweaveai/orsus-tool-fs-search': 'write',
+  '@moonweaveai/orsus-tool-str-replace-editor': 'write',
+  '@moonweaveai/orsus-tool-working-directory': 'write',
+  '@moonweaveai/orsus-tool-web': 'write',
+  '@moonweaveai/orsus-tool-skill': 'write',
+  '@moonweaveai/orsus-tool-present': 'write',
+  '@moonweaveai/orsus-tool-schedule': 'write',
+  '@moonweaveai/orsus-mcp-resources': 'write',
+  '@moonweaveai/orsus-tool-subagent': 'write',
+  '@moonweaveai/orsus-tool-subagent-control': 'write',
+  '@moonweaveai/orsus-tool-todo': 'write',
+  '@moonweaveai/orsus-tool-goal': 'write',
 }
 
 /** Concrete default built-in plugin ids expanded from {@link DEFAULT_AGENT_PLUGIN_PERMS}. */

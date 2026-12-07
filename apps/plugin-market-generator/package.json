@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/cantilune-plugin-market-generator",
+  "name": "@moonweaveai/orsus-plugin-market-generator",
   "description": "Reference generator of plugin market index files from a list of npm packages and Git repositories",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-plugin-market-index": "workspace:*",
+    "@moonweaveai/orsus-plugin-market-index": "workspace:*",
     "commander": "^15.0.0",
     "hosted-git-info": "^9.0.3",
     "resolve.exports": "^2.0.3",
@@ -18,7 +18,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-package-manifest": "workspace:*",
     "@types/hosted-git-info": "^3.0.5",
     "@types/semver": "^7.8.0",
     "tsx": "^4.22.4"

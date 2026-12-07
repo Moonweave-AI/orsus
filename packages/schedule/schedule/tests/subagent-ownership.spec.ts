@@ -1,7 +1,7 @@
 /** Host Schedule refuses to arm delivery for a Session a delegated child owns. */
 import type { Context } from '@moonweaveai/cordis'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAfterScheduleRecord, ScheduleId } from '../src/domain.ts'
 import { scheduleDomain, type ScheduleTask } from '../src/storage.ts'

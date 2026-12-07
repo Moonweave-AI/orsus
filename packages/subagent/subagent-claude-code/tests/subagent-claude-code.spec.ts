@@ -25,17 +25,17 @@ import {
   type Mock,
   vi,
 } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/cantilune-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+} from '@moonweaveai/orsus-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import * as claudeCode from '../src/index.ts'
 import {
   claudeSpawnSpec,
@@ -361,7 +361,7 @@ describe('task admission and package contracts', () => {
       '^1.31.0',
     )
     expect(manifest.dependencies).toHaveProperty('zod', '4.4.3')
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-codex')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/orsus-subagent-codex')
 
     const sdkRoot = dirname(fileURLToPath(
       import.meta.resolve('@anthropic-ai/claude-agent-sdk'),
@@ -394,12 +394,12 @@ describe('task admission and package contracts', () => {
 
     const parsed = yaml.load(readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'))
     expect(parsed).toEqual([{ insert: [
-      { id: 'subagent-claude-code', name: '@moonweaveai/cantilune-subagent-claude-code' },
-      { id: 'tool-subagent-claude-code', name: '@moonweaveai/cantilune-tool-subagent', config: {
+      { id: 'subagent-claude-code', name: '@moonweaveai/orsus-subagent-claude-code' },
+      { id: 'tool-subagent-claude-code', name: '@moonweaveai/orsus-tool-subagent', config: {
         provider: 'claude-code', toolName: 'subagent_claude_code', maxDepth: 'provider-managed',
       } },
     ] }])
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-tool-subagent', 'workspace:*')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/orsus-tool-subagent', 'workspace:*')
   })
 
   it('preserves text sequences and rejects empty, blank, and non-text tasks', () => {
@@ -480,7 +480,7 @@ describe('task admission and package contracts', () => {
     const spawnSpecs: SubprocessSpawnSpec[] = []
     vi.spyOn(ctx.subprocess, 'spawn').mockImplementation((spec) => {
       spawnSpecs.push(spec)
-      return spec.env?.DSH_CLAUDE_INSTANCE === 'safe'
+      return spec.env?.ORSUS_CLAUDE_INSTANCE === 'safe'
         ? safeChild.handle
         : bypassChild.handle
     })
@@ -508,14 +508,14 @@ describe('task admission and package contracts', () => {
     const safeFiber = await ctx.plugin(claudeCode, {
       providerName: 'claude-safe',
       model: 'claude-safe-model',
-      env: { DSH_CLAUDE_INSTANCE: 'safe' },
+      env: { ORSUS_CLAUDE_INSTANCE: 'safe' },
       permissionMode: 'dontAsk',
       disposeGraceMs: 11,
     })
     const bypassFiber = await ctx.plugin(claudeCode, {
       providerName: 'claude-bypass',
       model: 'claude-bypass-model',
-      env: { DSH_CLAUDE_INSTANCE: 'bypass' },
+      env: { ORSUS_CLAUDE_INSTANCE: 'bypass' },
       permissionMode: 'bypassPermissions',
       disposeGraceMs: 29,
     })
@@ -543,7 +543,7 @@ describe('task admission and package contracts', () => {
       stopReason: 'aborted',
     })
     expect(queryOptions.map(options => ({
-      instance: options.env?.DSH_CLAUDE_INSTANCE,
+      instance: options.env?.ORSUS_CLAUDE_INSTANCE,
       model: options.model,
       permissionMode: options.permissionMode,
     }))).toEqual([
@@ -551,7 +551,7 @@ describe('task admission and package contracts', () => {
       { instance: 'bypass', model: 'claude-bypass-model', permissionMode: 'bypassPermissions' },
     ])
     expect(spawnSpecs.map(spec => ({
-      instance: spec.env?.DSH_CLAUDE_INSTANCE,
+      instance: spec.env?.ORSUS_CLAUDE_INSTANCE,
       graceMs: spec.graceMs,
     }))).toEqual([
       { instance: 'safe', graceMs: 11 },
@@ -835,7 +835,7 @@ describe('query options and result mapping', () => {
   it('builds the fixed unattended options over the scrubbed environment', async () => {
     vi.stubEnv('HOST_VISIBLE', 'visible')
     vi.stubEnv('HOST_SECRET_TOKEN', 'must-not-leak')
-    vi.stubEnv('DSH_INTERNAL', 'must-not-leak')
+    vi.stubEnv('ORSUS_INTERNAL', 'must-not-leak')
     const child = fakeChild()
     const spawn = vi.fn(() => child.handle)
     const captured: SubprocessHandle[] = []
@@ -877,7 +877,7 @@ describe('query options and result mapping', () => {
       ANTHROPIC_API_KEY: 'explicit-fake-key',
     })
     expect(options.env).not.toHaveProperty('HOST_SECRET_TOKEN')
-    expect(options.env).not.toHaveProperty('DSH_INTERNAL')
+    expect(options.env).not.toHaveProperty('ORSUS_INTERNAL')
     expect(options).not.toHaveProperty('settingSources')
 
     const callbackSignal = new AbortController().signal

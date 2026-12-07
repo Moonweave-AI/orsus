@@ -4,7 +4,7 @@ import { CredentialAccessDenied, credentialKey, credentialRef, isCredentialKeySe
 import type { CredentialKey, CredentialRecord, CredentialRef, ResolvedCredential } from '../src/index.ts'
 import { MemoryCredentials } from './memory.ts'
 
-const REF = credentialRef('CANTILUNE_API_KEY')
+const REF = credentialRef('ORSUS_API_KEY')
 
 async function boot(seed: Record<string, string> = {}): Promise<Context> {
   const ctx = new Context()
@@ -14,7 +14,7 @@ async function boot(seed: Record<string, string> = {}): Promise<Context> {
 
 describe('credentialRef', () => {
   it('brands POSIX shell identifiers', () => {
-    expect(credentialRef('CANTILUNE_API_KEY')).toBe('CANTILUNE_API_KEY')
+    expect(credentialRef('ORSUS_API_KEY')).toBe('ORSUS_API_KEY')
     expect(credentialRef('_private')).toBe('_private')
     expect(credentialRef('lower_case9')).toBe('lower_case9')
   })
@@ -47,13 +47,13 @@ describe('the credentials seam through the memory provider', () => {
   })
 
   it('mounts as ctx.credentials and resolves a seeded reference with its source', async () => {
-    const ctx = await boot({ CANTILUNE_API_KEY: 'sk-seeded' })
+    const ctx = await boot({ ORSUS_API_KEY: 'sk-seeded' })
     expect(await ctx.credentials.resolve(REF)).toEqual({ value: 'sk-seeded', source: 'memory' })
     expect(await ctx.credentials.describe(REF)).toEqual({ configured: true, source: 'memory', writable: true })
   })
 
   it('treats an empty stored value as absent everywhere', async () => {
-    const ctx = await boot({ CANTILUNE_API_KEY: '' })
+    const ctx = await boot({ ORSUS_API_KEY: '' })
     expect(await ctx.credentials.resolve(REF)).toBeUndefined()
     expect(await ctx.credentials.describe(REF)).toEqual({ configured: false, writable: true })
   })
@@ -90,7 +90,7 @@ describe('the credentials seam through the memory provider', () => {
 
   it('refuses resolve, read, and replacement before the store when an access grant denies the caller', async () => {
     const ctx = new Context()
-    const provider = new CountingCredentials(ctx, { CANTILUNE_API_KEY: 'sk-live' })
+    const provider = new CountingCredentials(ctx, { ORSUS_API_KEY: 'sk-live' })
     const key = credentialKey('llm-pi-ai', 'openai')
     await provider.modifyRecord(key, async () => ({ kind: 'api-key', key: 'stored' }))
     expect(provider.modifyCalls).toBe(1)

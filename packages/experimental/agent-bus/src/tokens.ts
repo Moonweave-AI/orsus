@@ -1,9 +1,9 @@
 /**
  * Provider usage counted against a bus thread.
- * @module @moonweaveai/cantilune-experimental-agent-bus/tokens
+ * @module @moonweaveai/orsus-experimental-agent-bus/tokens
  */
 
-import type { TokenUsage } from '@moonweaveai/cantilune-llm'
+import type { TokenUsage } from '@moonweaveai/orsus-llm'
 
 /**
  * Tokens to charge for one provider usage report.

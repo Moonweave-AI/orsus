@@ -2,9 +2,9 @@
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-api-remote-access'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-remote-access'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
@@ -85,7 +85,7 @@ export class WorkspaceController extends TypertRemoteService {
     this.commands = new WorkspaceCommands(ctx)
     this.feed = new WorkspaceFeed(ctx)
     this.gitStatuses = new WorkspaceGitStatus(ctx, this.config.gitStatusTimeoutMs)
-    ctx.on('cantilune-account/identity-changed' as never, (() => {
+    ctx.on('orsus-account/identity-changed' as never, (() => {
       this.feed.publishRefresh()
     }) as never)
     // This package is the Loader entry for both Remote owners it hosts: the
@@ -329,7 +329,7 @@ interface AccountWorkspaceScope {
 
 /** Account service when mounted; absent in a workspace-only host. */
 function accountScope(ctx: Context): AccountWorkspaceScope | undefined {
-  const account = ctx.get('cantiluneAccount' as string) as Partial<AccountWorkspaceScope> | undefined
+  const account = ctx.get('orsusAccount' as string) as Partial<AccountWorkspaceScope> | undefined
   if (typeof account?.workspaceVisibleIds !== 'function'
     || typeof account.noteWorkspace !== 'function'
     || typeof account.sessionVisibleIds !== 'function') {

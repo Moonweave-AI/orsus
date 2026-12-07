@@ -1,24 +1,24 @@
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, Inbox, ModelSelectionRef } from '@moonweaveai/cantilune-agent'
-import { AttachmentError, AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { createAssistantMessage, createUserMessage, MessageId } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, Inbox, ModelSelectionRef } from '@moonweaveai/orsus-agent'
+import { AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { createAssistantMessage, createUserMessage, MessageId } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq,
-} from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader, UserMessage } from '@moonweaveai/cantilune-session'
-import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
-import { subagentIdentityProjectionDefinition } from '@moonweaveai/cantilune-subagent/src/projection.ts'
+} from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, UserMessage } from '@moonweaveai/orsus-session'
+import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/orsus-subagent'
+import { subagentIdentityProjectionDefinition } from '@moonweaveai/orsus-subagent/src/projection.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
-import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createInboxStub } from '@moonweaveai/orsus-agent-loop-testkit'
 import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

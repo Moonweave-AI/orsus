@@ -3,11 +3,11 @@
  * algorithm used by the agent loop to build an assistant message from a chunk
  * stream while logging the raw chunks for replay fidelity.
  *
- * @module @moonweaveai/cantilune-llm/assembler
+ * @module @moonweaveai/orsus-llm/assembler
  */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ToolCallId } from './brand.ts'
 import { createAssistantMessage } from './message.ts'
 import type { AssistantMessage, ModelMessageSource } from './message.ts'

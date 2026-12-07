@@ -1,4 +1,4 @@
-import type { NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { describe, expect, it } from 'vitest'
 import { setup, type Host } from './harness.ts'
 
@@ -295,15 +295,15 @@ describe('inbox kind', () => {
     expect(host.domain.get('inbox', subagentApprovalId as never, actor)).toMatchObject({
       channelId: 'ch-swarm',
       section: 'approvals',
-      targetHref: `cantilune://group/ch-swarm#approval=${subagentApprovalId}`,
+      targetHref: `orsus://group/ch-swarm#approval=${subagentApprovalId}`,
     })
     expect(host.domain.get('inbox', workSessionApprovalId as never, actor)).toMatchObject({
       section: 'approvals',
-      targetHref: `cantilune://session/ses-work-cold#approval=${workSessionApprovalId}`,
+      targetHref: `orsus://session/ses-work-cold#approval=${workSessionApprovalId}`,
     })
     expect(host.domain.get('inbox', domainItemId as never, actor)).toMatchObject({
       section: 'work-updates',
-      targetHref: `cantilune://inbox/${domainItemId}`,
+      targetHref: `orsus://inbox/${domainItemId}`,
     })
   })
 })

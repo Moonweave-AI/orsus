@@ -3,7 +3,7 @@ description: "面向编写 memory provider 与消费方的开发者：resident �
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-memory
+# @moonweaveai/orsus-experimental-memory
 
 [English](README.md) | 中文
 

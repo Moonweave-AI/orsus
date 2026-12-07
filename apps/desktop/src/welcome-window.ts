@@ -1,4 +1,4 @@
-import type { SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { SignInAttemptId } from '@moonweaveai/orsus-account/types'
 /** Native welcome window and its presentation-only renderer. */
 
 import { join } from 'node:path'

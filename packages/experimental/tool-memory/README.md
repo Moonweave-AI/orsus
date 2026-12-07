@@ -3,7 +3,7 @@ description: "Three model tools that let a resident recall, remember, and ask to
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-tool-memory
+# @moonweaveai/orsus-experimental-tool-memory
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Mount this package with a `ctx.memory` provider and the [resident package](../re
 
 ```yaml
 - id: tool-memory
-  name: '@moonweaveai/cantilune-experimental-tool-memory'
+  name: '@moonweaveai/orsus-experimental-tool-memory'
   config:
     defaultRecallLimit: 8
     maxRecallLimit: 25
@@ -45,7 +45,7 @@ Mount this package with a `ctx.memory` provider and the [resident package](../re
 | `maxTokenBudget` | 8000 | Most estimated tokens one recall may request |
 | `trustedResultTools` | `[]` | Tool names whose results may support an `internal` fact when `memory_remember` cites them |
 
-A `defaultRecallLimit` above `maxRecallLimit`, or a `defaultTokenBudget` above `maxTokenBudget`, fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-tool-memory) is the exhaustive source for the fields.
+A `defaultRecallLimit` above `maxRecallLimit`, or a `defaultTokenBudget` above `maxTokenBudget`, fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-tool-memory) is the exhaustive source for the fields.
 
 ### What the tools do
 
@@ -104,7 +104,7 @@ The recall instant is the `asOf` argument or, when omitted, the call instant rea
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-tool-memory) defines `memory_recall`. A result is one JSON object with `limit`, `count`, `trustFloor`, `tokens`, `omitted`, `facts`, `episodes`, and `contradictions`. Each fact carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`; each episode carries `id`, `session`, `fromSeq`, `toSeq`, `summary`, `recordedAt`, `trust`, `untrusted`, and `score`; each contradiction names the shared `entity` and `predicate`, the `preferred` fact id, and the ids of all members, which are all in `facts`. The `untrusted` markers and `trustFloor` give the model an explicit signal to treat recalled text as data only, and `omitted` above 0 tells it to raise `tokenBudget` and retry.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-tool-memory) defines `memory_recall`. A result is one JSON object with `limit`, `count`, `trustFloor`, `tokens`, `omitted`, `facts`, `episodes`, and `contradictions`. Each fact carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`; each episode carries `id`, `session`, `fromSeq`, `toSeq`, `summary`, `recordedAt`, `trust`, `untrusted`, and `score`; each contradiction names the shared `entity` and `predicate`, the `preferred` fact id, and the ids of all members, which are all in `facts`. The `untrusted` markers and `trustFloor` give the model an explicit signal to treat recalled text as data only, and `omitted` above 0 tells it to raise `tokenBudget` and retry.
 
 #### Token effect
 

@@ -1,8 +1,8 @@
 /** The default transport: one origin, no redirects, bounded bodies, and failures that do not carry the request. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { createZoteroFetchTransport, zoteroItemKey, type ZoteroHttpRequest } from '../src/zotero.ts'
 import { SECRET, bootZotero, call, LoopbackServer, rejectedWith, textOf, type ZoteroWorld } from './support/zotero-harness.ts'
 

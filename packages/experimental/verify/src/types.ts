@@ -1,11 +1,11 @@
 /**
  * Verdicts, call options, the verifier contract, and the `ctx.verifiers` service interface.
- * @module @moonweaveai/cantilune-experimental-verify/types
+ * @module @moonweaveai/orsus-experimental-verify/types
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ClaimId, ClaimKind, EvidenceActor, EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ClaimId, ClaimKind, EvidenceActor, EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { z } from 'zod'
 import type { FilePort, JudgePort, ModelRoute, ProcessPort } from './ports.ts'
 import type { VerifierSettings } from './settings.ts'

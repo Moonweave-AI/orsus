@@ -1,6 +1,6 @@
 /** Native BOSS recommendations and selected company openings. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, FeedPublicVerificationRequiredError, type FeedCommand, type FeedSourceOptions } from '../../feed-descriptor.ts'
 import { capture, record, text } from './d01-transport.ts'
 

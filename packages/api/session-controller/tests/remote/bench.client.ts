@@ -1,8 +1,8 @@
 /** Session objects owned by a client test's explicitly started Gateway assembly. */
 import { onTestFinished } from 'vitest'
-import type { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import type { TestClient } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import type { TestClient } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { Session, type SessionOptions } from '../../src/client/sessions/session.ts'
 import { sessionWorld } from './session.client.ts'
 

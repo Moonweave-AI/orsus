@@ -29382,7 +29382,7 @@
       "digest": "2d11ca7b0d4493e244b74eba093227866b33249841e59a1e9bf56afed38604c3",
       "names": [],
       "sources": [
-        "packages/web/web-search-cantilune/src/provider.ts:71"
+        "packages/web/web-search-orsus/src/provider.ts:71"
       ]
     },
     {
@@ -29642,7 +29642,7 @@
       "digest": "37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1",
       "names": [],
       "sources": [
-        "packages/web/web-search-cantilune/src/provider.ts:82"
+        "packages/web/web-search-orsus/src/provider.ts:82"
       ]
     },
     {
@@ -30155,7 +30155,7 @@
       ],
       "sources": [
         "packages/llm/llm/src/types.ts:62",
-        "packages/web/web-search-cantilune/src/provider.ts:66"
+        "packages/web/web-search-orsus/src/provider.ts:66"
       ]
     },
     {
@@ -31288,7 +31288,7 @@
       "digest": "8bb8c3751a6ce64b61aba1ec7ae798c00a5803c4d868a0430873216c6569ed52",
       "names": [],
       "sources": [
-        "packages/session/session-log-cantilune/src/types.ts:81"
+        "packages/session/session-log-orsus/src/types.ts:81"
       ]
     },
     {
@@ -31555,7 +31555,7 @@
       "digest": "9a2a9029f8d7ede05336980d8342737557f487b913bfd28853d0ab5214600ab5",
       "names": [],
       "sources": [
-        "packages/web/web-search-cantilune/src/provider.ts:64"
+        "packages/web/web-search-orsus/src/provider.ts:64"
       ]
     },
     {
@@ -31600,7 +31600,7 @@
       "digest": "9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee",
       "names": [],
       "sources": [
-        "packages/web/web-search-cantilune/src/provider.ts:61"
+        "packages/web/web-search-orsus/src/provider.ts:61"
       ]
     },
     {
@@ -31939,10 +31939,10 @@
     {
       "digest": "abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c",
       "names": [
-        "packages/web/web-search-cantilune/src/provider.ts#CantiluneSearchLlmRequest"
+        "packages/web/web-search-orsus/src/provider.ts#OrsusSearchLlmRequest"
       ],
       "sources": [
-        "packages/web/web-search-cantilune/src/provider.ts:55"
+        "packages/web/web-search-orsus/src/provider.ts:55"
       ]
     },
     {

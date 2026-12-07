@@ -1,10 +1,10 @@
 /** Saved form. Field names and values are plain text. Submission uses the signed-in member. */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { Context } from '@moonweaveai/cordis'
-import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { formFields, savedFormSettings } from './model.ts'
 import { FormSettingsEditor } from './FormSettingsEditor.tsx'
 import type { FORM_NS, SpaceFormKey } from './locales.ts'

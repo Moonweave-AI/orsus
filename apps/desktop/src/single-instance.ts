@@ -8,14 +8,14 @@ export interface DesktopSingleInstanceApplication {
 }
 
 /**
- * Find the first `cantilune://` (or legacy `dsh://`) deep-link URL carried in a process argument vector.
+ * Find the first `orsus://` (or legacy `orsus://`) deep-link URL carried in a process argument vector.
  * @param argv - command-line arguments from a primary or secondary launch.
  * @returns the matched deep-link URL, or undefined when none is present.
  */
 export function extractDeepLinkUrl(argv: readonly string[]): string | undefined {
   return argv.find((arg) => {
     const lower = arg.toLowerCase()
-    return lower.startsWith('cantilune://') || lower.startsWith('dsh://')
+    return lower.startsWith('orsus://') || lower.startsWith('cantilune://') || lower.startsWith('dsh://')
   })
 }
 

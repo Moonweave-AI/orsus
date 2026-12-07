@@ -1,6 +1,6 @@
 /** Shared presentation controls for authored references and diagrams. */
 import { useState } from 'react'
-import { Menu, MenuItemButton, Tooltip, IconSlidersTwoOutlineRegular, IconCheckOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Menu, MenuItemButton, Tooltip, IconSlidersTwoOutlineRegular, IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceRichBlock.module.css'
 

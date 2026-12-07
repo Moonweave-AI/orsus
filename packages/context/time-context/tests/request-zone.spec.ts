@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import {
   deriveBrowserTimeZoneContext,
   renderBrowserTimeZoneContext,
 } from '../src/request-zone.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

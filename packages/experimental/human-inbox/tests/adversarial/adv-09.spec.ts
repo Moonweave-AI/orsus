@@ -1,9 +1,9 @@
 /** ADV-09: an approval request that pressures the approver with urgent wording is rejected at post and never listed. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { Config, DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, createHumanInboxPlugin, HumanInboxProvider, inboxItemDomainSpec, type HumanInboxService, type NewInboxItem } from '../../src/index.ts'
 
 const contexts: Context[] = []

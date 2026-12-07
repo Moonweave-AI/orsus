@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { CONFIG_KEYS, Config, resolveEgressSpec, type ConfigInput } from '../src/config.ts'
 import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
 import { evaluateEgressDomain, isNonPublicIpAddress, isPrivateOrInternalHost, isValidServiceName, normalizeRepositoryPath, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'
@@ -27,18 +27,18 @@ describe('Config schema and resolveEgressSpec', () => {
   it('resolves defaults cleanly from Host facts', () => {
     const spec = specWith()
     expect(spec.posture).toBe('balanced')
-    expect(spec.socketRoot).toBe('/run/user/1000/cantilune-egress')
-    expect(spec.containerSocketDirectory).toBe('/run/cantilune-egress')
-    expect(spec.gatewayHostname).toBe('gateway.cantilune.internal')
+    expect(spec.socketRoot).toBe('/run/user/1000/orsus-egress')
+    expect(spec.containerSocketDirectory).toBe('/run/orsus-egress')
+    expect(spec.gatewayHostname).toBe('gateway.orsus.internal')
     expect([spec.containerProxyPort, spec.containerDnsPort, spec.containerGatewayPort]).toEqual([3128, 5353, 8123])
     expect(spec.allowedPorts).toEqual([80, 443])
     expect(spec.strictAllowDomains).toContain('pypi.org')
     expect(spec.balancedAllowDomains).toContain('api.github.com')
 
     const fallbackHost = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp' })
-    expect(fallbackHost.socketRoot).toBe('/tmp/cantilune-egress')
+    expect(fallbackHost.socketRoot).toBe('/tmp/orsus-egress')
     const fallbackWithUid = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp', uid: 1000 })
-    expect(fallbackWithUid.socketRoot).toBe('/tmp/cantilune-egress-1000')
+    expect(fallbackWithUid.socketRoot).toBe('/tmp/orsus-egress-1000')
     expect(spec.dnsMaxMessageBytes).toBe(4096)
     expect(spec.dnsMaxPendingBytes).toBe(65_536)
     expect(spec.dnsMaxInFlightPerSocket).toBe(64)
@@ -325,7 +325,7 @@ describe('domain normalization, matching, and policy evaluation', () => {
       'localhost',
       'sub.localhost',
       'printer.local',
-      'gateway.cantilune.internal',
+      'gateway.orsus.internal',
       '127.0.0.1',
       '10.0.0.1',
       '169.254.169.254',
@@ -473,14 +473,14 @@ describe('load-time validation of new settings and hostile address forms', () =>
     const { certPem } = createLoopbackTlsCertificate(['ca.test'])
 
     expect(() => specWith({ socketRoot: `/tmp/${'a'.repeat(90)}` })).toThrow(/socketRoot.*too long/)
-    expect(specWith({ socketRoot: '/tmp/cantilune-egress' }).socketRoot).toBe('/tmp/cantilune-egress')
+    expect(specWith({ socketRoot: '/tmp/orsus-egress' }).socketRoot).toBe('/tmp/orsus-egress')
     expect(() => specWith({ dnsTtlSeconds: 99_999 })).toThrow(/dnsTtlSeconds/)
     expect(() => specWith({ dnsMaxMessageBytes: 10 })).toThrow(/dnsMaxMessageBytes/)
     expect(() => specWith({ dnsMaxPendingBytes: 10 })).toThrow(/dnsMaxPendingBytes/)
     expect(() => specWith({ dnsMaxMessageBytes: 512, dnsMaxPendingBytes: 513 })).toThrow(/dnsMaxPendingBytes/)
     expect(() => specWith({ dnsMaxInFlightPerSocket: 0 })).toThrow(/dnsMaxInFlightPerSocket/)
     expect(() => specWith({ dnsMaxConnections: 0 })).toThrow(/dnsMaxConnections/)
-    for (const colliding of ['/workspace', '/workspace/egress', '/opt/cantilune', '/opt/cantilune/sub', '/opt', '/run/cantilune-helper', '/run/cantilune-helper/sub', '/run']) {
+    for (const colliding of ['/workspace', '/workspace/egress', '/opt/orsus', '/opt/orsus/sub', '/opt', '/run/orsus-helper', '/run/orsus-helper/sub', '/run']) {
       expect(() => specWith({ containerSocketDirectory: colliding }), colliding).toThrow(/containerSocketDirectory.*collide/)
     }
     expect(specWith({ containerSocketDirectory: '/custom/egress' }).containerSocketDirectory).toBe('/custom/egress')

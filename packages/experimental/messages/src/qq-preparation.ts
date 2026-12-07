@@ -1,7 +1,7 @@
 /** Installs a private QQ bridge from profile-owned paths without launching it. */
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { MessageError } from './errors.ts'
 import type { QQBridgeConfig } from './qq-bridge.ts'
 
@@ -62,7 +62,7 @@ export async function prepareQQBridge(
     const value: unknown = JSON.parse(raw)
     if (value === null || typeof value !== 'object'
       || !('executable' in value) || value.executable !== join(spec.output, 'Contents/MacOS/QQ')
-      || !('entry' in value) || value.entry !== join(spec.output, 'Contents/Resources/app/cantilune-probe.cjs')
+      || !('entry' in value) || value.entry !== join(spec.output, 'Contents/Resources/app/orsus-probe.cjs')
       || !('sha256' in value) || typeof value.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.sha256)
       || !('entrySha256' in value) || typeof value.entrySha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.entrySha256)
       || !('stateDirectory' in value) || value.stateDirectory !== state

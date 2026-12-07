@@ -1,15 +1,15 @@
 //! Fixed-argument host sidecar; credentials and keys never cross its stdio protocol.
-use cantilune_message_store::{credentials, rpc};
+use orsus_message_store::{credentials, rpc};
 use std::{collections::HashSet, path::PathBuf};
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args == ["--bundle-probe"] {
-        println!("cantilune-message-service/1");
+        println!("orsus-message-service/1");
         return Ok(());
     }
     if args == ["--bundle-probe", "wechat-articles"] {
-        println!("cantilune-message-service/wechat-articles-1");
+        println!("orsus-message-service/wechat-articles-1");
         return Ok(());
     }
     let interactive = args.last().map(String::as_str) == Some("--authorize-credentials");
@@ -67,19 +67,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("invalid_frame_limit".into());
     }
     let store = std::sync::Arc::new(std::sync::Mutex::new(credentials::open_store(&home)?));
-    let capture = cantilune_message_store::capture::CaptureManager::new_suspended(
+    let capture = orsus_message_store::capture::CaptureManager::new_suspended(
         store.clone(),
         accounts.clone(),
         conversations.clone(),
     )
     .map_err(std::io::Error::other)?;
-    let provider = cantilune_message_store::qq::Manager::new(
+    let provider = orsus_message_store::qq::Manager::new(
         home.canonicalize()?,
         accounts.clone(),
         store.clone(),
         conversations.clone(),
     );
-    let management = cantilune_message_store::management::Management::new(
+    let management = orsus_message_store::management::Management::new(
         store.clone(),
         accounts.clone(),
         conversations.clone(),
@@ -115,7 +115,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     if let Err(error) = run() {
-        if let Some(error) = error.downcast_ref::<cantilune_message_store::Error>() {
+        if let Some(error) = error.downcast_ref::<orsus_message_store::Error>() {
             eprintln!("message_service_failed: {error}");
         } else {
             eprintln!(

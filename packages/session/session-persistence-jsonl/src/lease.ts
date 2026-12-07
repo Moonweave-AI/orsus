@@ -25,15 +25,15 @@
  * lockers verify against. The browser worker stubs the native flock entry to
  * immediate success: it is single-process, so the in-process write claim
  * already excludes every writer.
- * @module @moonweaveai/cantilune-session-persistence-jsonl/lease
+ * @module @moonweaveai/orsus-session-persistence-jsonl/lease
  */
 
 import { mkdir, open, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tryLockExclusive } from '@moonweaveai/node-addon-system/flock'
-import { SessionAlreadyOwnedError } from '@moonweaveai/cantilune-session-persistence'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionAlreadyOwnedError } from '@moonweaveai/orsus-session-persistence'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import { acquireLockHandleWin32, releaseLockHandleWin32 } from './win32.ts'
 
 /** Base name of the kernel lock file inside a session's directory. */

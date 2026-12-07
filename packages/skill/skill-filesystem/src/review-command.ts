@@ -7,13 +7,13 @@
  * command registry, so the model cannot approve a skill it can read. The command exists only when third-party
  * roots are configured, so a default composition adds nothing to the command menu.
  *
- * @module @moonweaveai/cantilune-skill-filesystem/review-command
+ * @module @moonweaveai/orsus-skill-filesystem/review-command
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
-import type { CommandInvocation, CommandResult } from '@moonweaveai/cantilune-commands'
-import type { SkillReviewDecision, SkillReviewer } from '@moonweaveai/cantilune-skill'
+import { CommandDefinitionId } from '@moonweaveai/orsus-commands/brand'
+import type { CommandInvocation, CommandResult } from '@moonweaveai/orsus-commands'
+import type { SkillReviewDecision, SkillReviewer } from '@moonweaveai/orsus-skill'
 
 /** Name of the review command, without the leading slash. */
 export const REVIEW_COMMAND = 'skill-review'
@@ -41,7 +41,7 @@ export function registerReviewCommand(ctx: Context): void {
       },
     })
     commandCtx.commands.register({
-      definitionId: CommandDefinitionId('@moonweaveai/cantilune-skill-filesystem'),
+      definitionId: CommandDefinitionId('@moonweaveai/orsus-skill-filesystem'),
       name: REVIEW_COMMAND,
       description: 'Review third-party skills: list those awaiting review, or approve or revoke one by name and digest',
       input: { hint: '[approve|revoke <name> <digest>]' },

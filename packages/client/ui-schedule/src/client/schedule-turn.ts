@@ -9,12 +9,12 @@
  * belongs to ui-tool's generic keyed tool view, so this package contributes
  * only the Turn-level card.
  */
-import { isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type {
   ConversationMatch, ConversationNodeDefinition, ToolResultNode, TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { scheduleCreateCardModel } from './schedule-create-card.ts'
 
 /** Wire Tool name whose settled result carries one created task. */
@@ -30,7 +30,7 @@ export interface ScheduleTurnData {
   readonly proposalSeq?: SessionSeq
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
     /** `schedule_create` results settled in this Turn, in settlement order. */
     'schedule-created': ScheduleTurnData

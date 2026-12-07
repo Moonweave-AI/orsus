@@ -2,7 +2,7 @@
 
 English | [中文](render.zh.md)
 
-The render subsystem (`ctx.render`, provided by [`@moonweaveai/cantilune-experimental-render`](../../packages/experimental/render/README.md)) turns diagram, chart, document, and PDF source into PNG or SVG attachments inside a Session's environment, and returns images of files, pages, render results, URLs, and windows to the model. The package README records configuration and limits; this page holds the request fields, the execution world, and the error codes.
+The render subsystem (`ctx.render`, provided by [`@moonweaveai/orsus-experimental-render`](../../packages/experimental/render/README.md)) turns diagram, chart, document, and PDF source into PNG or SVG attachments inside a Session's environment, and returns images of files, pages, render results, URLs, and windows to the model. The package README records configuration and limits; this page holds the request fields, the execution world, and the error codes.
 
 ## Request and result
 

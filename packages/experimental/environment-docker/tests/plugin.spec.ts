@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -10,7 +10,7 @@ import {
   type EnvironmentLeaseHolder,
   type EnvironmentOwner,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import { apply, Config, createEnvironmentDockerPlugin, inject, name, type EgressRequest, type EgressSeam } from '../src/index.ts'
 import { FakeEngine } from './support/fake-engine.ts'
 import { HOST, IMAGE, expectCode, privateRoot, removeRoot } from './support/fixtures.ts'
@@ -106,25 +106,25 @@ describe('docker provider through ctx.environments', () => {
 
   it('provisions a stopped container, runs it on the first lease, and suspends it when idle', async () => {
     const record = await provision()
-    expect(record).toMatchObject({ provider: 'docker', isolation: 'container', state: 'stopped', providerInstanceId: `cantilune-${record.id}` })
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(false)
+    expect(record).toMatchObject({ provider: 'docker', isolation: 'container', state: 'stopped', providerInstanceId: `orsus-${record.id}` })
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(false)
 
     const lease = await ctx.environments.lease(record.id, HOLDER)
     expect(remoteHelper(lease.connection).transport).toBe('exec-stdio')
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(true)
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(true)
     await expect(ctx.environments.stats(record.id)).resolves.toMatchObject({ running: true, memoryMiB: 200 })
 
     await lease.release()
     await clock.advance(IDLE_MINUTES * 60_000)
     await vi.waitFor(() => { expect(ctx.environments.get(record.id)?.state).toBe('suspended') })
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(false)
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(false)
     expect(helpers.clients[0]!.disposals).toBe(1)
   })
 
   it('adopts a replaced resource allocation of a stopped environment through reconfigure', async () => {
     const record = await provision()
     await ctx.environments.updateRecord(record.id, record.revision, { resources: { cpus: 4, memoryMiB: 2048, gpus: 0 } })
-    expect(engine.containers.get(`cantilune-${record.id}`)?.body.HostConfig).toMatchObject({ Memory: 2048 * 1024 * 1024 })
+    expect(engine.containers.get(`orsus-${record.id}`)?.body.HostConfig).toMatchObject({ Memory: 2048 * 1024 * 1024 })
   })
 
   it('destroys by removing the container, network, volumes, and socket directory', async () => {
@@ -148,7 +148,7 @@ describe('docker provider through ctx.environments', () => {
     const lease = await ctx.environments.lease(record.id, HOLDER)
     expect(lease.active).toBe(true)
     await ctx.fiber.dispose()
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(false)
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(false)
 
     ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media })
@@ -156,7 +156,7 @@ describe('docker provider through ctx.environments', () => {
     await mountDocker(ctx)
     expect(ctx.environments.get(record.id)?.state).toBe('running')
     const again = await ctx.environments.lease(record.id, HOLDER)
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(true)
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(true)
     await again.release()
     await clock.advance(IDLE_MINUTES * 60_000)
   })
@@ -166,8 +166,8 @@ describe('docker provider through ctx.environments', () => {
     ctx.provide('egress' as string, egress.seam)
     const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
     const record = await ctx.environments.provision(spec, OWNER, ACTOR)
-    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' } }])
-    expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://127.0.0.1:3128'] })
+    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `orsus-net-${record.id}`, policy: { posture: 'strict' } }])
+    expect(engine.containers.get(`orsus-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://127.0.0.1:3128'] })
   })
 
   it('keeps hydrated running containers alive when egress mounts asynchronously after environment-docker and re-attaches once ctx.egress arrives', async () => {
@@ -190,7 +190,7 @@ describe('docker provider through ctx.environments', () => {
     await vi.waitFor(() => { expect(secondEgress.attaches).toHaveLength(1) })
     const lease = await ctx.environments.lease(record.id, HOLDER)
     expect(lease.active).toBe(true)
-    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(true)
+    expect(engine.containers.get(`orsus-${record.id}`)?.running).toBe(true)
     await lease.release()
     await clock.advance(IDLE_MINUTES * 60_000)
   })
@@ -287,9 +287,9 @@ describe.skipIf(process.platform === 'win32')('docker provider default socket ro
         createEnvironmentDockerPlugin({ helpers: createFakeHelpers().factory, host: { ...HOST, homeDir: join(home, 'h'), platform: 'linux' } }),
         Config({ socketPath: engine.socketPath, requestTimeoutMs: 2000 }),
       )
-      const root = join(home, 'h', '.cantilune', 'environment-sockets')
+      const root = join(home, 'h', '.orsus', 'environment-sockets')
       expect((await stat(root)).mode & 0o777).toBe(0o700)
-      expect((await stat(join(home, 'h', '.cantilune'))).mode & 0o777).toBe(0o700)
+      expect((await stat(join(home, 'h', '.orsus'))).mode & 0o777).toBe(0o700)
     } finally {
       await ctx.fiber.dispose()
       await engine.close()

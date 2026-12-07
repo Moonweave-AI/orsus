@@ -2,13 +2,13 @@
  * Microsoft 365 connector over Microsoft Graph: change notifications for mail and calendar with the
  * validation-token handshake and subscription renewal, delta-query sync with bounded full resync, and the
  * search, read, draft, and event calls the model tools drive.
- * @module @moonweaveai/cantilune-experimental-connectors/microsoft
+ * @module @moonweaveai/orsus-experimental-connectors/microsoft
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRef } from '@moonweaveai/orsus-credentials'
 import z from '@moonweaveai/schemastery'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   accountConfigFields, baseUrl, configFail, credential, integer, resolveAccountSpec, text,
   type AccountConfigInput, type AccountSpec,

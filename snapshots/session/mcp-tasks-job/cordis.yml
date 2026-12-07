@@ -1,6 +1,6 @@
 - insert:
     - id: mcp-tasks-fixture
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         transport: stdio
         serverName: tasks

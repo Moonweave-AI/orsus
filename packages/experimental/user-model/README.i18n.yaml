@@ -5,54 +5,54 @@
 /:
   en: 216370a70935dbbb
   zh: babc8c372a0451e2
-/moonweaveai-cantilune-experimental-user-model:
-  en: 3149138022a5a59e
-  zh: 72a8d3b5f7489f4a
-/moonweaveai-cantilune-experimental-user-model/summary:
+/moonweaveai-orsus-experimental-user-model:
+  en: b96081386fb97e29
+  zh: 22b717284a9a47ef
+/moonweaveai-orsus-experimental-user-model/summary:
   en: aaa835ec732908bb
   zh: a0d70990738653b4
-/moonweaveai-cantilune-experimental-user-model/table-of-contents:
+/moonweaveai-orsus-experimental-user-model/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-user-model/use-this-package:
+/moonweaveai-orsus-experimental-user-model/use-this-package:
   en: d8ec14f1ef607519
   zh: e68f99b8b58cf9ba
-/moonweaveai-cantilune-experimental-user-model/use-this-package/boundary-query-for-the-intervention-policy:
+/moonweaveai-orsus-experimental-user-model/use-this-package/boundary-query-for-the-intervention-policy:
   en: 130dee2fddb16452
   zh: 9a2a2bf34c6f3ff6
-/moonweaveai-cantilune-experimental-user-model/use-this-package/intervention-policy:
+/moonweaveai-orsus-experimental-user-model/use-this-package/intervention-policy:
   en: 338f20551321b0e8
   zh: 6fad06073ca93fa2
-/moonweaveai-cantilune-experimental-user-model/use-this-package/trust-and-consent:
+/moonweaveai-orsus-experimental-user-model/use-this-package/trust-and-consent:
   en: 76612a5322762e4c
   zh: 57e22d0c71753c65
-/moonweaveai-cantilune-experimental-user-model/use-this-package/failures:
+/moonweaveai-orsus-experimental-user-model/use-this-package/failures:
   en: b4527ed47d1b4620
   zh: 4d63c554ff25c4fa
-/moonweaveai-cantilune-experimental-user-model/understand-the-implementation:
+/moonweaveai-orsus-experimental-user-model/understand-the-implementation:
   en: 4eeeb75b966ccb4c
   zh: b772eb1ad8223d33
-/moonweaveai-cantilune-experimental-user-model/further-exploration:
+/moonweaveai-orsus-experimental-user-model/further-exploration:
   en: 210334770d38a2c1
   zh: ed6f5169fd0f6ea1
-/moonweaveai-cantilune-experimental-user-model/model-experience:
+/moonweaveai-orsus-experimental-user-model/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-user-model/model-experience/personalization-context:
+/moonweaveai-orsus-experimental-user-model/model-experience/personalization-context:
   en: dd335a579df56e76
   zh: b26124a7caf14549
-/moonweaveai-cantilune-experimental-user-model/model-experience/personalization-context/what-the-model-sees:
+/moonweaveai-orsus-experimental-user-model/model-experience/personalization-context/what-the-model-sees:
   en: a400da354bc6ff37
   zh: 136b63094ffa74b8
-/moonweaveai-cantilune-experimental-user-model/model-experience/personalization-context/token-effect:
+/moonweaveai-orsus-experimental-user-model/model-experience/personalization-context/token-effect:
   en: e2b1c12d3e056e4a
   zh: df13efb29441ac97
-/moonweaveai-cantilune-experimental-user-model/model-experience/personalization-context/kv-cache-effect:
+/moonweaveai-orsus-experimental-user-model/model-experience/personalization-context/kv-cache-effect:
   en: 193fb21cb1dd422e
   zh: a66ff83ca15abe50
-/moonweaveai-cantilune-experimental-user-model/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-user-model/known-limitations-and-deferred-work:
   en: 2881f868fa8a7944
   zh: f12fee9ce2a47d01
-/moonweaveai-cantilune-experimental-user-model/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-user-model/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: bd8a8936229e035e

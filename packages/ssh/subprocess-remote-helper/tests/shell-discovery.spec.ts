@@ -1,7 +1,7 @@
 /** Shell facts and lookup failures retain remote execution semantics. */
 import { Context } from '@moonweaveai/cordis'
-import { SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
-import { RemoteOperationError } from '@moonweaveai/cantilune-remote-helper'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/orsus-subprocess'
+import { RemoteOperationError } from '@moonweaveai/orsus-remote-helper'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'

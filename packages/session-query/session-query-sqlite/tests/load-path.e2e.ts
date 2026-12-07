@@ -1,17 +1,17 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 /**
  * Keyless real-Loader-path smoke for the combined SQLite session-query service.
  *
- * @module @moonweaveai/cantilune-session-query-sqlite/tests/load-path
+ * @module @moonweaveai/orsus-session-query-sqlite/tests/load-path
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionStore, { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SqliteSessionQueryEngine, * as queryModule from '@moonweaveai/cantilune-session-query-sqlite'
+import SessionStore, { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SqliteSessionQueryEngine, * as queryModule from '@moonweaveai/orsus-session-query-sqlite'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

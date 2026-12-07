@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { WebRuntime } from '@moonweaveai/cantilune-web'
+import { WebRuntime } from '@moonweaveai/orsus-web'
 import {
   SEARXNG_DEFAULT_BASE_URL,
   SEARXNG_PROVIDER_ID,

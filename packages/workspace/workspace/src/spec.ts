@@ -2,13 +2,13 @@
  * The workspace domain declaration: record schema and the `defineDomain` spec
  * the registry opens. The zod schema validates the shipped format at the
  * durability boundary and is the direct source of a future RPC wire projection.
- * @module @moonweaveai/cantilune-workspace/src/spec
+ * @module @moonweaveai/orsus-workspace/src/spec
  */
 
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import type { WorkspaceId } from './types.ts'
 
 /** Workspace id schema at the durable boundary; branding has no runtime representation. */

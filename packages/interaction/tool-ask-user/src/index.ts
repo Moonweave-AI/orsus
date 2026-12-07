@@ -3,14 +3,14 @@
  * The tool pauses until a UI provider returns a human answer, then feeds that
  * answer back into the agent loop as an ordinary tool result.
  *
- * @module @moonweaveai/cantilune-tool-ask-user
+ * @module @moonweaveai/orsus-tool-ask-user
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import z from '@moonweaveai/schemastery'
 import { registerTimedAskUser } from './timed.ts'
-import '@moonweaveai/cantilune-user-questions'
+import '@moonweaveai/orsus-user-questions'
 
 /** Cordis row selecting the tool schema and its default foreground wait. */
 export interface Config {

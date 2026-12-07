@@ -7,26 +7,26 @@ import { setImmediate } from 'node:timers/promises'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Timer from '@moonweaveai/cordis-plugin-timer'
-import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import ConfigEditor from '@moonweaveai/cantilune-config-editor'
-import Settings from '@moonweaveai/cantilune-settings'
-import Hmr from '@moonweaveai/cantilune-hmr'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
-import FileSystem from '@moonweaveai/cantilune-fs-local'
-import UserQuestions from '@moonweaveai/cantilune-user-questions'
-import NodeRuntime from '@moonweaveai/cantilune-ptc-runtime-node'
-import Sandbox from '@moonweaveai/cantilune-sandbox-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import Subprocess from '@moonweaveai/cantilune-subprocess'
+import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import ConfigEditor from '@moonweaveai/orsus-config-editor'
+import Settings from '@moonweaveai/orsus-settings'
+import Hmr from '@moonweaveai/orsus-hmr'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import FileSystem from '@moonweaveai/orsus-fs-local'
+import UserQuestions from '@moonweaveai/orsus-user-questions'
+import NodeRuntime from '@moonweaveai/orsus-ptc-runtime-node'
+import Sandbox from '@moonweaveai/orsus-sandbox-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import Subprocess from '@moonweaveai/orsus-subprocess'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import * as NativeProvider from '../src/index.ts'
-import type { NativeClient } from '@moonweaveai/cantilune-cua/native-client'
+import type { NativeClient } from '@moonweaveai/orsus-cua/native-client'
 import type { NativeBuildSpec } from '../src/native-build.ts'
 
 const native = vi.hoisted(() => ({
@@ -40,8 +40,8 @@ vi.mock('../src/native-build.ts', async importOriginal => ({
   nativeHostArchitecture: native.architecture,
   prepareNativeExecutable: native.prepare,
 }))
-vi.mock('@moonweaveai/cantilune-cua/native-client', async importOriginal => ({
-  ...await importOriginal<typeof import('@moonweaveai/cantilune-cua/native-client')>(),
+vi.mock('@moonweaveai/orsus-cua/native-client', async importOriginal => ({
+  ...await importOriginal<typeof import('@moonweaveai/orsus-cua/native-client')>(),
   NativeClient: class {
     disposed = false
     constructor(...args: ConstructorParameters<typeof NativeClient>) {

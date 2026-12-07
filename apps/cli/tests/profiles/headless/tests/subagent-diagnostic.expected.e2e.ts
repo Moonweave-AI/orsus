@@ -12,11 +12,11 @@ import {
   normalizeSessionSnapshot,
   normalizeSessionSnapshots,
   type NormalizeContext,
-} from '@moonweaveai/cantilune-session-snapshot'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+} from '@moonweaveai/orsus-session-snapshot'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
 
 const fixtureDir = fileURLToPath(new URL('./expected/subagent-diagnostic', import.meta.url))
@@ -27,7 +27,7 @@ const binScript = fileURLToPath(new URL('../../../../../../packages/test-support
 const tsconfigPath = fileURLToPath(new URL('../../../../../../tsconfig.json', import.meta.url))
 const parentId = SessionId('subagent-diagnostic-parent')
 const childId = SessionId('subagent-diagnostic-child')
-const refreshing = process.env.DSH_SNAPSHOT === 'refresh'
+const refreshing = process.env.ORSUS_SNAPSHOT === 'refresh'
 const task = 'Call list_agents once and report what it shows.'
 
 /** Compare current normalized Session records without historical migration. */
@@ -117,8 +117,8 @@ describe('parent-owned cold child catalog snapshot', () => {
       binArgs: [configPath, task],
       tsconfigPath,
       env: {
-        DSH_SNAPSHOT_FILE: replayOverride,
-        DSH_SNAPSHOT_OVERRIDE: replayOverride,
+        ORSUS_SNAPSHOT_FILE: replayOverride,
+        ORSUS_SNAPSHOT_OVERRIDE: replayOverride,
       },
       prepare: async (runCwd) => {
         cwd = runCwd

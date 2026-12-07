@@ -6,14 +6,14 @@
   en: 0d7399a58529b9eb
   zh: 7f445b06430f21a4
 /testing-policy/tiers:
-  en: 4f7216f12b4b101c
-  zh: f4d00f6674ca43a8
+  en: f9bdc6ac95038dbf
+  zh: 349e3620b2fd350c
 /testing-policy/how-specs-execute:
   en: 022c534e72e23142
   zh: c07a20994224f37c
 /testing-policy/the-with-key-policy-inference-is-cheap-here:
-  en: 8ba7a56986f216f8
-  zh: 027dc4f86aaaa5af
+  en: b91b2f385bf49a78
+  zh: 1079ed07f57a5f20
 /testing-policy/prefer-the-real-implementation-over-a-mock:
   en: 96a5bdcea4960b25
   zh: 98ad9d468e55a5ed
@@ -30,5 +30,5 @@
   en: 5ea1c7ff7a9a5728
   zh: bbae70e0cd2d5cbf
 /testing-policy/when-a-snapshot-test-is-required:
-  en: 055966993c5392c0
-  zh: eb35536ad2c4320b
+  en: 3ce51424e69ba837
+  zh: 6a2f086981e70ea6

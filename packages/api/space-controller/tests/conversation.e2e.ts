@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-const credentials = process.env['CANTILUNE_SPACE_TEST_CREDENTIALS']
+const credentials = process.env['ORSUS_SPACE_TEST_CREDENTIALS']
 
 async function launch(home: string, replay: boolean, restore?: { agentId: string; sessionId: string }, mention = false):
 Promise<{ agentId: string; sessionId: string }> {
@@ -14,12 +14,12 @@ Promise<{ agentId: string; sessionId: string }> {
     fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url)), '--profile', 'web', '--patch',
     fileURLToPath(new URL('./fixtures/conversation.patch.yml', import.meta.url)), '--no-open', '--port', '0'], {
     cwd: fileURLToPath(new URL('../../../..', import.meta.url)),
-    env: { ...process.env, DSH_HOME: home, CANTILUNE_SPACE_CONVERSATION_MENTION: mention ? '1' : '0',
-      ...(replay ? { CANTILUNE_API_KEY: '', CANTILUNE_SPACE_CONVERSATION_REPLAY:
+    env: { ...process.env, ORSUS_HOME: home, ORSUS_SPACE_CONVERSATION_MENTION: mention ? '1' : '0',
+      ...(replay ? { ORSUS_API_KEY: '', ORSUS_SPACE_CONVERSATION_REPLAY:
         fileURLToPath(new URL(mention ? './fixtures/recorded-mention/session.jsonl'
           : './fixtures/recorded-conversation/session.jsonl', import.meta.url)) } : {}),
-      ...(restore === undefined ? {} : { CANTILUNE_SPACE_CONVERSATION_AGENT: restore.agentId,
-        CANTILUNE_SPACE_CONVERSATION_SESSION: restore.sessionId }),
+      ...(restore === undefined ? {} : { ORSUS_SPACE_CONVERSATION_AGENT: restore.agentId,
+        ORSUS_SPACE_CONVERSATION_SESSION: restore.sessionId }),
     }, stdio: ['ignore', 'pipe', 'pipe'],
   })
   const closed = new Promise<void>(resolve => child.once('close', () => { resolve() }))
@@ -54,21 +54,21 @@ Promise<{ agentId: string; sessionId: string }> {
 }
 
 async function exercise(replay: boolean, mention = false): Promise<void> {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-conversation-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-conversation-'))
   try {
     if (!replay && credentials !== undefined) await copyFile(credentials, join(home, '.credentials.yaml'))
     const first = await launch(home, replay, undefined, mention)
     const restored = await launch(home, replay, first, mention)
     expect(restored).toEqual(first)
-    const recording = process.env['CANTILUNE_SPACE_CONVERSATION_RECORDING']
+    const recording = process.env['ORSUS_SPACE_CONVERSATION_RECORDING']
     if (recording !== undefined) await cp(join(home, 'sessions'), recording, { recursive: true })
   } finally {
     await rm(home, { recursive: true, force: true })
   }
 }
 
-it.skipIf(!credentials && !process.env['CANTILUNE_API_KEY'])('opens an isolated real-model conversation and restores it after host restart', () => exercise(false), 250_000)
+it.skipIf(!credentials && !process.env['ORSUS_API_KEY'])('opens an isolated real-model conversation and restores it after host restart', () => exercise(false), 250_000)
 it('replays the recorded conversation with private actor scopes and restores its persisted session', () => exercise(true), 250_000)
 
-it.skipIf(!credentials && !process.env['CANTILUNE_API_KEY'])('answers a pinned comment with real image and file inputs and restores its logged evidence', () => exercise(false, true), 250_000)
+it.skipIf(!credentials && !process.env['ORSUS_API_KEY'])('answers a pinned comment with real image and file inputs and restores its logged evidence', () => exercise(false, true), 250_000)
 it('replays a recorded mention with pinned comment text and durable attachments after host restart', () => exercise(true, true), 250_000)

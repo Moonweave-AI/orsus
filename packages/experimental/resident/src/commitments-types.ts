@@ -1,8 +1,8 @@
 /** Authoritative resident commitments and their evidence references. */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { ExtractionId } from '@moonweaveai/cantilune-experimental-memory'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { ExtractionId } from '@moonweaveai/orsus-experimental-memory'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
 import type { MemberRef, ResidentId } from './types.ts'
 
 /** Identifies one authoritative commitment. */

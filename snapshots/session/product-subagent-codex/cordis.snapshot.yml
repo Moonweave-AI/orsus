@@ -1,18 +1,18 @@
 # Keyless twin of product-subagent-codex.cordis.yml: keep both named product
 # providers and tools while replacing only the external model adapter.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -20,27 +20,27 @@
               - id: deepseek-v4-flash
               - id: deepseek-v4-pro
     - id: subagent-codex-primary
-      name: '@moonweaveai/cantilune-subagent-codex'
+      name: '@moonweaveai/orsus-subagent-codex'
       config:
         providerName: codex-primary
         model: codex-primary-model
     - id: subagent-codex-secondary
-      name: '@moonweaveai/cantilune-subagent-codex'
+      name: '@moonweaveai/orsus-subagent-codex'
       config:
         providerName: codex-secondary
         model: codex-secondary-model
     - id: tool-subagent-codex-primary
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: codex-primary
         toolName: subagent_codex_primary
         maxDepth: provider-managed
     - id: tool-subagent-codex-secondary
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: codex-secondary
         toolName: subagent_codex_secondary
         maxDepth: provider-managed
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true

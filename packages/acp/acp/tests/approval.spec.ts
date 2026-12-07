@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Session } from '@moonweaveai/cantilune-session'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import ApprovalService, { type ApprovalRequest } from '@moonweaveai/cantilune-user-approval'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Session } from '@moonweaveai/orsus-session'
+import { SessionId } from '@moonweaveai/orsus-session'
+import ApprovalService, { type ApprovalRequest } from '@moonweaveai/orsus-user-approval'
 import { makeBridgeHarness, type BridgeHarness } from './harness.ts'
 
 describe('ACP machine permission policy', () => {
@@ -38,7 +38,7 @@ describe('ACP machine permission policy', () => {
     }
     const request = await ownedRequest()
     await expect(harness.ctx.approval.request(request)).resolves.toBe('allowed-once')
-    expect(Reflect.get(request, Symbol.for('@moonweaveai/cantilune-acp/approval-origin'))).toBe('acp')
+    expect(Reflect.get(request, Symbol.for('@moonweaveai/orsus-acp/approval-origin'))).toBe('acp')
     const decided = request.agent.session.snapshotEvents().findLast(event => event.type === 'approval/decided')
     expect(decided?.data).toMatchObject({ outcome: 'allowed-once', source: 'policy' })
     expect(decided?.data).not.toHaveProperty('by')

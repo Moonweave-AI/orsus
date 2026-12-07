@@ -11,16 +11,16 @@ import { Context } from '@moonweaveai/cordis'
 import { stubConfigForm } from '../src/config-form.ts'
 import { act, cleanup } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import { createSnapshotStore, defineStore } from '@moonweaveai/cantilune-client-store'
-import { createScope, type SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore, defineStore } from '@moonweaveai/orsus-client-store'
+import { createScope, type SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   PropsRenderSlots, SessionStandardProps, SlotRendererHost,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
+} from '@moonweaveai/orsus-client-ui-slots'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     'trt.panel': { kind: 'single'; scope: 'root'; owner: { label?: string } }
     'trt.chat': { kind: 'single'; scope: 'session' }

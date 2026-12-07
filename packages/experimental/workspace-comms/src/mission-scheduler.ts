@@ -7,23 +7,23 @@
  * - Keeps standby / handoff-waiting roles silent until upstream deliverables are verified.
  * - Buffers substantive replies and rejects unfilled placeholders (`[待填充]`), zero-tool
  *   meta-pledges, and hallucinated Space writes via in-place self-healing retries (max 2).
- * @module @moonweaveai/cantilune-experimental-workspace-comms/mission-scheduler
+ * @module @moonweaveai/orsus-experimental-workspace-comms/mission-scheduler
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/orsus-agent'
 import { z } from 'zod'
-import { deliverToAgent } from '@moonweaveai/cantilune-experimental-agent-bus'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import { deliverToAgent } from '@moonweaveai/orsus-experimental-agent-bus'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ChannelId, SpaceChat,
   type ChatDelivery, type ChatFloorState, type ChatMessageId, type ChatMissionDirective, type ChatRef,
-} from '@moonweaveai/cantilune-experimental-space-chat'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-experimental-space-chat'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'

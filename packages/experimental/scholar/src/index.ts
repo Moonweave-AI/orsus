@@ -2,13 +2,13 @@
  * Scholar service (`ctx.scholar`): polite-pool access to OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC,
  * PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall with per-source rate limits and the
  * `scholar_cache` storage domain. `lib/mcp-server.js` serves the same operations over MCP stdio.
- * @module @moonweaveai/cantilune-experimental-scholar
+ * @module @moonweaveai/orsus-experimental-scholar
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-tools'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-tools'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { domainCacheStore, openScholarCacheDomain } from './schema.ts'
 import { Config, resolveScholarSpec } from './config.ts'
 import { ScholarServiceImpl } from './service.ts'
@@ -122,7 +122,7 @@ async function start(ctx: Context, config: Config, options: ScholarPluginOptions
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-scholar', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/orsus-experimental-scholar', effect: 'read' })
       }
     }, 'scholar.tools')
   })

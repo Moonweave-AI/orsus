@@ -8,18 +8,18 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
-import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { apply, Config, inject, name } from '@moonweaveai/cantilune-agent-tool-presentation'
+import { createScope } from '@moonweaveai/orsus-scope'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/orsus-ptc-runtime'
+import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { apply, Config, inject, name } from '@moonweaveai/orsus-agent-tool-presentation'
 
 /** A runtime that never runs anything: presentation never dispatches. */
 class StubRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/orsus-ptc-runtime').PtcRunRequest): import('@moonweaveai/orsus-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language = 'typescript'
   readonly isolation = 'stub'

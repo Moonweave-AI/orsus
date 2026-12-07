@@ -1,7 +1,7 @@
 /**
  * W3C Design Tokens Community Group (DTCG) parser, validator, alias resolver with cycle detection,
  * and deterministic CSS custom property / JSON exporters.
- * @module @moonweaveai/cantilune-experimental-pack-design/tokens
+ * @module @moonweaveai/orsus-experimental-pack-design/tokens
  */
 
 import { formatHex, parseColor, type DtcgSrgbColorInput } from './contrast.ts'

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-product-analytics",
+  "name": "@moonweaveai/orsus-client-product-analytics",
   "description": "Desktop product event collection and authenticated Host reporting",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/product-analytics"
   },
   "type": "module",
@@ -37,10 +37,10 @@
     },
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-gateway"
+        "@moonweaveai/orsus-api-gateway"
       ],
       "platform": "web"
     }
@@ -55,18 +55,18 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-host-product-telemetry-otel": "workspace:*",
-    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-host-product-telemetry-otel": "workspace:*",
+    "@moonweaveai/orsus-account": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-otel": "workspace:*",
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-loader-smoke": "workspace:*"
+    "@moonweaveai/orsus-otel": "workspace:*",
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-loader-smoke": "workspace:*"
   },
   "files": [
     "locale/*.json",
@@ -79,7 +79,7 @@
     "lib/typert.remote-client.d.ts"
   ],
   "dependencies": {
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   }

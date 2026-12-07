@@ -2,12 +2,12 @@
  * Model tools of the connectors package and the approval gate that guards sending mail, creating events, and
  * answering invitations. The gate shows the exact content to the approver; the tool body refuses to run unless
  * the gate recorded an approval of the same content for the same call.
- * @module @moonweaveai/cantilune-experimental-connectors/tools
+ * @module @moonweaveai/orsus-experimental-connectors/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, type ToolDefinition, type ToolExecution } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { defineTool, type ToolDefinition, type ToolExecution } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { ConnectorError } from './errors.ts'
 import { getString } from './json.ts'
 import { contentDigest, requireAddress } from './mail.ts'
@@ -162,7 +162,7 @@ export function registerConnectorTools(
   limits: { readonly maxSearchResults: number; readonly maxBodyChars: number },
 ): readonly ToolDefinition[] {
   const approved = new ApprovedContent()
-  const plugin = '@moonweaveai/cantilune-experimental-connectors'
+  const plugin = '@moonweaveai/orsus-experimental-connectors'
   const account = (instance: string): ConnectorAccount => {
     const found = service.get(instance)
     if (found === undefined) throw new ConnectorError(`no connector account named "${instance}"`, 'CONNECTOR_UNKNOWN_ACCOUNT')

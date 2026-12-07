@@ -1,7 +1,7 @@
 /** Assignee facts for agents that have no Space agent record. @module */
 
-import type { AgentRecord } from '@moonweaveai/cantilune-api-space-controller/types'
-import type { SpaceDirectoryAgent } from '@moonweaveai/cantilune-space/types'
+import type { AgentRecord } from '@moonweaveai/orsus-api-space-controller/types'
+import type { SpaceDirectoryAgent } from '@moonweaveai/orsus-space/types'
 import type { SpaceScreen } from './store.ts'
 
 type Snapshot = NonNullable<SpaceScreen['snapshot']>

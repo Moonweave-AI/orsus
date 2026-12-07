@@ -1,10 +1,10 @@
 /**
  * Typed failure vocabulary for MCP Tasks protocol, lifetime, polling, input, and remote errors.
  *
- * @module @moonweaveai/cantilune-mcp-client/task-error
+ * @module @moonweaveai/orsus-mcp-client/task-error
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /** Stable machine codes for {@link McpTaskError}. */
 export type McpTaskErrorCode =

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AttachmentId, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { AttachmentId, type ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import {
   Config, isImageMediaType, resolveMedia, selectModel, selectProvider,
   type MediaModel, type MediaProvider,

@@ -1,26 +1,26 @@
 /** Project ownership uses the shipped native child manager, including cold continuation. */
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createUserMessage, type ContentBlock } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import * as Spawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
-import * as Fork from '@moonweaveai/cantilune-subagent-fork-in-process'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createUserMessage, type ContentBlock } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import * as Spawn from '@moonweaveai/orsus-subagent-spawn-in-process'
+import * as Fork from '@moonweaveai/orsus-subagent-fork-in-process'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { TestSessionQuery } from '../../../subagent/tool-subagent-control/tests/test-session-query.ts'
 import { parkParent } from '../../../subagent/tool-subagent-control/tests/park-parent.ts'
-import type { SessionCreateRequest, SessionPromptRequest, SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
+import type { SessionCreateRequest, SessionPromptRequest, SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
 import { DispatchDecisions } from '../src/dispatch-decisions.ts'
 import { ExecutionSessions, type ExecutionSessionRequest } from '../src/execution-sessions.ts'
 
@@ -32,7 +32,7 @@ afterEach(async () => {
   }
 })
 async function fixture(park = true, script?: ConstructorParameters<typeof MockAdapter>[0]) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-executions-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-executions-'))
   const ctx = new Context(); fixtures.push({ ctx, root })
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   await ctx.plugin(Persistence, { root: join(root, 'sessions') })
@@ -287,7 +287,7 @@ it('consumes a retained ancestor recovery relay without another model request', 
   const child = await bridge.launch(request)
   await vi.waitFor(() => { expect(ctx.agents.get(SessionId(child))).toBeUndefined() })
   await bridge.continue(child, createUserMessage({ content: [{ type: 'text', text:
-    `Cantilune recovery relay ${child}: retain this native ancestor while its existing descendant receives a continuation.` }],
+    `Orsus recovery relay ${child}: retain this native ancestor while its existing descendant receives a continuation.` }],
   source: { kind: 'user', rpcId: brandString<SessionRequestId>(`canti-ancestor-recovery:${child}`) } }))
   await vi.waitFor(() => { expect(ctx.agents.get(SessionId(child))).toBeUndefined() })
   expect(adapter.requests).toHaveLength(1)

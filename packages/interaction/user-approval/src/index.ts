@@ -1,25 +1,25 @@
 /**
  * Service Definition for the approval capability seam, covering requests, cancellation, audit, and per-session policy. Missing
  * answerers fail closed; grants apply only to the requested action.
- * @module @moonweaveai/cantilune-user-approval
+ * @module @moonweaveai/orsus-user-approval
  */
 
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, type ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, type ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'user-approval': { kind: 'user-approval' } & ContextFormed
   }
 }
 
-import { scopeTarget } from '@moonweaveai/cantilune-scope'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-system-prompt'
+import { scopeTarget } from '@moonweaveai/orsus-scope'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -27,7 +27,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * The session's approval policy was switched — log-only, durable,

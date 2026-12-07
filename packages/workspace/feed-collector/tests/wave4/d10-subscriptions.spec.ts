@@ -23,7 +23,7 @@ it('keeps selected CVF workshop papers and discards papers from another workshop
   </dl>`)
   await expect(reader.readFixed!(url, vi.fn<typeof fetch>().mockResolvedValue(response))).resolves.toEqual([{
     id: 'Paper_CVPRW_2025', title: 'A & B', url: 'https://openaccess.thecvf.com/content/CVPR2025W/MAI/html/Paper_CVPRW_2025.html',
-    summary: 'Cantilune subscription · CVF CVPR2025 MAI',
+    summary: 'Orsus subscription · CVF CVPR2025 MAI',
   }])
 })
 
@@ -100,7 +100,7 @@ it('subscribes to an exact ACL Anthology author page and validates the returned 
     <a class="align-middle" href="/2026.tacl-1/">Volume title</a>`
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(body))
   await expect(adapter.readFixed!(author, fetcher)).resolves.toMatchObject([
-    { id: '2026.tacl-1.19', summary: 'Cantilune subscription · ACL Anthology author graham-neubig' },
+    { id: '2026.tacl-1.19', summary: 'Orsus subscription · ACL Anthology author graham-neubig' },
     { id: 'P19-1001', title: 'Earlier work' },
   ])
   await expect(adapter.readFixed!(author, vi.fn<typeof fetch>().mockResolvedValue(new Response(body.replace(author.href, 'https://aclanthology.org/people/other/')))))

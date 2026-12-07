@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-renderer",
+  "name": "@moonweaveai/orsus-client-ui-renderer",
   "description": "Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-renderer"
   },
   "type": "module",
@@ -26,7 +26,7 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "platform": "web",
       "immediately": true
@@ -42,8 +42,8 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@types/use-sync-external-store": "^1.5.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

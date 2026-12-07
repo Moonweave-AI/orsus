@@ -1,9 +1,9 @@
 /**
  * Timers, serialization, and teardown shared by every account.
- * @module @moonweaveai/cantilune-experimental-connectors/runtime
+ * @module @moonweaveai/orsus-experimental-connectors/runtime
  */
 
-import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
+import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import { ConnectorError, toError } from './errors.ts'
 
 /** Timing settings of one account's renewal loop. */

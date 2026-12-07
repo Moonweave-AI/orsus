@@ -2,11 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import * as NativeProvider from '../src/index.ts'
 import { catalog, fixture, resetFixture } from './fixtures/cua-driver.ts'
 

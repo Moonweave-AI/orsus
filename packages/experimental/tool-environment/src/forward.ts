@@ -2,14 +2,14 @@
  * Port forwards from the Host to a dev server inside an Agent's bound environment. Each forward owns one loopback
  * listener on the Host, one placement target, and a relay tunnel that starts one relay process in the environment
  * per accepted connection.
- * @module @moonweaveai/cantilune-experimental-tool-environment/forward
+ * @module @moonweaveai/orsus-experimental-tool-environment/forward
  */
 
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { McpPlacementTarget } from '@moonweaveai/cantilune-mcp-client'
-import { RelayTunnel, type RelaySocket } from '@moonweaveai/cantilune-mcp-client'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { McpPlacementTarget } from '@moonweaveai/orsus-mcp-client'
+import { RelayTunnel, type RelaySocket } from '@moonweaveai/orsus-mcp-client'
 import { EnvironmentToolError } from './errors.ts'
 
 /** Loopback address every forward listens on; a forward is never reachable from another machine. */
@@ -79,7 +79,7 @@ export class ForwardRegistry {
     if (existing !== undefined) return existing.info
     const placement = this.ctx.get('mcpPlacement')
     if (placement === undefined) {
-      throw new EnvironmentToolError('forward_port needs a placement provider; mount @moonweaveai/cantilune-experimental-mcp-environment.')
+      throw new EnvironmentToolError('forward_port needs a placement provider; mount @moonweaveai/orsus-experimental-mcp-environment.')
     }
     const pending = this.opening.get(agent) ?? new Set<number>()
     this.opening.set(agent, pending)

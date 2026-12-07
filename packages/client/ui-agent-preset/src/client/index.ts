@@ -18,20 +18,20 @@
  */
 
 // Type-only: pulls the Session Controller service merge (ctx.sessions).
-import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
+import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { WeakMapWithValues } from '@moonweaveai/orsus-util-values'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (the settings invalidation rides the allowlist) into this program.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls the settings shell's SlotMap merge (the 'settings.section' entry).
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 // Type-only: pulls the Workspace UI navigation service merge (ctx.uiWorkspace).
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { AgentPresetLabel } from './AgentPresetLabel.tsx'
 import { CreatePluginMenuItem } from './CreatePluginMenuItem.tsx'
@@ -45,7 +45,7 @@ import { AgentPresetSectionController, type ManagedPresetSettings } from './sect
 import { en, zh, type AgentPresetSettingsKey } from './locales.ts'
 import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController } from './settings-store.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Agent-preset surface copy. */
     'settings.agentPreset': AgentPresetSettingsKey

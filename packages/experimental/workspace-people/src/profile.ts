@@ -1,11 +1,11 @@
 /**
  * The profile fields of a person (`about`, `avatar`, `title`, `email`, `duties`) and how an action writes them.
- * @module @moonweaveai/cantilune-experimental-workspace-people/profile
+ * @module @moonweaveai/orsus-experimental-workspace-people/profile
  */
 
 import { z } from 'zod'
-import { scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { dutySchema, type DutyRecord } from './schema.ts'
 import type { PeopleDomain } from './support.ts'
 

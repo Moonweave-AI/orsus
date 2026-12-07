@@ -10,7 +10,7 @@
  * shell-quoting layer to escape (the `bash -c` string domain has no
  * equivalent here). Native Win32 paths (`C:\...`) pass through unchanged.
  *
- * @module @moonweaveai/cantilune-pwsh-local
+ * @module @moonweaveai/orsus-pwsh-local
  */
 
 /* jscpd:ignore-start -- this executor mirrors dsh-bash-local call-for-call by
@@ -18,10 +18,10 @@
 import type { Volatile } from '@moonweaveai/cordis'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { ShellExecutor } from '@moonweaveai/cantilune-shell'
-import type { CollectedOutput, ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellProcessRead, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import type { SubprocessCollect, SubprocessHandle, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import { clampTimeout, deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { ShellExecutor } from '@moonweaveai/orsus-shell'
+import type { CollectedOutput, ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellProcessRead, ShellRunResult } from '@moonweaveai/orsus-shell'
+import type { SubprocessCollect, SubprocessHandle, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import { clampTimeout, deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@moonweaveai/orsus-timeout'
 /* jscpd:ignore-end */
 import { resolvePwshPath } from './resolve.ts'
 
@@ -188,7 +188,7 @@ export class PwshLocalExecutor extends ShellExecutor {
    * The pwsh invocation argv for one resolved spec — the argv-level seam a
    * confining subclass wraps through `ctx.sandbox.confine` (the pwsh twin of
    * `dsh-bash-local`'s `executeArgv` hook; see
-   * `@moonweaveai/cantilune-pwsh-sandbox`).
+   * `@moonweaveai/orsus-pwsh-sandbox`).
    */
   protected argv(spec: ShellExecSpec): string[] {
     return [this.pwshPath, '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `${ENCODING_PREAMBLE}${spec.command}`]
@@ -436,7 +436,7 @@ export class PwshLocalExecutor extends ShellExecutor {
    * Settlement hook for subclasses that attach execution facts to a process.
    * The base implementation is intentionally empty. Mirrored from
    * `dsh-bash-local` (whose sandboxing subclass consumes the same hook); the
-   * pwsh-confining consumer is `@moonweaveai/cantilune-pwsh-sandbox`.
+   * pwsh-confining consumer is `@moonweaveai/orsus-pwsh-sandbox`.
    * @param _proc - the settled process handle.
    * @param _stderr - the process's retained stderr tail used by subclasses for settlement classification.
    * @param _providerRejected - whether the subprocess promise rejected without a direct outcome.

@@ -1,6 +1,6 @@
 /** Durable identity of a charter proposal. */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Identity of one stored charter proposal. */
 export type CharterProposalId = Branded<'CharterProposalId'>

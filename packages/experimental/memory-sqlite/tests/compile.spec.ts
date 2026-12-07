@@ -1,8 +1,8 @@
 /** Compiled recall: as-of bundles, trust-ordered contradictions, budget limits, episodes, and recorded use. */
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { estimateTokens, type MemoryWrite } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { estimateTokens, type MemoryWrite } from '@moonweaveai/orsus-experimental-memory'
 import { alice, bob, day, inspect, mount, source, tempHome, write } from './support.ts'
 
 const key = { entity: 'Acme', predicate: 'payout account' }

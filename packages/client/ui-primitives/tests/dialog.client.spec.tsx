@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Button, ConfirmDialog, CreateDialog, Dialog, PropertyPill, QuietArea, QuietField, SegmentedControl, SettingRow,
   SettingsDialog, Switch,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 
 afterEach(cleanup)
 

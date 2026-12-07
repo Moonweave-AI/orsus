@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/cantilune-llm-replay'
+import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/orsus-llm-replay'
 import {
   assertFixtureInventory,
   normalizeWebSessionVolatiles,
@@ -61,8 +61,8 @@ describe('Web snapshot generation filenames', () => {
       'Current DSH file policy: workspace-write.',
     ] as const
     const currentLines = [
-      'Current Cantilune implementation checkout: "{{sourceRoot}}".',
-      'Current Cantilune Web GUI URL: "{{webUrl}}".',
+      'Current Orsus implementation checkout: "{{sourceRoot}}".',
+      'Current Orsus Web GUI URL: "{{webUrl}}".',
       lines[2],
     ]
     const message = (kind: string, values: readonly string[]) => ({

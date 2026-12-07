@@ -1,7 +1,7 @@
 /** Schedule reminders set over RPC are limited to the authenticated member and the members of their Space. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ScheduleReminderPolicy } from '@moonweaveai/cantilune-schedule'
+import type { ScheduleReminderPolicy } from '@moonweaveai/orsus-schedule'
 import { registerScheduleReminderPolicy } from '../src/reminder-policy.ts'
 
 const roots: Context[] = []

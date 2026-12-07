@@ -11,11 +11,11 @@ import {
   type RemoteHelperConnection,
   type RemoteHelperPtcLaunch,
   type SshStreamEndpoint,
-} from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-remote-helper'
 import { SshTransport } from './transport.ts'
 
 export { SshTransport, type SshTransportConfig } from './transport.ts'
-export type { HelperLaunch } from '@moonweaveai/cantilune-remote-helper'
+export type { HelperLaunch } from '@moonweaveai/orsus-remote-helper'
 
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
 export interface Config {

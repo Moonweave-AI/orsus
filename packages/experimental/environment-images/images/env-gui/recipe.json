@@ -1,6 +1,6 @@
 {
   "name": "env-gui",
-  "repository": "cantilune/env-gui",
+  "repository": "orsus/env-gui",
   "version": "0.1.0",
   "dockerfile": "Dockerfile",
   "platforms": ["linux/amd64", "linux/arm64"],
@@ -9,7 +9,7 @@
     { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-core" } }
   ],
   "contextFiles": ["chromium-policy.json"],
-  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "helper": { "path": "/opt/orsus/helper", "integrityPath": "/opt/orsus/helper.sha256" },
   "tools": [
     { "name": "chromium", "argv": ["chromium", "--version"] },
     { "name": "xvfb", "argv": ["sh", "-c", "command -v Xvfb"] },
@@ -25,7 +25,7 @@
     { "name": "pandoc", "argv": ["pandoc", "--version"] },
     { "name": "graphviz", "argv": ["dot", "-V"] },
     { "name": "plantuml", "argv": ["sh", "-c", "command -v plantuml"] },
-    { "name": "chromium-policy", "argv": ["sh", "-c", "f=/etc/chromium/policies/managed/cantilune-profile.json; test \"$(stat -c %U \"$f\")\" = root && test ! -w \"$f\" && test ! -w \"$(dirname \"$f\")\" && jq -e '.PasswordManagerEnabled == false and .AutofillCreditCardEnabled == false and .AutofillAddressEnabled == false' \"$f\""] },
+    { "name": "chromium-policy", "argv": ["sh", "-c", "f=/etc/chromium/policies/managed/orsus-profile.json; test \"$(stat -c %U \"$f\")\" = root && test ! -w \"$f\" && test ! -w \"$(dirname \"$f\")\" && jq -e '.PasswordManagerEnabled == false and .AutofillCreditCardEnabled == false and .AutofillAddressEnabled == false' \"$f\""] },
     { "name": "fonts-cjk", "argv": ["sh", "-c", "fc-list | grep -qi 'Noto Sans CJK'"] }
   ],
   "lazyServices": [

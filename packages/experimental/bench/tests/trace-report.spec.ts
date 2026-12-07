@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { NotificationRecord } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { NotificationRecord } from '@moonweaveai/orsus-experimental-intervention/types'
 import {
   BenchError, BenchRunId, defineRubricSuite, interventionFeedback, parseRubric, reportRunTraces, sessionQueryReader, TraceConfig,
   type BenchSuite, type BenchTask, type TraceSessionSource,
@@ -158,7 +158,7 @@ function rubricSuite(): BenchSuite {
   const tasks: readonly BenchTask[] = TASKS
   return defineRubricSuite({
     id: 'rubric-suite', version: '1', image: IMAGE, setup: '', artifacts: undefined,
-    preset: { id: 'p', model: 'cantilune-official/cantilune-v4-flash', packVersion: 'pack-1', patches: [] },
+    preset: { id: 'p', model: 'orsus-official/orsus-v4-flash', packVersion: 'pack-1', patches: [] },
     loadTasks: () => Promise.resolve(tasks),
     rubric: RUBRIC, pricing: PRICING, agentCostPerTaskUsd: 0.1,
   })

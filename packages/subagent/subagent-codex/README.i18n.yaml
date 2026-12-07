@@ -5,78 +5,78 @@
 /:
   en: c0c24742184eba37
   zh: 2982b61ecfff95ce
-/moonweaveai-cantilune-subagent-codex:
-  en: 629de1fff48e2cf6
-  zh: d5b0b4a255a1a607
-/moonweaveai-cantilune-subagent-codex/summary:
-  en: 18c651da0ea59064
-  zh: 27e10c8caec3d6b1
-/moonweaveai-cantilune-subagent-codex/table-of-contents:
+/moonweaveai-orsus-subagent-codex:
+  en: 187ce06465aac017
+  zh: c7cef0e1df3f67f5
+/moonweaveai-orsus-subagent-codex/summary:
+  en: de191223e3b1a474
+  zh: 6ad5118367dac32a
+/moonweaveai-orsus-subagent-codex/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-subagent-codex/use-this-package:
+/moonweaveai-orsus-subagent-codex/use-this-package:
   en: 2ac37ff256c2e329
   zh: 95be2a38e7c3d094
-/moonweaveai-cantilune-subagent-codex/use-this-package/installing-the-bundle:
+/moonweaveai-orsus-subagent-codex/use-this-package/installing-the-bundle:
   en: 7740af6d6cb86814
   zh: e5eb3546e160bac8
-/moonweaveai-cantilune-subagent-codex/use-this-package/configuration:
-  en: c96e6801f415424f
-  zh: b303fc5765e106b8
-/moonweaveai-cantilune-subagent-codex/use-this-package/exposing-the-tool:
+/moonweaveai-orsus-subagent-codex/use-this-package/configuration:
+  en: 5a217aa9729faa3f
+  zh: 48ceb89729618130
+/moonweaveai-orsus-subagent-codex/use-this-package/exposing-the-tool:
   en: a36399c7ac98724d
   zh: d43815e08689da6b
-/moonweaveai-cantilune-subagent-codex/use-this-package/what-you-get:
+/moonweaveai-orsus-subagent-codex/use-this-package/what-you-get:
   en: abd75016d4c7f61e
   zh: 904158c896bd21ce
-/moonweaveai-cantilune-subagent-codex/use-this-package/failure-and-recovery:
+/moonweaveai-orsus-subagent-codex/use-this-package/failure-and-recovery:
   en: 4ffe0312c5a8f722
   zh: 532a1997e9ae825b
-/moonweaveai-cantilune-subagent-codex/understand-the-implementation:
+/moonweaveai-orsus-subagent-codex/understand-the-implementation:
   en: d283c5564d6697e1
   zh: 723aa78188880979
-/moonweaveai-cantilune-subagent-codex/understand-the-implementation/design-concept:
+/moonweaveai-orsus-subagent-codex/understand-the-implementation/design-concept:
   en: 40315dca80a4e688
   zh: 6b12db5e1037db98
-/moonweaveai-cantilune-subagent-codex/understand-the-implementation/source-map:
+/moonweaveai-orsus-subagent-codex/understand-the-implementation/source-map:
   en: 36647129f061610f
   zh: 42947c700d1d9202
-/moonweaveai-cantilune-subagent-codex/understand-the-implementation/run-flow:
+/moonweaveai-orsus-subagent-codex/understand-the-implementation/run-flow:
   en: b8244d26ba25f468
   zh: 6cb77dfece19cce7
-/moonweaveai-cantilune-subagent-codex/further-exploration:
-  en: a34ddc8453b54aad
-  zh: 5f5feb6081457920
-/moonweaveai-cantilune-subagent-codex/model-experience:
+/moonweaveai-orsus-subagent-codex/further-exploration:
+  en: def88808c5a8f9cf
+  zh: 9ca4cc0015c44707
+/moonweaveai-orsus-subagent-codex/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-subagent-codex/model-experience/child-request:
+/moonweaveai-orsus-subagent-codex/model-experience/child-request:
   en: 1796fa78833bfc2b
   zh: d925d4c0d6c46552
-/moonweaveai-cantilune-subagent-codex/model-experience/child-request/what-the-model-sees:
+/moonweaveai-orsus-subagent-codex/model-experience/child-request/what-the-model-sees:
   en: 7dd70afca1823730
   zh: 7a07bb554d82c892
-/moonweaveai-cantilune-subagent-codex/model-experience/child-request/token-effect:
+/moonweaveai-orsus-subagent-codex/model-experience/child-request/token-effect:
   en: 7812d203a360434a
   zh: 52c8b9a0cbfe39c3
-/moonweaveai-cantilune-subagent-codex/model-experience/child-request/kv-cache-effect:
+/moonweaveai-orsus-subagent-codex/model-experience/child-request/kv-cache-effect:
   en: cd1fb7e2382ad2a2
   zh: 2646d4b03a2e7220
-/moonweaveai-cantilune-subagent-codex/model-experience/parent-scheduling-and-results-indirectly:
+/moonweaveai-orsus-subagent-codex/model-experience/parent-scheduling-and-results-indirectly:
   en: 4c391bb16e3cd380
   zh: ab3847efe35fa6dc
-/moonweaveai-cantilune-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/what-the-model-sees:
+/moonweaveai-orsus-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/what-the-model-sees:
   en: 9ca324fb0b034a6c
   zh: 83ff78167bd31a14
-/moonweaveai-cantilune-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/token-effect:
+/moonweaveai-orsus-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/token-effect:
   en: f618e05fde7c8b57
   zh: 7306c4535b6fa4c0
-/moonweaveai-cantilune-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/kv-cache-effect:
+/moonweaveai-orsus-subagent-codex/model-experience/parent-scheduling-and-results-indirectly/kv-cache-effect:
   en: 19f1316ea4bb1bb9
   zh: 181231ddffdc8494
-/moonweaveai-cantilune-subagent-codex/known-limitations-and-deferred-work:
+/moonweaveai-orsus-subagent-codex/known-limitations-and-deferred-work:
   en: e55a466c946cbce4
   zh: 96dfb5c8f8210927
-/moonweaveai-cantilune-subagent-codex/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-subagent-codex/known-limitations-and-deferred-work/dev-note:
   en: cacc98025ed8913e
   zh: e7673a3087ec0c62

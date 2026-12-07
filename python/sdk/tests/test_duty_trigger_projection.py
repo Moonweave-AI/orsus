@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cantilune import HarnessClient
-from cantilune.api import final_response
-from cantilune.models import JsonObject
+from orsus import HarnessClient
+from orsus.api import final_response
+from orsus.models import JsonObject
 
 
 def test_duty_trigger_frame_and_legacy_source_survive_sdk_notifications() -> None:

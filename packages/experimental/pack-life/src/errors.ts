@@ -1,6 +1,6 @@
 /**
  * Failures of the daily-life pack, each with a stable machine-readable code.
- * @module @moonweaveai/cantilune-experimental-pack-life/errors
+ * @module @moonweaveai/orsus-experimental-pack-life/errors
  */
 
 /** Stable codes of {@link PackLifeError}. */

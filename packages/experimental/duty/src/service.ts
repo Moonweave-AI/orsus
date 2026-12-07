@@ -1,20 +1,20 @@
 /**
  * Duty admission service: orchestration of trigger sources, 6-stage admission
  * pipeline, durable ledger, and pause management.
- * @module @moonweaveai/cantilune-experimental-duty/service
+ * @module @moonweaveai/orsus-experimental-duty/service
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
-import { classifyTopicKey, residentBindingForSession, type ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
-import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { classifyTopicKey, residentBindingForSession, type ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { MemoryService } from '@moonweaveai/orsus-experimental-memory'
+import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateDirectMessageRule, evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'

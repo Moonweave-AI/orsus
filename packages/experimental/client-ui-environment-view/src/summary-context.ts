@@ -1,12 +1,12 @@
 /**
  * Model-visible rendering of a takeover summary: a Session projection folds the logged `environment/takeover` records,
  * and a request context shows the newest summary until the turn that first sees it ends.
- * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/summary-context
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/summary-context
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import { z } from 'zod'
 import type { EnvironmentTakeoverReturnReason } from './session-events.ts'
 import './session-events.ts'
@@ -36,7 +36,7 @@ export interface TakeoverSummaryState {
   readonly pending: PendingTakeoverSummary | null
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Takeover summary the next model request shows. */
     environmentTakeoverSummary: TakeoverSummaryState

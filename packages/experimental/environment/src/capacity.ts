@@ -3,10 +3,10 @@
  * Enforces `maxRunningEnvironments` and `maxTotalMemoryMiB`, prioritizes
  * `'work'` leases ahead of `'heartbeat'`, and times out waiters after
  * `leaseWaitMs` on the injected {@link Clock}.
- * @module @moonweaveai/cantilune-experimental-environment/capacity
+ * @module @moonweaveai/orsus-experimental-environment/capacity
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentCapacityRefusal, EnvironmentCapacityStatus, LeasePriority } from './types.ts'

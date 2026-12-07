@@ -2,19 +2,19 @@
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { TurnEndReason } from '@moonweaveai/cantilune-session'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import { ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { TurnEndReason } from '@moonweaveai/orsus-session'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { ProjectRunId } from '@moonweaveai/orsus-workspace-tools'
 
 const projection = z.object({ marker: z.string().nullable(), messageId: z.string().nullable().default(null),
   messageDigest: z.string().nullable().default(null), consumed: z.boolean(),
   end: z.object({ turn: z.number().int(), maxTokens: z.boolean() }).nullable() })
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap { nativeProducerContinuation: z.infer<typeof projection> }
   interface SessionProjectionStateMap {
     /** Latest producer continuation delivery and actual terminal turn. */
@@ -67,7 +67,7 @@ export class NativeProducerContinuations {
         const messages = event.type === 'user/message' ? [event.data]
           : event.type === 'agent/inbox/spliced' ? event.data.inserted : []
         for (const message of messages) if (message.source.kind === 'native-context') {
-          const marker = message.source.sections.find(section => section.name.startsWith('cantilune:producer-continuation:'))?.name
+          const marker = message.source.sections.find(section => section.name.startsWith('orsus:producer-continuation:'))?.name
           if (marker === undefined) continue
           const digest = createHash('sha256').update(JSON.stringify(message)).digest('hex')
           if (event.type === 'user/message') {
@@ -241,7 +241,7 @@ export class NativeProducerContinuations {
         return true
       }
       const reserved: NativeProducerContinuation = { ...next, count: next.count + 1,
-        pending: { turn, marker: `cantilune:producer-continuation:${runId}:${next.count + 1}` } }
+        pending: { turn, marker: `orsus:producer-continuation:${runId}:${next.count + 1}` } }
       await this.records().put(runId, reserved)
       try { await this.queue(reserved) } catch (error) { await this.stop(reserved, error) }
       return true

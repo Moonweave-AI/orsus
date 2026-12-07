@@ -1,15 +1,15 @@
 /**
  * Types for the Space screen store: Host method surface, screen state, and retained drafts.
- * @module @moonweaveai/cantilune-client-ui-space/client/store-types
+ * @module @moonweaveai/orsus-client-ui-space/client/store-types
  */
 
-import type { SpaceRecordRunReview } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { SpaceRecordRunReview } from '@moonweaveai/orsus-api-space-controller/types'
 import type { DirectoryRunRefusalCopy } from './run-refusal.ts'
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectRenameRequest, SpaceProjectRenamedValue, SpaceProjectTrashedValue, SpaceProjectUploadRequest, SpaceProjectPathRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/cantilune-api-space-controller/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectRenameRequest, SpaceProjectRenamedValue, SpaceProjectTrashedValue, SpaceProjectUploadRequest, SpaceProjectPathRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/orsus-api-space-controller/types'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { ProjectLinkRefusal } from './project-links.ts'
-import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/cantilune-data-tree/types'
-import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/cantilune-space/types'
+import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/orsus-data-tree/types'
+import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/orsus-space/types'
 import type { ProjectWorkbenchState, ProjectEntry } from './project.ts'
 
 /** Database property type names accepted by the Space snapshot. */
@@ -602,7 +602,7 @@ export interface SpaceApi {
 }
 
 /** One prose block the page editor can store. */
-export type SpaceBlock = import('@moonweaveai/cantilune-space/types').StructuredProseBlock
+export type SpaceBlock = import('@moonweaveai/orsus-space/types').StructuredProseBlock
 
 /** Unsaved document content retained across navigation and remote refreshes. */
 export interface SpaceDocumentDraft {

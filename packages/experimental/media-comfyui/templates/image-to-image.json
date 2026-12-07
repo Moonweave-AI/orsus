@@ -23,7 +23,7 @@
     "6": { "class_type": "CLIPTextEncode", "inputs": { "text": { "$param": "prompt" }, "clip": ["4", 1] } },
     "7": { "class_type": "CLIPTextEncode", "inputs": { "text": "blurry, low quality, watermark", "clip": ["4", 1] } },
     "8": { "class_type": "VAEDecode", "inputs": { "samples": ["3", 0], "vae": ["4", 2] } },
-    "9": { "class_type": "SaveImage", "inputs": { "filename_prefix": "cantilune", "images": ["8", 0] } },
+    "9": { "class_type": "SaveImage", "inputs": { "filename_prefix": "orsus", "images": ["8", 0] } },
     "10": { "class_type": "VAEEncode", "inputs": { "pixels": ["11", 0], "vae": ["4", 2] } },
     "11": { "class_type": "LoadImage", "inputs": { "image": { "$param": "image" } } }
   }

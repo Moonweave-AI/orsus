@@ -3,21 +3,21 @@ import {
   assertReleasedV2Header,
   releasedV2SessionFormatCodec,
   sessionFormatV1ToV2,
-} from '@moonweaveai/cantilune-session-format-v1-to-v2'
+} from '@moonweaveai/orsus-session-format-v1-to-v2'
 import { assertReleasedV2Artifact } from '../src/testing/validation.ts'
 import {
   releasedV0SessionFormatCodec,
   releasedV1SessionFormatCodec,
   sessionFormatV0ToV1,
-} from '@moonweaveai/cantilune-session-format-v0-to-v1'
+} from '@moonweaveai/orsus-session-format-v0-to-v1'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatEventRun,
   SessionFormatHeader,
   SessionFormatJsonObject,
-} from '@moonweaveai/cantilune-session-format'
-import { createSessionFormatCatalog, SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
+import { createSessionFormatCatalog, SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
 
 const message = {
   id: 'assistant-1',

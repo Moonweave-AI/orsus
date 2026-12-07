@@ -1,10 +1,10 @@
 /**
  * `ctx.scholar`: validated, cached, rate-limited access to the scholarly sources.
- * @module @moonweaveai/cantilune-experimental-scholar/service
+ * @module @moonweaveai/orsus-experimental-scholar/service
  */
 
 import { createHash } from 'node:crypto'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { ResponseCache } from './cache.ts'
 import type { ScholarSpec } from './config.ts'
 import { ScholarError } from './errors.ts'

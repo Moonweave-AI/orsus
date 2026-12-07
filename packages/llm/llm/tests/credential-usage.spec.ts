@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import type { CredentialInfo, CredentialKey, CredentialRecord, CredentialRecordInfo, CredentialRef, ResolvedCredential } from '@moonweaveai/cantilune-credentials'
-import LlmRuntime, { LlmAdapter } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { CredentialProvider } from '@moonweaveai/orsus-credentials'
+import type { CredentialInfo, CredentialKey, CredentialRecord, CredentialRecordInfo, CredentialRef, ResolvedCredential } from '@moonweaveai/orsus-credentials'
+import LlmRuntime, { LlmAdapter } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '@moonweaveai/orsus-llm'
 
 /** The smallest provider the usage registry can mount on; storage is irrelevant here. */
 class NullCredentials extends CredentialProvider {

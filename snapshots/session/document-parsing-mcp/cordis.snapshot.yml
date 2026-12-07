@@ -1,15 +1,15 @@
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 contextWindow: 1000000
                 defaultMaxTokens: 256000
                 reasoningEfforts: [off, low, high, max]
@@ -25,13 +25,13 @@
 
 - insert:
     - id: evidence
-      name: '@moonweaveai/cantilune-experimental-evidence'
+      name: '@moonweaveai/orsus-experimental-evidence'
     - id: environment-images
-      name: '@moonweaveai/cantilune-experimental-environment-images'
+      name: '@moonweaveai/orsus-experimental-environment-images'
       config:
         catalogPath: !!js process.cwd() + '/images.json'
     - id: docparse-fixture
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         transport: stdio
         serverName: docparse

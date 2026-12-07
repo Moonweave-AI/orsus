@@ -48,7 +48,7 @@ export function packNameProblem(name: string): string | undefined {
  * @returns file contents keyed by package-relative path.
  */
 export function packFiles(name: string): Readonly<Record<string, string>> {
-  const pkg = `@moonweaveai/cantilune-experimental-pack-${name}`
+  const pkg = `@moonweaveai/orsus-experimental-pack-${name}`
   const dir = `packages/experimental/pack-${name}`
   const description = `Domain pack ${name}: a declarative bundle of a Cordis patch, an environment image layer, skills, and an evaluation set that runs through bench`
   const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
@@ -59,7 +59,7 @@ export function packFiles(name: string): Readonly<Record<string, string>> {
       description,
       version: PACKAGE_VERSION,
       publishConfig: { access: 'public' },
-      repository: { type: 'git', url: 'git+https://github.com/Moonweave-AI/cantilune.git', directory: dir },
+      repository: { type: 'git', url: 'git+https://github.com/Moonweave-AI/orsus.git', directory: dir },
       type: 'module',
       main: 'lib/index.js',
       types: 'lib/types/index.d.ts',
@@ -71,11 +71,11 @@ export function packFiles(name: string): Readonly<Record<string, string>> {
       },
       files: ['lib/index.js', ...PACK_PUBLISHED_FILES, 'lib/types/**/*.d.ts'],
       license: 'MIT',
-      dependencies: { '@moonweaveai/cantilune-experimental-bench': 'workspace:*' },
-      peerDependencies: { '@moonweaveai/cordis': 'workspace:~', '@moonweaveai/cantilune-experimental-environment': 'workspace:*' },
+      dependencies: { '@moonweaveai/orsus-experimental-bench': 'workspace:*' },
+      peerDependencies: { '@moonweaveai/cordis': 'workspace:~', '@moonweaveai/orsus-experimental-environment': 'workspace:*' },
       devDependencies: {
         '@moonweaveai/cordis': 'workspace:~',
-        '@moonweaveai/cantilune-experimental-environment': 'workspace:*',
+        '@moonweaveai/orsus-experimental-environment': 'workspace:*',
         tsdown: '^0.15.0',
         typescript: '^5.8.2',
       },
@@ -132,7 +132,7 @@ export const packName = '${name}'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { exactAnswerGrade, type BenchTask, type PackEvalManifest, type PackSuite } from '@moonweaveai/cantilune-experimental-bench'
+import { exactAnswerGrade, type BenchTask, type PackEvalManifest, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
 
 const MANIFEST_URL = new URL('../eval/manifest.json', import.meta.url)
 
@@ -210,9 +210,9 @@ Replace this skill with the pack's real skills, one directory each, in Agent Ski
     'eval/manifest.json': json({
       suite: `pack-${name}`,
       version: '1',
-      image: `cantilune/pack-${name}@${PLACEHOLDER_DIGEST}`,
+      image: `orsus/pack-${name}@${PLACEHOLDER_DIGEST}`,
       setup: '',
-      preset: { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: PACKAGE_VERSION, patches: [] },
+      preset: { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: PACKAGE_VERSION, patches: [] },
       tasks: 'tasks.json',
       thresholds: { minPassRate: 1, maxCostUsd: 1 },
       costPerTaskUsd: 0.1,
@@ -263,7 +263,7 @@ export function scaffoldPack(options: { readonly root: string; readonly name: st
  * @throws Error when an anchor line is missing or the pack is registered already; no file changes then.
  */
 export function registerPack(options: { readonly root: string; readonly name: string }): void {
-  const alias = `@moonweaveai/cantilune-experimental-pack-${options.name}`
+  const alias = `@moonweaveai/orsus-experimental-pack-${options.name}`
   const directory = `./packages/experimental/pack-${options.name}`
   const basePath = join(options.root, 'tsconfig.base.json')
   const hostPath = join(options.root, 'tsconfig.host.json')
@@ -271,12 +271,12 @@ export function registerPack(options: { readonly root: string; readonly name: st
   const host = readFileSync(hostPath, 'utf8').split('\n')
   const constraintsPath = join(options.root, 'scripts/check-workspace-constraints.ts')
   const constraints = readFileSync(constraintsPath, 'utf8').split('\n')
-  const extrasAnchor = constraints.findIndex(line => line.includes("'@moonweaveai/cantilune-experimental-ptc-runtime-python': ['py/**/*.py'],"))
+  const extrasAnchor = constraints.findIndex(line => line.includes("'@moonweaveai/orsus-experimental-ptc-runtime-python': ['py/**/*.py'],"))
   if (extrasAnchor < 0) throw new Error('gen-pack: check-workspace-constraints.ts has no packageFileExtras anchor to insert after.')
   if (base.some(line => line.includes(`"${alias}"`))) throw new Error(`gen-pack: ${alias} is in tsconfig.base.json already.`)
   const marker = base.findIndex(line => line.includes('// BEGIN generated package aliases'))
   let anchor = -1
-  for (let index = 0; index < marker; index += 1) if (base[index]?.includes('"@moonweaveai/cantilune-experimental-')) anchor = index
+  for (let index = 0; index < marker; index += 1) if (base[index]?.includes('"@moonweaveai/orsus-experimental-')) anchor = index
   if (anchor < 0) throw new Error('gen-pack: tsconfig.base.json has no hand-written experimental alias to insert after.')
   const last = host.findLastIndex(line => line.trim().startsWith('{ "path":'))
   if (last < 0 || host[last]?.trim().endsWith(',')) throw new Error('gen-pack: tsconfig.host.json has no final project reference to append after.')
@@ -321,7 +321,7 @@ Domain pack ${name}: a declarative bundle with a Cordis patch, an environment im
 
 ### When to choose it
 
-Choose this pack for agents that work in the ${name} domain. Add \`cordis.patch.yml\` to the agent's profile and list \`${pkg}/suite\` in the \`suites\` of \`@moonweaveai/cantilune-experimental-bench\` to measure it.
+Choose this pack for agents that work in the ${name} domain. Add \`cordis.patch.yml\` to the agent's profile and list \`${pkg}/suite\` in the \`suites\` of \`@moonweaveai/orsus-experimental-bench\` to measure it.
 
 ### Capability table
 
@@ -377,7 +377,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Placeholders only.** The patch, image, \`pixi\` manifest, skill, and evaluation task are placeholders; the pack grants no capability until they are replaced.
-- **The image pin is a placeholder.** \`eval/manifest.json\` names \`cantilune/pack-${name}\` with an all-zero digest until the image is built and its digest recorded.
+- **The image pin is a placeholder.** \`eval/manifest.json\` names \`orsus/pack-${name}\` with an all-zero digest until the image is built and its digest recorded.
 - **No \`pixi.lock\`.** Run \`pixi lock\` after adding dependencies.
 
 <a id="dev-note"></a>
@@ -422,7 +422,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于在 ${name} 领域工作的智能体。把 \`cordis.patch.yml\` 加入智能体的配置，并在 \`@moonweaveai/cantilune-experimental-bench\` 的 \`suites\` 中列出 \`${pkg}/suite\` 来度量它。
+适用于在 ${name} 领域工作的智能体。把 \`cordis.patch.yml\` 加入智能体的配置，并在 \`@moonweaveai/orsus-experimental-bench\` 的 \`suites\` 中列出 \`${pkg}/suite\` 来度量它。
 
 ### 能力表
 
@@ -478,7 +478,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **只有占位内容。** 补丁、镜像、\`pixi\` 清单、技能和评测任务都是占位；替换之前本包不提供任何能力。
-- **镜像固定值是占位。** \`eval/manifest.json\` 引用 \`cantilune/pack-${name}\`，其摘要为全零，直到镜像构建并记录摘要。
+- **镜像固定值是占位。** \`eval/manifest.json\` 引用 \`orsus/pack-${name}\`，其摘要为全零，直到镜像构建并记录摘要。
 - **没有 \`pixi.lock\`。** 添加依赖后运行 \`pixi lock\`。
 
 <a id="dev-note"></a>

@@ -51,10 +51,10 @@ it('closes an equal-trust predecessor at the same instant and roundtrips metadat
 
 it('discovers similar entity aliases only with shared facts and keeps manually configured aliases', async () => {
   const { memory } = await mount({ aliasSimilarity: 0.8 })
-  memory.setEntityAliases(alice, 'Cantilune', ['Harness'])
-  await memory.remember(write('Shared deployment', { entities: ['Cantilune'] }))
+  memory.setEntityAliases(alice, 'Orsus', ['Harness'])
+  await memory.remember(write('Shared deployment', { entities: ['Orsus'] }))
   await memory.remember(write(' shared DEPLOYMENT ', { entities: ['Cantilun'] }))
-  await memory.remember(write('Second independent observation', { entities: ['Cantilune'] }))
+  await memory.remember(write('Second independent observation', { entities: ['Orsus'] }))
   await memory.remember(write('Second independent observation', { entities: ['Cantilun'] }))
   const target = await memory.remember(write('Unique detail', { entities: ['Cantilun'] }))
   await memory.remember(write('Other evidence', { entities: ['Cantiluna'] }))

@@ -3,7 +3,7 @@ description: "Docs, files, editor tabs, notices, and doc comments as entity kind
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-knowledge
+# @moonweaveai/orsus-experimental-workspace-knowledge
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This package registers the knowledge kinds `doc`, `file`, `tab`, `notice`, and `
 Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.spaceRegistry`. The organization profile mounts it. Files need `ctx.workspaceRegistry` and a Space that mounts a directory on this Host.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-knowledge'
+- name: '@moonweaveai/orsus-experimental-workspace-knowledge'
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000

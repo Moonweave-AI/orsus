@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ensureDevelopmentOrgProfile } from '../scripts/dev.ts'
 
-const ORG_PROFILE_PACKAGE = '@moonweaveai/cantilune-experimental-org-system-profile'
+const ORG_PROFILE_PACKAGE = '@moonweaveai/orsus-experimental-org-system-profile'
 const created: string[] = []
 
 function makeTempDir(prefix: string): string {
@@ -30,8 +30,8 @@ describe('ensureDevelopmentOrgProfile', () => {
     ensureDevelopmentOrgProfile(home, root)
 
     const profileDir = join(home, 'profiles', 'desktop')
-    const linkPath = join(profileDir, 'node_modules', '@moonweaveai', 'cantilune-experimental-org-system-profile')
-    const packLinkPath = join(profileDir, 'node_modules', '@moonweaveai', 'cantilune-experimental-pack-ai-research')
+    const linkPath = join(profileDir, 'node_modules', '@moonweaveai', 'orsus-experimental-org-system-profile')
+    const packLinkPath = join(profileDir, 'node_modules', '@moonweaveai', 'orsus-experimental-pack-ai-research')
     expect(lstatSync(linkPath).isSymbolicLink()).toBe(true)
     expect(realpathSync(linkPath)).toBe(realpathSync(orgDir))
     expect(lstatSync(packLinkPath).isSymbolicLink()).toBe(true)
@@ -41,15 +41,15 @@ describe('ensureDevelopmentOrgProfile', () => {
       name: string
       private: boolean
       dependencies: Record<string, string>
-      cantilune: { profile: { bundles: string[] } }
+      orsus: { profile: { bundles: string[] } }
     }
     expect(manifest.name).toBe('dsh-profile-desktop')
     expect(manifest.private).toBe(true)
     expect(manifest.dependencies[ORG_PROFILE_PACKAGE]).toBe(`link:${orgDir}`)
-    expect(manifest.dependencies['@moonweaveai/cantilune-experimental-pack-ai-research']).toBe(`link:${packDir}`)
-    expect(manifest.cantilune.profile.bundles).toEqual([
-      '@moonweaveai/cantilune-base',
-      '@moonweaveai/cantilune-web-app',
+    expect(manifest.dependencies['@moonweaveai/orsus-experimental-pack-ai-research']).toBe(`link:${packDir}`)
+    expect(manifest.orsus.profile.bundles).toEqual([
+      '@moonweaveai/orsus-base',
+      '@moonweaveai/orsus-web-app',
       ORG_PROFILE_PACKAGE,
     ])
     expect(readFileSync(join(profileDir, 'pnpm-workspace.yaml'), 'utf8')).toContain('nodeLinker: hoisted')
@@ -65,7 +65,7 @@ describe('ensureDevelopmentOrgProfile', () => {
     const profileDir = join(home, 'profiles', 'desktop')
     const scopeDir = join(profileDir, 'node_modules', '@moonweaveai')
     mkdirSync(scopeDir, { recursive: true })
-    const linkPath = join(scopeDir, 'cantilune-experimental-org-system-profile')
+    const linkPath = join(scopeDir, 'orsus-experimental-org-system-profile')
     symlinkSync(join(root, 'nonexistent-stale-target'), linkPath, process.platform === 'win32' ? 'junction' : 'dir')
 
     const customPatch = '- id: custom-plugin\n  name: "@example/custom"\n'
@@ -76,7 +76,7 @@ describe('ensureDevelopmentOrgProfile', () => {
       name: 'dsh-profile-desktop',
       private: true,
       dependencies: { '@example/user-plugin': '^1.0.0' },
-      cantilune: { profile: { bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', '@example/user-bundle'] } },
+      orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@example/user-bundle'] } },
     }, undefined, 2)}\n`)
 
     ensureDevelopmentOrgProfile(home, root)
@@ -87,13 +87,13 @@ describe('ensureDevelopmentOrgProfile', () => {
     expect(readFileSync(join(profileDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(customWorkspace)
     const manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>
-      cantilune: { profile: { bundles: string[] } }
+      orsus: { profile: { bundles: string[] } }
     }
     expect(manifest.dependencies['@example/user-plugin']).toBe('^1.0.0')
     expect(manifest.dependencies[ORG_PROFILE_PACKAGE]).toBe(`link:${orgDir}`)
-    expect(manifest.cantilune.profile.bundles).toEqual([
-      '@moonweaveai/cantilune-base',
-      '@moonweaveai/cantilune-web-app',
+    expect(manifest.orsus.profile.bundles).toEqual([
+      '@moonweaveai/orsus-base',
+      '@moonweaveai/orsus-web-app',
       '@example/user-bundle',
       ORG_PROFILE_PACKAGE,
     ])

@@ -1,6 +1,6 @@
 /**
  * Typed autonomy failures and the codes of tool denials.
- * @module @moonweaveai/cantilune-experimental-autonomy/errors
+ * @module @moonweaveai/orsus-experimental-autonomy/errors
  */
 
 /** Base of every failure the autonomy plugin raises on purpose. */

@@ -50,10 +50,10 @@ export const commerceCookieSessions = {
   '1688': { authentication: 'required', authCookies: {
     url: 'https://gobuy.1688.com', names: ['__cn_logon_id__'],
     async verifyActor(fetcher: typeof fetch, origin: string) {
-      const response = await fetcher(new URL('/pc/base/account?callback=cantiluneFeedActor', origin))
+      const response = await fetcher(new URL('/pc/base/account?callback=orsusFeedActor', origin))
       if (!response.ok) throw new Error('1688 did not verify the current account')
       const body = (await response.text()).trim()
-      const json = /^cantiluneFeedActor\(([\s\S]*)\);?$/.exec(body)?.[1]
+      const json = /^orsusFeedActor\(([\s\S]*)\);?$/.exec(body)?.[1]
       const account = json ? record(JSON.parse(json)) : undefined
       const actor = id(record(account?.model)?.userId)
       if (account?.success !== true || !actor) throw new Error('1688 did not verify the current account')

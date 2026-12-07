@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { WatchdogRunner, type WatchdogRunnerOptions } from '../src/runner.ts'
 import { WatchdogIncidentId, WatchdogTurnId, type ActiveTurnInfo, type NotifyParams, type ObservedToolCall, type ResidentSpendRate, type WatchdogHostClient } from '../src/types.ts'
 

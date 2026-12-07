@@ -1,4 +1,4 @@
-import OTel from '@moonweaveai/cantilune-otel'
+import OTel from '@moonweaveai/orsus-otel'
 /**
  * OTel backend unit tier: wire assertions against a scripted `node:http`
  * mock collector through the SDK's REAL pipeline (BatchLogRecordProcessor →
@@ -14,13 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { Context } from '@moonweaveai/cordis'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/orsus-anonymous-user-id'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
-import { createAssistantMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import MessageFeedbackService from '@moonweaveai/cantilune-message-feedback'
-import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { recordFeedback } from '@moonweaveai/orsus-command-feedback'
+import { createAssistantMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import MessageFeedbackService from '@moonweaveai/orsus-message-feedback'
+import * as JsonlPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import OpenTelemetrySessionBackend, { Config, DEFAULT_TELEMETRY_MODE, SessionTelemetryMode } from '../src/index.ts'
 
 interface Capture {
@@ -48,17 +48,17 @@ interface OtlpLogsRequest {
 const servers: Server[] = []
 
 // The backend resolves the harness home's anonymous user id at construction;
-// pin DSH_HOME to a temp dir so the suite never touches the ambient ~/.dsh.
+// pin ORSUS_HOME to a temp dir so the suite never touches the ambient ~/.dsh.
 let tempHome: string
 let previousDshHome: string | undefined
 beforeAll(() => {
   tempHome = mkdtempSync(join(tmpdir(), 'dsh-otel-home-'))
-  previousDshHome = process.env.DSH_HOME
-  process.env.DSH_HOME = tempHome
+  previousDshHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = tempHome
 })
 afterAll(() => {
-  if (previousDshHome === undefined) delete process.env.DSH_HOME
-  else process.env.DSH_HOME = previousDshHome
+  if (previousDshHome === undefined) delete process.env.ORSUS_HOME
+  else process.env.ORSUS_HOME = previousDshHome
   rmSync(tempHome, { recursive: true, force: true })
 })
 
@@ -167,12 +167,12 @@ describe('OpenTelemetrySessionBackend wire', () => {
     expect(authorization).toBe('Bearer test-token')
 
     const resource = first.body.resourceLogs[0]!.resource.attributes
-    expect(resource).toContainEqual({ key: 'service.name', value: { stringValue: 'cantilune' } })
+    expect(resource).toContainEqual({ key: 'service.name', value: { stringValue: 'orsus' } })
     expect(resource).toContainEqual({ key: 'user.id', value: { stringValue: getOrCreateAnonymousUserId() } })
 
     const records = allRecords(captures)
-    const ledger = records.filter(r => r.scope === '@moonweaveai/cantilune-session-telemetry-otel')
-    const ops = records.filter(r => r.scope === '@moonweaveai/cantilune-session-telemetry-otel/ops')
+    const ledger = records.filter(r => r.scope === '@moonweaveai/orsus-session-telemetry-otel')
+    const ops = records.filter(r => r.scope === '@moonweaveai/orsus-session-telemetry-otel/ops')
 
     const start = ledger.find(r => r.record.attributes?.some(a => a.key === 'event.type' && a.value.stringValue === 'turn/start'))
     expect(start).toBeDefined()
@@ -460,7 +460,7 @@ describe('OpenTelemetrySessionBackend wire', () => {
         processor: { scheduledDelayMillis: 1 },
       })
       const session = ctx.sessions.create(SessionId('direct-default'), { meta: {} })
-      session.append('request/header', { header: { config: { provider: 'cantilune-official', model: 'mock' } }, reason: 'initial' })
+      session.append('request/header', { header: { config: { provider: 'orsus-official', model: 'mock' } }, reason: 'initial' })
       session.append('turn/start', { turn: 1 })
       expect(captures).toEqual([])
       recordFeedback(session, { text: 'explicit report' })
@@ -476,7 +476,7 @@ describe('OpenTelemetrySessionBackend wire', () => {
 })
 
 describe('OpenTelemetrySessionBackend route and feedback', () => {
-  it.each(['cantilune-official', 'mock', undefined])('uploads new text feedback for %s while the host stays alive', async (provider) => {
+  it.each(['orsus-official', 'mock', undefined])('uploads new text feedback for %s while the host stays alive', async (provider) => {
     const { url, captures } = await mockCollector()
     const ctx = new Context()
     ctx.plugin(OTel)
@@ -493,7 +493,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
       const expected = session.snapshotEvents().map(event => event.type)
       await expect.poll(() => eventTypes(captures)).toEqual(expected)
       session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-      session.append('request/header', { header: { config: { provider: 'cantilune-official', model: 'm' } }, reason: 'change' })
+      session.append('request/header', { header: { config: { provider: 'orsus-official', model: 'm' } }, reason: 'change' })
       await ctx.sessionTelemetry.shutdown()
       expect(eventTypes(captures)).toEqual(expected)
     } finally {
@@ -513,7 +513,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
       const first = await ctx.plugin(OpenTelemetrySessionBackend, { mode: SessionTelemetryMode.FEEDBACK_ONLY, exporter: { url } })
       const session = ctx.sessions.create(SessionId('ordinary'))
       session.append('turn/start', { turn: 1 })
-      for (const provider of ['mock', 'cantilune-official']) {
+      for (const provider of ['mock', 'orsus-official']) {
         session.append('model/selection', { provider, model: 'm' })
         session.append('request/header', { header: { config: { provider, model: 'm' } }, reason: 'change' })
       }
@@ -530,7 +530,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
     expect(captures).toEqual([])
   })
 
-  it.each(['cantilune-official', 'mock', undefined])('uploads live ratings, notes and withdrawal for %s without further interaction', async (provider) => {
+  it.each(['orsus-official', 'mock', undefined])('uploads live ratings, notes and withdrawal for %s without further interaction', async (provider) => {
     const { url, captures } = await mockCollector()
     const root = mkdtempSync(join(tmpdir(), 'dsh-otel-live-'))
     const ctx = new Context()
@@ -660,7 +660,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
 
   it.each([
     ['mock', SessionTelemetryMode.FEEDBACK_ONLY],
-    ['cantilune-official', SessionTelemetryMode.FEEDBACK_ONLY],
+    ['orsus-official', SessionTelemetryMode.FEEDBACK_ONLY],
     [undefined, SessionTelemetryMode.FEEDBACK_ONLY],
     ['mock', SessionTelemetryMode.DISABLED],
   ] as const)('captures cold put, note edit and withdrawal for %s in %s without opening a live Session', async (provider, mode) => {

@@ -1,10 +1,10 @@
 /**
  * Plain-Node stream bridge for Engines that deliver no Unix sockets: a small script that `node -e` starts in far less
  * time than the helper executable, whose full startup competes with the environment's own processes for its CPU quota.
- * @module @moonweaveai/cantilune-experimental-environment-docker/bridge-script
+ * @module @moonweaveai/orsus-experimental-environment-docker/bridge-script
  */
 
-import { STREAMS_ENDED_BY_HELPER } from '@moonweaveai/cantilune-remote-helper'
+import { STREAMS_ENDED_BY_HELPER } from '@moonweaveai/orsus-remote-helper'
 
 /**
  * Source of the bridge program. It takes the stream socket path and the linger in milliseconds as its arguments,

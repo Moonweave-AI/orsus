@@ -1,6 +1,6 @@
 /** Package branding does not change released Session event identifiers or their validation. */
 import { expect, it } from 'vitest'
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
 import { createSessionFormatCatalogWithChildren } from '../src/index.ts'
 
 const id = 'released-provider-events'
@@ -45,6 +45,7 @@ it.each([
   '@deepseek-ai/dsh-system-prompt',
   '@moonweaveai/dsh-system-prompt',
   '@moonweaveai/cantilune-system-prompt',
+  '@moonweaveai/orsus-system-prompt',
 ])('converts released system-prompt producer %s to its native kind after package rescoping', (plugin) => {
   const events: SessionFormatEvent[] = [
     { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },

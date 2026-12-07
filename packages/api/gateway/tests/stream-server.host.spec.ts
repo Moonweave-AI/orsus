@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import { Context } from '@moonweaveai/cordis'
-import { remoteErrorOf, type PeerId, type PeerScope } from '@moonweaveai/cantilune-typert-protocol'
+import { remoteErrorOf, type PeerId, type PeerScope } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import {

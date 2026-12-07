@@ -1,13 +1,13 @@
 /**
  * Watchdog vocabulary: branded ids, rules, incidents, and control interface shapes.
- * @module @moonweaveai/cantilune-experimental-watchdog/types
+ * @module @moonweaveai/orsus-experimental-watchdog/types
  */
 
-import type { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type { AdmissionDecision } from '@moonweaveai/cantilune-experimental-duty/types'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionSeq } from '@moonweaveai/orsus-session'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { AdmissionDecision } from '@moonweaveai/orsus-experimental-duty/types'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Unique identifier for a watchdog incident record. */
 export type WatchdogIncidentId = Branded<'WatchdogIncidentId'>

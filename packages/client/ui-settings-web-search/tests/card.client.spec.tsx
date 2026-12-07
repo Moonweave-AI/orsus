@@ -3,9 +3,9 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SettingsFieldState, SettingsFormShell } from '@moonweaveai/cantilune-client-ui-primitives'
+import { bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SettingsFieldState, SettingsFormShell } from '@moonweaveai/orsus-client-ui-primitives'
 import { WebSearchCard, type WebSearchCardProps } from '../src/client/WebSearchCard.tsx'
 import type { WebSearchCardState } from '../src/client/web-search-card-controller.ts'
 import { en, zh } from '../src/client/locales.ts'

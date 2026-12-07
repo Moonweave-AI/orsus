@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp",
+  "name": "@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp",
   "description": "Experimental computer use through an installed Cua Driver MCP executable",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/computer-use-cua-driver-mcp"
   },
   "type": "module",
@@ -30,24 +30,24 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*"
+    "@moonweaveai/orsus-mcp-client": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-computer-use": "workspace:*"
+    "@moonweaveai/orsus-computer-use": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-computer-use": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop": "workspace:*",
-    "@moonweaveai/cantilune-attachment-local": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*"
+    "@moonweaveai/orsus-computer-use": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-attachment-local": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*"
   }
 }

@@ -3,7 +3,7 @@ description: "Control Session-log upload with DeepSeek API requests from General
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings-session-log
+# @moonweaveai/orsus-client-ui-settings-session-log
 
 English | [中文](README.zh.md)
 
@@ -25,7 +25,7 @@ Use **Upload Session Log when using the official model API** above the version n
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-cantilune/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
+The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-orsus/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
 
 The **Session storage** row below it shows how many stored Sessions use how much disk. **Clean up** opens a dialog: enter the days without activity, **Preview** lists how many Sessions and bytes would go without removing anything, and **Remove** asks for a second confirmation before deleting them. Only the owner can remove; a changed selection since the preview asks for a new preview.
 
@@ -37,7 +37,7 @@ The **Session storage** row below it shows how many stored Sessions use how much
 <details>
 <summary>Implementation details — click to expand</summary>
 
-The companion contributes a `settings.general.item` row while `session-log-cantilune` is served and a `shell.overlay` toast for mutation outcomes. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
+The companion contributes a `settings.general.item` row while `session-log-orsus` is served and a `shell.overlay` toast for mutation outcomes. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
 
 </details>
 
@@ -47,7 +47,7 @@ The companion contributes a `settings.general.item` row while `session-log-canti
 ## Further Exploration
 
 - [Settings forms](../ui-settings/README.md) — accepted Host values and ordered writes.
-- [Session-log upload](../../session/session-log-cantilune/README.md) — request contribution and acceptance tracking.
+- [Session-log upload](../../session/session-log-orsus/README.md) — request contribution and acceptance tracking.
 - [Web Client](../../../docs/subsystems/web-client.md) — plugin composition and settings placement.
 
 <a id="model-experience"></a>
@@ -63,7 +63,7 @@ None; the setting controls request metadata outside model input.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The row is unavailable when the Host does not expose the `session-log-cantilune` namespace.
+- The row is unavailable when the Host does not expose the `session-log-orsus` namespace.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -1,14 +1,14 @@
 /**
  * Session-visible workspace instruction state and dynamic reconciliation.
  *
- * @module @moonweaveai/cantilune-agent-instructions/state
+ * @module @moonweaveai/orsus-agent-instructions/state
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { Message } from '@moonweaveai/cantilune-llm'
-import type { Session, UserMessage } from '@moonweaveai/cantilune-session'
-import type { FileSystem, FsVersion } from '@moonweaveai/cantilune-fs'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { Message } from '@moonweaveai/orsus-llm'
+import type { Session, UserMessage } from '@moonweaveai/orsus-session'
+import type { FileSystem, FsVersion } from '@moonweaveai/orsus-fs'
 import type { ResolvedConfig } from './config.ts'
 import { instructionContentSha1, trimmedInstructionDigest } from './digest.ts'
 import {
@@ -48,7 +48,7 @@ export interface AgentInstructionSource {
   changes: AgentInstructionChange[]
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'agent-instructions': AgentInstructionSource
   }

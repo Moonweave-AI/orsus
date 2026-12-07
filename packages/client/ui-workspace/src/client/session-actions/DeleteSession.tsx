@@ -1,10 +1,10 @@
 /** Destructive Session management from the common Session action menu. */
 import { useRef, useState } from 'react'
-import type { SessionActivity } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionActivity } from '@moonweaveai/orsus-api-workspace-controller/client'
 import {
   Button, Checkbox, HoldToConfirm, IconTrashOutlineRegular, MenuItemButton, Modal,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, PropsHooks, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, PropsHooks, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ArchiveSessionInjected, SessionMenuItemProps, SessionRowOwnerProps } from '../contract/slots.ts'
 import { activityLine } from './ArchiveSession.tsx'
 import css from '../rows/WorkspaceBrowser.module.css'

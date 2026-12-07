@@ -1,11 +1,11 @@
 /**
  * Durable schemas for the `bus_thread` and `bus_envelope` domains.
- * @module @moonweaveai/cantilune-experimental-agent-bus/schema
+ * @module @moonweaveai/orsus-experimental-agent-bus/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   BUS_ACTS, BUS_PRIORITIES, BUS_REF_KINDS, BUS_THREAD_STATES, CircleId, DELIVERY_STATES, EnvelopeId, ThreadId,
 } from './types.ts'
@@ -96,7 +96,7 @@ export const busThreadDomainSpec = defineDomain({
   name: 'bus_thread',
   version: 1,
   tables: {
-    revoked_residents: domainTable<import('@moonweaveai/cantilune-experimental-resident/types').ResidentId, boolean>(z.boolean()),
+    revoked_residents: domainTable<import('@moonweaveai/orsus-experimental-resident/types').ResidentId, boolean>(z.boolean()),
     thread: domainTable<ThreadId, BusThread>(busThreadSchema),
   },
 })

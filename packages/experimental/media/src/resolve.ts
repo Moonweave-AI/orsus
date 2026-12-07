@@ -1,10 +1,10 @@
 /**
  * Explicit request resolution: provider and model selection, defaults, validation, and price.
- * @module @moonweaveai/cantilune-experimental-media/resolve
+ * @module @moonweaveai/orsus-experimental-media/resolve
  */
 
-import type { ImageAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { MediaError } from './errors.ts'
 import type {

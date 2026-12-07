@@ -9,12 +9,12 @@
  */
 
 import { useEffect } from 'react'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { IconAgentPresetOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { IconAgentPresetOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the header actions).
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry/types'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-agent-preset-registry/types'
 import type { AgentPresetSettingsState } from './settings-store.ts'
 import { presetDisplayText } from './locales.ts'
 import css from './AgentPresetLabel.module.css'

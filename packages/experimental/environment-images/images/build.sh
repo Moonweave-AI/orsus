@@ -107,5 +107,5 @@ for name in "${names[@]}"; do
 done
 
 if [ "${SKIP_CATALOG:-}" != 1 ]; then
-  (cd "$root" && DSH_IMAGES_WRITE=1 pnpm exec vitest run packages/experimental/environment-images/tests/reproducible-build.spec.ts -t 'keeps images.json equal')
+  (cd "$root" && ORSUS_IMAGES_WRITE=1 pnpm exec vitest run packages/experimental/environment-images/tests/reproducible-build.spec.ts -t 'keeps images.json equal')
 fi

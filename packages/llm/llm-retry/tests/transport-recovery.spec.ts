@@ -1,16 +1,16 @@
-import { createUserMessage, expandAssistantStream } from '@moonweaveai/cantilune-llm'
+import { createUserMessage, expandAssistantStream } from '@moonweaveai/orsus-llm'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import type { MockLlmBehavior, MockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
-import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import type { MockLlmBehavior, MockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
+import { startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import * as Retry from '../src/index.ts'
 
 let context: Context | undefined
@@ -50,10 +50,10 @@ async function harness(
   baseURL: string,
   options: { streamIdleTimeoutMs?: number; initialDelayMs?: number } = {},
 ): Promise<Context> {
-  vi.stubEnv('CANTILUNE_API_KEY', 'mock-key')
+  vi.stubEnv('ORSUS_API_KEY', 'mock-key')
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(LlmCantilune, {
+  await ctx.plugin(LlmOrsus, {
     baseURL,
     streamIdleTimeoutMs: options.streamIdleTimeoutMs ?? 1_000,
     retryPolicy: {
@@ -98,12 +98,12 @@ async function unusedPort(): Promise<number> {
   return port
 }
 
-describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
+describe('bounded retry through the real Orsus HTTP/SSE adapter', () => {
   it('recovers from a true refused connection after the endpoint starts during backoff', async () => {
     const port = await unusedPort()
     context = await harness(`http://127.0.0.1:${port}`, { initialDelayMs: 100 })
     const agent = await context.agentLoop.create(SessionId('wire-refused'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
     let recoveryServer: Promise<MockLlmServer> | undefined
@@ -138,7 +138,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     })
     context = await harness(server.baseURL)
     const agent = await context.agentLoop.create(SessionId(`wire-${behavior}`), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -169,7 +169,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     })
     context = await harness(server.baseURL)
     const agent = await context.agentLoop.create(SessionId('wire-empty'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -197,7 +197,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     })
     context = await harness(server.baseURL)
     const agent = await context.agentLoop.create(SessionId('wire-partial-eof'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -210,7 +210,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     expect(agent.session.snapshotEvents().some(event => event.type === 'llm/retry')).toBe(false)
     expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
       type: 'turn/end',
-      data: { reason: { kind: 'error', error: { message: 'Cantilune Messages stream ended before message_stop', code: 'STREAM_CLOSED' } } },
+      data: { reason: { kind: 'error', error: { message: 'Orsus Messages stream ended before message_stop', code: 'STREAM_CLOSED' } } },
     })
   })
 
@@ -245,7 +245,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     context = await harness(server.baseURL, { streamIdleTimeoutMs: 1_000 })
     phase = 'creating agent'
     const agent = await context.agentLoop.create(SessionId('wire-stall'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -280,7 +280,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     })
     context = await harness(server.baseURL, { streamIdleTimeoutMs: 1_000 })
     const agent = await context.agentLoop.create(SessionId('wire-ignored-abort'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -299,7 +299,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
     })
     context = await harness(server.baseURL)
     const agent = await context.agentLoop.create(SessionId('wire-exhausted'), {
-      provider: 'cantilune-official',
+      provider: 'orsus-official',
       model: 'mock-model',
     })
 
@@ -314,7 +314,7 @@ describe('bounded retry through the real Cantilune HTTP/SSE adapter', () => {
       data: { reason: { kind: 'error', error: { code: 'TRANSPORT' } } },
     })
     if (end?.type === 'turn/end' && end.data.reason.kind === 'error') {
-      expect(end.data.reason.error.message).toBe('Cantilune Messages transport failed')
+      expect(end.data.reason.error.message).toBe('Orsus Messages transport failed')
     }
   })
 })

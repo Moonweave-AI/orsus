@@ -3,10 +3,10 @@ import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, Service } from '@moonweaveai/cordis'
 import schema from '@moonweaveai/schemastery'
-import { FileSystem, FsError } from '@moonweaveai/cantilune-fs'
-import type { FsDirEntry, FsEditOutcome, FsEditRequest, FsErrorCode, FsInfo, FsPathInfo, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/cantilune-fs'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import { FileSystem, FsError } from '@moonweaveai/orsus-fs'
+import type { FsDirEntry, FsEditOutcome, FsEditRequest, FsErrorCode, FsInfo, FsPathInfo, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/orsus-fs'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 import {
   RemoteHelperProviderBinding,
   remoteHelperProviderConfigSchema,
@@ -20,7 +20,7 @@ import {
   writeResultSchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
-} from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-remote-helper'
 import { z } from 'zod'
 
 /** Configuration selecting the remote-helper connection backing this filesystem provider. */

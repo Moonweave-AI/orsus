@@ -1,13 +1,13 @@
 /** Resolve charter references and bind grants to the recorded human Inbox decisions. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import { InboxItemId, type HumanInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import { InboxItemId, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import {
   ResidentId, type ApprovalRef, type ApprovalVerdict, type CharterResolver, type PageRef, type ScopeRef,
-} from '@moonweaveai/cantilune-experimental-resident'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+} from '@moonweaveai/orsus-experimental-resident'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 
 /** Human Inbox section holding the recorded decisions behind direct agent management. */
 export const AGENT_APPROVAL_SECTION = 'resident-lifecycle'

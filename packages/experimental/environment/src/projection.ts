@@ -1,14 +1,14 @@
 /**
  * Session projection of the latest environment binding, folded from the Session log.
- * @module @moonweaveai/cantilune-experimental-environment/projection
+ * @module @moonweaveai/orsus-experimental-environment/projection
  */
 
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import { z } from 'zod'
 import type { EnvironmentBindingState, EnvironmentBoundData } from './binding-types.ts'
 import './session-events.ts'
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Latest environment binding facts of the Session. */
     environmentBinding: EnvironmentBindingState

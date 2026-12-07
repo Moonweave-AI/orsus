@@ -1,10 +1,10 @@
 /**
  * Polling of one watch: dispatch to the scholar service or the feed reader and normalize every record to a {@link Candidate}.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/poll
+ * @module @moonweaveai/orsus-experimental-scholar/literature/poll
  */
 
-import type { DutyFeedItem, FeedReader } from '@moonweaveai/cantilune-experimental-duty'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { DutyFeedItem, FeedReader } from '@moonweaveai/orsus-experimental-duty'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { LiteratureError, failureCode } from './errors.ts'
 import { paperKeyOf } from './ids.ts'
 import type { ScholarPaper, ScholarService } from '../types.ts'

@@ -3,53 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/pack-science/README.md
 /:
-  en: 1743e8d0304e0050
-  zh: c9975680e9a2d691
-/moonweaveai-cantilune-experimental-pack-science:
-  en: ba51f3094f884536
-  zh: 33980349700e731f
-/moonweaveai-cantilune-experimental-pack-science/summary:
+  en: e20b428b6d27a319
+  zh: a44c2d50d9341f0b
+/moonweaveai-orsus-experimental-pack-science:
+  en: 6b74ef9573e729a2
+  zh: 1233fc3eab0e1c6c
+/moonweaveai-orsus-experimental-pack-science/summary:
   en: 8c43102e97e6e960
   zh: 3a30913392106b5c
-/moonweaveai-cantilune-experimental-pack-science/table-of-contents:
+/moonweaveai-orsus-experimental-pack-science/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-pack-science/use-this-package:
+/moonweaveai-orsus-experimental-pack-science/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-pack-science/use-this-package/when-to-choose-it:
-  en: 303e617061ce07a3
-  zh: c65f387f2c6e641c
-/moonweaveai-cantilune-experimental-pack-science/use-this-package/capability-table:
-  en: 05a01a084891136d
-  zh: 5d8708d0a9ed2faf
-/moonweaveai-cantilune-experimental-pack-science/use-this-package/latest-evaluation-results:
+/moonweaveai-orsus-experimental-pack-science/use-this-package/when-to-choose-it:
+  en: 7fe8fdb4aa6da7b8
+  zh: 722f8268815c21e0
+/moonweaveai-orsus-experimental-pack-science/use-this-package/capability-table:
+  en: 42b62f42bca1bdbd
+  zh: f5c127256fcb7944
+/moonweaveai-orsus-experimental-pack-science/use-this-package/latest-evaluation-results:
   en: 57180c28976abd0e
   zh: 7444923e2b2194b1
-/moonweaveai-cantilune-experimental-pack-science/understand-the-implementation:
-  en: b3163e6492014a71
-  zh: 4f58814c2fe2e8d2
-/moonweaveai-cantilune-experimental-pack-science/further-exploration:
+/moonweaveai-orsus-experimental-pack-science/understand-the-implementation:
+  en: 1381c245932de61e
+  zh: ae10154f8edd5432
+/moonweaveai-orsus-experimental-pack-science/further-exploration:
   en: eee1173a532bc42c
   zh: 9d61e991a8f926ad
-/moonweaveai-cantilune-experimental-pack-science/model-experience:
+/moonweaveai-orsus-experimental-pack-science/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-pack-science/model-experience/science-pack:
+/moonweaveai-orsus-experimental-pack-science/model-experience/science-pack:
   en: 403a0852ee7f81ec
   zh: 58d50d737f508c49
-/moonweaveai-cantilune-experimental-pack-science/model-experience/science-pack/what-the-model-sees:
-  en: 7031526b5de23475
-  zh: aa3e3b49ce34072f
-/moonweaveai-cantilune-experimental-pack-science/model-experience/science-pack/token-effect:
+/moonweaveai-orsus-experimental-pack-science/model-experience/science-pack/what-the-model-sees:
+  en: 1a62db71c2f1e595
+  zh: f14f700f9198687c
+/moonweaveai-orsus-experimental-pack-science/model-experience/science-pack/token-effect:
   en: f49c24285174d990
   zh: 870534699204c557
-/moonweaveai-cantilune-experimental-pack-science/model-experience/science-pack/kv-cache-effect:
+/moonweaveai-orsus-experimental-pack-science/model-experience/science-pack/kv-cache-effect:
   en: e9f7c471f110fadd
   zh: 7e0c7133bb4ef5d2
-/moonweaveai-cantilune-experimental-pack-science/known-limitations-and-deferred-work:
-  en: 3fa78f22589b5ad5
-  zh: 81584f3cb9dc6a47
-/moonweaveai-cantilune-experimental-pack-science/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-pack-science/known-limitations-and-deferred-work:
+  en: eb93a091a941f442
+  zh: 84b9febb52fd1c96
+/moonweaveai-orsus-experimental-pack-science/known-limitations-and-deferred-work/dev-note:
   en: 31ab4df344f314d9
   zh: 2fd0a377250f0e8d

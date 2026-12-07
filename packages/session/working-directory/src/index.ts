@@ -1,18 +1,18 @@
 /**
  * Session working directories, durable changes, and model context.
- * @module @moonweaveai/cantilune-working-directory
+ * @module @moonweaveai/orsus-working-directory
  */
 
 import { isAbsolute } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-fs'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-system-prompt'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-fs'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-system-prompt'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -20,7 +20,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /**
      * Committed working-directory transition notices.
@@ -30,7 +30,7 @@ declare module '@moonweaveai/cantilune-llm' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /** Effective working directory; the immutable Session header retains the original project. */
     'working-directory/change': {
@@ -40,7 +40,7 @@ declare module '@moonweaveai/cantilune-session/types' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Recorded current directory for Session observations, or null when none is recorded. */
     workingDirectory: string | null

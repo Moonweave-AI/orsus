@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cantilune import HarnessClient
-from cantilune.api import final_response, finish_reason
-from cantilune.models import JsonObject
+from orsus import HarnessClient
+from orsus.api import final_response, finish_reason
+from orsus.models import JsonObject
 
 
 def test_environment_takeover_start_return_and_summary_survive_sdk_notifications() -> None:

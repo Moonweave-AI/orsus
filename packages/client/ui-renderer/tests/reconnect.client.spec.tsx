@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import { TestClient, remoteDefaultResponses, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import { RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import { TestClient, remoteDefaultResponses, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 
 describe('assembled renderer connection recovery', () => {
   it('keeps the mounted root across a transport reconnect', async () => {

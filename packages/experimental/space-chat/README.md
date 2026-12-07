@@ -3,7 +3,7 @@ description: "Chat channels, resident chat delivery, bus projection, and card ac
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-space-chat
+# @moonweaveai/orsus-experimental-space-chat
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ A group has a name, a stated outcome, and a lead agent: a message without a ment
 Mount this package with `ctx.residents`, `ctx.agentBus`, and `ctx.storageDomain`. `ctx.duties` and `ctx.spaceRegistry` are optional.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-chat'
+- name: '@moonweaveai/orsus-experimental-space-chat'
 ```
 
 The package has no config fields.

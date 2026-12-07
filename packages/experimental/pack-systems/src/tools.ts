@@ -1,11 +1,11 @@
 /**
  * Model tools registered by the systems pack: `systems_review_iac_plan` and `systems_analyze_traces`.
- * @module @moonweaveai/cantilune-experimental-pack-systems/tools
+ * @module @moonweaveai/orsus-experimental-pack-systems/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
-import { defineTool, type ToolDefinition, type ToolExecution } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
+import { defineTool, type ToolDefinition, type ToolExecution } from '@moonweaveai/orsus-tools'
 import { IAC_REVIEW_TOOL, TRACE_ANALYZE_TOOL } from './safety/classifier.ts'
 import type { SystemsPackService } from './service.ts'
 

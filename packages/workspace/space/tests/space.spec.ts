@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { SpaceRevisionConflictError, SpaceStateError, mentionedAgent, resolvePeerLogin } from '../src/index.ts'
 import { agentRecord, blobRecord, commentRecord, credentialRecord, grantRecord, loginRecord, memberRecord, memberRole, pageRecord, principalRecord, receiptRecord, referenceRecord, revisionRecord, runRecord, spaceDomainSpec, spaceRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
@@ -642,7 +642,7 @@ describe('space ledger', () => {
     await space.transitionTask(blocker.page.id, 'running', 'owner')
     await space.transitionTask(blocker.page.id, 'review', 'owner')
     await space.transitionTask(blocker.page.id, 'done', 'owner')
-    const agent = await space.upsertAgent({ spaceId: created.id, name: '记录员', duty: '写', instructions: '只写划线', modelId: 'cantilune/default', toolPreset: 'default', mayOwnTasks: true, avatar: { kind: 'emoji', value: '笔' } })
+    const agent = await space.upsertAgent({ spaceId: created.id, name: '记录员', duty: '写', instructions: '只写划线', modelId: 'orsus/default', toolPreset: 'default', mayOwnTasks: true, avatar: { kind: 'emoji', value: '笔' } })
     await space.updateSettings(created.id, 1, { ...space.getSpace(created.id)!.settings, agentMayStartRuns: true })
     const started = await space.startRun({ taskPageId: task.page.id, ownerPrincipalId: agent.id, readablePageIds: [note.page.id], toolPreset: 'default', instruction: '只改记录' })
     expect(started.run.phase).toBe('running')
@@ -1141,7 +1141,7 @@ describe('space ledger', () => {
     const added = result.database
     expect(added.properties).toHaveLength(2)
     const agent = await space.upsertAgent({
-      spaceId: created.id, name: '记录员', duty: '', instructions: '', modelId: 'cantilune/default',
+      spaceId: created.id, name: '记录员', duty: '', instructions: '', modelId: 'orsus/default',
       toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     const row = await space.createPage({ spaceId: created.id, title: '行', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '', parentId: database.page.id })
@@ -1174,7 +1174,7 @@ describe('space ledger', () => {
     ], 'owner')
     expect(space.listRevisions(titled.page.id).at(-1)?.text).toContain('---')
     const maker = await space.upsertAgent({
-      spaceId: created.id, name: '建造', duty: '', instructions: '', modelId: 'cantilune/default',
+      spaceId: created.id, name: '建造', duty: '', instructions: '', modelId: 'orsus/default',
       toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' }, shareLevel: 'full',
     })
     expect((await space.spawnAgent(maker.id, '学徒', '帮忙')).name).toBe('学徒')

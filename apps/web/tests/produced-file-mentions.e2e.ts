@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-title'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-title'
 import {
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
@@ -55,7 +55,7 @@ function mentionFixture(): string {
         name: 'write',
         arguments: call.args,
       })),
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   for (const call of calls) {
@@ -95,7 +95,7 @@ function mentionFixture(): string {
           DONE,
         ].join('\n'),
       }],
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 2 })

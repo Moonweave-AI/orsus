@@ -1,6 +1,6 @@
 /** AP's registered worker reads the same native analytics query as the Host. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { AP_MOST_READ_API } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+import { AP_MOST_READ_API } from '@moonweaveai/orsus-feed-collector/desktop-provider'
 import { openCliFeedDescriptors, runFeedCommand, loadOpenCliCommand } from '../../src/feed-adapters.ts'
 import { createFeedFetch } from '../../src/feed-http.ts'
 import { FeedUnavailableError } from '../../src/feed-descriptor.ts'

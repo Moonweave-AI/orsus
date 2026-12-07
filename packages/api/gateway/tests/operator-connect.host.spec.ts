@@ -9,13 +9,13 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import LocalCredentials from '@moonweaveai/cantilune-credentials-local'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import * as FrontendStatic from '@moonweaveai/cantilune-host-frontend-static'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import TypertGateway from '@moonweaveai/cantilune-api-gateway'
-import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import LocalCredentials from '@moonweaveai/orsus-credentials-local'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import * as FrontendStatic from '@moonweaveai/orsus-host-frontend-static'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import TypertGateway from '@moonweaveai/orsus-api-gateway'
+import RemoteAccess from '@moonweaveai/orsus-api-remote-access'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { z } from 'zod'
@@ -209,13 +209,13 @@ async function boot(): Promise<Host> {
   await writeFile(distIndex, '<head></head><body>operator fixture</body>')
   const configPath = join(root, 'cordis.yml')
   const rows = [
-    { name: '@moonweaveai/cantilune-credentials-local', config: { path: join(root, '.credentials.yaml'), watch: false } },
-    { name: '@moonweaveai/cantilune-host-webserver', config: { host: '127.0.0.1', port: 0 } },
-    { name: '@moonweaveai/cantilune-client-connection' },
-    { name: '@moonweaveai/cantilune-host-frontend-static', config: { distIndex } },
-    { name: '@moonweaveai/cantilune-typert-registry' },
-    { name: '@moonweaveai/cantilune-api-remote-access' },
-    { name: '@moonweaveai/cantilune-api-gateway' },
+    { name: '@moonweaveai/orsus-credentials-local', config: { path: join(root, '.credentials.yaml'), watch: false } },
+    { name: '@moonweaveai/orsus-host-webserver', config: { host: '127.0.0.1', port: 0 } },
+    { name: '@moonweaveai/orsus-client-connection' },
+    { name: '@moonweaveai/orsus-host-frontend-static', config: { distIndex } },
+    { name: '@moonweaveai/orsus-typert-registry' },
+    { name: '@moonweaveai/orsus-api-remote-access' },
+    { name: '@moonweaveai/orsus-api-gateway' },
     { name: '@fixture/operator-connect' },
   ]
   await writeFile(configPath, rows.map(row => `- ${JSON.stringify({ ...row, name: `cordis:${row.name}` })}`).join('\n') + '\n')
@@ -225,13 +225,13 @@ async function boot(): Promise<Host> {
     await ctx.plugin(Loader)
     Object.assign(ctx.loader.builtins, {
       include: Include,
-      '@moonweaveai/cantilune-credentials-local': LocalCredentials,
-      '@moonweaveai/cantilune-host-webserver': WebServer,
-      '@moonweaveai/cantilune-client-connection': Connection,
-      '@moonweaveai/cantilune-host-frontend-static': FrontendStatic,
-      '@moonweaveai/cantilune-typert-registry': TypertRegistry,
-      '@moonweaveai/cantilune-api-remote-access': RemoteAccess,
-      '@moonweaveai/cantilune-api-gateway': TypertGateway,
+      '@moonweaveai/orsus-credentials-local': LocalCredentials,
+      '@moonweaveai/orsus-host-webserver': WebServer,
+      '@moonweaveai/orsus-client-connection': Connection,
+      '@moonweaveai/orsus-host-frontend-static': FrontendStatic,
+      '@moonweaveai/orsus-typert-registry': TypertRegistry,
+      '@moonweaveai/orsus-api-remote-access': RemoteAccess,
+      '@moonweaveai/orsus-api-gateway': TypertGateway,
       '@fixture/operator-connect': OperatorConnectFixture,
     })
     await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })

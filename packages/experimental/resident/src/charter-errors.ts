@@ -1,6 +1,6 @@
 /**
  * Typed charter failures. Each leaves storage unchanged.
- * @module @moonweaveai/cantilune-experimental-resident/src/charter-errors
+ * @module @moonweaveai/orsus-experimental-resident/src/charter-errors
  */
 
 import { ResidentError } from './errors.ts'

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular,
   IconRightUpOutlineRegular, IconShieldOutlineRegular, Menu,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity } from './entities.ts'

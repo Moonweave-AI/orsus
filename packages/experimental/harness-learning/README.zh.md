@@ -3,7 +3,7 @@ description: "门控框架学习：从失败或高成本轮次、负面反馈与
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-harness-learning
+# @moonweaveai/orsus-experimental-harness-learning
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-harness-learning'
+- name: '@moonweaveai/orsus-experimental-harness-learning'
   config:
     regressionTolerance: 0
     minEvalImprovement: 0.05
@@ -46,7 +46,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `traceThresholds` | `TraceConfig({})` | 与 `@moonweaveai/cantilune-experimental-bench` 共享的确定性轨迹评分阈值。 |
+| `traceThresholds` | `TraceConfig({})` | 与 `@moonweaveai/orsus-experimental-bench` 共享的确定性轨迹评分阈值。 |
 | `regressionTolerance` | `0` | 回归集上可接受的最大通过率下降；`0` 要求零回归用例。 |
 | `minEvalImprovement` | `0.05` | 在提取评测集上所需的最小通过率或分数提升。 |
 | `maxMinedIncidents` | `100` | 单次挖掘最多返回的事件数。 |
@@ -64,13 +64,13 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-harness-learning'
+import type {} from '@moonweaveai/orsus-experimental-harness-learning'
 
 declare const ctx: Context
 
 const result = await ctx.harnessLearning.runCycle({
   mine: { sessionIds: ['session-failed-1'] },
-  extract: { workspaceRef: 'cantilune', skillVersions: { 'triage-bugs': '1.0.0' } },
+  extract: { workspaceRef: 'orsus', skillVersions: { 'triage-bugs': '1.0.0' } },
   successfulTrajectories: [],
   currentTargets: [
     {

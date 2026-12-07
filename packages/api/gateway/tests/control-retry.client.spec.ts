@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { ConnectionHandle } from '@moonweaveai/orsus-api-remotes/client'
 import {
   RemoteStreamCarrierError,
   RemoteStream,

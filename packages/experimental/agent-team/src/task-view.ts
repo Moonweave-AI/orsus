@@ -1,7 +1,7 @@
 /** Pure task-view derivation shared by the task board and the client projection. */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { TeamState } from './projection.ts'
 import type { TeamTaskSnapshot, TeamTaskView } from './types.ts'
 

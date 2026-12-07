@@ -5,17 +5,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { readImageFile } from '@moonweaveai/cantilune-attachment-local'
-import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { readImageFile } from '@moonweaveai/orsus-attachment-local'
+import { parseSessionLog } from '@moonweaveai/orsus-llm-replay'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { expectNoRenderContext, officeModelPatches } from './fixtures/real-office.ts'
 import { renderCliFixture } from './fixtures/render-cli.ts'
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))
 const assetRoot = fileURLToPath(new URL('../assets/', import.meta.url))
-// DSH_PRIMARY_RUNTIME names the same runtime.json + dependencies/ payload used by shipped deployments.
-const runtime = process.env.DSH_PRIMARY_RUNTIME
+// ORSUS_PRIMARY_RUNTIME names the same runtime.json + dependencies/ payload used by shipped deployments.
+const runtime = process.env.ORSUS_PRIMARY_RUNTIME
 const python = runtime && join(runtime, 'dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 const seed = `
 import sys
@@ -62,7 +62,7 @@ const cases = [
   },
 ] as const
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each(['native', 'ptc'])('Excel validation scope (%s)', (mode) => {
+describe.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(['native', 'ptc'])('Excel validation scope (%s)', (mode) => {
   it.each(mode === 'native' ? cases : cases.filter(({ kind }) => kind === 'layout'))('$name', async ({ task, kind }) => {
     let events: SessionEvent[] = []
     let original: Buffer | undefined
@@ -84,14 +84,14 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each(['native', 'ptc
       ],
       processTimeoutMs: 110_000,
       env: {
-        DSH_PRIMARY_RUNTIME: runtime,
-        DSH_PERMISSION_MODE: 'danger-full-access',
-        DSH_HOME: join(controlRoot, 'home'),
-        DSH_AGENTS_HOME: join(controlRoot, 'agents'),
-        DSH_TELEMETRY_DISABLED: '1',
-        DSH_TOOLS_MODE: mode,
-        HTTP_PROXY: process.env.DSH_OFFICE_TEST_PROXY,
-        HTTPS_PROXY: process.env.DSH_OFFICE_TEST_PROXY,
+        ORSUS_PRIMARY_RUNTIME: runtime,
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_HOME: join(controlRoot, 'home'),
+        ORSUS_AGENTS_HOME: join(controlRoot, 'agents'),
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_TOOLS_MODE: mode,
+        HTTP_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY,
+        HTTPS_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY,
       },
       async prepare(cwd) {
         await execa(python!, ['-c', seed, kind], { cwd })
@@ -99,8 +99,8 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each(['native', 'ptc
         const fixture = kind === 'blank' || kind === 'formula'
           ? await renderCliFixture(controlRoot, python!, kind === 'blank') : undefined
         await writeFile(configPath, JSON.stringify([
-          { insert: [{ id: 'skill-office', name: '@moonweaveai/cantilune-skill-office', config: { assetRoot, node: process.execPath, ...fixture ? { cli: fixture.cli } : {} } }] },
-          { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/cantilune-tool-workspace-dependencies', config: { source: runtime! } }] },
+          { insert: [{ id: 'skill-office', name: '@moonweaveai/orsus-skill-office', config: { assetRoot, node: process.execPath, ...fixture ? { cli: fixture.cli } : {} } }] },
+          { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/orsus-tool-workspace-dependencies', config: { source: runtime! } }] },
           ...officeModelPatches(),
           { id: 'attachment-local', config: { dshHome: imageRoot } },
           { id: 'session-persistence-jsonl', config: { root: sessionRoot, compression: 'none' } },
@@ -111,7 +111,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each(['native', 'ptc
         const logs = paths.filter(path => /session\.v\d+\.jsonl$/u.test(path))
         expect(logs).toHaveLength(1)
         const bytes = await readFile(join(sessionRoot, logs[0]!))
-        const traceDir = process.env.DSH_OFFICE_TRACE_DIR
+        const traceDir = process.env.ORSUS_OFFICE_TRACE_DIR
         if (traceDir !== undefined) {
           await mkdir(traceDir, { recursive: true })
           await writeFile(join(traceDir, `xlsx-${kind}-${mode}.jsonl`), bytes)

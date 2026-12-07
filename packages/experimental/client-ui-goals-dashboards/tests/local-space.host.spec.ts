@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { mountLocalOrganizationSpace, resolveLocalOwner, type VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
-import { schemaKit } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import Space from '@moonweaveai/cantilune-space'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { mountLocalOrganizationSpace, resolveLocalOwner, type VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
+import { schemaKit } from '@moonweaveai/orsus-experimental-workspace-domain'
+import Space from '@moonweaveai/orsus-space'
 import * as Pages from '../src/index.ts'
 
 const roots: Context[] = []

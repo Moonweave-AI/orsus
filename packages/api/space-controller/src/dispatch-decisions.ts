@@ -1,12 +1,12 @@
 /** Agent-authored dispatch choices stored independently of task attempts. */
 import { createHash } from 'node:crypto'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, RUN_CODE_NAME } from '@moonweaveai/cantilune-tools'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { defineTool, RUN_CODE_NAME } from '@moonweaveai/orsus-tools'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import { z } from 'zod'
 import { DisposableOwner } from './disposable-owner.ts'
 import type { ExecutionSessions, ExecutionSessionRequest } from './execution-sessions.ts'
@@ -97,7 +97,7 @@ export class DispatchDecisions extends DisposableOwner {
     const subagents = this.ctx.get('subagents')
     if (subagents === undefined) throw new SpaceStateError('forbidden', 'Native subagent providers are unavailable for this project.')
     const available = subagents.list().filter(name => name === 'spawn' || name === 'fork')
-    const prompt = retained?.prompt ?? `Choose the execution method for this ready Cantilune project node. Call canti_dispatch_decide exactly once with the exact requestId below. Do not perform the task in this coordination turn.\nRequest: ${request.key}\n${request.context}\nChoose spawn for independent fresh context, fork when the initiating parent's completed context is useful, or reuse a compatible retained member Session. Available new-child providers: ${available.join(', ')}. There is no default; justify the choice from this node's needs. Reuse candidates: ${JSON.stringify(candidates.map(row => ({ sessionId: row.sessionId, taskId: row.taskId, label: row.label })))}.`
+    const prompt = retained?.prompt ?? `Choose the execution method for this ready Orsus project node. Call canti_dispatch_decide exactly once with the exact requestId below. Do not perform the task in this coordination turn.\nRequest: ${request.key}\n${request.context}\nChoose spawn for independent fresh context, fork when the initiating parent's completed context is useful, or reuse a compatible retained member Session. Available new-child providers: ${available.join(', ')}. There is no default; justify the choice from this node's needs. Reuse candidates: ${JSON.stringify(candidates.map(row => ({ sessionId: row.sessionId, taskId: row.taskId, label: row.label })))}.`
     if (retained === undefined) {
       retained = { digest, coordinatorId: coordinator.id, prompt, phase: 'reserved', choice: null }
       const reservation = retained

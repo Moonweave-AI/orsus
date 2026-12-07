@@ -1,10 +1,10 @@
 /**
  * Thread vocabulary: kinds, lifecycle states, and the stored thread record.
  * Values here are plain JSON data; nothing imports the Host runtime.
- * @module @moonweaveai/cantilune-experimental-resident/src/threads-types
+ * @module @moonweaveai/orsus-experimental-resident/src/threads-types
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { ResidentId, TopicKey } from './types.ts'
 
 /** Every thread kind. */

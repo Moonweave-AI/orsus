@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-plugin-market-bundle",
+  "name": "@moonweaveai/orsus-experimental-plugin-market-bundle",
   "description": "Experimental custom plugin markets: a Discover tab that browses and installs bundles from plugin market indexes",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/plugin-market-bundle"
   },
   "type": "module",
@@ -35,7 +35,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-plugin-market": "workspace:*"
+    "@moonweaveai/orsus-plugin-market": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

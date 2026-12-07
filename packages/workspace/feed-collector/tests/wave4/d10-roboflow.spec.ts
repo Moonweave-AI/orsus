@@ -49,7 +49,7 @@ it('reads only the selected contributor’s published project section and reject
   const view = { workspace: 'selected' }
   expect(parseRoboflowUniversePage(html, view)).toEqual([{
     id: '/selected/owned', title: 'Owned project', url: 'https://universe.roboflow.com/selected/owned',
-    summary: 'Cantilune subscription · Roboflow Universe @selected public projects',
+    summary: 'Orsus subscription · Roboflow Universe @selected public projects',
   }])
   expect(() => parseRoboflowUniversePage(html.replace('@selected', '@other'), view)).toThrow('workspace projects unavailable')
 })

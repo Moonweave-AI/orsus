@@ -5,15 +5,15 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: agent-loop
   config:
     agents:
       - id: main
-        provider: cantilune-official
-        model: cantilune-v4-flash
+        provider: orsus-official
+        model: orsus-v4-flash
         cwd: !!js process.cwd()
 
 - id: session-persistence-jsonl
@@ -23,15 +23,15 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
+          - id: orsus-official
 
     # Hold the parent's second step until the manager notice enters its inbox.
     - id: settlement-fence
       name: './tests/fixtures/subagent-settlement-fence.ts'
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

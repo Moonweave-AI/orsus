@@ -31,11 +31,11 @@ function bundle(name: string): { dir: string; patches: ReturnType<typeof loadOve
 }
 
 const lightweight = [
-  '@moonweaveai/cantilune-experimental-session-search',
-  '@moonweaveai/cantilune-experimental-ralph-bundle',
-  '@moonweaveai/cantilune-experimental-terminal-bundle',
-  '@moonweaveai/cantilune-experimental-badge-skill-bundle',
-  '@moonweaveai/cantilune-experimental-session-titles-bundle',
+  '@moonweaveai/orsus-experimental-session-search',
+  '@moonweaveai/orsus-experimental-ralph-bundle',
+  '@moonweaveai/orsus-experimental-terminal-bundle',
+  '@moonweaveai/orsus-experimental-badge-skill-bundle',
+  '@moonweaveai/orsus-experimental-session-titles-bundle',
 ]
 
 function presetRows(entries: EntryOptions[], id: string): EntryOptions[] {
@@ -59,7 +59,7 @@ function profileLayers(surface: 'web' | 'desktop'): ReturnType<typeof loadOverla
 }
 
 describe.each(['web', 'desktop'] as const)('%s optional bundle overrides', (surface) => {
-  const selectedNames = ['@moonweaveai/cantilune-experimental-badge-skill-bundle', '@moonweaveai/cantilune-experimental-ralph-bundle']
+  const selectedNames = ['@moonweaveai/orsus-experimental-badge-skill-bundle', '@moonweaveai/orsus-experimental-ralph-bundle']
 
   it('keeps established selectors for later configuration and disabled overrides', () => {
     const shipped = profileLayers(surface)
@@ -70,9 +70,9 @@ describe.each(['web', 'desktop'] as const)('%s optional bundle overrides', (surf
       { id: 'tool-ralph', config, disabled: true },
     ]], warning => warnings.push(warning))
     expect(warnings).toEqual([])
-    expect(entries.find(row => row.id === 'skill-badge')).toMatchObject({ name: '@moonweaveai/cantilune-skill-badge', disabled: true })
+    expect(entries.find(row => row.id === 'skill-badge')).toMatchObject({ name: '@moonweaveai/orsus-skill-badge', disabled: true })
     expect(flattenRows(entries).find(row => row.id === 'tool-ralph'))
-      .toMatchObject({ name: '@moonweaveai/cantilune-tool-ralph', config, disabled: true })
+      .toMatchObject({ name: '@moonweaveai/orsus-tool-ralph', config, disabled: true })
     expect(entries.find(row => row.id === 'optional-ralph')?.isolate).toEqual({ workflowEngine: true })
   })
 
@@ -91,14 +91,14 @@ describe.each(['web', 'desktop'] as const)('%s optional bundle overrides', (surf
 })
 
 describe('optional bundles', () => {
-  const shipped = ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'].map(name => bundle(name).patches)
+  const shipped = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'].map(name => bundle(name).patches)
 
   it('ships at least one bundle switched off', () => {
     expect(OPTIONAL_BUNDLES.length).toBeGreaterThan(0)
   })
 
   it('keeps the Inspector out of the default plugin list', () => {
-    expect(OPTIONAL_BUNDLES).not.toContain('@moonweaveai/cantilune-experimental-inspector')
+    expect(OPTIONAL_BUNDLES).not.toContain('@moonweaveai/orsus-experimental-inspector')
   })
 
   it.each(OPTIONAL_BUNDLES)('%s composes over the Web profile without a skipped patch', (name) => {
@@ -130,11 +130,11 @@ describe('optional bundles', () => {
   })
 
   it('offers Git Worktrees as one disabled bundle with its runtime and tool', () => {
-    const name = '@moonweaveai/cantilune-experimental-tool-worktree'
+    const name = '@moonweaveai/orsus-experimental-tool-worktree'
     expect(OPTIONAL_BUNDLES).toContain(name)
     for (const template of Object.values(PROFILE_TEMPLATES)) expect(template.bundles).not.toContain(name)
     const rows = composeEntries([...shipped, bundle(name).patches])
-    for (const moduleName of [name, '@moonweaveai/cantilune-experimental-worktree']) {
+    for (const moduleName of [name, '@moonweaveai/orsus-experimental-worktree']) {
       expect(composeEntries(shipped).some(row => row.name === moduleName)).toBe(false)
       expect(rows.filter(row => row.name === moduleName && row.disabled !== true)).toHaveLength(1)
     }
@@ -168,21 +168,21 @@ describe('optional bundles', () => {
     const composed = composeEntries([...shipped, ...lightweight.map(name => bundle(name).patches)])
     const names = flattenRows(composed).map(row => row.name)
     for (const name of [
-      '@moonweaveai/cantilune-tool-session-query',
-      '@moonweaveai/cantilune-tool-ralph', '@moonweaveai/cantilune-tool-terminal',
+      '@moonweaveai/orsus-tool-session-query',
+      '@moonweaveai/orsus-tool-ralph', '@moonweaveai/orsus-tool-terminal',
     ]) expect(names).toContain(name)
     expect(composed.find(row => row.id === 'optional-ralph')?.isolate).toEqual({ workflowEngine: true })
     expect(composed.find(row => row.id === 'optional-persistent-terminals')?.isolate).toEqual({ terminals: true })
     const search = composed.find(row => row.id === 'optional-session-search')
     expect(search?.isolate).toEqual({ sessionQuery: true })
     expect(search?.config).toEqual([
-      { id: 'optional-session-query-sqlite', name: '@moonweaveai/cantilune-session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
-      { id: 'optional-tool-session-query', name: '@moonweaveai/cantilune-tool-session-query' },
+      { id: 'optional-session-query-sqlite', name: '@moonweaveai/orsus-session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
+      { id: 'optional-tool-session-query', name: '@moonweaveai/orsus-tool-session-query' },
     ])
     expect(composed.find(row => row.id === 'session-query-sqlite')?.config).toEqual({ path: ':memory:', openAt: 'never' })
     expect(composed.find(row => row.id === 'session-title-llm')?.disabled).toBe(true)
     expect(composed.find(row => row.id === 'optional-session-title-all-prompts')?.name)
-      .toBe('@moonweaveai/cantilune-session-title-all-prompts-llm')
+      .toBe('@moonweaveai/orsus-session-title-all-prompts-llm')
   })
 
   it('delivers the Schedule service and task page without a Host clock row', () => {
@@ -190,8 +190,8 @@ describe('optional bundles', () => {
     // The delivered composition carries the Host Schedule service and its task
     // page enabled; the clock stays preset-level, so no Host row declares it.
     for (const row of [
-      { id: 'schedule', name: '@moonweaveai/cantilune-schedule' },
-      { id: 'ui-schedule', name: '@moonweaveai/cantilune-client-ui-schedule' },
+      { id: 'schedule', name: '@moonweaveai/orsus-schedule' },
+      { id: 'ui-schedule', name: '@moonweaveai/orsus-client-ui-schedule' },
     ]) {
       expect(composed.filter(entry => entry.id === row.id && entry.name === row.name && entry.disabled !== true))
         .toHaveLength(1)
@@ -219,8 +219,8 @@ describe('optional bundles', () => {
     for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {
       const plugins = presetPlugins(id)
       for (const plugin of [
-        { id: 'time-context', name: '@moonweaveai/cantilune-time-context' },
-        { id: 'tool-schedule', name: '@moonweaveai/cantilune-tool-schedule' },
+        { id: 'time-context', name: '@moonweaveai/orsus-time-context' },
+        { id: 'tool-schedule', name: '@moonweaveai/orsus-tool-schedule' },
       ]) {
         const matches = plugins.filter(row => row.id === plugin.id && row.name === plugin.name)
         expect(matches).toHaveLength(1)
@@ -233,8 +233,8 @@ describe('optional bundles', () => {
       }
     }
     // `minimal` declares neither, so it composes no clock reading and no reminder tool.
-    expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/cantilune-time-context'
-      || row.name === '@moonweaveai/cantilune-tool-schedule')).toBe(false)
+    expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/orsus-time-context'
+      || row.name === '@moonweaveai/orsus-tool-schedule')).toBe(false)
   })
 
   it.each(OPTIONAL_BUNDLES)('%s resolves a title, description, and icon in both shipped languages', (name) => {

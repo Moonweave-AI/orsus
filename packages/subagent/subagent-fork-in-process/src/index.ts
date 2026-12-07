@@ -4,19 +4,19 @@
  * parent's session log — so the child inherits the parent's conversation context instead of
  * starting fresh. The seed ends at the last `turn/end`: the current tool-call turn is
  * unbalanced and cannot be replayed as a valid child session.
- * @module @moonweaveai/cantilune-subagent-fork-in-process
+ * @module @moonweaveai/orsus-subagent-fork-in-process
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type {
   ContinuableCreateRequest,
   ContinuableCreateSpec,
   SubagentCapabilities,
   SubagentProvider,
-} from '@moonweaveai/cantilune-subagent'
+} from '@moonweaveai/orsus-subagent'
 
 export const name = 'subagent-fork-in-process'
 // `tools` is deliberately NOT injected — same rationale as subagent-spawn-in-process: the

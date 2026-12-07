@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { zstdDecompress } from 'node:zlib'
-import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
+import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
 import { execa } from 'execa'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { workspaceDependencyPaths, type PrimaryRuntimeManifest } from '@moonweaveai/cantilune-tool-workspace-dependencies'
+import { workspaceDependencyPaths, type PrimaryRuntimeManifest } from '@moonweaveai/orsus-tool-workspace-dependencies'
 
 const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url))
 const launch = resolveExampleLaunch({
@@ -72,7 +72,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
     if (editorEnabled) await writeFile(editorPatch, [
       '- insert:',
       '    - id: tool-str-replace-editor',
-      "      name: '@moonweaveai/cantilune-tool-str-replace-editor'",
+      "      name: '@moonweaveai/orsus-tool-str-replace-editor'",
       '',
     ].join('\n'))
     const modelRequests: Record<string, unknown>[] = []
@@ -100,12 +100,12 @@ describe('Python SDK dsh profile keyless smoke', () => {
       cwd: repoRoot,
       env: {
         ...launch.env,
-        DSH_HOME: join(root, '.dsh'),
-        DSH_PERMISSION_MODE: 'danger-full-access',
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: 'keyless-smoke-no-call',
-        CANTILUNE_BASE_URL: `http://127.0.0.1:${address.port}`,
-        ...(envValue === undefined ? {} : { DSH_MAX_TOKENS_AS_SUCCESS: envValue }),
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-smoke-no-call',
+        ORSUS_BASE_URL: `http://127.0.0.1:${address.port}`,
+        ...(envValue === undefined ? {} : { ORSUS_MAX_TOKENS_AS_SUCCESS: envValue }),
       },
       timeout: 35_000,
       killSignal: 'SIGKILL',
@@ -129,7 +129,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
         method: 'initialize',
         params: {
           cwd: root,
-          provider: 'cantilune-official',
+          provider: 'orsus-official',
           model: 'deepseek-v4-pro',
           reasoningEffort: 'max',
           maxTokens: 1234,
@@ -139,7 +139,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
       expect(initialized).toMatchObject({
         jsonrpc: '2.0',
         id: 1,
-        result: { serverInfo: { name: 'cantilune-sdk-runtime' } },
+        result: { serverInfo: { name: 'orsus-sdk-runtime' } },
       })
 
       child.stdin.write(`${JSON.stringify({
@@ -225,9 +225,9 @@ describe('Python SDK dsh profile keyless smoke', () => {
       await writeFile(editorPatch, yaml!)
     }
     if (offloadEnabled) await writeFile(editorPatch, [
-      '- id: llm-cantilune',
+      '- id: llm-orsus',
       '  config:',
-      '    apiKeyEnv: CANTILUNE_API_KEY',
+      '    apiKeyEnv: ORSUS_API_KEY',
       '    maxRequestFilesBytes: 1',
       '    imageOffloadByteQuantum: 1',
       '',
@@ -282,10 +282,10 @@ describe('Python SDK dsh profile keyless smoke', () => {
       cwd: repoRoot,
       env: {
         ...launch.env,
-        DSH_HOME: join(root, '.dsh'),
-        DSH_SYSTEM_PROMPT: 'Minimal allowlist prompt.',
-        CANTILUNE_API_KEY: 'keyless-smoke-no-call',
-        CANTILUNE_BASE_URL: `http://127.0.0.1:${address.port}`,
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_SYSTEM_PROMPT: 'Minimal allowlist prompt.',
+        ORSUS_API_KEY: 'keyless-smoke-no-call',
+        ORSUS_BASE_URL: `http://127.0.0.1:${address.port}`,
       },
       timeout: 35_000,
       killSignal: 'SIGKILL',
@@ -307,7 +307,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { cwd: root, provider: 'cantilune-official', model: imageEnabled ? 'deepseek-flash' : 'deepseek-v4-pro' },
+        params: { cwd: root, provider: 'orsus-official', model: imageEnabled ? 'deepseek-flash' : 'deepseek-v4-pro' },
       })}\n`)
       await waitForLine(lines, value => value.id === 1, () => stderr)
       child.stdin.write(`${JSON.stringify({
@@ -331,7 +331,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
         await readFile(join(root, '.dsh', 'profiles', 'sdk-minimal', 'package.json'), 'utf8'),
       ) as { dsh?: { profile?: { bundles?: string[] } } }
       expect(profile.dsh?.profile).toEqual({
-        bundles: ['@moonweaveai/cantilune-sdk-minimal'],
+        bundles: ['@moonweaveai/orsus-sdk-minimal'],
       })
       expect(modelRequests[0]?.tools).toEqual(expect.any(Array))
       const tools = modelRequests[0]?.tools as { name?: string }[]
@@ -404,7 +404,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
       ...launch.args, '--profile', 'sdk', '--patch', patch,
     ], {
       cwd: repoRoot,
-      env: { ...launch.env, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', CANTILUNE_API_KEY: 'keyless-no-call' },
+      env: { ...launch.env, ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1', ORSUS_API_KEY: 'keyless-no-call' },
       stdin: 'pipe',
       stripFinalNewline: false,
       timeout: 25_000,
@@ -445,9 +445,9 @@ describe('Python SDK dsh profile keyless smoke', () => {
         cwd: repoRoot,
         env: {
           ...launch.env,
-          DSH_HOME: join(root, '.dsh'),
-          CANTILUNE_API_KEY: 'keyless-smoke-no-call',
-          DSH_MAX_TOKENS_AS_SUCCESS: 'sometimes',
+          ORSUS_HOME: join(root, '.dsh'),
+          ORSUS_API_KEY: 'keyless-smoke-no-call',
+          ORSUS_MAX_TOKENS_AS_SUCCESS: 'sometimes',
         },
         stdin: 'ignore',
         timeout: 25_000,
@@ -458,7 +458,7 @@ describe('Python SDK dsh profile keyless smoke', () => {
       expect(exitCode, stderr).toBe(1)
       expect(stdout).toBe('')
       expect(stderr).toContain('startup failed:')
-      expect(stderr).toContain('sdk-jsonrpc-server (required)\n    Package: @moonweaveai/cantilune-sdk-jsonrpc-server\n    SyntaxError')
+      expect(stderr).toContain('sdk-jsonrpc-server (required)\n    Package: @moonweaveai/orsus-sdk-jsonrpc-server\n    SyntaxError')
       expect(stderr).toContain('sometimes')
     } finally {
       await rm(root, { recursive: true, force: true })
@@ -521,10 +521,10 @@ it.each(['unset', 'empty', 'bundled', 'full', 'python-only', 'python-only-no-cli
   const officeLaunch = resolveExampleLaunch({
     srcBin: fileURLToPath(new URL('../../../src/bin.ts', import.meta.url)), mode: 'lib',
     configArgs: ['--profile', 'sdk', '--patch', cliPatch],
-    env: { DSH_HOME: home, DSH_PRIMARY_RUNTIME: mode === 'unset' || mode === 'bundled' ? undefined : mode === 'empty' ? '' : source + '/',
-      DSH_BUNDLED_PRIMARY_RUNTIME: mode === 'unset' ? undefined : mode === 'bundled' || mode === 'empty' ? source : join(root, 'unused-default'),
-      DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_DISABLED: '1',
-      CANTILUNE_API_KEY: 'local-fixture', CANTILUNE_BASE_URL: `http://127.0.0.1:${address.port}` },
+    env: { ORSUS_HOME: home, ORSUS_PRIMARY_RUNTIME: mode === 'unset' || mode === 'bundled' ? undefined : mode === 'empty' ? '' : source + '/',
+      ORSUS_BUNDLED_PRIMARY_RUNTIME: mode === 'unset' ? undefined : mode === 'bundled' || mode === 'empty' ? source : join(root, 'unused-default'),
+      ORSUS_PERMISSION_MODE: 'danger-full-access', ORSUS_TELEMETRY_DISABLED: '1',
+      ORSUS_API_KEY: 'local-fixture', ORSUS_BASE_URL: `http://127.0.0.1:${address.port}` },
   })
   const child = execa(officeLaunch.command, officeLaunch.args, { cwd: repoRoot, env: officeLaunch.env, timeout: 60_000, reject: false })
   onTestFinished(async () => { child.kill('SIGKILL'); await child })
@@ -541,7 +541,7 @@ it.each(['unset', 'empty', 'bundled', 'full', 'python-only', 'python-only-no-cli
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     return waitForLine(lines, value => value.id === id, () => stderr)
   }
-  expect(await send(1, 'initialize', { cwd: root, provider: 'cantilune-official', model: 'deepseek-v4-pro' })).toHaveProperty('result')
+  expect(await send(1, 'initialize', { cwd: root, provider: 'orsus-official', model: 'deepseek-v4-pro' })).toHaveProperty('result')
   await send(2, 'session/prompt', { sessionId: 'office', contentBlocks: [{ type: 'text', text: 'Query workspace dependencies.' }] })
   await waitForLine(lines, (value) => {
     const params = value.params as { sessionId?: string; event?: { type?: string } } | undefined
@@ -589,5 +589,5 @@ it.each(['unset', 'empty', 'bundled', 'full', 'python-only', 'python-only-no-cli
   expect(exit.timedOut).toBe(false)
   expect(exit.signal).toBeUndefined()
   expect(exit.exitCode, stderr).toBe(0)
-  await expect(readFile(join(home, 'dsh-runtimes', 'dsh-primary-runtime', 'runtime.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(join(home, 'orsus-runtimes', 'orsus-primary-runtime', 'runtime.json'))).rejects.toMatchObject({ code: 'ENOENT' })
 })

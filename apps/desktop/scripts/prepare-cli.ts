@@ -9,7 +9,7 @@ import { join } from 'node:path'
  * @param platform - Target Desktop operating system.
  */
 export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win32' | 'linux'): void {
-  const name = platform === 'win32' ? 'cantilune.cmd' : 'cantilune'
+  const name = platform === 'win32' ? 'orsus.cmd' : 'orsus'
   const command = join(destination, 'bin', name)
   mkdirSync(join(destination, 'bin'), { recursive: true })
   copyFileSync(join(import.meta.dirname, '..', 'cli', name), command)

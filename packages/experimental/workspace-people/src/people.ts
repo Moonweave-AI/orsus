@@ -1,25 +1,25 @@
 /**
  * The `person` kind (members and agents) and the member and agent actions of the people area.
- * @module @moonweaveai/cantilune-experimental-workspace-people/people
+ * @module @moonweaveai/orsus-experimental-workspace-people/people
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { RoleId, type MemberRef } from '@moonweaveai/cantilune-experimental-org'
+import { RoleId, type MemberRef } from '@moonweaveai/orsus-experimental-org'
 import {
   prioritizeProviders, resolvePluginPermissions, resolveResidentModel, resolveResidentModelAsync,
   ResidentId, type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-resident'
 import {
   CAPABILITY_PLUGIN_MAP, capabilityOfPlugin, expandCapabilityPermissions,
   type AgentPluginPermission, type CreateAgentRequest, type PluginCatalog, type UpdateAgentRequest,
-} from '@moonweaveai/cantilune-experimental-resident-profile-controller'
-import type { MemberRecord } from '@moonweaveai/cantilune-space'
+} from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import type { MemberRecord } from '@moonweaveai/orsus-space'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntityPatch, type EntitySummary, type SchemaKit,
   type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedKey, scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedKey, scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { priorProfile, profileFields, profilePatchOf, writeProfile } from './profile.ts'
 import { alignCharter, DEFAULT_AGENT_PLUGIN_PERMS, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf, transferHoldings } from './departure.ts'
@@ -315,7 +315,7 @@ function actorPluginRank(ctx: PeopleContext, domain: PeopleDomain, actor: Worksp
   return ACCESS_RANK[level]
 }
 
-const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/cantilune-experimental-resident-profile-controller'
+const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/orsus-experimental-resident-profile-controller'
 const DEFAULT_RESIDENT_PRESET_ID = 'resident'
 
 interface HostAgentPresetsFace {

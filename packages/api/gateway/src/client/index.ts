@@ -5,12 +5,12 @@
  */
 
 import { Service } from '@moonweaveai/cordis'
-import { RemoteError, isRemoteUplinkItem, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError, isRemoteUplinkItem, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 export type { TypertGatewayFaultDetails } from '../remote-error-codes.ts'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConnectionHandle,
-} from '@moonweaveai/cantilune-client-connection/client'
+} from '@moonweaveai/orsus-client-connection/client'
 import type {
   InvocationDescriptor,
   TypertClientEventListener,
@@ -22,7 +22,7 @@ import type {
   TypertDisposer,
   TypertRemoteContribution,
   TypertRemoteEvent,
-} from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-typert-protocol'
 import {
   ClientUplinkQueue,
   RemoteStreamCarrierError,

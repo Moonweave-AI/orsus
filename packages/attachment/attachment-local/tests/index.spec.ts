@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

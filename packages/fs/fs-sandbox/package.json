@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-fs-sandbox",
-  "description": "Sandbox-enforcing implementation of the Cantilune filesystem seam: fences write/edit by the per-call sandbox mode (read-only denies mutation, workspace-write contains it to the workspace + temp roots) while reads pass through",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-fs-sandbox",
+  "description": "Sandbox-enforcing implementation of the Orsus filesystem seam: fences write/edit by the per-call sandbox mode (read-only denies mutation, workspace-write contains it to the workspace + temp roots) while reads pass through",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/fs/fs-sandbox"
   },
   "type": "module",
@@ -29,18 +29,18 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-fs-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-fs-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-fs-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-fs-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session-projection": "workspace:*"
+    "@moonweaveai/orsus-session-projection": "workspace:*"
   }
 }

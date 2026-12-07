@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/orsus-attachment'
 import type {
   AttachmentStore,
   ImageAttachmentRef,
   ImageRequestTarget,
   RequestImageAttachment,
-} from '@moonweaveai/cantilune-attachment'
-import { createDeveloperMessage, ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-attachment'
+import { createDeveloperMessage, ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import { toPiContext } from '../src/context.ts'
 import type { PiImageRequestContext } from '../src/context.ts'
 import { toPiAssistant } from '../src/replay.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
@@ -719,13 +719,13 @@ describe('pi-ai system prompt source', () => {
         { type: 'text', text: 'prior answer' },
       ],
       source: {
-        provider: 'cantilune-official',
+        provider: 'orsus-official',
         model: 'deepseek-flash',
-        replayState: { response: { kind: 'cantilune-messages', version: 1, model: 'deepseek-flash' }, blocks: [{ type: 'reasoning' }, { type: 'text' }] },
+        replayState: { response: { kind: 'orsus-messages', version: 1, model: 'deepseek-flash' }, blocks: [{ type: 'reasoning' }, { type: 'text' }] },
       },
     })
     const switchNotice = createUserMessage({
-      content: [{ type: 'text', text: '[model changed: cantilune-official/deepseek-flash; the session continues with openai/gpt-4.1]' }],
+      content: [{ type: 'text', text: '[model changed: orsus-official/deepseek-flash; the session continues with openai/gpt-4.1]' }],
       source: { kind: 'test' },
     })
     const context = toPiContext({

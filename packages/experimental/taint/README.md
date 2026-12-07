@@ -3,7 +3,7 @@ description: "Per-Session taint state and sink gating: the lowest trust that inf
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-taint
+# @moonweaveai/orsus-experimental-taint
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose this package when an Agent mixes untrusted input with tools that can send
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-taint'
+- name: '@moonweaveai/orsus-experimental-taint'
   config:
     sinks:
       external-send: approve
@@ -53,7 +53,7 @@ Choose this package when an Agent mixes untrusted input with tools that can send
 | `trustedFileRoots`, `maxTrackedFiles` | `[]`, `10000` | Absolute Host directories whose unwritten files count as `internal` (never applied inside leased environments), and the maximum `internal` file labels kept in memory. |
 | `signalEgress` | `true` | Whether a tainted Session switches the egress of its leased environments to `strict`. |
 
-Default policies: `egress-widen` and `environment-widen` are `refuse`; the other seven classes (`external-send`, `external-write`, `credential-use`, `capability-install`, `memory-write`, `space-write-shared`, and `unclassified-tool`) are `approve`. The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-taint) lists every accepted field. An invalid name, pattern, rule, root, or limit fails at load before anything registers.
+Default policies: `egress-widen` and `environment-widen` are `refuse`; the other seven classes (`external-send`, `external-write`, `credential-use`, `capability-install`, `memory-write`, `space-write-shared`, and `unclassified-tool`) are `approve`. The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-taint) lists every accepted field. An invalid name, pattern, rule, root, or limit fails at load before anything registers.
 
 ### Tool classification under taint
 
@@ -67,8 +67,8 @@ A plugin classifies its own tools by attesting read-only tools with `ctx.tools.a
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-experimental-taint'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-experimental-taint'
 
 declare const ctx: Context
 declare const session: Session

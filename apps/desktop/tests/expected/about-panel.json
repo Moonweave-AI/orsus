@@ -2,7 +2,7 @@
   "darwin:en-US": {
     "menu": [
       {
-        "label": "About Cantilune",
+        "label": "About Orsus",
         "role": "about"
       },
       {
@@ -10,7 +10,7 @@
       }
     ],
     "options": {
-      "applicationName": "Cantilune",
+      "applicationName": "Orsus",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "MoonweaveAI",
@@ -20,7 +20,7 @@
   "darwin:zh-CN": {
     "menu": [
       {
-        "label": "关于 Cantilune",
+        "label": "关于 Orsus",
         "role": "about"
       },
       {
@@ -28,7 +28,7 @@
       }
     ],
     "options": {
-      "applicationName": "Cantilune",
+      "applicationName": "Orsus",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "MoonweaveAI",
@@ -38,14 +38,14 @@
   "win32:zh-CN": {
     "menu": [
       {
-        "label": "关于 Cantilune"
+        "label": "关于 Orsus"
       },
       {
         "type": "separator"
       }
     ],
     "options": {
-      "applicationName": "Cantilune",
+      "applicationName": "Orsus",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "MoonweaveAI",
@@ -55,14 +55,14 @@
   "win32:en-US": {
     "menu": [
       {
-        "label": "About Cantilune"
+        "label": "About Orsus"
       },
       {
         "type": "separator"
       }
     ],
     "options": {
-      "applicationName": "Cantilune",
+      "applicationName": "Orsus",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "MoonweaveAI",

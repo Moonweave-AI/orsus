@@ -1,13 +1,13 @@
 /**
  * Service Provider of `ctx.autonomyAllowances` over the `autonomy_allowances` table of the `autonomy_cap` domain.
- * @module @moonweaveai/cantilune-experimental-autonomy/allowances
+ * @module @moonweaveai/orsus-experimental-autonomy/allowances
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ALWAYS_ALLOWANCE_MS, AllowanceId, HOUR_ALLOWANCE_MS, ONCE_ALLOWANCE_MS,
   type AllowanceCall, type AllowanceChange, type AllowanceFilter, type AllowanceMatcher, type AllowanceRecord, type AllowanceStatus,

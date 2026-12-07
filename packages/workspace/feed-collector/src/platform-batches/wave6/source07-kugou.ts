@@ -1,5 +1,5 @@
 /** Read the native first page of Kugou TOP500, retaining the chart's date and order. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { parse } from 'parse5'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'

@@ -1,5 +1,5 @@
 /** Public repository searches and exact record-description lookups. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import { parseZenodo } from '../platform-batches/wave1/a15.ts'

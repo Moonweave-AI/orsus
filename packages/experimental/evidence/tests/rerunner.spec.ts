@@ -1,7 +1,7 @@
 /** Production branch-environment rerunner over `ctx.environments` and its remote-helper protocol. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -9,8 +9,8 @@ import {
   type EnvironmentProvider,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ContentHash,
@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 
 const OPTIONS: EnvironmentRerunnerOptions = {
-  imageRepository: 'cantilune/evidence-rerun',
+  imageRepository: 'orsus/evidence-rerun',
   metricsPath: 'metrics.json',
   graceMs: 5_000,
   outputMaxBytes: 65_536,
@@ -203,7 +203,7 @@ describe('createEnvironmentRerunner', () => {
 
     expect(outcome).toEqual({ metricsHash: hashContent(metricsPayload) })
     expect(recorder.created).toHaveLength(1)
-    expect(recorder.created[0]?.spec.image).toBe(`cantilune/evidence-rerun@${run.imageDigest}`)
+    expect(recorder.created[0]?.spec.image).toBe(`orsus/evidence-rerun@${run.imageDigest}`)
     expect(recorder.removed).toEqual([{ instanceId: 'mock-container-inst-1', keepVolumes: false }])
     expect(ctx.environments.list({ state: 'destroyed' })).toHaveLength(1)
 
@@ -212,10 +212,10 @@ describe('createEnvironmentRerunner', () => {
       argv: ['/bin/sh', '-c', run.command],
       cwd: '/workspace',
       env: {
-        DSH_RUN_ID: run.id,
-        DSH_RUN_COMMIT: run.commit,
-        DSH_RUN_SEED: run.seed,
-        DSH_METRICS_PATH: 'metrics.json',
+        ORSUS_RUN_ID: run.id,
+        ORSUS_RUN_COMMIT: run.commit,
+        ORSUS_RUN_SEED: run.seed,
+        ORSUS_METRICS_PATH: 'metrics.json',
       },
     })
   })
@@ -366,21 +366,21 @@ describe('createEnvironmentRerunner', () => {
     const prepareCall = helper.calls.find(call => call.method === 'process.prepare')
     expect(prepareCall?.params).toMatchObject({
       env: {
-        DSH_RUN_ID: run.id,
-        DSH_RUN_COMMIT: run.commit,
-        DSH_RUN_PATCH_HASH: patchHash,
-        DSH_RUN_IMAGE_DIGEST: run.imageDigest,
-        DSH_RUN_LOCKFILE_HASH: run.lockfileHash,
-        DSH_RUN_DATASET_HASH: run.datasetHash,
-        DSH_RUN_SEED: run.seed,
-        DSH_METRICS_PATH: 'metrics.json',
+        ORSUS_RUN_ID: run.id,
+        ORSUS_RUN_COMMIT: run.commit,
+        ORSUS_RUN_PATCH_HASH: patchHash,
+        ORSUS_RUN_IMAGE_DIGEST: run.imageDigest,
+        ORSUS_RUN_LOCKFILE_HASH: run.lockfileHash,
+        ORSUS_RUN_DATASET_HASH: run.datasetHash,
+        ORSUS_RUN_SEED: run.seed,
+        ORSUS_METRICS_PATH: 'metrics.json',
       },
     })
 
-    // Without patchHash, DSH_RUN_PATCH_HASH is omitted from env.
+    // Without patchHash, ORSUS_RUN_PATCH_HASH is omitted from env.
     await rerunner.rerun(fullRun({ patchHash: undefined }), new AbortController().signal)
     const secondPrepare = helper.calls.filter(call => call.method === 'process.prepare')[1]
-    expect((secondPrepare?.params as { env: Record<string, string> }).env).not.toHaveProperty('DSH_RUN_PATCH_HASH')
+    expect((secondPrepare?.params as { env: Record<string, string> }).env).not.toHaveProperty('ORSUS_RUN_PATCH_HASH')
   })
 
   it('refuses missing/unpinned image digests, invalid tuple fields, redacted commands, and invalid options before provisioning', async () => {
@@ -413,7 +413,7 @@ describe('createEnvironmentRerunner', () => {
   it('aggregates lease release and destroy errors and destroys environments even when lease or terminate fails', async () => {
     const fakeEnvs = {
       list: () => [],
-      resolve: () => Promise.resolve({ provider: 'mock-container', image: 'cantilune/evidence-rerun@sha256:0', resources: {} }),
+      resolve: () => Promise.resolve({ provider: 'mock-container', image: 'orsus/evidence-rerun@sha256:0', resources: {} }),
       provision: () => Promise.resolve({ id: 'env-1' }),
       lease: () => Promise.resolve({
         environmentId: 'env-1',
@@ -434,7 +434,7 @@ describe('createEnvironmentRerunner', () => {
     const destroyed: string[] = []
     const failingLeaseEnvs = {
       list: () => [],
-      resolve: () => Promise.resolve({ provider: 'mock-container', image: 'cantilune/evidence-rerun@sha256:0', resources: {} }),
+      resolve: () => Promise.resolve({ provider: 'mock-container', image: 'orsus/evidence-rerun@sha256:0', resources: {} }),
       provision: () => Promise.resolve({ id: 'env-2' }),
       lease: () => Promise.reject(new Error('lease unavailable')),
       destroy: (id: string) => { destroyed.push(id); return Promise.resolve() },

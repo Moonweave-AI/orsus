@@ -1,18 +1,18 @@
 /** Authorized Host PDFs remain binary through Client reuse and disposal. */
-import type { OfficeToPdfGeneration } from '@moonweaveai/cantilune-office-to-pdf/types'
+import type { OfficeToPdfGeneration } from '@moonweaveai/orsus-office-to-pdf/types'
 import { Context } from '@moonweaveai/cordis'
 import { expect, it, vi } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ClientRemote } from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-office-to-pdf/remote'
-import { makeTranslate, RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ClientRemote } from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-office-to-pdf/remote'
+import { makeTranslate, RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { apply } from '../src/client/office/index.ts'
 import { officeFace } from '../src/client/office/face.ts'
 import { Config } from '../src/config.ts'
 import { OfficeBody, type OfficeBodyInjected } from '../src/client/office/OfficeBody.tsx'
 import type { OfficeStore } from '../src/client/office/store.ts'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { en, zh } from '../src/client/office/locales.ts'
 import { en as documentEn } from '../src/client/locales.ts'
 
@@ -105,7 +105,7 @@ it.each(['remote', 'render', 'files'] as const)('keeps Word and PowerPoint regis
   expect(h.registry.getSnapshot()).toEqual([])
   expect(h.removeLocale).toHaveBeenCalledOnce()
   expect(h.register).toHaveBeenCalledWith(expect.objectContaining({
-    name: 'sidebar.right.tab.document', key: '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/office', locale: 'sidebarOffice',
+    name: 'sidebar.right.tab.document', key: '@moonweaveai/orsus-client-ui-sidebar-documentpreview/office', locale: 'sidebarOffice',
   }), OfficeBody)
   expect(h.removeNotice).toHaveBeenCalledTimes(3)
 })

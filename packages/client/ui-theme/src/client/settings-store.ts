@@ -3,7 +3,7 @@
  * snapshot. The plugin's apply-world change listener is the only writer; the
  * row components read via props.useStore.
  */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
 import { DEFAULT_FONT_SIZES, type FontFamilies, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
 
 /** Personal appearance fields made available by the current Host. */

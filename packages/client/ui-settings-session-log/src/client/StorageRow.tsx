@@ -1,7 +1,7 @@
 /** General settings row and clean-up dialog for stored Session logs. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, ConfirmDialog, Dialog, Input, fileSizeText } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, ConfirmDialog, Dialog, Input, fileSizeText } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import css from './StorageRow.module.css'
 
 /** Session storage totals the Host reports. */

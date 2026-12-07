@@ -1,6 +1,6 @@
 /** Exact recorded shell-command path translation; execution and reported outcomes remain real. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-shell'
+import type {} from '@moonweaveai/orsus-shell'
 
 export const name = 'snapshot-shell-path'
 export const inject = ['shell']

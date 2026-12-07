@@ -12,17 +12,17 @@
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-bounded-recovery-for-transient-llm-request-failures/decision/preserve-failure-facts-without-embedding-policy:
-  en: c39f2076d1cd58dd
-  zh: 17081f25a36a43bf
+  en: c9a8411896d2393b
+  zh: e7c4f3a9452077d8
 /agent-note-bounded-recovery-for-transient-llm-request-failures/decision/put-retry-policy-on-the-existing-failed-step-extension-point:
-  en: 013c4692e5d44bf3
-  zh: 3b0a69ef8b239010
+  en: 506748bb0375f80a
+  zh: 4626340ed907b713
 /agent-note-bounded-recovery-for-transient-llm-request-failures/decision/make-one-layer-own-visible-attempts:
   en: 57dbdd385f48bb3e
   zh: 5e15463fae4be582
 /agent-note-bounded-recovery-for-transient-llm-request-failures/decision/bound-stalled-streams-where-they-can-be-stopped:
-  en: aa1b57fe5a3588da
-  zh: 1cf908574811e803
+  en: d642a47106b1bcd4
+  zh: 62dff57ff0f9a501
 /agent-note-bounded-recovery-for-transient-llm-request-failures/decision/keep-attempts-separate-in-the-existing-log:
   en: 8f57db4bfd6e1c22
   zh: 67ac62217bb68570

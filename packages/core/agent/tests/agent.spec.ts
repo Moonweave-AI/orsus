@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context, Service, symbols } from '@moonweaveai/cordis'
-import SessionStore, { Session, SessionId, SessionUseDenied } from '@moonweaveai/cantilune-session'
-import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import SessionStore, { Session, SessionId, SessionUseDenied } from '@moonweaveai/orsus-session'
+import AgentRegistry, { agentEvents } from '@moonweaveai/orsus-agent'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 
 import type {
   Agent,
@@ -11,7 +11,7 @@ import type {
   AgentStatus,
   CreateAgentOptions,
   ResumeAgentOptions,
-} from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-agent'
 
 function stubAgent(rawId: string, overrides: Partial<Agent> = {}): Agent {
   const id = SessionId(rawId)
@@ -52,8 +52,8 @@ describe('AgentRegistry', () => {
       parameter: 'agent',
       wire: 'agentId',
       resource: 'session',
-      hostTypeSymbol: '@moonweaveai/cantilune-agent#Agent',
-      wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
+      hostTypeSymbol: '@moonweaveai/orsus-agent#Agent',
+      wireTypeSymbol: '@moonweaveai/orsus-session/types#SessionId',
     })
     expect(lookup?.resolve(agent.id)).toBe(agent)
     const context = ctx.typert.contexts.getHost('agent')

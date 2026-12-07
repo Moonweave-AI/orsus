@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { LlmAdapter, LlmError } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import LlmRuntime, { LlmAdapter, LlmError } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
 
 class ScriptAdapter extends LlmAdapter {
   constructor(private readonly chunks: StreamChunk[], private readonly models: LlmModelInfo[] = [], private readonly listing?: Error) {

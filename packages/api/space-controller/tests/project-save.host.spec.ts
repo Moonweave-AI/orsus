@@ -4,18 +4,18 @@ import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree, { type DataResult, type DataTarget } from '@moonweaveai/cantilune-data-tree'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree, { type DataResult, type DataTarget } from '@moonweaveai/orsus-data-tree'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 
 const publication = vi.hoisted((): { rename?: (publish: () => Promise<void>) => Promise<void> } => ({}))
@@ -24,7 +24,7 @@ const publication = vi.hoisted((): { rename?: (publish: () => Promise<void>) => 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   const rename: typeof actual.rename = async (from, to) => {
-    const intercept = String(from).includes('.cantilune-data-stage-') ? publication.rename : undefined
+    const intercept = String(from).includes('.orsus-data-stage-') ? publication.rename : undefined
     if (intercept === undefined) await actual.rename(from, to)
     else await intercept(() => actual.rename(from, to))
   }
@@ -42,7 +42,7 @@ afterEach(async () => {
 })
 
 async function boot(options: { config?: Config; files?: Partial<DataFiles.Config> | null } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-project-save-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-project-save-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -57,7 +57,7 @@ async function boot(options: { config?: Config; files?: Partial<DataFiles.Config
   if (options.files !== null) await ctx.plugin(DataFiles, DataFiles.Config({ ...DataFiles.Config(), ...options.files }))
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   await ctx.plugin(SpaceController, options.config ?? {})
   const folder = join(root, 'linked')
   await mkdir(join(folder, 'area'), { recursive: true })

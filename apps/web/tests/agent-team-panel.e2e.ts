@@ -8,8 +8,8 @@ import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import * as yaml from 'js-yaml'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
-import type {} from '@moonweaveai/cantilune-experimental-agent-team'
-import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/orsus-experimental-agent-team'
+import { createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,

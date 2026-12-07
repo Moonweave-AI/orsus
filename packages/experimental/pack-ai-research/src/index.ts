@@ -6,16 +6,16 @@
  * `latex-compile-log`), a human-approved `publish` safety classifier for releases and pull requests
  * or pushes on others' repositories on `ctx.autonomy`, four bundled AI research Agent Skills on
  * `ctx.skills`, and resident role/duty templates.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research
+ * @module @moonweaveai/orsus-experimental-pack-ai-research
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type { ClaimStatus, EvidenceService, Run } from '@moonweaveai/cantilune-experimental-evidence'
-import type { ResearchLoopService, SpawnAblationResult } from '@moonweaveai/cantilune-experimental-research-loop'
-import type { VerifierService, VerifyOptions } from '@moonweaveai/cantilune-experimental-verify'
-import type {} from '@moonweaveai/cantilune-skill'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type { ClaimStatus, EvidenceService, Run } from '@moonweaveai/orsus-experimental-evidence'
+import type { ResearchLoopService, SpawnAblationResult } from '@moonweaveai/orsus-experimental-research-loop'
+import type { VerifierService, VerifyOptions } from '@moonweaveai/orsus-experimental-verify'
+import type {} from '@moonweaveai/orsus-skill'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import {
   buildEvidenceRunInput,
   dispatchAblationGrid,
@@ -230,14 +230,14 @@ function start(ctx: Context, config: ConfigInput, options: AiResearchPackPluginO
     dispatchAblationGrid: (input, researchLoop) => {
       const target = researchLoop ?? ctx.get('researchLoop')
       if (target === undefined) {
-        return Promise.reject(new PackAiResearchError('ctx.researchLoop is not mounted; mount @moonweaveai/cantilune-experimental-research-loop to dispatch ablations.', 'ABLATION_PLAN_INVALID'))
+        return Promise.reject(new PackAiResearchError('ctx.researchLoop is not mounted; mount @moonweaveai/orsus-experimental-research-loop to dispatch ablations.', 'ABLATION_PLAN_INVALID'))
       }
       return dispatchAblationGrid(target, input)
     },
     recordAblationRun: (entry, metadata, evidence) => {
       const target = evidence ?? ctx.get('evidence')
       if (target === undefined) {
-        return Promise.reject(new PackAiResearchError('ctx.evidence is not mounted; mount @moonweaveai/cantilune-experimental-evidence to record runs.', 'ABLATION_PLAN_INVALID'))
+        return Promise.reject(new PackAiResearchError('ctx.evidence is not mounted; mount @moonweaveai/orsus-experimental-evidence to record runs.', 'ABLATION_PLAN_INVALID'))
       }
       return recordAblationEvidenceRun(target, entry, metadata)
     },
@@ -246,7 +246,7 @@ function start(ctx: Context, config: ConfigInput, options: AiResearchPackPluginO
     verifyManuscript: (input, verifyOptions, verifiers) => {
       const target = verifiers ?? ctx.get('verifiers')
       if (target === undefined) {
-        return Promise.reject(new PackAiResearchError('ctx.verifiers is not mounted; mount @moonweaveai/cantilune-experimental-verify to record manuscript verification claims.', 'MANUSCRIPT_VERIFICATION_FAILED'))
+        return Promise.reject(new PackAiResearchError('ctx.verifiers is not mounted; mount @moonweaveai/orsus-experimental-verify to record manuscript verification claims.', 'MANUSCRIPT_VERIFICATION_FAILED'))
       }
       return verifyManuscript(target, input, spec, verifyOptions)
     },
@@ -278,7 +278,7 @@ function start(ctx: Context, config: ConfigInput, options: AiResearchPackPluginO
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-pack-ai-research', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/orsus-experimental-pack-ai-research', effect: 'read' })
       }
     }, 'pack-ai-research.tools')
   })

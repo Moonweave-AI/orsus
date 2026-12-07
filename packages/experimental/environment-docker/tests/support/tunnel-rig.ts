@@ -4,7 +4,7 @@ import { createConnection, createServer, type Server, type Socket } from 'node:n
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { vi } from 'vitest'
-import type { ExecSession } from '@moonweaveai/cantilune-remote-helper'
+import type { ExecSession } from '@moonweaveai/orsus-remote-helper'
 import { encodeFrame, FRAME, FrameDecoder } from '../../src/index.ts'
 
 export interface LoggedFrame {

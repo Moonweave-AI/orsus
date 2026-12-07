@@ -1,5 +1,5 @@
 /** Locale-owned messages shared by microphone preview and dictation. */
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { RecordingError } from './audio.ts'
 import type { NS } from './locales.ts'
 

@@ -5,11 +5,11 @@
  */
 
 import { useEffect, useState } from 'react'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconChevronDownOutlineRegular, Menu, RiskConfirmation,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { PermissionSettingsState } from './settings-store.ts'
 import type { PermissionSettingsKey } from './locales.ts'
 import { displayPermissionPreset, FULL_ACCESS_PRESET } from './presentation.ts'
@@ -129,7 +129,7 @@ export function PermissionRow({ load, select, usePermission, t, fullPage }: Perm
   )
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Permission row copy. */
     'settings.permission': PermissionSettingsKey

@@ -8,6 +8,6 @@
  */
 export function profileWorkerBanner(format: 'cjs' | 'esm'): string {
   return format === 'cjs'
-    ? '"use strict";\nrequire("@moonweaveai/cantilune-app-boot/worker/profile-resolution-bootstrap");'
-    : 'import "@moonweaveai/cantilune-app-boot/worker/profile-resolution-bootstrap";'
+    ? '"use strict";\nrequire("@moonweaveai/orsus-app-boot/worker/profile-resolution-bootstrap");'
+    : 'import "@moonweaveai/orsus-app-boot/worker/profile-resolution-bootstrap";'
 }

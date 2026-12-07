@@ -1,9 +1,9 @@
 /** Durable file identities, retained bytes, and source-write reconciliation records.
- * @module @moonweaveai/cantilune-data-files/spec
+ * @module @moonweaveai/orsus-data-files/spec
  */
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
-import { defineDomain } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain } from '@moonweaveai/orsus-storage-domain'
 
 const identity = z.object({
   id: z.string(), scope: z.string(), path: z.string(), kind: z.enum(['container', 'file', 'link']),

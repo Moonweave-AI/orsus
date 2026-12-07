@@ -1,8 +1,8 @@
 /** Registered admission preconditions refuse thread opens and Session use through the real resident service. */
 
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId, SessionUseDenied } from '@moonweaveai/cantilune-session'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId, SessionUseDenied } from '@moonweaveai/orsus-session'
 import { ResidentAdmissionDenied, TopicKey } from '../src/index.ts'
 import type { ResidentId } from '../src/index.ts'
 import { ResidentAdmissionChecks } from '../src/admission.ts'

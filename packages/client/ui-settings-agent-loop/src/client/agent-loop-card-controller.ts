@@ -1,10 +1,10 @@
 /** The agent-loop page's staged form over the `agent-loop` settings namespace. */
 
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   SettingsFormModel, settingsNumberField,
   type SettingsFieldState, type SettingsFormActions, type SettingsFormScope, type SettingsFormShell,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 
 /**
  * Namespace of the agent loop's user-owned settings. Spelled here rather than

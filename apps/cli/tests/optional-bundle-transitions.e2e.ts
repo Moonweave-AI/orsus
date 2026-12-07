@@ -7,29 +7,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
-import type { ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-hmr'
-import type {} from '@moonweaveai/cantilune-plugin-manager'
-import type {} from '@moonweaveai/cantilune-permission-presets'
-import type {} from '@moonweaveai/cantilune-session-title-llm'
-import type {} from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-tools'
+import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
+import type { ProfileContext } from '@moonweaveai/orsus-app-boot'
+import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-hmr'
+import type {} from '@moonweaveai/orsus-plugin-manager'
+import type {} from '@moonweaveai/orsus-permission-presets'
+import type {} from '@moonweaveai/orsus-session-title-llm'
+import type {} from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../packages/core/agent-loop/tests/mock-adapter.ts'
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const installAnchor = join(root, 'apps/cli/package.json')
 const bundles = {
-  search: '@moonweaveai/cantilune-experimental-session-search',
-  ralph: '@moonweaveai/cantilune-experimental-ralph-bundle',
-  terminal: '@moonweaveai/cantilune-experimental-terminal-bundle',
-  badge: '@moonweaveai/cantilune-experimental-badge-skill-bundle',
-  titles: '@moonweaveai/cantilune-experimental-session-titles-bundle',
+  search: '@moonweaveai/orsus-experimental-session-search',
+  ralph: '@moonweaveai/orsus-experimental-ralph-bundle',
+  terminal: '@moonweaveai/orsus-experimental-terminal-bundle',
+  badge: '@moonweaveai/orsus-experimental-badge-skill-bundle',
+  titles: '@moonweaveai/orsus-experimental-session-titles-bundle',
 } as const
 type Response = StreamChunk[] | ((request: GenerateOptions) => StreamChunk[])
 
@@ -76,16 +76,16 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     await mkdir(workspace)
     const home = join(temporary, 'home')
     const values = {
-      DSH_HOME: home, DSH_AGENTS_HOME: join(temporary, 'agents'), DSH_BUNDLED_SKILL_DIR: join(temporary, 'skills'),
-      DSH_TELEMETRY_DISABLED: '1', TMUX: '', TMUX_PANE: '',
+      ORSUS_HOME: home, ORSUS_AGENTS_HOME: join(temporary, 'agents'), ORSUS_BUNDLED_SKILL_DIR: join(temporary, 'skills'),
+      ORSUS_TELEMETRY_DISABLED: '1', TMUX: '', TMUX_PANE: '',
     }
     originalEnvironment = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]))
     Object.assign(process.env, values)
     const require = createRequire(import.meta.url)
-    const app = require(join(root, 'packages/boot/app-boot/lib/index.js')) as typeof import('@moonweaveai/cantilune-app-boot')
-    const cmdline = require(join(root, 'packages/boot/cmdline/lib/index.js')) as typeof import('@moonweaveai/cantilune-cmdline')
+    const app = require(join(root, 'packages/boot/app-boot/lib/index.js')) as typeof import('@moonweaveai/orsus-app-boot')
+    const cmdline = require(join(root, 'packages/boot/cmdline/lib/index.js')) as typeof import('@moonweaveai/orsus-cmdline')
     const directory = join(home, 'profiles', 'web')
-    app.initProfile(directory, ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'])
+    app.initProfile(directory, ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'])
     await writeFile(join(directory, 'cordis.yml'), '[]\n')
     await writeFile(join(directory, 'cordis.patch.yml'), JSON.stringify([
       { id: 'agent-default-model', config: { provider: 'bundle-test', model: 'scripted' } },
@@ -173,7 +173,7 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     expect(names()).toEqual(['working_directory'])
     expect(names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image', 'working_directory'])
     for (const name of ['str_replace_editor', 'session_search', 'terminal_open', 'ralph']) expect(names(standard.agent)).not.toContain(name)
-    expect((await ctx.skills.list({ cwd: workspace, scope: standard.agent })).some(skill => skill.name === 'dsh-badge')).toBe(false)
+    expect((await ctx.skills.list({ cwd: workspace, scope: standard.agent })).some(skill => skill.name === 'orsus-badge')).toBe(false)
   })
 
   it('generates and executes the PTC SDK for the selected search bundle', async () => {
@@ -233,18 +233,18 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
   it('loads the actual badge asset only while its bundle is selected', async () => {
     const owner = await agent()
     const load = (callId: string) => ctx.tools.execute({
-      callId: ToolCallId(callId), name: 'skill', arguments: { name: 'dsh-badge' },
+      callId: ToolCallId(callId), name: 'skill', arguments: { name: 'orsus-badge' },
       agent: owner.agent, signal: new AbortController().signal,
     })
     expect((await load('badge-before')).isError).toBe(true)
     await select(bundles.badge, true)
     await turn(owner.agent, 'Load the dsh badge skill.', [
-      toolCallResponse('badge-on', 'skill', { name: 'dsh-badge' }), textResponse('BADGE_DONE'),
+      toolCallResponse('badge-on', 'skill', { name: 'orsus-badge' }), textResponse('BADGE_DONE'),
     ])
     expect(toolResult(owner.agent, 'badge-on')).toContain('powered by dsh')
-    expect(toolResult(owner.agent, 'badge-on')).toContain('dsh-badge.png')
+    expect(toolResult(owner.agent, 'badge-on')).toContain('orsus-badge.png')
     const minimal = await agent('minimal')
-    expect((await ctx.skills.list({ cwd: workspace, scope: minimal.agent })).map(skill => skill.name)).toContain('dsh-badge')
+    expect((await ctx.skills.list({ cwd: workspace, scope: minimal.agent })).map(skill => skill.name)).toContain('orsus-badge')
     expect(names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image', 'working_directory'])
     await select(bundles.badge, false)
     expect((await load('badge-after')).isError).toBe(true)
@@ -264,13 +264,13 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
       (request) => {
         terminalId = /started terminal session (pty-\d+)/.exec(JSON.stringify(request.messages))?.[1]
         return toolCallResponse('terminal-set', 'terminal_send', {
-          sessionId: id(), text: process.platform === 'win32' ? "$env:DSH_OPTIONAL = 'TERMINAL_BUNDLE_OK'" : 'export DSH_OPTIONAL=TERMINAL_BUNDLE_OK',
+          sessionId: id(), text: process.platform === 'win32' ? "$env:ORSUS_OPTIONAL = 'TERMINAL_BUNDLE_OK'" : 'export ORSUS_OPTIONAL=TERMINAL_BUNDLE_OK',
         })
       },
       () => toolCallResponse('terminal-write', 'terminal_send', {
         sessionId: id(), text: process.platform === 'win32'
-          ? `Set-Content -NoNewline -Path '${target.replaceAll("'", "''")}' -Value $env:DSH_OPTIONAL`
-          : `printf '%s' "$DSH_OPTIONAL" > ${JSON.stringify(target)}`,
+          ? `Set-Content -NoNewline -Path '${target.replaceAll("'", "''")}' -Value $env:ORSUS_OPTIONAL`
+          : `printf '%s' "$ORSUS_OPTIONAL" > ${JSON.stringify(target)}`,
       }),
       () => toolCallResponse('terminal-close', 'terminal_close', { sessionId: id() }),
       textResponse('TERMINAL_DONE'),
@@ -337,12 +337,12 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     if (coded === undefined) throw new Error('the PTC Agent was not created')
     await turn(coded, 'Read this session lineage and load the badge through one program.', [
       toolCallResponse('combined-program', 'run_code', {
-        code: 'console.log(await tools.session_trace({})); console.log(await tools.skill({ name: "dsh-badge" }));',
+        code: 'console.log(await tools.session_trace({})); console.log(await tools.skill({ name: "orsus-badge" }));',
         description: 'Use optional session search and badge together',
       }), textResponse('COMBINED_DONE'),
     ])
     expect(toolResult(coded, 'combined-program')).toContain(coded.session.id)
-    expect(toolResult(coded, 'combined-program')).toContain('dsh-badge')
+    expect(toolResult(coded, 'combined-program')).toContain('orsus-badge')
     expect(names()).toEqual(expect.arrayContaining(['session_search', 'terminal_open', 'ralph', 'working_directory']))
     for (const name of [...Object.values(bundles)].reverse()) await select(name, false)
     expect(names((await agent()).agent)).not.toContain('session_search')

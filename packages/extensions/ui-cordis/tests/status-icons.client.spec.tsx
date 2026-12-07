@@ -2,9 +2,9 @@
 
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, SessionId } from '@moonweaveai/cantilune-api-remotes/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, SessionId } from '@moonweaveai/orsus-api-remotes/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { CordisActionRow } from '../src/client/CordisActionRow.tsx'
 import { CordisDefineRow } from '../src/client/CordisDefineRow.tsx'
 import { CordisRunRow } from '../src/client/CordisRunRow.tsx'

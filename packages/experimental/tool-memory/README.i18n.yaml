@@ -5,72 +5,72 @@
 /:
   en: bfa7f5ee58b1afa8
   zh: bc3ae0bf8236cbf1
-/moonweaveai-cantilune-experimental-tool-memory:
-  en: 4b4d8f69bb6e42fe
-  zh: 30a78574dba19a65
-/moonweaveai-cantilune-experimental-tool-memory/summary:
+/moonweaveai-orsus-experimental-tool-memory:
+  en: 5c2de9ce75f7a22d
+  zh: 682a79e41d1af881
+/moonweaveai-orsus-experimental-tool-memory/summary:
   en: 16070317cfc24038
   zh: a534ecbc35984ec3
-/moonweaveai-cantilune-experimental-tool-memory/table-of-contents:
+/moonweaveai-orsus-experimental-tool-memory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
-/moonweaveai-cantilune-experimental-tool-memory/use-this-package:
-  en: a149dcf560cf70e1
-  zh: 2f5ec461a3b2d1b4
-/moonweaveai-cantilune-experimental-tool-memory/use-this-package/what-the-tools-do:
+/moonweaveai-orsus-experimental-tool-memory/use-this-package:
+  en: a8b0b2217fbc6a8f
+  zh: 4cf83e3faf8a30b8
+/moonweaveai-orsus-experimental-tool-memory/use-this-package/what-the-tools-do:
   en: d54745539bf98f13
   zh: d5e8a5a1b46fe982
-/moonweaveai-cantilune-experimental-tool-memory/use-this-package/forget-request-validation:
+/moonweaveai-orsus-experimental-tool-memory/use-this-package/forget-request-validation:
   en: 80068186bd1ebd66
   zh: 038f52b63bbcba59
-/moonweaveai-cantilune-experimental-tool-memory/understand-the-implementation:
+/moonweaveai-orsus-experimental-tool-memory/understand-the-implementation:
   en: 965057416905eaa9
   zh: d12bc2ac7761374b
-/moonweaveai-cantilune-experimental-tool-memory/further-exploration:
+/moonweaveai-orsus-experimental-tool-memory/further-exploration:
   en: 9b991a300dc380ce
   zh: cbf4d58abd03fba8
-/moonweaveai-cantilune-experimental-tool-memory/model-experience:
+/moonweaveai-orsus-experimental-tool-memory/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/recall-tool:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool:
   en: 5664bfcded4dc891
   zh: 4fcf0d44b6edaba2
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/recall-tool/what-the-model-sees:
-  en: b3193552fdfaab1c
-  zh: 92fa383cfd3d2463
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/recall-tool/token-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool/what-the-model-sees:
+  en: 0f52452e83d14525
+  zh: 8b8bc548b8add9b8
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool/token-effect:
   en: 64951a1c008ea858
   zh: fba1512473b9be56
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/recall-tool/kv-cache-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool/kv-cache-effect:
   en: 3bdffbf4854f2185
   zh: 8f197fed0f4310c6
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/remember-tool:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool:
   en: 083d93daed2a07a8
   zh: 3f68b53add2e54f6
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/remember-tool/what-the-model-sees:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool/what-the-model-sees:
   en: e0ed391e1b369a16
   zh: 79b83e1c8ff3b7a7
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/remember-tool/token-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool/token-effect:
   en: e84b0588761c622a
   zh: 7636b70b016f803c
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/remember-tool/kv-cache-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool/kv-cache-effect:
   en: 3bdffbf4854f2185
   zh: 8f197fed0f4310c6
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/request-forget-tool:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool:
   en: f7ac67e8a58cd034
   zh: 3dbe3be1992fe0b5
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/request-forget-tool/what-the-model-sees:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/what-the-model-sees:
   en: 592f842131cb9493
   zh: 82367c943ac2e2c1
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/request-forget-tool/token-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/token-effect:
   en: db733a3199657613
   zh: e05c2234eb4a4e2e
-/moonweaveai-cantilune-experimental-tool-memory/model-experience/request-forget-tool/kv-cache-effect:
+/moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/kv-cache-effect:
   en: 3bdffbf4854f2185
   zh: 8f197fed0f4310c6
-/moonweaveai-cantilune-experimental-tool-memory/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work:
   en: 4c0d5a6580d710ee
   zh: 2e9a18c3df2f2cf1
-/moonweaveai-cantilune-experimental-tool-memory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

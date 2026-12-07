@@ -1,9 +1,9 @@
 /** JSON-safe records and events of the plugin market Remote namespace. */
-import type { MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketVersion } from '@moonweaveai/cantilune-plugin-market-index'
-import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
-import type {} from '@moonweaveai/cantilune-typert-protocol'
+import type { MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketVersion } from '@moonweaveai/orsus-plugin-market-index'
+import type { LocalizedText } from '@moonweaveai/orsus-package-manifest'
+import type {} from '@moonweaveai/orsus-typert-protocol'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** An index URL is not http(s), or carries credentials or a fragment. */
     'plugin-market/invalid-index-url': { readonly url: string; readonly reason: string }

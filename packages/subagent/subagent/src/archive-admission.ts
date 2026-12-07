@@ -3,14 +3,14 @@
  * subagent descendants of a Session are still inside a turn, and how they
  * stop when the Session is archived with its work.
  *
- * @module @moonweaveai/cantilune-subagent
+ * @module @moonweaveai/orsus-subagent
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-query'
-import type { SessionActivity, SessionActivityItem } from '@moonweaveai/cantilune-workspace'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-query'
+import type { SessionActivity, SessionActivityItem } from '@moonweaveai/orsus-workspace'
 import { foldSubagentDescriptor } from './descriptor.ts'
 
 /**

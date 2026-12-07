@@ -7,7 +7,7 @@
 
 import type { Transport } from '@modelcontextprotocol/client'
 import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/client'
-import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 
 /** Inputs of one {@link SubprocessTransport}. */
 export interface SubprocessTransportOptions {

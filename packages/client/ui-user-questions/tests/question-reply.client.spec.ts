@@ -1,8 +1,8 @@
 /** Late-reply conversation node: source matching and payload projection. */
 import { describe, expect, it } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { ConversationViewNode } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { ConversationViewNode } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { messageDefinition } from '../../ui-chat/src/client/conversation-nodes/message.ts'
 import { ConversationNodeAssembler } from '../../ui-conversation/src/client/conversation/assembler.ts'
 import { en } from '../src/client/locales.ts'

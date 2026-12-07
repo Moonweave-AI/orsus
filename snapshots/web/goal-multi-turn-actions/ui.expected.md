@@ -98,7 +98,7 @@
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
+- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 - button "Send message" [disabled]
 - button "2 turns 12 steps · {{throughput}} tok/s": 2 turns 12 steps{{throughput}} tok/s
 - button "115K tok · Cache hit 91%": 115K tokCache hit 91%

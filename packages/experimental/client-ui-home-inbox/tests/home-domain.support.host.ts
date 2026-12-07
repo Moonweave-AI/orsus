@@ -1,12 +1,12 @@
 /** In-memory Host for the Home kind: real Space registry, workspace domain, member preferences, and block storage with a fake inbox. */
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { isInboxDeferred, inboxSnoozedUntil, type HumanInboxItem, type InboxPage, type InboxPageResult } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { apply as mountPreferences } from '@moonweaveai/cantilune-member-preferences'
-import SpaceRegistry, { type SpaceSnapshot } from '@moonweaveai/cantilune-space'
-import * as workspace from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { ActResult, WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { isInboxDeferred, inboxSnoozedUntil, type HumanInboxItem, type InboxPage, type InboxPageResult } from '@moonweaveai/orsus-experimental-human-inbox'
+import { apply as mountPreferences } from '@moonweaveai/orsus-member-preferences'
+import SpaceRegistry, { type SpaceSnapshot } from '@moonweaveai/orsus-space'
+import * as workspace from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { ActResult, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { HomeDomain, type HomeDomainConfig } from '../src/home/domain.ts'
 import type { HomeFields } from '../src/home/entity.ts'
 import { homeChecklistDomain } from '../src/home/storage.ts'
@@ -65,7 +65,7 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
   const member = (await registry.inviteMember(space.id, owner, 'Bo', 'member', 'password-bo')).principalId
   const project = (await registry.applyProject({ spaceId: space.id, actorId: owner, action: 'create', requestId: 'atlas', project: { title: 'Atlas' } })).projectId
   const agentId = (await registry.upsertAgent({
-    spaceId: space.id, name: 'Scout', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
+    spaceId: space.id, name: 'Scout', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read', mayOwnTasks: true,
     avatar: { kind: 'monogram' }, shareLevel: 'interact',
   })).id
   const inbox = new FakeInbox()

@@ -1,10 +1,10 @@
 /**
  * Public types of the benchmark runner: suites, the task runner and exec ports, stored records, the regression
  * gate, the JSON export, and the `ctx.bench` service.
- * @module @moonweaveai/cantilune-experimental-bench/types
+ * @module @moonweaveai/orsus-experimental-bench/types
  */
 
-import type { EnvironmentLease, EnvironmentRecord } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentLease, EnvironmentRecord } from '@moonweaveai/orsus-experimental-environment'
 import type { BenchRunId } from './ids.ts'
 import type { BenchTraceReport } from './traces/report.ts'
 

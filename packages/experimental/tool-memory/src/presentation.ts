@@ -3,8 +3,8 @@
  * arguments and the persisted result metadata.
  */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
 
 const TITLE_CHARS = 60
 

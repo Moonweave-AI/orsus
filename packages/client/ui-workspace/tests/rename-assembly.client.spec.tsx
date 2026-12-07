@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 /**
  * The session-rename assembly chain on SlotTestRuntime (real apply, real
  * WorkspaceBrowser occupying the sidebar hole, the shipped row actions and
@@ -16,14 +16,14 @@ import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import type { ISession } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
-import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { RemoteError, SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { MenuItemButton } from '@moonweaveai/cantilune-client-ui-primitives'
-import { apply, inject } from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { ISession } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
+import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { RemoteError, SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { MenuItemButton } from '@moonweaveai/orsus-client-ui-primitives'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-workspace/client'
 
 // The service reads its initial locale from the browser; these specs assert
 // the shipped Chinese copy, so they state the browser they assume.

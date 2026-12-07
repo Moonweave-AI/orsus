@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.harnessLearning`.
- * @module @moonweaveai/cantilune-experimental-harness-learning/errors
+ * @module @moonweaveai/orsus-experimental-harness-learning/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable machine-routable failure codes of the harness-learning subsystem.

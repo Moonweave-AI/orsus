@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { AgentHandle } from '@moonweaveai/cantilune-agent'
-import { ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-system-prompt'
+import type { AgentHandle } from '@moonweaveai/orsus-agent'
+import { ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-system-prompt'
 import {
   assertFixtureInventory,
   captureStableAria,
@@ -53,7 +53,7 @@ describe('minimal agent preset', () => {
     agentHandle = await scaffold.ctx.agents.create({
       sessionId: SessionId('minimal-preset-smoke'),
       meta: { cwd: scaffold.workspaceCwd, agentPreset: 'minimal' },
-      agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
     })
     agentHandle.agent.followup(createUserMessage({
@@ -101,14 +101,14 @@ describe('minimal agent preset', () => {
       signal,
       callId: ToolCallId('minimal-bash-state-setup'),
       name: 'bash',
-      arguments: { command: `cd ${JSON.stringify(stateDir)} && export DSH_MINIMAL_STATE=PERSISTED` },
+      arguments: { command: `cd ${JSON.stringify(stateDir)} && export ORSUS_MINIMAL_STATE=PERSISTED` },
       agent: agentHandle.agent,
     })
     const bash = await scaffold.ctx.tools.execute({
       signal,
       callId: ToolCallId('minimal-bash-state-read'),
       name: 'bash',
-      arguments: { command: 'printf \'%s:%s\n\' "$DSH_MINIMAL_STATE" "$PWD"' },
+      arguments: { command: 'printf \'%s:%s\n\' "$ORSUS_MINIMAL_STATE" "$PWD"' },
       agent: agentHandle.agent,
     })
     const text = (result: typeof bash): string => result.content
@@ -219,7 +219,7 @@ describe('minimal manual compaction', () => {
     handle = await scaffold.ctx.agents.create({
       sessionId: SessionId('minimal-compact-smoke'),
       meta: { cwd: scaffold.workspaceCwd, agentPreset: 'minimal' },
-      agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
     })
     handle.agent.followup(createUserMessage({
@@ -331,7 +331,7 @@ describe('minimal image reading', () => {
     handle = await scaffold.ctx.agents.create({
       sessionId: SessionId('minimal-image-smoke'),
       meta: { cwd: scaffold.workspaceCwd, agentPreset: 'minimal' },
-      agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash-vision-exp' },
+      agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash-vision-exp' },
       setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
     })
     handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: 'user' } }))

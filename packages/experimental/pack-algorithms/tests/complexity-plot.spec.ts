@@ -1,4 +1,4 @@
-import { sanitizeSvg } from '@moonweaveai/cantilune-experimental-render'
+import { sanitizeSvg } from '@moonweaveai/orsus-experimental-render'
 import { describe, expect, it } from 'vitest'
 import { AlgorithmsPackError, buildComplexityPlotSpec } from '../src/index.ts'
 

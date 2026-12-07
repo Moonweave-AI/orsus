@@ -2,13 +2,13 @@
  * The `credential` kind: the inventory of stored secrets, with the lab's credential actions. A row names a secret, its
  * provider, and the plugins that rely on it; it never exposes raw secret values. When `ctx.credentials` is mounted,
  * optional `secret` values are written, rotated, and unset through it without persisting secrets in workspace storage.
- * @module @moonweaveai/cantilune-experimental-workspace-people/credentials
+ * @module @moonweaveai/orsus-experimental-workspace-people/credentials
  */
 
 import {
   EntityId, type Binding, type EntityPatch, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import type { CredentialRecord } from './schema.ts'
 import { disableBundle, type Catalog } from './plugins.ts'
 import { slug } from './skills.ts'
@@ -31,7 +31,7 @@ function credentialsOf(ctx: PeopleContext): CredentialsPort | undefined {
   return service as CredentialsPort
 }
 
-const secretRef = (id: string): string => `DSH_CRED_${id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`
+const secretRef = (id: string): string => `ORSUS_CRED_${id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`
 
 function entityOf(domain: PeopleDomain, spaceId: string, id: string, row: CredentialRecord): WorkspaceEntity {
   return {

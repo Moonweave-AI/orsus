@@ -1,6 +1,6 @@
 /**
  * Failures of the systems pack, each carrying a stable machine-readable code.
- * @module @moonweaveai/cantilune-experimental-pack-systems/errors
+ * @module @moonweaveai/orsus-experimental-pack-systems/errors
  */
 
 /** Stable machine-readable codes of {@link PackSystemsError}. */

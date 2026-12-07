@@ -18,13 +18,13 @@ import {
   type SessionNotification,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import AttachmentStore, { AttachmentError, AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/cantilune-attachment'
-import { type GenerateOptions, LlmAdapter, ReasoningEffortId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import AttachmentStore, { AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/orsus-attachment'
+import { type GenerateOptions, LlmAdapter, ReasoningEffortId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
 import * as AcpPlugin from '../src/index.ts'
 import type { AcpConfig } from '../src/index.ts'
 

@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { SSH_PROTOCOL_VERSION, SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 
 interface Config { executable: string; helperHash: string; workspace: string; home: string; path: string }
 
@@ -24,7 +24,7 @@ export default class DirectHelper extends Service {
     super(ctx, 'ssh')
     const child = spawn(config.executable, [], {
       cwd: config.workspace, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { HOME: config.home, PATH: config.path, TMPDIR: config.home, NODE_OPTIONS: '--disable-sigusr1', DSH_ARTIFACT_SECRET: 'must-not-reach-program' },
+      env: { HOME: config.home, PATH: config.path, TMPDIR: config.home, NODE_OPTIONS: '--disable-sigusr1', ORSUS_ARTIFACT_SECRET: 'must-not-reach-program' },
     })
     this.child = child
     this.exited = new Promise<void>((resolve, reject) => {

@@ -11,10 +11,10 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
   CredentialInfo, LlmConfigurableProvider, LlmNativeAuth, LlmProviderInfo, ModelProviderGroup,
   ModelSelection, SettingsNamespaceView,
-} from '@moonweaveai/cantilune-api-remotes/client'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SettingsDescribeFace } from '@moonweaveai/cantilune-client-ui-settings/client'
+} from '@moonweaveai/orsus-api-remotes/client'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SettingsDescribeFace } from '@moonweaveai/orsus-client-ui-settings/client'
 import { readModelCatalog } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 
@@ -73,7 +73,7 @@ export function joinProviderDirectory(
     })
   }
   return rows.toSorted((left, right) =>
-    (left.provider === 'cantilune-account' ? 0 : 1) - (right.provider === 'cantilune-account' ? 0 : 1))
+    (left.provider === 'orsus-account' ? 0 : 1) - (right.provider === 'orsus-account' ? 0 : 1))
 }
 
 /** One provider row the page renders. */
@@ -265,7 +265,7 @@ export class ModelsSettingsStore {
         entry,
         configured,
         removable,
-        apiKeyEnv: entry.provider === 'cantilune-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
+        apiKeyEnv: entry.provider === 'orsus-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
       }
     })
@@ -274,10 +274,10 @@ export class ModelsSettingsStore {
     const modelGroups = catalog?.ok ? catalog.value.groups : []
     const defaultModel = catalog?.ok ? catalog.value.default : undefined
     for (const row of rows) {
-      if (row.entry.provider === 'cantilune-account') row.accountAvailable = catalog?.ok === true
-        && modelGroups.some(group => group.id === 'cantilune-account' && group.models.length > 0)
+      if (row.entry.provider === 'orsus-account') row.accountAvailable = catalog?.ok === true
+        && modelGroups.some(group => group.id === 'orsus-account' && group.models.length > 0)
     }
-    const refs = [...new Set(rows.filter(row => row.entry.provider !== 'cantilune-account').flatMap(row =>
+    const refs = [...new Set(rows.filter(row => row.entry.provider !== 'orsus-account').flatMap(row =>
       row.apiKeyEnv === undefined ? [deriveKeyRef(row.entry.provider), ...row.entry.nativeAuth?.env ?? []] : [row.apiKeyEnv]))]
     const credentials: Record<string, CredentialInfo> = {}
     let credentialError: string | null = null
@@ -296,8 +296,8 @@ export class ModelsSettingsStore {
       s.error = null
       s.credentialError = credentialError
       s.writable = writable
-      s.rows = rows.filter(row => row.entry.provider !== 'cantilune-account' || row.accountAvailable === true).map((row) => {
-        if (row.entry.provider === 'cantilune-account') return row
+      s.rows = rows.filter(row => row.entry.provider !== 'orsus-account' || row.accountAvailable === true).map((row) => {
+        if (row.entry.provider === 'orsus-account') return row
         const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]
         const derived = row.apiKeyEnv !== undefined ? undefined : credentials[deriveKeyRef(row.entry.provider)]
         return {
@@ -349,7 +349,7 @@ export class ModelsSettingsStore {
  */
 export function providerUsable(row: ProviderRow): boolean {
   if (!row.entry.active) return false
-  if (row.entry.provider === 'cantilune-account') return row.accountAvailable === true
+  if (row.entry.provider === 'orsus-account') return row.accountAvailable === true
   if (row.apiKeyEnv === undefined) return true
   return row.credential?.configured === true
 }
@@ -374,7 +374,7 @@ export type OnboardingReadiness =
  * Project first-run readiness from the provider/settings/credential join used
  * by the Models page. The step exists to leave the user with a model to talk
  * to, so ANY usable provider ends it; only when none exists does the official
- * Cantilune route — the one route the prompt can offer a key field for — decide
+ * Orsus route — the one route the prompt can offer a key field for — decide
  * whether prompting can help. A missing official configurable-provider
  * declaration means the adapter is not repairable by navigating to Models.
  * @param state - current shared Models join snapshot.
@@ -392,8 +392,8 @@ export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadi
   }
   if (state.rows.some(providerUsable)) return { kind: 'provider-ready' }
   const row = state.rows.find(candidate =>
-    candidate.entry.provider === 'cantilune-official'
-    && candidate.entry.settingsNs === 'llm-cantilune'
+    candidate.entry.provider === 'orsus-official'
+    && candidate.entry.settingsNs === 'llm-orsus'
     && candidate.entry.settingsPath.length === 0)
   if (row === undefined) return { kind: 'adapter-absent' }
   if (!row.entry.active) {

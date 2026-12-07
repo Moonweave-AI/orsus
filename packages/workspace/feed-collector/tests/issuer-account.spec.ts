@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IssuerAccounts } from '../src/issuer-account.ts'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 
 function requestUrl(input: Parameters<typeof fetch>[0] | undefined): string {
   if (input === undefined) throw new Error('Missing fetch request')

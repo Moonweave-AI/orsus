@@ -11,11 +11,44 @@ $library = Join-Path $output 'window-frame.dll'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Windows installer preparation requires Visual Studio C++ Build Tools and a Windows SDK.' }
 $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $visualStudio) {
+    $visualStudio = & $vswhere -latest -products '*' -property installationPath
+}
 if (-not $visualStudio) { throw 'Visual Studio C++ Build Tools are missing.' }
 $vcvarsArm64X86 = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvarsarm64_x86.bat'
-$vcvars = if (($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') -and (Test-Path -LiteralPath $vcvarsArm64X86)) { $vcvarsArm64X86 } else { Join-Path $visualStudio 'VC/Auxiliary/Build/vcvars32.bat' }
+$vcvars32 = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvars32.bat'
+$vcvarsArm64 = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvarsall.bat'
+$isArm64 = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64')
+$vcvars = $null
+$vcvarsArgs = ''
+$compiler = 'cl'
+$clangTargetArgs = ''
+if ($isArm64 -and (Test-Path -LiteralPath $vcvarsArm64X86)) {
+    $vcvars = $vcvarsArm64X86
+} elseif (Test-Path -LiteralPath $vcvars32) {
+    $vcvars = $vcvars32
+} else {
+    $clangCandidates = @(
+        (Join-Path $visualStudio 'VC/Tools/Llvm/ARM64/bin/clang-cl.exe'),
+        (Join-Path $visualStudio 'VC/Tools/Llvm/x64/bin/clang-cl.exe'),
+        (Join-Path $visualStudio 'VC/Tools/Llvm/bin/clang-cl.exe')
+    )
+    $clangPath = $clangCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $clangPath) {
+        $clangCmd = Get-Command clang-cl.exe -ErrorAction SilentlyContinue
+        if ($clangCmd) { $clangPath = $clangCmd.Source }
+    }
+    if (-not $clangPath -or -not (Test-Path -LiteralPath $vcvarsArm64)) {
+        throw 'Visual Studio x86 C++ Build Tools (vcvarsarm64_x86, vcvars32, or clang-cl) are missing.'
+    }
+    $vcvars = $vcvarsArm64
+    $vcvarsArgs = 'arm64'
+    $compiler = ('"{0}"' -f $clangPath)
+    $clangTargetArgs = '-m32'
+}
 $compileScript = Join-Path $output 'compile-frame.cmd'
-$compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
+$vcvarsCall = if ($vcvarsArgs) { ('call "{0}" {1} >nul' -f $vcvars, $vcvarsArgs) } else { ('call "{0}" >nul' -f $vcvars) }
+$compileLines = @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('{0} {1} /nologo /LD /MT /O1 /W4 /WX /EHsc "{2}" /Fo"{3}" /link /OUT:"{4}" /IMPLIB:"{5}" user32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $compiler, $clangTargetArgs, $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
 [IO.File]::WriteAllLines($compileScript, $compileLines, [Text.Encoding]::Default)
 & $env:ComSpec /d /c $compileScript
 if ($LASTEXITCODE -ne 0) { throw 'Native installer helper compilation failed.' }

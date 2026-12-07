@@ -5,12 +5,12 @@
  * `updatedAt` stamping and invalid-account pruning happen exactly once.
  * Not re-exported from the package entrypoint — consumers see only the
  * `Workspace` interface.
- * @module @moonweaveai/cantilune-workspace/src/entity
+ * @module @moonweaveai/orsus-workspace/src/entity
  */
 
 import { stat } from 'node:fs/promises'
-import type { SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import type { SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
 import type { WorkspaceRecord } from './spec.ts'
 import type { Workspace, WorkspaceId } from './types.ts'
 import { realpathNormalize } from './paths.ts'

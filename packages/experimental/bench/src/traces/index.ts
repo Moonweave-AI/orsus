@@ -1,7 +1,7 @@
 /**
  * Trace graders: deterministic graders over Session logs, rubric graders for answers without a golden answer, and
  * the negative-trace export.
- * @module @moonweaveai/cantilune-experimental-bench/traces
+ * @module @moonweaveai/orsus-experimental-bench/traces
  */
 
 export * from './calls.ts'

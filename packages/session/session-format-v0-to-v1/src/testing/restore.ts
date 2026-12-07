@@ -1,9 +1,9 @@
-import { createSessionFormatCatalog } from '@moonweaveai/cantilune-session-format'
+import { createSessionFormatCatalog } from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatArtifact,
   SessionFormatCurrentEncoder,
   SessionFormatRecovery,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '../codec.ts'
 import { sessionFormatV0ToV1 } from '../migration.ts'
 import { assertReleasedV1Header } from '../validation.ts'

@@ -3,16 +3,16 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
-import { installConnection, type ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import type { RemoteResult, RemoteStreamHandle, TypertRemoteNamespace } from '@moonweaveai/cantilune-typert-protocol'
+import { installConnection, type ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import type { RemoteResult, RemoteStreamHandle, TypertRemoteNamespace } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { z } from 'zod'
 import { apply, inject } from '../src/client/index.ts'
 import { parseRemoteStreamClientMessage } from '../src/stream-protocol.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertRemoteMap {
     'nodeProbe/read': () => Promise<RemoteResult<string>>
     'nodeProbe/watch': () => RemoteStreamHandle<string, never>

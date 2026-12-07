@@ -1,10 +1,10 @@
 /**
  * Entity and port vocabulary of the Docs page: the `doc` and `comment` kinds as the Host serves them, the people the
  * page names, and the actions its container provides to the components.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/client
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/client
  */
 
-import type { EntityBase, KindView, StoreResult } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { EntityBase, KindView, StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
 /** Supported database view layouts. */
 export type DbViewKind =
@@ -128,7 +128,7 @@ export interface CommentEntity extends EntityBase {
   readonly parent?: string
 }
 
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Pages, databases, and folders. */
     doc: DocEntity

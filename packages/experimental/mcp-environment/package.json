@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-mcp-environment",
+  "name": "@moonweaveai/orsus-experimental-mcp-environment",
   "description": "Placement provider that starts MCP servers inside the environment bound to an Agent",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/mcp-environment"
   },
   "type": "module",
@@ -27,34 +27,34 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*"
+    "@moonweaveai/orsus-brand": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-mcp-resources": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-mcp-resources": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

@@ -1,10 +1,10 @@
 /**
  * `ctx.verifiers`: the verifier registry. Every verification runs one registered verifier and records its verdict
  * as an evidence claim with `verifier` set to the kind.
- * @module @moonweaveai/cantilune-experimental-verify/service
+ * @module @moonweaveai/orsus-experimental-verify/service
  */
 
-import { claimIdOf, hashContent, type ClaimId, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import { claimIdOf, hashContent, type ClaimId, type EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
 import { VerifyError } from './errors.ts'
 import type { FilePort, JudgePort, ProcessPort } from './ports.ts'
 import type { VerifierSettings } from './settings.ts'

@@ -5,60 +5,60 @@
 /:
   en: 322dcc67eb62e0eb
   zh: 456d6b3d2514c508
-/moonweaveai-cantilune-storage-json:
-  en: 056ea177e169ee4c
-  zh: 7236d3d67f970958
-/moonweaveai-cantilune-storage-json/summary:
+/moonweaveai-orsus-storage-json:
+  en: c231e65568d598d8
+  zh: a0eb7465a96f61ba
+/moonweaveai-orsus-storage-json/summary:
   en: 9eb9c035b03acd09
   zh: 2adec96e42a054e1
-/moonweaveai-cantilune-storage-json/table-of-contents:
+/moonweaveai-orsus-storage-json/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-storage-json/use-this-package:
+/moonweaveai-orsus-storage-json/use-this-package:
   en: 87ddc847b7024cac
   zh: 6e97d0f216587d5b
-/moonweaveai-cantilune-storage-json/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-storage-json/use-this-package/when-to-choose-it:
   en: 245e9a423ffea790
   zh: 72a92d2a3ba444cf
-/moonweaveai-cantilune-storage-json/use-this-package/configuration:
-  en: efc9bd7ed1f13cca
-  zh: 3bac72af4d41ba1e
-/moonweaveai-cantilune-storage-json/use-this-package/observable-behavior:
+/moonweaveai-orsus-storage-json/use-this-package/configuration:
+  en: 4d5f3b94c7f6fd8d
+  zh: fbbf7db3194f2785
+/moonweaveai-orsus-storage-json/use-this-package/observable-behavior:
   en: bc87571c4d99951e
   zh: 9a9afa2f1ca83b47
-/moonweaveai-cantilune-storage-json/understand-the-implementation:
+/moonweaveai-orsus-storage-json/understand-the-implementation:
   en: b7d222309b3e5438
   zh: 807c7314ee341d94
-/moonweaveai-cantilune-storage-json/understand-the-implementation/design-concept:
+/moonweaveai-orsus-storage-json/understand-the-implementation/design-concept:
   en: d12e7ee89baaa1a3
   zh: 8993aa76b0a1ae79
-/moonweaveai-cantilune-storage-json/understand-the-implementation/file-formats:
+/moonweaveai-orsus-storage-json/understand-the-implementation/file-formats:
   en: b3de0a697db4f916
   zh: 56b26f7823392bd5
-/moonweaveai-cantilune-storage-json/understand-the-implementation/source-map:
+/moonweaveai-orsus-storage-json/understand-the-implementation/source-map:
   en: d4cc529fde2d08f6
   zh: 0e3b16511710c146
-/moonweaveai-cantilune-storage-json/further-exploration:
+/moonweaveai-orsus-storage-json/further-exploration:
   en: fa243a6d5778a3b4
   zh: 64189101520d677c
-/moonweaveai-cantilune-storage-json/model-experience:
+/moonweaveai-orsus-storage-json/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-storage-json/model-experience/stored-domain-records:
+/moonweaveai-orsus-storage-json/model-experience/stored-domain-records:
   en: c5d5ffaf6b114f3e
   zh: 97db23b0b14ff1c0
-/moonweaveai-cantilune-storage-json/model-experience/stored-domain-records/what-the-model-sees:
+/moonweaveai-orsus-storage-json/model-experience/stored-domain-records/what-the-model-sees:
   en: d0798e9e30583b55
   zh: 968f7f595b4bf1ff
-/moonweaveai-cantilune-storage-json/model-experience/stored-domain-records/token-effect:
+/moonweaveai-orsus-storage-json/model-experience/stored-domain-records/token-effect:
   en: 592ed887c69e5c46
   zh: cb9be9de6e38db55
-/moonweaveai-cantilune-storage-json/model-experience/stored-domain-records/kv-cache-effect:
+/moonweaveai-orsus-storage-json/model-experience/stored-domain-records/kv-cache-effect:
   en: c13c59d13a5f1651
   zh: 5aab838ae3ff5324
-/moonweaveai-cantilune-storage-json/known-limitations-and-deferred-work:
+/moonweaveai-orsus-storage-json/known-limitations-and-deferred-work:
   en: 76b327dc0d93f6ac
   zh: f40530debdcd1fb7
-/moonweaveai-cantilune-storage-json/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-storage-json/known-limitations-and-deferred-work/dev-note:
   en: dd40dd4cb9109aea
   zh: 3fd79d2242eccadb

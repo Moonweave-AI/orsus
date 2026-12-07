@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import { SandboxProvider } from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import { SandboxProvider } from '@moonweaveai/orsus-sandbox'
 
 const NOTICE = 'landlock-run: partial enforcement (older Landlock ABI)'
-const MISSING_RUNNER_ENV = 'DSH_SNAPSHOT_MISSING_SANDBOX_RUNNER'
+const MISSING_RUNNER_ENV = 'ORSUS_SNAPSHOT_MISSING_SANDBOX_RUNNER'
 
 /**
  * Snapshot-only provider for deterministic runner classification. Its default

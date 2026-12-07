@@ -8,7 +8,7 @@ use std::{io::Read, path::PathBuf};
 use zeroize::Zeroizing;
 
 pub(crate) const MAX_INLINE_VOICE_BYTES: usize = 524_288;
-pub(crate) const ARTICLE_STREAM_PROTOCOL: &str = "CANTILUNE_WECHAT_ARTICLE_STREAM";
+pub(crate) const ARTICLE_STREAM_PROTOCOL: &str = "ORSUS_WECHAT_ARTICLE_STREAM";
 pub(crate) const MAX_ARTICLE_RESUME_BYTES: usize = 1_048_576;
 
 #[derive(Deserialize, Serialize)]
@@ -422,7 +422,7 @@ fn open_source_database(
 
 fn source_key(identity: &str, salt_hex: &str) -> Result<Zeroizing<Vec<u8>>, String> {
     credentials::named_entry(
-        "Cantilune.Messages.WeChat",
+        "Orsus.Messages.WeChat",
         &format!("{identity}:{salt_hex}"),
     )
     .and_then(|entry| entry.get_secret().map_err(|_| crate::Error::Credential))

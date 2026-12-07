@@ -1,6 +1,6 @@
 /** Updates from authors and selected groups the connected Aliyun developer account follows. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, FeedUnavailableError, type FeedCommand } from '../../feed-descriptor.ts'
 import { followedArticles } from './d04-followed-articles.ts'
 

@@ -3,13 +3,13 @@
  * with zero module-scope `await`. Covers the internal filing QA set, backtest validity checklist
  * (lookahead, survivorship, transaction/slippage/borrow costs), PortBench-style pipeline tasks,
  * and point-in-time cutoff leakage probes.
- * @module @moonweaveai/cantilune-experimental-pack-finance/suite
+ * @module @moonweaveai/orsus-experimental-pack-finance/suite
  */
 
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/cantilune-experimental-bench'
+import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
 import { z } from 'zod'
 import { checkBacktestValidity, financeBacktestSchema } from './backtest/validity.ts'
 

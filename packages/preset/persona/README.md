@@ -3,7 +3,7 @@ description: "The composable persona row presets mount to give one agent its own
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-persona
+# @moonweaveai/orsus-persona
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Mount this row inside a preset composition to give that preset's sessions their 
 ### Configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-persona'
+- name: '@moonweaveai/orsus-persona'
   config:
     prefix: You are a terse systems engineer who answers in short commands.
 ```
@@ -42,7 +42,7 @@ Mount this row inside a preset composition to give that preset's sessions their 
 | `complete` | `false` | Use only the rendered prefix as the system prompt; ignore the suffix |
 | `includeRuntimeContext` | `true` | Include optional runtime context for this agent scope; false suppresses optional contributions without disabling their owning services; required contributions remain |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-persona) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-persona) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Persona behavior
 
@@ -85,7 +85,7 @@ Read these pages when the package-level contract is not enough; they move from t
 
 - [agent-presets package](../agent-preset-registry/README.md) — the preset composition this row mounts into.
 - [System prompt subsystem](../../../docs/subsystems/system-prompt.md) — sections, assembly, and the persona slot this row shadows.
-- [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-persona) — every accepted config field and its source declaration.
+- [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-persona) — every accepted config field and its source declaration.
 
 -----
 

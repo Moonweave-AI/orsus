@@ -1,14 +1,14 @@
 /**
  * Host RPC namespace `autonomyAllowance`: members who own or administer a Space list and revoke the stored
  * allowances of its agents.
- * @module @moonweaveai/cantilune-experimental-autonomy/allowance-controller
+ * @module @moonweaveai/orsus-experimental-autonomy/allowance-controller
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
-import type {} from '@moonweaveai/cantilune-space'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
+import type {} from '@moonweaveai/orsus-space'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { AllowanceId, type AllowanceRecord, type AllowanceView, type ListAllowancesRequest, type RevokeAllowanceRequest } from './allowance-types.ts'
 import { AllowanceNotFound } from './errors.ts'
 

@@ -14,7 +14,7 @@ static void receive(void *context, void *frame, OSStatus status, VTDecodeInfoFla
 }
 
 // All input buffers are borrowed for this synchronous call. Caller owns the returned malloc buffer.
-int cantilune_hevc_png(const uint8_t *vps, size_t vl, const uint8_t *sps, size_t sl,
+int orsus_hevc_png(const uint8_t *vps, size_t vl, const uint8_t *sps, size_t sl,
                       const uint8_t *pps, size_t pl, const uint8_t *data, size_t length,
                       size_t maxPixels, size_t maxBytes, uint8_t **output, size_t *outputLength) {
     *output = NULL; *outputLength = 0;
@@ -58,4 +58,4 @@ int cantilune_hevc_png(const uint8_t *vps, size_t vl, const uint8_t *sps, size_t
         return *output ? 0 : 3;
     }
 }
-void cantilune_media_free(void *buffer) { free(buffer); }
+void orsus_media_free(void *buffer) { free(buffer); }

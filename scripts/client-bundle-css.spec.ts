@@ -18,7 +18,7 @@ function bundlePlugin(name: 'dsh-css-modules-inline' | 'dsh-css-global-inline' |
   const configs = clientBundle(
     join(import.meta.dirname, '../packages/client/ui-sidebar'),
     ['lib/types/index.js'],
-  )({ env: { DSH_BUILD_FACE: 'client' } })
+  )({ env: { ORSUS_BUILD_FACE: 'client' } })
   const client = configs.find(config => config.platform === 'browser')
   if (client === undefined) throw new Error('client config missing')
   const plugins = (client as { plugins: BundlePlugin[] }).plugins

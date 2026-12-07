@@ -1,6 +1,6 @@
 /** Stable verification targets, frozen source cases, and retained execution admissions. */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Identity of a project milestone or final delivery verification target. */
 export type VerificationTargetId = Branded<'VerificationTargetId'>

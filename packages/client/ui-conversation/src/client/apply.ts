@@ -1,18 +1,18 @@
 /** Registers the target-neutral Conversation assembly, shell, input, and docks. */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import { IconPaperclipOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { createSnapshotStore, type BoundActions } from '@moonweaveai/cantilune-client-store'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ISessions, SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import { IconPaperclipOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { createSnapshotStore, type BoundActions } from '@moonweaveai/orsus-client-store'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 // Type-only service and declaration merges used by this assembly.
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type { ShortcutCommandId, ShortcutFixedCommand } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type { ShortcutCommandId, ShortcutFixedCommand } from '@moonweaveai/orsus-client-shortcuts/client'
 import { UiConversation } from './conversation/assembly.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
@@ -25,8 +25,8 @@ import type {
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
 import { countSavedConversationDrafts, createConversationStore, readConversationViewPreference } from './stores.ts'
-import { formatFileMention } from '@moonweaveai/cantilune-file-reference/grammar'
-import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/cantilune-util-workspace-path'
+import { formatFileMention } from '@moonweaveai/orsus-file-reference/grammar'
+import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
 import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
@@ -48,7 +48,7 @@ import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
 import { en, NS, zh, type ConversationKey } from './locales.ts'
 import { CONVERSATION_SETTINGS_NAMESPACE, type ConversationSettings } from '../submission-settings.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Conversation shell, composer, queue, and dock copy. */
     conversation: ConversationKey
@@ -108,7 +108,7 @@ interface HostPathBridge {
 
 /** The shell-installed bridge, when this document runs inside the Desktop application. */
 function hostPathBridge(): HostPathBridge | undefined {
-  return (globalThis as { __DSH_HOST_PATHS__?: HostPathBridge }).__DSH_HOST_PATHS__
+  return (globalThis as { __ORSUS_HOST_PATHS__?: HostPathBridge }).__ORSUS_HOST_PATHS__
 }
 
 interface WorkspaceNavigation {
@@ -185,7 +185,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   })
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
-  if (typeof window !== 'undefined' && window.location.origin === 'cantilune-app://app') {
+  if (typeof window !== 'undefined' && window.location.origin === 'orsus-app://app') {
     const documentWindow = window as Window & { dshConversationDraftCount?: () => number }
     ctx.effect(() => {
       documentWindow.dshConversationDraftCount = countSavedConversationDrafts

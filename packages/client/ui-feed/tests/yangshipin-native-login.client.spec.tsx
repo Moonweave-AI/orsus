@@ -3,15 +3,15 @@
 import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { FeedSourceId, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { FeedSourceId, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedPage } from '../src/client/FeedPage.tsx'
 import { YangshipinNativeLogin } from '../src/client/YangshipinNativeLogin.tsx'
 import { YangshipinTencentChallenge } from '../src/client/YangshipinTencentChallenge.tsx'
 import { en } from '../src/client/locales.ts'
 
-beforeEach(() => { vi.stubGlobal('location', new URL('cantilune-app://app/')) })
+beforeEach(() => { vi.stubGlobal('location', new URL('orsus-app://app/')) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const state = brandString<YangshipinNativeAuthorizationState>('yangshipin.' + 'a'.repeat(43))
 const sent: YangshipinNativeAuthorization = { state, expiresAt: '2099-11-07T00:00:00Z', status: 'otp-sent' }
@@ -37,7 +37,7 @@ function frame() {
   return value
 }
 function answer(data: Record<string, unknown>, source: MessageEventSource | null = frame().contentWindow) {
-  window.dispatchEvent(new MessageEvent('message', { source, origin: 'cantilune-app://yangshipin-widget', data: { type: 'yangshipin-tencent', state, ...data } }))
+  window.dispatchEvent(new MessageEvent('message', { source, origin: 'orsus-app://yangshipin-widget', data: { type: 'yangshipin-tencent', state, ...data } }))
 }
 
 it('requests SMS only after a gesture, then verifies the code before publishing a connected account', async () => {
@@ -89,7 +89,7 @@ it('accepts one active official-widget result and still waits for server accepta
   send()
   await screen.findByTitle('Yangshipin verification widget')
   expect(frame().getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
-  expect(frame().src).toBe(`cantilune-app://yangshipin-widget/challenge?state=${state}`)
+  expect(frame().src).toBe(`orsus-app://yangshipin-widget/challenge?state=${state}`)
   expect(frame().srcdoc).toBe('')
   expect(screen.queryByLabelText('SMS code')).toBeNull()
   expect(screen.queryByLabelText(/ticket|randstr|token/i)).toBeNull()
@@ -156,14 +156,14 @@ it('rejects a result with the active frame and attempt but a different origin', 
   const verified = vi.fn()
   render(<YangshipinTencentChallenge state={state} t={makeTranslate(en)} onVerified={verified} onFailure={vi.fn()} />)
   act(() => {
-    window.dispatchEvent(new MessageEvent('message', { source: frame().contentWindow, origin: 'cantilune-app://app',
+    window.dispatchEvent(new MessageEvent('message', { source: frame().contentWindow, origin: 'orsus-app://app',
       data: { type: 'yangshipin-tencent', state, kind: 'verified', ticket: 'ticket', randStr: 'random' } }))
   })
   expect(verified).not.toHaveBeenCalled()
 })
 
 it('reports unavailable in a Web page without granting a same-origin verification frame', () => {
-  vi.stubGlobal('location', new URL('https://cantilune.example/'))
+  vi.stubGlobal('location', new URL('https://orsus.example/'))
   render(<YangshipinTencentChallenge state={state} t={makeTranslate(en)} onVerified={vi.fn()} onFailure={vi.fn()} />)
   expect(screen.getByRole('alert').textContent).toBe(en.desktopOnly)
   expect(screen.queryByTitle('Yangshipin verification widget')).toBeNull()

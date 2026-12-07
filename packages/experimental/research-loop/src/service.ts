@@ -3,24 +3,24 @@
  * research-loop operators (`pivot_framing`, `spawn_ablation_from_manuscript`, `targeted_literature_probe`, `retract`),
  * branch experiment suite execution with best-first selection, exactly-once checkpoints, session cutoff binding,
  * and release packaging.
- * @module @moonweaveai/cantilune-experimental-research-loop/service
+ * @module @moonweaveai/orsus-experimental-research-loop/service
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import type { DeepResearchService } from '@moonweaveai/cantilune-experimental-deep-research'
-import type { ClaimId, EvidenceService, RunId } from '@moonweaveai/cantilune-experimental-evidence'
-import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { RenderService } from '@moonweaveai/cantilune-experimental-render'
-import type { ScholarService } from '@moonweaveai/cantilune-experimental-scholar'
-import type { VerifierService } from '@moonweaveai/cantilune-experimental-verify'
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type { JobOutcome, JobRegistry } from '@moonweaveai/cantilune-jobs'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
+import type { DeepResearchService } from '@moonweaveai/orsus-experimental-deep-research'
+import type { ClaimId, EvidenceService, RunId } from '@moonweaveai/orsus-experimental-evidence'
+import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { RenderService } from '@moonweaveai/orsus-experimental-render'
+import type { ScholarService } from '@moonweaveai/orsus-experimental-scholar'
+import type { VerifierService } from '@moonweaveai/orsus-experimental-verify'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type { JobOutcome, JobRegistry } from '@moonweaveai/orsus-jobs'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResearchLoopSettings } from './config.ts'
 import { injectCutoffMessage, requireIsoDay } from './cutoff.ts'
 import { ResearchLoopError } from './errors.ts'
@@ -164,9 +164,9 @@ export interface ResearchLoopServiceOptions {
 
 const DEFAULT_CANDIDATE_KINDS: readonly CampaignNodeKind[] = ['hypothesis', 'experiment']
 
-declare module '@moonweaveai/cantilune-jobs' {
+declare module '@moonweaveai/orsus-jobs' {
   interface JobKindMap {
-    /** Isolated branch experiment executed by `@moonweaveai/cantilune-experimental-research-loop`. */
+    /** Isolated branch experiment executed by `@moonweaveai/orsus-experimental-research-loop`. */
     'research-experiment': 'research-experiment'
   }
 }

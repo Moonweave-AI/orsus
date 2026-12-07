@@ -3,7 +3,7 @@ description: "用于在无提供方密钥的情况下测试 LLM（大语言模�
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-llm-mock-server
+# @moonweaveai/orsus-llm-mock-server
 
 [English](README.md) | 中文
 
@@ -42,8 +42,8 @@ pnpm run mock:llm \
 将发布的 DeepSeek 适配器指向服务器；它会向服务器 `/v1` 根路径下的 `/messages` 发送请求：
 
 ```sh
-CANTILUNE_BASE_URL=http://127.0.0.1:8000/v1 \
-CANTILUNE_API_KEY=mock-key \
+ORSUS_BASE_URL=http://127.0.0.1:8000/v1 \
+ORSUS_API_KEY=mock-key \
 pnpm dsh --profile headless "test provider recovery"
 ```
 
@@ -92,10 +92,10 @@ CLI 公开 `--success-text`、`--partial-text`、`--reasoning-text`、`--chunk-s
 
 ### 命名响应脚本
 
-库选项 `scripts` 把名称映射到有序响应。携带请求头 `x-dsh-test-script: <name>`（导出为 `MOCK_LLM_SCRIPT_HEADER`）的请求会消费该脚本而不是 `sequence`，因此分诊、情节摘要与事实抽取测试各自获得固定的结构化输出，且不共享同一个游标。响应可以是原样流出的 `{ text }`、以 `JSON.stringify(json)` 流出的 `{ json }`，或运行任一具体协议行为（如 `rate_limit`）的 `{ behavior }`，以便先脚本化一次故障再给出恢复后的回答。每个脚本有自己的游标，耗尽时返回同样的结构化 HTTP 500，除非脚本设置了 `repeatLast`；捕获的请求带有 `scriptName` 与 `scriptIndex`。
+库选项 `scripts` 把名称映射到有序响应。携带请求头 `x-orsus-test-script: <name>`（导出为 `MOCK_LLM_SCRIPT_HEADER`）的请求会消费该脚本而不是 `sequence`，因此分诊、情节摘要与事实抽取测试各自获得固定的结构化输出，且不共享同一个游标。响应可以是原样流出的 `{ text }`、以 `JSON.stringify(json)` 流出的 `{ json }`，或运行任一具体协议行为（如 `rate_limit`）的 `{ behavior }`，以便先脚本化一次故障再给出恢复后的回答。每个脚本有自己的游标，耗尽时返回同样的结构化 HTTP 500，除非脚本设置了 `repeatLast`；捕获的请求带有 `scriptName` 与 `scriptIndex`。
 
 ```ts
-import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 
 const server = await startMockLlmServer({
   sequence: ['success'],
@@ -103,7 +103,7 @@ const server = await startMockLlmServer({
     triage: { responses: [{ json: { decisions: [] } }, { behavior: 'rate_limit' }, { text: '{not json' }] },
   },
 })
-// A request with `x-dsh-test-script: triage` consumes the triage script.
+// A request with `x-orsus-test-script: triage` consumes the triage script.
 const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 ```
 
@@ -113,13 +113,13 @@ const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
-import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/cantilune-llm-mock-server'
-import type { MockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { registerOrsusProvider, resolveAdapterOptions } from '@moonweaveai/orsus-llm-orsus'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/orsus-llm-mock-server'
+import type { MockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 
 function registerTriageRoute(ctx: Context, server: MockLlmServer): void {
   const connection = resolveAdapterOptions({ baseURL: server.baseURL })
-  registerCantiluneProvider(ctx, 'mock-triage', {
+  registerOrsusProvider(ctx, 'mock-triage', {
     options: () => connection,
     providerName: 'Mock triage',
     resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),

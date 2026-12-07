@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Group from '@moonweaveai/cordis-plugin-group'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { getDshRuntimeVersion, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import { createScope } from '@moonweaveai/cantilune-scope'
+import { getDshRuntimeVersion, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import { createScope } from '@moonweaveai/orsus-scope'
 import { expect, it, onTestFinished } from 'vitest'
 import { harness, declare } from './harness.ts'
 import { auditRows, mountPreset, type PresetMount } from '../src/mount.ts'
@@ -110,7 +110,7 @@ it('mounts a profile-denied row disabled and the same row active once exempted',
   const loaded = join(pluginDir, 'loaded.txt')
   writeFileSync(join(pluginDir, 'package.json'), JSON.stringify({
     name: 'incompatible-preset-plugin', version: '1.0.0', type: 'module', main: 'index.mjs',
-    peerDependencies: { '@moonweaveai/cantilune': '<0.0.0' },
+    peerDependencies: { '@moonweaveai/orsus': '<0.0.0' },
   }))
   writeFileSync(join(pluginDir, 'index.mjs'), [
     "import { writeFileSync } from 'node:fs'",

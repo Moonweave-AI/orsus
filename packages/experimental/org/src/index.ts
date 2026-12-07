@@ -1,16 +1,16 @@
 /**
  * Organization registry for circles, roles, assignments, and integrative decisions.
  * Provided as `ctx.org`.
- * @module @moonweaveai/cantilune-experimental-org
+ * @module @moonweaveai/orsus-experimental-org
  */
 
-import { organizationOwner } from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import { organizationOwner } from '@moonweaveai/orsus-experimental-space-peer-auth'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import { OrgInvalid } from './errors.ts'
 import {
   assignmentDomainSpec, circleDomainSpec, decisionRecordDomainSpec, roleDomainMigration, roleDomainSpec,

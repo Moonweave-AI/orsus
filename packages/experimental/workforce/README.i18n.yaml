@@ -5,51 +5,51 @@
 /:
   en: 5cc197cd8d36d707
   zh: 4590db99300ef767
-/moonweaveai-cantilune-experimental-workforce:
-  en: 9153f2b3f664b391
-  zh: 040a9d3f5879a659
-/moonweaveai-cantilune-experimental-workforce/summary:
+/moonweaveai-orsus-experimental-workforce:
+  en: 534c78ba2ed7e092
+  zh: b53a0e6b1e3b04ff
+/moonweaveai-orsus-experimental-workforce/summary:
   en: b129afe78cef92df
   zh: f32355da5409455c
-/moonweaveai-cantilune-experimental-workforce/table-of-contents:
+/moonweaveai-orsus-experimental-workforce/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-workforce/use-this-package:
+/moonweaveai-orsus-experimental-workforce/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-workforce/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-workforce/use-this-package/when-to-choose-it:
   en: d714723d60c4f4a6
   zh: 4c60d15eb3aa2903
-/moonweaveai-cantilune-experimental-workforce/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-workforce/use-this-package/minimal-configuration:
   en: 3abb7d71c42dd9b8
   zh: 1b9a87958cca4baf
-/moonweaveai-cantilune-experimental-workforce/use-this-package/services:
+/moonweaveai-orsus-experimental-workforce/use-this-package/services:
   en: 3d15d9ccdadf88f8
   zh: 281823c6d3ead31b
-/moonweaveai-cantilune-experimental-workforce/understand-the-implementation:
+/moonweaveai-orsus-experimental-workforce/understand-the-implementation:
   en: 6ec40901adb8ff60
   zh: be426e258693eaf0
-/moonweaveai-cantilune-experimental-workforce/further-exploration:
+/moonweaveai-orsus-experimental-workforce/further-exploration:
   en: 77363d70fbc3856a
   zh: 91e6eb5a40138450
-/moonweaveai-cantilune-experimental-workforce/model-experience:
+/moonweaveai-orsus-experimental-workforce/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads:
+/moonweaveai-orsus-experimental-workforce/model-experience/refused-resident-credential-reads:
   en: ee279f75760b264a
   zh: 5f1b772bbf10340b
-/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/what-the-model-sees:
+/moonweaveai-orsus-experimental-workforce/model-experience/refused-resident-credential-reads/what-the-model-sees:
   en: 88cd974896d0e677
   zh: e74dc71fa0a6d25f
-/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/token-effect:
+/moonweaveai-orsus-experimental-workforce/model-experience/refused-resident-credential-reads/token-effect:
   en: d76e24712f06bc0d
   zh: b62cff11229de411
-/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/kv-cache-effect:
+/moonweaveai-orsus-experimental-workforce/model-experience/refused-resident-credential-reads/kv-cache-effect:
   en: ee7c5a74aeadeb44
   zh: 9e2a6ded074f10ef
-/moonweaveai-cantilune-experimental-workforce/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-workforce/known-limitations-and-deferred-work:
   en: 60991ebd24fbb4ac
   zh: fdf11b535fd76a5b
-/moonweaveai-cantilune-experimental-workforce/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-workforce/known-limitations-and-deferred-work/dev-note:
   en: aa3722a342c594c7
   zh: 343afa6275f425b7

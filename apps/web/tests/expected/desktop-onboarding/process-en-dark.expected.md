@@ -1,18 +1,18 @@
 - region "How much detail would you like to see?":
   - complementary:
-    - strong: Cantilune
+    - strong: Orsus
     - list:
       - listitem: Welcome
       - listitem: Credits
       - listitem: Purpose
       - listitem: Detail
       - listitem: Review
-    - heading "Set up Cantilune in a minute" [level=2]
+    - heading "Set up Orsus in a minute" [level=2]
     - paragraph: Choose how agents work with you. You can change these settings later.
   - progressbar "How much detail would you like to see?"
   - text: 4 / 5
   - heading "How much detail would you like to see?" [level=1]
-  - paragraph: This only changes how progress is shown, not what Cantilune can do.
+  - paragraph: This only changes how progress is shown, not what Orsus can do.
   - radiogroup "How much detail would you like to see?":
     - radio "Results only See just the results in a clean, simple interface"
     - radio "Key details Focus on results, with only the most important steps and actions shown"

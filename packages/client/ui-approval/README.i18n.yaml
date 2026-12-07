@@ -5,24 +5,24 @@
 /:
   en: a16f3a25592b9a2d
   zh: 6be5e99282ce23d9
-/moonweaveai-cantilune-client-ui-approval:
-  en: d2aac0d04992afca
-  zh: a300edb8ceb77d63
-/moonweaveai-cantilune-client-ui-approval/summary:
+/moonweaveai-orsus-client-ui-approval:
+  en: 208daf2443cf01f7
+  zh: 9bec1e333701a381
+/moonweaveai-orsus-client-ui-approval/summary:
   en: fc741724c6b1611b
   zh: d8f3f95742049bf7
-/moonweaveai-cantilune-client-ui-approval/table-of-contents:
+/moonweaveai-orsus-client-ui-approval/table-of-contents:
   en: ecd253f764065456
   zh: f84cc3e6045865e8
-/moonweaveai-cantilune-client-ui-approval/model-experience:
+/moonweaveai-orsus-client-ui-approval/model-experience:
   en: 8161dce49e9f899c
   zh: a17401e1e78ba6be
-/moonweaveai-cantilune-client-ui-approval/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-approval/model-experience/kv-cache-effect:
   en: adf7112e0691b89e
   zh: 14eeddcff985119f
-/moonweaveai-cantilune-client-ui-approval/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-approval/known-limitations-and-deferred-work:
   en: ae247077faa8a94a
   zh: 19ddef70736cc01d
-/moonweaveai-cantilune-client-ui-approval/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-approval/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

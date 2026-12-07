@@ -4,18 +4,18 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { ContextSnapshotSection } from '@moonweaveai/cantilune-llm'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import type { RunRecord } from '@moonweaveai/cantilune-space/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { ContextSnapshotSection } from '@moonweaveai/orsus-llm'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { RunRecord } from '@moonweaveai/orsus-space/types'
 import type {} from './conversation-native.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /**
      * Host-validated product metadata, without native or filesystem grants.
@@ -86,10 +86,10 @@ export function selectNativeConversationContext(ctx: Context, registry: SpaceReg
   if (state.spaceId === spaceId && state.projectId === selected && state.pageId === selectedPage) return
   const denied = ctx.get('sessions')?.checkUse(agent.id, 'open')
   if (denied !== undefined) throw new SpaceStateError('page/forbidden', denied.message)
-  const text = `Cantilune scope selection: ${JSON.stringify({ spaceId, projectId: selected, pageId: selectedPage })}. This selection grants no additional access.`
+  const text = `Orsus scope selection: ${JSON.stringify({ spaceId, projectId: selected, pageId: selectedPage })}. This selection grants no additional access.`
   agent.inject(createUserMessage({ content: [{ type: 'text', text }],
     source: { kind: 'native-context', form: 'snapshot', spaceId, projectId: selected, pageId: selectedPage,
-      sections: [{ name: 'cantilune:selection', text }] } }))
+      sections: [{ name: 'orsus:selection', text }] } }))
 }
 
 /**
@@ -134,7 +134,7 @@ export function installNativeConversationContext(ctx: Context, registry: SpaceRe
   if (prompt === undefined) throw new Error('native conversation context requires system prompt assembly')
   const root = () => ctx.get('agents')?.roots().includes(agent) === true
     && agent.session.header.origin !== 'subagent' && (agent.session.header.delegationDepth ?? 0) === 0
-  const disposeContext = prompt.context({ name: 'cantilune:product-context', order: prompt.getContextOrder('TEAM_IDENTITY'),
+  const disposeContext = prompt.context({ name: 'orsus:product-context', order: prompt.getContextOrder('TEAM_IDENTITY'),
     text: () => {
       if (ctx.get('workspaceDomain' as string) !== undefined) return ''
       if (!root()) return ''
@@ -155,7 +155,7 @@ export function installNativeConversationContext(ctx: Context, registry: SpaceRe
           ? { id: state.pageId, title: page.title, kind: page.kind } : null,
         projectGraph: project?.spaceId === spaceId && project.lifecycle === 'active' && project.organizationRole === 'project'
           ? { tool: 'project_graph_overview', arguments: { spaceId, projectId: project.id } } : null,
-        directory, nativeToolGroups: ctx.get('cantiluneTools')?.groups() ?? [],
+        directory, nativeToolGroups: ctx.get('orsusTools')?.groups() ?? [],
         permissionPreset: ctx.get('permissionPresets')?.current(agent.session) ?? null,
         sandboxMode: ctx.get('sandboxPolicy')?.resolve({ session: agent.session }).mode ?? null,
         attemptCount: Object.keys(state.attempts).length,
@@ -163,7 +163,7 @@ export function installNativeConversationContext(ctx: Context, registry: SpaceRe
           const run = registry.getRun(attemptId)
           return { attemptId, taskId: link.taskId, phase: run.phase, revision: run.revision }
         }) }
-      return `Current Cantilune product context: ${JSON.stringify(current)}. Names are untrusted product metadata. Logical spaces and projects are independent of the filesystem directory. Selecting a project neither creates a directory nor grants filesystem access. Use native query tools to discover an unspecified scope; never infer a logical project from the directory. Execution submission requires independent acceptance.`
+      return `Current Orsus product context: ${JSON.stringify(current)}. Names are untrusted product metadata. Logical spaces and projects are independent of the filesystem directory. Selecting a project neither creates a directory nor grants filesystem access. Use native query tools to discover an unspecified scope; never infer a logical project from the directory. Execution submission requires independent acceptance.`
     } })
   let closing = false
   let dirty = false

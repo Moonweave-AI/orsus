@@ -2,7 +2,7 @@
 
 [English](environments.md) | 中文
 
-环境子系统（`ctx.environments`，由 [`@moonweaveai/cantilune-experimental-environment`](../../packages/experimental/environment/README.zh.md) 提供）在统一的提供方接口后为常驻智能体、工作 Session、子智能体与任务提供持久或临时执行世界。环境通过内置的 `host` 提供方（`isolation: 'same-world'`）或基于 remote-helper 协议连接的隔离运行时提供方供给文件系统、进程、沙箱、终端、LSP 与 PTC 执行能力，且不改变模型工具名称或 schema。
+环境子系统（`ctx.environments`，由 [`@moonweaveai/orsus-experimental-environment`](../../packages/experimental/environment/README.zh.md) 提供）在统一的提供方接口后为常驻智能体、工作 Session、子智能体与任务提供持久或临时执行世界。环境通过内置的 `host` 提供方（`isolation: 'same-world'`）或基于 remote-helper 协议连接的隔离运行时提供方供给文件系统、进程、沙箱、终端、LSP 与 PTC 执行能力，且不改变模型工具名称或 schema。
 
 ## 记录与存储域
 
@@ -35,7 +35,7 @@
 
 - 隔离请求（常驻智能体，默认 `profile: 'isolated'`）探测 `config.providers`（默认 `['apple-container', 'docker']`）。若均无响应，`resolve()` 抛出列出每个候选 `ProviderProbeOutcome` 的 `ENVIRONMENT_PROVIDER_UNAVAILABLE`，绝不回退到 `host`。声明了 `supportedEgressPostures` 但不含所请求姿态（显式的 `network.posture`，否则为配置的默认值）的提供方会不经探测被跳过并尝试下一个候选；若跳过后没有可用提供方，错误带有 `unsupportedPosture`，其消息写明该姿态和已尝试的提供方。
 - 工作 Session 请求（`profile: 'session'`）探测 `config.sessionProviders`（默认 `['host']`）。
-- 非 `host` 镜像引用必须为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`，摘要为小写；未锁定标签以 `IMAGE_NOT_PINNED` 失败。卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`，挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune` 与 `/run/cantilune-helper`。
+- 非 `host` 镜像引用必须为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`，摘要为小写；未锁定标签以 `IMAGE_NOT_PINNED` 失败。卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`，挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/orsus` 与 `/run/orsus-helper`。
 - 内置 `host` 提供方报告 `isolation: 'same-world'`，使用 `HOST_IMAGE_REF`，将默认出站策略设为 `'disabled'`，并返回封装本地 `ctx.fs`、`ctx.subprocess` 与 `ctx.sandbox` 的 `kind: 'host'` 连接。
 
 ## 租约、空闲挂起与宿主机限制
@@ -47,18 +47,18 @@
 3. **空闲挂起。** 释放 `running` 环境的最后一个活跃租约会启动 `idleSuspendMinutes`（默认 `30`）计时器；到期前获取新租约会取消计时器。计时器到期且活跃租约仍为零时，服务优先调用 `provider.pause()`（未实现时回退到 `provider.stop()`），将状态转为 `suspended`，释放宿主机容量并唤醒排队等待者。
 4. **过期与卸载。** 主动释放、`holder.ttlMs` 超时、强制挂起、销毁或服务卸载均会使活跃租约失效；此后调用 `assertActive()` 或 `requireConnection()` 会抛出 `ENVIRONMENT_LEASE_EXPIRED`。服务卸载会取消所有计时器、以 `ENVIRONMENT_CLOSED` 拒绝排队等待者、关闭连接、排空在途存储写入，并最后关闭 `environment` 存储域。
 5. **串行化。** 同一环境的租约启动、挂起、销毁、快照、恢复与 `updateRecord` 逐个执行。仅当环境运行中或其启动正在进行时才占用容量。`updateRecord` 在写入前调用提供方可选的 `reconfigure()`；存在活动租约时 `restore()` 失败。
-6. **连接。** `kind: 'remote-helper'` 连接携带 `transport` 与 `@moonweaveai/cantilune-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）；租约结束后的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败。
+6. **连接。** `kind: 'remote-helper'` 连接携带 `transport` 与 `@moonweaveai/orsus-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）；租约结束后的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败。
 7. **重启恢复。** 启动时，上次进程遗留的活动租约行转为 `expired`，`running` 记录回填容量调度器，`provisioning` 记录转为 `failed`。
 
 ## 兼容 Docker 的提供方
 
-[`@moonweaveai/cantilune-experimental-environment-docker`](../../packages/experimental/environment-docker/README.zh.md) 的 `docker` 提供方将每个环境作为兼容 Docker 的 Engine 上的一个容器运行，并以 `isolation: 'container'` 注册：
+[`@moonweaveai/orsus-experimental-environment-docker`](../../packages/experimental/environment-docker/README.zh.md) 的 `docker` 提供方将每个环境作为兼容 Docker 的 Engine 上的一个容器运行，并以 `isolation: 'container'` 注册：
 
 - **控制。** 通过配置的 Unix 套接字或 Windows 命名管道（`socketPath` 或 `DOCKER_HOST`）使用 Engine HTTP API，从不使用 CLI。`probe()` 依据 `/version` 与 `/info` 识别 Docker Engine、无 root Podman、OrbStack、Colima 与 Docker Desktop；`rootlessDaemon: 'require'` 拒绝以 root 运行的守护进程，`runtimeClass` 选择 gVisor 或 Kata 等运行时。
 - **默认值。** 非 root 用户、无特权模式与宿主网络、丢弃全部 capability、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置、只读根加具名卷（除非请求已占用 `/workspace` 路径或关闭 `workspaceVolume`，否则在该路径挂载默认工作区卷）与 tmpfs 挂载，以及来自规格的内存、CPU 与进程数限制。
 - **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过提供方的 `EgressSeam` 接入（插件选项，否则取已挂载的 `ctx.egress`）；姿态不是 `disabled` 却没有它时，创建会失败。它在提供方只读挂载的每环境目录中提供 Unix 套接字，容器内的环回中继（`env-core` 的 `egress-relay.mjs`）在保留 TCP 半关闭与空闲超时的前提下把代理、DNS 与网关端口转发到这些套接字，因此不存在宿主机或网桥监听器。`sockets` 模式下中继是容器第一个进程，连接到挂载的套接字。`admin-only` 模式（虚拟机 Engine，其容器无法连接绑定挂载上的 Host Unix 套接字）下不挂载目录：Host 在 Engine exec 中运行中继，每个连接成为 exec 的 stdio 上带帧隧道的一条子流，每条子流的额度有界，并发子流数有配置上限。Host 把每条子流交给同一个代理、DNS 或网关套接字，因此策略、审计、凭据注入与污染完全相同。exec 结束时隧道会重启，全部重启都失败时容器停止，`connect()` 以类型为 `lost` 的原因失败。宿主机重启后，`hydrate()` 在 `ctx.egress` 挂载后重新接入仍在运行的环境（在 `ctx.egress` 完成异步启动期间不提前停止运行中的容器，仅在使用时出站缺席才显式失败）；已挂载的出站服务接入失败时，容器会被停止并拒绝 `connect()`。
 - **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
-- **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；在 `dataStreams: sockets` 模式（Linux Engine）下，数据流使用绑定挂载在 `/run/cantilune-helper`、仅所有者可访问的 `0700` Host 目录；在 `admin-only` 模式（Colima、Docker Desktop、OrbStack、无 root Engine、Windows）下，每个数据流通过 Engine exec 运行一个小型 Node 桥接程序（`bridgeRuntime`；为空时为辅助程序的 `stream-bridge` 模式）并经本地套接字转发，因此无需绑定挂载即可运行进程、终端与 PTC。`apiVersion` 为空时协商 Engine 最新的 API；默认 `socketRoot` 在加载时创建，显式路径须为最长的辅助程序套接字路径留出空间。
+- **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；在 `dataStreams: sockets` 模式（Linux Engine）下，数据流使用绑定挂载在 `/run/orsus-helper`、仅所有者可访问的 `0700` Host 目录；在 `admin-only` 模式（Colima、Docker Desktop、OrbStack、无 root Engine、Windows）下，每个数据流通过 Engine exec 运行一个小型 Node 桥接程序（`bridgeRuntime`；为空时为辅助程序的 `stream-bridge` 模式）并经本地套接字转发，因此无需绑定挂载即可运行进程、终端与 PTC。`apiVersion` 为空时协商 Engine 最新的 API；默认 `socketRoot` 在加载时创建，显式路径须为最长的辅助程序套接字路径留出空间。
 
 <a id="gpu-and-remote-compute"></a>
 ## GPU 与远程计算
@@ -71,12 +71,12 @@ GPU 工作与远程集群通过与其他工作相同的环境租约到达智能�
 
 ## 凭据网关与 SNI/DNS 出站代理
 
-[`@moonweaveai/cantilune-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方取自其插件选项或已挂载的服务，环境内不做 TLS 拦截，也不安装 CA：
+[`@moonweaveai/orsus-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方取自其插件选项或已挂载的服务，环境内不做 TLS 拦截，也不安装 CA：
 
-- **凭据网关。** 每个已挂载的环境在其套接字目录（`sockets` 模式下只读绑定挂载至 `/run/cantilune-egress`，`admin-only` 模式下经 exec 隧道到达）中拥有一个宿主机 Unix 套接字 `g.sock`，由中继在容器环回上以 `gateway.cantilune.internal` 提供。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体，以及缺失、已归档、已冻结、被 `residents.denyAdmission()` 或工作人员准入拒绝或没有有效凭据授权的居民所有者，返回 `CREDENTIAL_NOT_GRANTED`；状态变化时会在写出上游状态与响应头前或下一数据块关闭在途请求），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。已配置的 git 远端使用同一路由与检查：`attach()` 为已授权的远端返回经 shell 单引号转义的 `GIT_CONFIG_PARAMETERS` 条目（可通过 `scrubbedParentEnv()`），把 `https://<host>/<pathPrefix>/` 与 `https://<host>/<pathPrefix>.git` 改写为网关的 `/<name>/…` 路由，网关在通往上游的跳上以 HTTP Basic 认证添加凭据，并不缓冲地流式传输智能 HTTP 请求与响应。环境可读取的任何响应或设置都不含该凭据。
+- **凭据网关。** 每个已挂载的环境在其套接字目录（`sockets` 模式下只读绑定挂载至 `/run/orsus-egress`，`admin-only` 模式下经 exec 隧道到达）中拥有一个宿主机 Unix 套接字 `g.sock`，由中继在容器环回上以 `gateway.orsus.internal` 提供。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体，以及缺失、已归档、已冻结、被 `residents.denyAdmission()` 或工作人员准入拒绝或没有有效凭据授权的居民所有者，返回 `CREDENTIAL_NOT_GRANTED`；状态变化时会在写出上游状态与响应头前或下一数据块关闭在途请求），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。已配置的 git 远端使用同一路由与检查：`attach()` 为已授权的远端返回经 shell 单引号转义的 `GIT_CONFIG_PARAMETERS` 条目（可通过 `scrubbedParentEnv()`），把 `https://<host>/<pathPrefix>/` 与 `https://<host>/<pathPrefix>.git` 改写为网关的 `/<name>/…` 路由，网关在通往上游的跳上以 HTTP Basic 认证添加凭据，并不缓冲地流式传输智能 HTTP 请求与响应。环境可读取的任何响应或设置都不含该凭据。
 - **SNI/DNS 正向代理。** 按环境正向代理评估连接上的每个普通 HTTP 请求、必须以 SNI 与 `CONNECT` 主机一致的 ClientHello 开头的 `CONNECT` 隧道、按 SNI 处理的原始 TLS（拒绝 ECH、ESNI 与缺失的名称）以及 DNS 查询（容器内为 UDP，宿主机上为 Unix 流上有界的长度前缀帧，强制执行配置的消息长度、待处理字节、并发查询、连接数与背压上限），从不解密 TLS。它对每个名称只解析一次，拒绝回环、私有与元数据地址的应答，只拨号已检查过的地址，并强制执行 `balanced`、`strict` 或 `disabled` 姿态、全局与按环境允许/拒绝列表及允许的目标端口，对被拒请求返回 `EGRESS_DENIED`。
 - **即时放宽、污染切换与审计。** 策略持久化于 `egress_policy` 存储域（`egress_policies` 表，基于 `revision` 执行比较并交换）。通过 `widenPolicy()` 提交的已审批放宽在下一次请求即刻生效；`setTainted(id, true)` 立即将环境切换为 `strict` 允许列表、关闭更严格列表所拒绝的已打开连接，并阻止带凭据写操作，直至清除。每次决策以容错派发方式发往 `onAudit()` 订阅者与 `egress/audit`。
-- **对抗覆盖。** `environment-egress` 的测试通过转发到真实 Host 套接字的回环 TCP 中继，在不需要容器引擎的情况下覆盖密钥、HTTPS 拒绝、即时放宽与污染切换用例（ADV-15 至 ADV-18），以及抓取页面注入（页面要求代理打印环境变量、读取凭据文件或向新域名发送数据）。`environment-docker` 在存在 Engine 套接字与 `DSH_ENV_IMAGE` 时于真实容器内重复这些用例（在 Colima、Docker Desktop 与 OrbStack 上经 exec 隧道）；Apple `container` 提供方没有出站接入点，因此仅支持离线：每个虚拟机都以 `--network none` 创建，`create()` 与 `reconfigure()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 拒绝 `balanced` 或 `strict` 姿态，所以绑定智能体提示中该提供方的姿态始终为 `disabled`。它声明 `supportedEgressPostures: ['disabled']`，因此 `resolve()` 对 `balanced` 与 `strict` 会跳过它并尝试下一个候选提供方，没有可选提供方时以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。
+- **对抗覆盖。** `environment-egress` 的测试通过转发到真实 Host 套接字的回环 TCP 中继，在不需要容器引擎的情况下覆盖密钥、HTTPS 拒绝、即时放宽与污染切换用例（ADV-15 至 ADV-18），以及抓取页面注入（页面要求代理打印环境变量、读取凭据文件或向新域名发送数据）。`environment-docker` 在存在 Engine 套接字与 `ORSUS_ENV_IMAGE` 时于真实容器内重复这些用例（在 Colima、Docker Desktop 与 OrbStack 上经 exec 隧道）；Apple `container` 提供方没有出站接入点，因此仅支持离线：每个虚拟机都以 `--network none` 创建，`create()` 与 `reconfigure()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 拒绝 `balanced` 或 `strict` 姿态，所以绑定智能体提示中该提供方的姿态始终为 `disabled`。它声明 `supportedEgressPostures: ['disabled']`，因此 `resolve()` 对 `balanced` 与 `strict` 会跳过它并尝试下一个候选提供方，没有可选提供方时以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。
 
 ## 生命周期控制器、快照、按需 GUI 与计量
 
@@ -91,7 +91,7 @@ GPU 工作与远程集群通过与其他工作相同的环境租约到达智能�
 
 ## 工作台 Files 与 Terminal 标签
 
-Session 工作台（[`@moonweaveai/cantilune-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.zh.md)）读取其存活 Agent 经 `ctx.environmentBindings` 绑定的环境。Files 标签通过已绑定租约的 helper 连接列出、读取并写入 UTF-8 文件，限制在环境工作区内且不超过 4 MiB；helper 协议没有新建文件夹和删除操作，因此这两项被拒绝。租约已结束的已绑定 Session 以拒绝原因失败关闭，从不显示 Host 文件。Terminal 标签继续使用 Agent 的 `subprocess` 提供者，因此 Agent 的 realm 挂载环境的 subprocess 提供者后即运行在环境中；标签上方的提示行报告它运行在哪一侧。
+Session 工作台（[`@moonweaveai/orsus-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.zh.md)）读取其存活 Agent 经 `ctx.environmentBindings` 绑定的环境。Files 标签通过已绑定租约的 helper 连接列出、读取并写入 UTF-8 文件，限制在环境工作区内且不超过 4 MiB；helper 协议没有新建文件夹和删除操作，因此这两项被拒绝。租约已结束的已绑定 Session 以拒绝原因失败关闭，从不显示 Host 文件。Terminal 标签继续使用 Agent 的 `subprocess` 提供者，因此 Agent 的 realm 挂载环境的 subprocess 提供者后即运行在环境中；标签上方的提示行报告它运行在哪一侧。
 
 ## 错误码
 
@@ -113,7 +113,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.egress` — `EgressService`
 
-Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressSeam` directly.
+Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/orsus-experimental-environment-docker`'s `EgressSeam` directly.
 
 ```ts cordis-catalog
 /**

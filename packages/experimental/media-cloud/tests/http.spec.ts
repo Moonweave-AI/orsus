@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MediaError } from '@moonweaveai/cantilune-experimental-media'
-import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
+import { MediaError } from '@moonweaveai/orsus-experimental-media'
+import { solidPng } from '@moonweaveai/orsus-experimental-media/replay'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
 import type { TransportConfig } from '../src/config.ts'

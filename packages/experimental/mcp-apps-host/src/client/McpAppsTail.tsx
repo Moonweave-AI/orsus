@@ -1,5 +1,5 @@
 /** Turn-tail entry that lists the apps a completed Turn received. */
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { McpApp, type McpAppActions } from './McpApp.tsx'
 import { appsForClosing } from './node.ts'
 import type { NS } from './locales.ts'

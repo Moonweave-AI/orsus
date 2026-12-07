@@ -5,9 +5,9 @@
  * settings surface.
  */
 import { useId, useState } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/cantilune-client-ui-primitives'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
+import { IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 import type { createLanguageRowStore } from './settings-store.ts'
 import css from './LanguageRow.module.css'
 

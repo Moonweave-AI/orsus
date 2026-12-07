@@ -407,13 +407,13 @@ it.skipIf(process.platform !== 'darwin').each([true, false])('keeps an applicati
   const home = await mkdtemp(join(tmpdir(), 'qq-application-'))
   const app = join(home, 'Capture.app')
   const executable = join(app, 'Contents/MacOS/QQ')
-  const entry = join(app, 'Contents/Resources/app/cantilune-probe.cjs')
+  const entry = join(app, 'Contents/Resources/app/orsus-probe.cjs')
   const socket = join(home, 'bridge.sock')
   await mkdir(join(app, 'Contents/MacOS'), { recursive: true })
   await mkdir(join(app, 'Contents/Resources/app'), { recursive: true })
   await writeFile(executable, 'executable\n')
   await writeFile(entry, 'entry\n')
-  await writeFile(join(app, 'Contents/Resources/app/cantilune-bridge.json'), JSON.stringify({ account: matches ? '123' : '456', stateDirectory: home }))
+  await writeFile(join(app, 'Contents/Resources/app/orsus-bridge.json'), JSON.stringify({ account: matches ? '123' : '456', stateDirectory: home }))
   const owner = await managedProcesses()
   const launches: (readonly string[])[] = []
   const server = createServer((connection) => {

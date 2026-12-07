@@ -50,7 +50,7 @@ export function serveFakeHelper(input: Readable, output: Writable, options: Fake
       case 'hello':
         return {
           protocol: SSH_PROTOCOL_VERSION, hash: FAKE_HELPER_HASH, kind: 'executable', platform: 'linux',
-          nodeVersion: 'v24.0.0', executable: '/opt/cantilune/helper', root: options.root, workspace: '/workspace',
+          nodeVersion: 'v24.0.0', executable: '/opt/orsus/helper', root: options.root, workspace: '/workspace',
         }
       case 'heartbeat': case 'close': return null
       case 'echo': return params

@@ -1,15 +1,15 @@
 /**
  * Service Definition for the `ctx.shell` capability seam, covering foreground commands and background process
  * handles. Job ids, ownership, polling, and notices belong to
- * `@moonweaveai/cantilune-jobs`, keeping executors independent of sessions.
- * @module @moonweaveai/cantilune-shell
+ * `@moonweaveai/orsus-jobs`, keeping executors independent of sessions.
+ * @module @moonweaveai/orsus-shell
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution } from './types.ts'
 
-export { DSH_ENV_PREFIX } from './types.ts'
+export { ORSUS_ENV_PREFIX } from './types.ts'
 export type {
   ShellExecRequest,
   ShellExecSpec,

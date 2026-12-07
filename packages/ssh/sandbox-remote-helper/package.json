@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-sandbox-remote-helper",
+  "name": "@moonweaveai/orsus-sandbox-remote-helper",
   "description": "Remote POSIX sandbox argv provider over a named remote-helper connection",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/ssh/sandbox-remote-helper"
   },
   "type": "module",
@@ -28,8 +28,8 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*"
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*"
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*"
   }
 }

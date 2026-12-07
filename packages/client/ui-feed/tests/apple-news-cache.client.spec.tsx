@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Cached channel selection requires a separate local scope even when Saved Stories is connected. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { en } from '../src/client/locales.ts'

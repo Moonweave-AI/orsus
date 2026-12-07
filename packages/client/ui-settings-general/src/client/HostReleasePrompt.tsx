@@ -1,10 +1,10 @@
 /** Confirmation shown when this page reconnects to a Host running another release. */
 import clsx from 'clsx'
-import { Button, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ClientReleaseChange, WebBootRelease } from '@moonweaveai/cantilune-client-modules/client'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ClientReleaseChange, WebBootRelease } from '@moonweaveai/orsus-client-modules/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: pulls ui-layout's SlotMap merge (the 'shell.overlay' entry).
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import css from './HostReleasePrompt.module.css'
 
 /** Registrant-private face: the page's release change and its two decisions. */

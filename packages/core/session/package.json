@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session",
-  "description": "Event-sourced session store for the Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-session",
+  "description": "Event-sourced session store for the Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/core/session"
   },
   "type": "module",
@@ -42,18 +42,18 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*"
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*"
   }
 }

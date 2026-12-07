@@ -1,14 +1,14 @@
 /**
  * Registry for ordered system sections, dynamic context, tool schemas, and prompt variables.
  *
- * @module @moonweaveai/cantilune-system-prompt
+ * @module @moonweaveai/orsus-system-prompt
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@moonweaveai/cantilune-scope'
-import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/cantilune-scope'
-import type { ContextSnapshotSection, ToolSchema } from '@moonweaveai/cantilune-llm'
+import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@moonweaveai/orsus-scope'
+import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/orsus-scope'
+import type { ContextSnapshotSection, ToolSchema } from '@moonweaveai/orsus-llm'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -18,7 +18,7 @@ declare module '@moonweaveai/cordis' {
   interface Events {
     /**
      * Expert waterfall over the assembled sections, contexts, tools, and variables.
-     * Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): scoped listeners
+     * Scope-filtered dispatch (`@moonweaveai/orsus-scope`): scoped listeners
      * receive only that scope's assemblies. The returned value is authoritative.
      * A supplied signal controls only this explicit assembly request and must not
      * be retained to control later turns. A registered complete section is
@@ -258,7 +258,7 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
 
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed Cantilune identity before the deployment persona (default true). */
+  /** Include the fixed Orsus identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -452,7 +452,7 @@ export class SystemPrompt extends Service {
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),
-        text: 'You are an AI agent powered by Cantilune.',
+        text: 'You are an AI agent powered by Orsus.',
       })
     }
     this.section({

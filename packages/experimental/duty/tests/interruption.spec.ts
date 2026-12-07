@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   digestEntrySchema, storedFeedbackSchema,
   FeedbackItemId, InterruptionError, InterruptionGate, assertInterruptionConfig, assertInterruptionSignal,

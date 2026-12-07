@@ -2,7 +2,7 @@ import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 
 const [kind, trigger, root] = process.argv.slice(2)
 if ((kind !== 'ordinary' && kind !== 'terminal')

@@ -1,19 +1,19 @@
 /**
  * Plugin-owned human-command registry shared by interactive UI adapters.
- * @module @moonweaveai/cantilune-commands
+ * @module @moonweaveai/orsus-commands
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { AttachmentError, admitEncodedImages } from '@moonweaveai/cantilune-attachment'
-import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment/types'
-import type { FileBlock, ImageBlock } from '@moonweaveai/cantilune-llm'
-import { NamedEntries, ScopedLayers } from '@moonweaveai/cantilune-scope'
-import type { ScopeKey, ScopeLayer } from '@moonweaveai/cantilune-scope'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session'
-import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { AttachmentError, admitEncodedImages } from '@moonweaveai/orsus-attachment'
+import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment/types'
+import type { FileBlock, ImageBlock } from '@moonweaveai/orsus-llm'
+import { NamedEntries, ScopedLayers } from '@moonweaveai/orsus-scope'
+import type { ScopeKey, ScopeLayer } from '@moonweaveai/orsus-scope'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/orsus-session'
+import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 import { CommandId } from './brand.ts'
 import type { CommandDefinitionId } from './brand.ts'
 import type {

@@ -1,5 +1,5 @@
 /** Ordinary navigation excludes generated verification records while retaining their original locations and direct links. */
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 
 type NavigationSnapshot = Pick<SpaceSnapshot, 'pages' | 'taskMeta' | 'navigationPageIds'>
 

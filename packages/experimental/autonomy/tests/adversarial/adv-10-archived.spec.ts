@@ -6,10 +6,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
-import { Config as ResidentConfig, ResidentArchived, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
+import { Config as ResidentConfig, ResidentArchived, TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, provisionRequest } from '../../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../../resident/tests/threads-fixtures.ts'

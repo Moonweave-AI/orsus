@@ -6,8 +6,8 @@
 
 import { request as httpRequest } from 'node:http'
 import { createConnection, type Socket } from 'node:net'
-import { RelayTunnel, type RelaySocket } from '@moonweaveai/cantilune-mcp-client'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import { RelayTunnel, type RelaySocket } from '@moonweaveai/orsus-mcp-client'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { WebSocket, type RawData } from 'ws'
 
 /** Address the browser's debugging port listens on inside the environment. */

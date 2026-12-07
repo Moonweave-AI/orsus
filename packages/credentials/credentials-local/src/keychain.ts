@@ -6,7 +6,7 @@
  * appears in an argument vector, where any local process could list it. Every
  * command goes through an injected {@link KeychainCommandRunner}, so tests and
  * deployments can replace the process boundary.
- * @module @moonweaveai/cantilune-credentials-local/keychain
+ * @module @moonweaveai/orsus-credentials-local/keychain
  */
 
 import { spawn } from 'node:child_process'
@@ -323,8 +323,8 @@ public static class DshCred {
   public static int Delete(string target) { return CredDelete(target, 1, 0) ? 0 : Marshal.GetLastWin32Error(); }
 }
 '@
-$operation = $env:DSH_KEYCHAIN_OPERATION
-$target = $env:DSH_KEYCHAIN_TARGET
+$operation = $env:ORSUS_KEYCHAIN_OPERATION
+$target = $env:ORSUS_KEYCHAIN_TARGET
 $code = 0
 if ($operation -eq 'write') {
   $bytes = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())
@@ -348,7 +348,7 @@ function windowsBackend(run: KeychainCommandRunner, service: string): KeychainBa
   const command = (operation: string, account: string, input?: string): KeychainCommand => ({
     file: 'powershell.exe',
     args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
-    env: { DSH_KEYCHAIN_OPERATION: operation, DSH_KEYCHAIN_TARGET: `${service}/${account}` },
+    env: { ORSUS_KEYCHAIN_OPERATION: operation, ORSUS_KEYCHAIN_TARGET: `${service}/${account}` },
     ...input === undefined ? {} : { input },
   })
   return {

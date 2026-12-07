@@ -11,10 +11,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, type TestContext } from 'vitest'
-import { parseTar } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/tar.ts'
+import { parseTar } from '@moonweaveai/orsus-experimental-webworker-runtime/src/storage/tar.ts'
 import { MANIFEST_PATH, packVfsImage, type PackOptions } from '../src/pack.ts'
 
-const SUBJECT = '@moonweaveai/cantilune-lazy-chunk-fixture'
+const SUBJECT = '@moonweaveai/orsus-lazy-chunk-fixture'
 const PREFIX = `node_modules/${SUBJECT}/lib`
 
 function fixture(test: TestContext, files: Record<string, string>): PackOptions {

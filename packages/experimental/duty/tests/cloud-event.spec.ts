@@ -29,7 +29,7 @@ const fixtures: readonly AdapterFixture[] = [
     kind: 'webhook',
     source: 'primary-github',
     id: 'delivery-1',
-    type: 'ai.moonweave.cantilune.webhook.github',
+    type: 'ai.moonweave.orsus.webhook.github',
     subject: 'https://github.com/o/r/issues/1',
     data: { action: 'opened' },
     normalize: p => p.webhook({
@@ -41,7 +41,7 @@ const fixtures: readonly AdapterFixture[] = [
     kind: 'channel',
     source: 'team-chat',
     id: 'msg-9',
-    type: 'ai.moonweave.cantilune.channel.message',
+    type: 'ai.moonweave.orsus.channel.message',
     subject: 'thread-42',
     data: { text: 'ship it' },
     normalize: p => p.channel({
@@ -52,7 +52,7 @@ const fixtures: readonly AdapterFixture[] = [
     kind: 'connector',
     source: 'tracker',
     id: 'push-3',
-    type: 'ai.moonweave.cantilune.connector.issue.opened',
+    type: 'ai.moonweave.orsus.connector.issue.opened',
     subject: 'https://github.com/o/r/issues/1',
     data: { title: 'bug' },
     normalize: p => p.connector({
@@ -64,7 +64,7 @@ const fixtures: readonly AdapterFixture[] = [
     kind: 'feed',
     source: 'news',
     id: 'guid-7',
-    type: 'ai.moonweave.cantilune.feed.item',
+    type: 'ai.moonweave.orsus.feed.item',
     subject: 'https://example.com/post',
     data: { title: 'Post' },
     normalize: p => p.feed({
@@ -75,7 +75,7 @@ const fixtures: readonly AdapterFixture[] = [
     kind: 'page',
     source: 'pages',
     id: 'docs:abc123',
-    type: 'ai.moonweave.cantilune.page.changed',
+    type: 'ai.moonweave.orsus.page.changed',
     subject: 'https://example.com/pricing',
     data: { added: 'Pro 12 USD' },
     normalize: p => p.page({
@@ -116,14 +116,14 @@ describe.each(fixtures)('CloudEvents adapter: $kind', (fixture) => {
     expect(cloudEvent).toEqual({
       specversion: '1.0',
       id: fixture.id,
-      source: `cantilune:${fixture.kind}/${fixture.source}`,
+      source: `orsus:${fixture.kind}/${fixture.source}`,
       type: fixture.type,
       subject: fixture.subject,
       time: '2026-12-03T08:30:15.250Z',
       datacontenttype: 'application/json',
       data: fixture.data,
       trust: 'untrusted',
-      dedupkey: JSON.stringify([fixture.type, `cantilune:${fixture.kind}/${fixture.source}`, fixture.id]),
+      dedupkey: JSON.stringify([fixture.type, `orsus:${fixture.kind}/${fixture.source}`, fixture.id]),
       clusterkey: clusterKeyOf(fixture.subject),
     })
     expect(trigger).toMatchObject({
@@ -278,7 +278,7 @@ describe('CloudEvents adapter input validation', () => {
   })
 
   it('percent-encodes the adapter instance in the source URI', () => {
-    expect(cloudEventSourceUri('feed', 'a b/c')).toBe('cantilune:feed/a%20b%2Fc')
+    expect(cloudEventSourceUri('feed', 'a b/c')).toBe('orsus:feed/a%20b%2Fc')
   })
 })
 

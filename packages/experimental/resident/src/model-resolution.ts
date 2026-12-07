@@ -2,19 +2,19 @@
  * Resilient model route resolution for Resident threads, Duty triage, and Workspace Comms sessions.
  * Falls back from invalid or unconfigured charter/triage routes to `agentDefaultModel` and then to the
  * first configured provider registered on `ctx.llm`.
- * @module @moonweaveai/cantilune-experimental-resident/model-resolution
+ * @module @moonweaveai/orsus-experimental-resident/model-resolution
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
-import { ReasoningEffortId, type LlmCallConfig, type LlmProviderInfo, type LlmRuntime } from '@moonweaveai/cantilune-llm'
-import type { Session } from '@moonweaveai/cantilune-session'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
+import { ReasoningEffortId, type LlmCallConfig, type LlmProviderInfo, type LlmRuntime } from '@moonweaveai/orsus-llm'
+import type { Session } from '@moonweaveai/orsus-session'
 
 const NO_CONFIGURED_MODEL_ERROR = 'No configured model provider is available. Configure a model provider in Settings -> Models.'
 
 const PREFERRED_PROVIDERS = ['openai', 'anthropic', 'google', 'deepseek'] as const
 const PREFERRED_PROVIDER_SET = new Set<string>(PREFERRED_PROVIDERS)
-const DEPRIORITIZED_PROVIDERS = new Set(['cantilune-official', 'cantilune-account'])
+const DEPRIORITIZED_PROVIDERS = new Set(['orsus-official', 'orsus-account'])
 
 const firstModelCache = new WeakMap<object, Map<string, string>>()
 const emptyProviderCache = new WeakMap<object, Set<string>>()

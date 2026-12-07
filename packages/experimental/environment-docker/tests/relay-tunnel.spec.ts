@@ -6,14 +6,14 @@ import { once } from 'node:events'
 import { connect as connectTcp, createServer, type Socket } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ExecSession } from '@moonweaveai/cantilune-remote-helper'
+import type { ExecSession } from '@moonweaveai/orsus-remote-helper'
 import { EgressTunnel, encodeFrame, FRAME, FRAME_HEADER_BYTES, FRAME_MAX_PAYLOAD_BYTES } from '../src/index.ts'
 import * as relayModule from '../../environment-images/images/env-core/egress-relay.mjs'
 import { connectTo, startService, type Service } from './support/tunnel-rig.ts'
 
 const RELAY = fileURLToPath(new URL('../../environment-images/images/env-core/egress-relay.mjs', import.meta.url))
-const PROXY = '/run/cantilune-egress/p.sock'
-const DNS = '/run/cantilune-egress/d.sock'
+const PROXY = '/run/orsus-egress/p.sock'
+const DNS = '/run/orsus-egress/d.sock'
 const WINDOW = FRAME_MAX_PAYLOAD_BYTES
 
 const cleanups: Array<() => Promise<void>> = []

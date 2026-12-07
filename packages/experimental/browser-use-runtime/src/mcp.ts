@@ -1,17 +1,17 @@
 /** Session-owned MCP browser processes and provider catalog activation. @module */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import Schema from '@moonweaveai/schemastery'
-import { BrowserUseProviderName } from '@moonweaveai/cantilune-browser-use/brand'
-import * as McpClient from '@moonweaveai/cantilune-mcp-client'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import type { Scope } from '@moonweaveai/cantilune-scope'
+import { BrowserUseProviderName } from '@moonweaveai/orsus-browser-use/brand'
+import * as McpClient from '@moonweaveai/orsus-mcp-client'
+import { createScope } from '@moonweaveai/orsus-scope'
+import type { Scope } from '@moonweaveai/orsus-scope'
 import { SessionResources } from './index.ts'
-import type {} from '@moonweaveai/cantilune-browser-use'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-browser-use'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 /** Browser launch settings shared by the MCP integrations. */
 export interface BrowserMcpLaunchConfig {

@@ -3,7 +3,7 @@ import {
   sessionFormatCount,
   sessionFormatSafeInteger,
   snapshotSessionFormatJson,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatArtifactDecoder,
   SessionFormatCodec,
@@ -13,7 +13,7 @@ import type {
   SessionFormatJsonObject,
   SessionFormatJsonValue,
   SessionFormatRecovery,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import { assertReleasedV2Header } from './validation.ts'
 
 const HEADER_REQUIRED = ['type', 'version', 'id', 'createdAt', 'isSeeded', 'delegationDepth'] as const

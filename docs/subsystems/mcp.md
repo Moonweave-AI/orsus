@@ -22,7 +22,7 @@ Model Context Protocol (MCP) connects the model to tools supplied by external se
 <a id="configuration"></a>
 ## Configuration
 
-MCP servers are opt-in. Configure one `@moonweaveai/cantilune-mcp-client` entry per server in the intended Cordis scope. Every shipped profile supplies the [tool registry](tools.md) and mounts the shared resource service once; users configure only client entries. Callers with no visible configured server receive no MCP prompt text or tools in native or PTC mode.
+MCP servers are opt-in. Configure one `@moonweaveai/orsus-mcp-client` entry per server in the intended Cordis scope. Every shipped profile supplies the [tool registry](tools.md) and mounts the shared resource service once; users configure only client entries. Callers with no visible configured server receive no MCP prompt text or tools in native or PTC mode.
 
 | Choice | Configuration owner |
 |---|---|
@@ -33,7 +33,7 @@ MCP servers are opt-in. Configure one `@moonweaveai/cantilune-mcp-client` entry 
 | Server instruction size limit | Client `maxInstructionBytes`; the composition supplies [system-prompt assembly](system-prompt.md) |
 | Permission decisions and supported image output | [Tool execution](tools.md) and [attachments](attachment.md) |
 
-The client pins specification revision 2026-07-28 through the `protocolVersion` field; any other value fails at load, and a server that requires a session handshake is refused. The [configuration catalog](../config-catalog.md#moonweaveaidsh-mcp-client) lists accepted client fields and defaults.
+The client pins specification revision 2026-07-28 through the `protocolVersion` field; any other value fails at load, and a server that requires a session handshake is refused. The [configuration catalog](../config-catalog.md#moonweaveaiorsus-mcp-client) lists accepted client fields and defaults.
 
 -----
 
@@ -62,7 +62,7 @@ The result adapter retains canonical MCP JSON for programmatic callers and prepa
 <a id="resources-and-instructions"></a>
 ## Resources and instructions
 
-Resource calls require an explicit configured server name. When system-prompt assembly is available, the resource service lists caller-visible names from the same registry used for dispatch, including servers with no tools or instructions. The shared registry resolves that name in the calling Agent's scope before dispatch; unavailable servers fail without a network request. A resident Agent additionally passes both the autonomy `tools/pre-execute` gate and the resident body guard, which refuse every MCP tool call and every resource call whose server is outside the resident charter's `mcpServers` list with `AUTONOMY_PLUGIN_UNAVAILABLE`, before any read classification or lease applies; when a charter carries an explicit `pluginPermissions` map, granting `mcp:<server>` authorizes resource reads for that listed server even without a separate `@moonweaveai/cantilune-mcp-resources` entry. Discovery and reads are on demand, including for servers that expose resources without tools. The [resource package](../../packages/mcp/mcp-resources/README.md) owns pagination and content rendering; its generated tool schemas live in the [tool catalog](../tool-catalog.md#moonweaveaidsh-mcp-resources).
+Resource calls require an explicit configured server name. When system-prompt assembly is available, the resource service lists caller-visible names from the same registry used for dispatch, including servers with no tools or instructions. The shared registry resolves that name in the calling Agent's scope before dispatch; unavailable servers fail without a network request. A resident Agent additionally passes both the autonomy `tools/pre-execute` gate and the resident body guard, which refuse every MCP tool call and every resource call whose server is outside the resident charter's `mcpServers` list with `AUTONOMY_PLUGIN_UNAVAILABLE`, before any read classification or lease applies; when a charter carries an explicit `pluginPermissions` map, granting `mcp:<server>` authorizes resource reads for that listed server even without a separate `@moonweaveai/orsus-mcp-resources` entry. Discovery and reads are on demand, including for servers that expose resources without tools. The [resource package](../../packages/mcp/mcp-resources/README.md) owns pagination and content rendering; its generated tool schemas live in the [tool catalog](../tool-catalog.md#moonweaveaiorsus-mcp-resources).
 
 Resource providers remain connection-owned. Scope disposal removes registrations; the MCP client controls cancellation and recovery. Canonical results retain complete JSON for programmatic callers, while the text projection replaces binary blobs with descriptions. Returned text enters ordinary tool history; content is not fetched merely because a server connects.
 
@@ -258,14 +258,14 @@ Source: [`packages/mcp/mcp-resources/src/index.ts`](../../packages/mcp/mcp-resou
 
 #### `mcp/task-input` — waterfall
 
-Route an MCP task's mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: 'queued' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
+Route an MCP task's mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: 'queued' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.
 
 ```ts cordis-catalog
 /**
  * Route an MCP task's mid-task input request in an unattended turn to an
  * inbox provider with a single-shot continuation. Return `{ kind: 'queued' }`
  * once an inbox item owns the continuation, or call `next()` to delegate.
- * Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners
+ * Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners
  * receive only that agent.
  * @param request - mid-task input request carrying questions, signal, and continuation.
  * @mode waterfall

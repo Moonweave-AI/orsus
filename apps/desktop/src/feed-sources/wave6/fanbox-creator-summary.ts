@@ -1,6 +1,6 @@
 /** Public Fanbox creator reads shared by history and detail operations. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://www.fanbox.cc'

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-tool-environment",
+  "name": "@moonweaveai/orsus-experimental-tool-environment",
   "description": "Model tool to inspect, snapshot, restore, change, and forward ports of the bound environment",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/tool-environment"
   },
   "type": "module",
@@ -27,39 +27,39 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-util-time": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-approval": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-experimental-environment-egress": {
+    "@moonweaveai/orsus-experimental-environment-egress": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-approval": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

@@ -47,7 +47,7 @@ vi.mock('node:timers/promises', () => ({ setTimeout: (ms: number, value?: unknow
 let child: FakeChild
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.stubEnv('DSH_DESKTOP_SEARXNG', '')
+  vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '')
   vi.spyOn(console, 'log').mockImplementation(() => {})
   fixture.probes = [false, true]
   child = new FakeChild(); fixture.spawn.mockReset().mockReturnValue(child)

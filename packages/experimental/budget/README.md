@@ -3,7 +3,7 @@ description: "Budget ledger and spending-rate breakers for resident, circle, and
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-budget
+# @moonweaveai/orsus-experimental-budget
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose it to keep a durable micros ledger of resident model spend and to refuse 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-budget'
+- name: '@moonweaveai/orsus-experimental-budget'
   config:
     breakerWindowMinutes: 15
 ```
@@ -111,7 +111,7 @@ The package appends no model-visible message, so an existing prompt prefix stays
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Limits are not hard caps.** Spend is charged at `turn/end`: a long turn is not stopped by its own spend, and concurrent turns are not counted until they end.
-- **Only reported fees count.** Among the repository's LLM providers only `llm-cantilune` sets `costUsd`; spend through another provider records zero. Only `assistant/message` and `assistant/attempt` fees of a turn are recorded, so compaction, title, and review calls appear uncharged although admission gates them.
+- **Only reported fees count.** Among the repository's LLM providers only `llm-orsus` sets `costUsd`; spend through another provider records zero. Only `assistant/message` and `assistant/attempt` fees of a turn are recorded, so compaction, title, and review calls appear uncharged although admission gates them.
 - **Admission needs a loaded plugin.** The `budget` entry is required at startup. After an unload or reload, only a resident row with `requireBudgetAdmission: true` refuses residents while this plugin is absent.
 - **Circle and project accounts** do not gate admission. No UI calls `ctx.budget.reset`.
 - **Circle and project payers** are charged only after `registerAttribution`. This branch has no organization service and no turn task-context field to register that attribution.

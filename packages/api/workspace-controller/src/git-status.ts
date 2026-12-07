@@ -1,9 +1,9 @@
 /** Workspace-level git status for the Session workspace line. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-subprocess'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import { WorkspaceId } from '@moonweaveai/cantilune-workspace'
+import type {} from '@moonweaveai/orsus-subprocess'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { workspaceNotFound } from './commands.ts'
 import type { WorkspaceGitStatusRequest, WorkspaceGitStatusValue } from './types.ts'
 

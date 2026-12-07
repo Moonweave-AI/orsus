@@ -7,7 +7,7 @@
  *
  * The package also owns the versionless fd-3 wire protocol itself; its host-side codec and
  * hostile-frame validators are re-exported so every consumer of the wire shares one vocabulary.
- * @module @moonweaveai/cantilune-experimental-ptc-runtime-python
+ * @module @moonweaveai/orsus-experimental-ptc-runtime-python
  */
 
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -18,13 +18,13 @@ import { getHeapStatistics } from 'node:v8'
 import type { Duplex } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { PtcRuntime, DUNDER_MEMBER, PORTABLE_RESERVED_WORDS, RESERVED_BINDING_GLOBALS, RESERVED_ERROR_MEMBERS } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcBindingErrorClass, PtcBindingFunction, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
-import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import { PtcRuntime, DUNDER_MEMBER, PORTABLE_RESERVED_WORDS, RESERVED_BINDING_GLOBALS, RESERVED_ERROR_MEMBERS } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcBindingErrorClass, PtcBindingFunction, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/orsus-ptc-runtime'
+import { snapshotJsonValue } from '@moonweaveai/orsus-util-values'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 import { PythonInterpreterUnavailableError, resolveManagedPython, resolvePythonBin } from './interpreter.ts'
 import { bootstrapInput, PYTHON_BOOTSTRAP_LOADER } from './launch.ts'
 import type { BootMessage, ChildToHost, ReplyMessage } from './protocol.ts'

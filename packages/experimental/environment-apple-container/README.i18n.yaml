@@ -5,51 +5,51 @@
 /:
   en: cfd1c23fcffa4be6
   zh: 5a54af9b76c96c06
-/moonweaveai-cantilune-experimental-environment-apple-container:
-  en: 8be4cb04017e843b
-  zh: d76b8a64de3d6bef
-/moonweaveai-cantilune-experimental-environment-apple-container/summary:
-  en: 90a5b0219a2b0534
-  zh: 10849c089ae3d951
-/moonweaveai-cantilune-experimental-environment-apple-container/table-of-contents:
+/moonweaveai-orsus-experimental-environment-apple-container:
+  en: 12f101537809f9a0
+  zh: ca56186cfe918bce
+/moonweaveai-orsus-experimental-environment-apple-container/summary:
+  en: 0c3f30a67794e5a8
+  zh: 0c7985bbd7b40e1c
+/moonweaveai-orsus-experimental-environment-apple-container/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-environment-apple-container/use-this-package:
+/moonweaveai-orsus-experimental-environment-apple-container/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-environment-apple-container/use-this-package/when-to-choose-it:
-  en: 10216550ffeb838c
-  zh: 754ea8be2207a40a
-/moonweaveai-cantilune-experimental-environment-apple-container/use-this-package/minimal-configuration:
-  en: 9bd866cb6139a111
-  zh: 722b0e1a59e8602a
-/moonweaveai-cantilune-experimental-environment-apple-container/use-this-package/provisioning-and-connecting:
+/moonweaveai-orsus-experimental-environment-apple-container/use-this-package/when-to-choose-it:
+  en: 513f14d41b71e4a8
+  zh: d667dc6712b075e0
+/moonweaveai-orsus-experimental-environment-apple-container/use-this-package/minimal-configuration:
+  en: 1028a87a6b24c0e6
+  zh: 801f527a75ba6321
+/moonweaveai-orsus-experimental-environment-apple-container/use-this-package/provisioning-and-connecting:
   en: 0883c45a766d3791
   zh: 7977b74cfc1fb610
-/moonweaveai-cantilune-experimental-environment-apple-container/understand-the-implementation:
-  en: 7da9de007e023927
-  zh: 949cfb65eac8898f
-/moonweaveai-cantilune-experimental-environment-apple-container/further-exploration:
-  en: aa22ba14b2a7a01c
-  zh: e6a334601f2e27ac
-/moonweaveai-cantilune-experimental-environment-apple-container/model-experience:
+/moonweaveai-orsus-experimental-environment-apple-container/understand-the-implementation:
+  en: 378a371e2ca629c6
+  zh: 674c2f81f7de88a6
+/moonweaveai-orsus-experimental-environment-apple-container/further-exploration:
+  en: f8f306557ea46ab8
+  zh: 2f7c5716900d9a91
+/moonweaveai-orsus-experimental-environment-apple-container/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-environment-apple-container/model-experience/apple-container-environment-provider:
+/moonweaveai-orsus-experimental-environment-apple-container/model-experience/apple-container-environment-provider:
   en: a9905bed01a2a49d
   zh: 91b2fd9f49cda9fb
-/moonweaveai-cantilune-experimental-environment-apple-container/model-experience/apple-container-environment-provider/what-the-model-sees:
+/moonweaveai-orsus-experimental-environment-apple-container/model-experience/apple-container-environment-provider/what-the-model-sees:
   en: 673145decaaafa79
   zh: 6ce3b36d9645173d
-/moonweaveai-cantilune-experimental-environment-apple-container/model-experience/apple-container-environment-provider/token-effect:
+/moonweaveai-orsus-experimental-environment-apple-container/model-experience/apple-container-environment-provider/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-cantilune-experimental-environment-apple-container/model-experience/apple-container-environment-provider/kv-cache-effect:
+/moonweaveai-orsus-experimental-environment-apple-container/model-experience/apple-container-environment-provider/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: 5a3410c3307e5d9a
-/moonweaveai-cantilune-experimental-environment-apple-container/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-environment-apple-container/known-limitations-and-deferred-work:
   en: c03a28a09cba32d6
   zh: 3b5a1c6da8ead608
-/moonweaveai-cantilune-experimental-environment-apple-container/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-environment-apple-container/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

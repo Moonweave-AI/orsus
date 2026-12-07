@@ -2,7 +2,7 @@
  * Validated configuration schema and explicit request-to-spec resolution for the science pack.
  * Every deployment-varying parameter (base URLs, polite rate limits, timeouts, byte caps, cache root,
  * and docparse server references) lives here rather than in hardcoded constants.
- * @module @moonweaveai/cantilune-experimental-pack-science/config
+ * @module @moonweaveai/orsus-experimental-pack-science/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -51,7 +51,7 @@ export interface DocparseServerRefs {
   grobid: string
 }
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-science`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-pack-science`. */
 export interface Config {
   /** Contact email sent to NCBI Entrez (`email`) and included in the polite `User-Agent` header. */
   contact: string
@@ -87,7 +87,7 @@ export interface Config {
   docparseServers: DocparseServerRefs
 }
 
-/** Input accepted from `cordis.yml` or `DSH_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
+/** Input accepted from `cordis.yml` or `ORSUS_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
 export interface ConfigInput {
   /** Contact email forwarded to NCBI Entrez and polite-pool endpoints. */
   contact?: string
@@ -125,9 +125,9 @@ export interface ConfigInput {
 
 /** Validated configuration schema for Cordis loader and MCP startup. */
 export const Config: z<ConfigInput, Config> = z.object({
-  contact: z.string().default('science-pack@cantilune.invalid'),
-  userAgent: z.string().min(1).default('cantilune-pack-science/0.2.1-rc.2'),
-  ncbiTool: z.string().min(1).default('cantilune_pack_science'),
+  contact: z.string().default('science-pack@orsus.invalid'),
+  userAgent: z.string().min(1).default('orsus-pack-science/0.2.1-rc.2'),
+  ncbiTool: z.string().min(1).default('orsus_pack_science'),
   enabledConnectors: z.array(z.string()).default([...SCIENCE_CONNECTORS]),
   baseUrls: z.object({
     ncbiEntrez: z.string().min(1).default('https://eutils.ncbi.nlm.nih.gov/entrez/eutils'),
@@ -160,9 +160,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   galaxyApiKey: z.string().default(''),
   cacheRoot: z.string().min(1).default('/cache'),
   docparseServers: z.object({
-    mineru: z.string().min(1).default('cantilune/env-docparse-mineru'),
-    docling: z.string().min(1).default('cantilune/env-docparse-docling'),
-    grobid: z.string().min(1).default('cantilune/env-docparse-grobid'),
+    mineru: z.string().min(1).default('orsus/env-docparse-mineru'),
+    docling: z.string().min(1).default('orsus/env-docparse-docling'),
+    grobid: z.string().min(1).default('orsus/env-docparse-grobid'),
   }).default({}),
 })
 

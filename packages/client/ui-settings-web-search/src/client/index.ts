@@ -5,10 +5,10 @@
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: the ctx.configForms Context merge and settings.section slot.
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { WebSearchCard } from './WebSearchCard.tsx'
 import { WEB_SEARCH_NS, WebSearchCardController } from './web-search-card-controller.ts'
@@ -18,7 +18,7 @@ export type { WebSearchCardProps } from './WebSearchCard.tsx'
 export type { WebSearchCardFace, WebSearchCardState, WebSearchSettings } from './web-search-card-controller.ts'
 export type { WebSearchSettingsLocaleKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Web-search settings page copy. */
     'settings.webSearch': WebSearchSettingsLocaleKey

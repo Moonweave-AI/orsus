@@ -1,8 +1,8 @@
 /**
- * @moonweaveai/cantilune-experimental-agent-team-profile — experimental Agent Teams profile bundle.
+ * @moonweaveai/orsus-experimental-agent-team-profile — experimental Agent Teams profile bundle.
  * The package's runtime content is its `dsh.bundle.patch` document; this
  * module exports no runtime API.
- * @module @moonweaveai/cantilune-experimental-agent-team-profile
+ * @module @moonweaveai/orsus-experimental-agent-team-profile
  */
 
 export {}

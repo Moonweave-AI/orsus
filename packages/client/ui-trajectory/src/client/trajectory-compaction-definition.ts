@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationMatch, ConversationNodeDefinition, RequestView,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-compaction/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-compaction/types'
 import { trajectoryNode } from './trajectory-definition-common.ts'
 
 interface CompactionState {

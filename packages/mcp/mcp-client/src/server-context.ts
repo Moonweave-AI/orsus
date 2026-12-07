@@ -1,13 +1,13 @@
 /**
  * Publish connection-owned MCP resources and literal server instructions.
  *
- * @module @moonweaveai/cantilune-mcp-client
+ * @module @moonweaveai/orsus-mcp-client
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { McpResourceProvider, McpServerOAuth } from '@moonweaveai/cantilune-mcp-resources'
+import type { McpResourceProvider, McpServerOAuth } from '@moonweaveai/orsus-mcp-resources'
 import { beginMcpOAuth, completeMcpOAuth, mcpOAuthStatus, revokeMcpOAuth, type McpOAuthOptions } from './oauth.ts'
-import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/orsus-system-prompt'
 
 /** Connection-owned values used by the resource and prompt consumers. */
 export interface ServerContext {

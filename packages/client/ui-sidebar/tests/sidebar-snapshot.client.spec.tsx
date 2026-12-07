@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 /**
  * Local DOM snapshots of the sidebar shell through the real assembly path:
  * SlotTestRuntime mounts the package apply on its own fiber, the auto frame
@@ -11,20 +11,20 @@ import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, waitFor } from '@testing-library/react'
-import { SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import { apply, inject } from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import { SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-sidebar/client'
 
 // The service reads its initial locale from the browser; these specs assert
 // the shipped Chinese copy, so they state the browser they assume.
 usePinnedBrowserLanguages('zh-CN')
 
 beforeEach(() => {
-  vi.stubEnv('DSH_CLIENT_COMMIT_HASH', 'abc1234')
-  vi.stubEnv('DSH_CLIENT_GIT_DIRTY', 'true')
-  vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+  vi.stubEnv('ORSUS_CLIENT_COMMIT_HASH', 'abc1234')
+  vi.stubEnv('ORSUS_CLIENT_GIT_DIRTY', 'true')
+  vi.stubEnv('ORSUS_CLIENT_VERSION', '1.2.3-rc.4')
 })
 
 afterEach(() => {

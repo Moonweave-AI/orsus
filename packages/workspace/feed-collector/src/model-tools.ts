@@ -1,13 +1,13 @@
 /** Model feed operations available across Work Sessions, Space Chat, Duty runs, Residents, and Subagents. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
-import { defineTool, type ToolExecution } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-api-space-controller'
+import { defineTool, type ToolExecution } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-user-approval'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { feedCatalog } from './catalog.ts'
 import { enrichFeedItem } from './media-extract.ts'
 import type {
@@ -560,7 +560,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       },
     })
     scope.tools.register(listTool)
-    scope.tools.attestEffect(listTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(listTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
 
     const sourcesTool = defineTool({
       name: 'feed_sources',
@@ -595,7 +595,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       },
     })
     scope.tools.register(sourcesTool)
-    scope.tools.attestEffect(sourcesTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(sourcesTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
 
     const subscribeTool = defineTool({
       name: 'feed_subscribe',
@@ -623,7 +623,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       },
     })
     scope.tools.register(subscribeTool)
-    scope.tools.attestEffect(subscribeTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'write' })
+    scope.tools.attestEffect(subscribeTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'write' })
 
     const feedSearchTool = defineTool({
       name: 'feed_search',
@@ -643,7 +643,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       execute: (args, exec) => executeCrossSourceSearch(args, exec, true),
     })
     scope.tools.register(feedSearchTool)
-    scope.tools.attestEffect(feedSearchTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(feedSearchTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
 
     const feedReadTool = defineTool({
       name: 'feed_read',
@@ -659,7 +659,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       execute: (args, exec) => executeFeedRead(args, exec),
     })
     scope.tools.register(feedReadTool)
-    scope.tools.attestEffect(feedReadTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(feedReadTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
 
     const legacySearchTool = defineTool({
       name: 'canti_feed_search',
@@ -679,7 +679,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       execute: (args, exec) => executeCrossSourceSearch(args, exec, false),
     })
     scope.tools.register(legacySearchTool)
-    scope.tools.attestEffect(legacySearchTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(legacySearchTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
 
     const legacyReadTool = defineTool({
       name: 'canti_feed_read',
@@ -695,6 +695,6 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       execute: (args, exec) => executeFeedRead(args, exec),
     })
     scope.tools.register(legacyReadTool)
-    scope.tools.attestEffect(legacyReadTool, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read' })
+    scope.tools.attestEffect(legacyReadTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
   })
 }

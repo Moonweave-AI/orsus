@@ -1,7 +1,7 @@
 /** An agent that creates agents hands out no more than it holds: autonomy, cost limit, and how many it may create. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId, type ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, type ResidentView } from '@moonweaveai/orsus-experimental-resident'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import type { CreateAgentResult } from '../src/types.ts'
 import { boot, MEMORY, TODO } from './lifecycle-harness.ts'

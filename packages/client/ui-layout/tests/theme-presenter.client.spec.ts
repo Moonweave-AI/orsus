@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { FontFamilies, ThemePreference, ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
-import { fontFamilyVariable } from '@moonweaveai/cantilune-client-ui-theme/src/theme-settings.ts'
-import { DARK_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@moonweaveai/cantilune-client-ui-layout/src/client/theme-presenter.ts'
+import type { FontFamilies, ThemePreference, ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
+import { fontFamilyVariable } from '@moonweaveai/orsus-client-ui-theme/src/theme-settings.ts'
+import { DARK_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@moonweaveai/orsus-client-ui-layout/src/client/theme-presenter.ts'
 
 const LIGHT_THEME_COLOR = 'rgb(255, 255, 255)'
 const DARK_THEME_COLOR = 'rgb(21, 21, 23)'

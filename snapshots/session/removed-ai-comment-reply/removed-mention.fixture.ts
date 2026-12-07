@@ -1,7 +1,7 @@
 /** Check removed-member comment admission in the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
 
 /**
  * Run the Space check before the scripted headless turn settles.

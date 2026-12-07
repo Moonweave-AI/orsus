@@ -1,10 +1,10 @@
 /**
  * In-process read-only AI research tools backed by {@link AiResearchPackService}.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/tools
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/tools
  */
 
-import type { ClaimStatus } from '@moonweaveai/cantilune-experimental-evidence'
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { ClaimStatus } from '@moonweaveai/orsus-experimental-evidence'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { AblationFactorValue } from './ablation.ts'
 import { PackAiResearchError } from './errors.ts'
 import type { AiResearchPackService } from './index.ts'

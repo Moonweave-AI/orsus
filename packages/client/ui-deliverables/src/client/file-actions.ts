@@ -2,7 +2,7 @@
 import type { PresentedOpenFailure } from './present-open.ts'
 import type { PresentedAction } from '../presented.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /** Open one file through its authorized Session event coordinates. */
     'deliverables.file.actions': {

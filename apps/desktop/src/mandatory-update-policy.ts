@@ -1,7 +1,7 @@
 /** Mandatory-update policy, independent of local business traffic and updater artifacts. */
 
 import { valid } from 'semver'
-import { platformClientHeaders, type AccountClientMetadata } from '@moonweaveai/cantilune-cantilune-account'
+import { platformClientHeaders, type AccountClientMetadata } from '@moonweaveai/orsus-account'
 
 /** Installed release identity; no field is supplied by a renderer. */
 export interface DesktopPolicyIdentity {
@@ -161,7 +161,7 @@ export class DesktopMandatoryUpdatePolicy {
     return {
       ...platformClientHeaders(this.identity.platform === 'linux' ? null : this.identity.platform, this.client()),
       'x-client-arch': this.identity.arch, 'x-client-update-channel': this.identity.channel,
-      'x-client-bundled-dsh-version': this.identity.bundledDshVersion,
+      'x-client-bundled-orsus-version': this.identity.bundledDshVersion,
     }
   }
 

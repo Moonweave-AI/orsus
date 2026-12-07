@@ -5,51 +5,51 @@
 /:
   en: 03d8765ed42a32a2
   zh: 7c088f720e899586
-/moonweaveai-cantilune-experimental-agent-bus:
-  en: 54e96f7b419857c2
-  zh: 766fcfbbf76a7800
-/moonweaveai-cantilune-experimental-agent-bus/summary:
+/moonweaveai-orsus-experimental-agent-bus:
+  en: b8fc6078d139fe07
+  zh: 784bf7c7e763970f
+/moonweaveai-orsus-experimental-agent-bus/summary:
   en: 9cd3b0ab6a334c22
   zh: 7d2d900e580e1924
-/moonweaveai-cantilune-experimental-agent-bus/table-of-contents:
+/moonweaveai-orsus-experimental-agent-bus/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
-/moonweaveai-cantilune-experimental-agent-bus/use-this-package:
-  en: f102f332b7c3aba3
-  zh: 11085893dac804c6
-/moonweaveai-cantilune-experimental-agent-bus/use-this-package/service:
+/moonweaveai-orsus-experimental-agent-bus/use-this-package:
+  en: 768bc3db65803b1b
+  zh: f8ef3b627353d2eb
+/moonweaveai-orsus-experimental-agent-bus/use-this-package/service:
   en: 0bb13507d3a616e5
   zh: 153fe3e482623281
-/moonweaveai-cantilune-experimental-agent-bus/understand-the-implementation:
+/moonweaveai-orsus-experimental-agent-bus/understand-the-implementation:
   en: 05d9316ce2fce662
   zh: b3f76e7d12bf2c3c
-/moonweaveai-cantilune-experimental-agent-bus/understand-the-implementation/a2a-field-mapping:
+/moonweaveai-orsus-experimental-agent-bus/understand-the-implementation/a2a-field-mapping:
   en: 70a0f2cb2f219974
   zh: f7c7b9c5bc0171c4
-/moonweaveai-cantilune-experimental-agent-bus/further-exploration:
+/moonweaveai-orsus-experimental-agent-bus/further-exploration:
   en: 450f0bfb274990ac
   zh: 3f4d6c47193934cc
-/moonweaveai-cantilune-experimental-agent-bus/model-experience:
+/moonweaveai-orsus-experimental-agent-bus/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-agent-bus/model-experience/bus-envelope:
+/moonweaveai-orsus-experimental-agent-bus/model-experience/bus-envelope:
   en: 856c2ed2ba1a6054
   zh: ebd44d0f9e6eff9b
-/moonweaveai-cantilune-experimental-agent-bus/model-experience/bus-envelope/what-the-model-sees:
+/moonweaveai-orsus-experimental-agent-bus/model-experience/bus-envelope/what-the-model-sees:
   en: 691d875f4f7a93c4
   zh: f611d54788c7e92d
-/moonweaveai-cantilune-experimental-agent-bus/model-experience/bus-envelope/what-the-model-sees/envelope-frame:
+/moonweaveai-orsus-experimental-agent-bus/model-experience/bus-envelope/what-the-model-sees/envelope-frame:
   en: da9eb648876ed160
   zh: 98de7ac53253c50c
-/moonweaveai-cantilune-experimental-agent-bus/model-experience/bus-envelope/token-effect:
+/moonweaveai-orsus-experimental-agent-bus/model-experience/bus-envelope/token-effect:
   en: a7dcc2d429300758
   zh: a539aa6f5a349f28
-/moonweaveai-cantilune-experimental-agent-bus/model-experience/bus-envelope/kv-cache-effect:
+/moonweaveai-orsus-experimental-agent-bus/model-experience/bus-envelope/kv-cache-effect:
   en: 48927d267b82e9c8
   zh: 3baa76b4716bb8cc
-/moonweaveai-cantilune-experimental-agent-bus/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-agent-bus/known-limitations-and-deferred-work:
   en: eb38ab413d155b2a
   zh: fe4314aeee9d8434
-/moonweaveai-cantilune-experimental-agent-bus/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-agent-bus/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

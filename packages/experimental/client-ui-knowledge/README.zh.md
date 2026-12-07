@@ -3,7 +3,7 @@ description: "在命令面板中使用当前 Space 成员可读的证据提问�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-knowledge
+# @moonweaveai/orsus-experimental-client-ui-knowledge
 
 [English](README.md) | 中文
 

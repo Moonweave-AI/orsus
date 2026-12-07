@@ -450,7 +450,7 @@ it('dereferences persisted media only for presentation and opens an image in its
 it('preserves independent text and background colors through persistence and clears either without erasing the other', async () => {
   const { $patchStyleText } = await import('@lexical/selection')
   const { $getSelection, $isRangeSelection, $isTextNode } = await import('lexical')
-  const { proseBlock } = await import('@moonweaveai/cantilune-space/types')
+  const { proseBlock } = await import('@moonweaveai/orsus-space/types')
   const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []
   const source = proseBlock.parse({ id: 'colored', type: 'paragraph', text: '**Alpha** beta',
     textStyles: [{ start: 0, end: 5, color: 'blue', backgroundColor: 'pink' }] })

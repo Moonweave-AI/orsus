@@ -1,20 +1,20 @@
 /** Opt-in acceptance: existing SSH helper behavior through the environment binding, on a disposable POSIX SSH workspace. */
 import { readFileSync } from 'node:fs'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentLease,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { SshConnection, type Config as SshConfig } from '@moonweaveai/cantilune-ssh'
-import { RemoteHelperService, RemoteOperationError } from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-experimental-environment'
+import { SshConnection, type Config as SshConfig } from '@moonweaveai/orsus-ssh'
+import { RemoteHelperService, RemoteOperationError } from '@moonweaveai/orsus-remote-helper'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Config, createEnvironmentSshPlugin, sshConnectionLinks, sshImageRef } from '../src/index.ts'
 
-const configPath = process.env.DSH_SSH_TEST_CONFIG
+const configPath = process.env.ORSUS_SSH_TEST_CONFIG
 const enabled = configPath !== undefined && process.platform !== 'win32'
 
 function sshConnection(connection: RemoteHelperConnection) {

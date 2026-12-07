@@ -5,69 +5,69 @@
 /:
   en: 04735af7a998f2ae
   zh: ab6bf3d0f098877a
-/moonweaveai-cantilune-subprocess:
-  en: b7ea11ecaa67ccc3
-  zh: 33832e211549ab90
-/moonweaveai-cantilune-subprocess/summary:
-  en: 4c3e83922d6ba18c
-  zh: d794f5cb99939e6d
-/moonweaveai-cantilune-subprocess/table-of-contents:
+/moonweaveai-orsus-subprocess:
+  en: f5869142dbe90fdd
+  zh: 9a6119d589ba1714
+/moonweaveai-orsus-subprocess/summary:
+  en: c3f8573f7f0a18b7
+  zh: fc1128e22605af46
+/moonweaveai-orsus-subprocess/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-subprocess/use-this-package:
+/moonweaveai-orsus-subprocess/use-this-package:
   en: a43391b5840a4c58
   zh: a0a9c3fa577d92c0
-/moonweaveai-cantilune-subprocess/use-this-package/mounting-the-service:
+/moonweaveai-orsus-subprocess/use-this-package/mounting-the-service:
   en: 82be7c63ab95994f
   zh: 8810e7c489b444df
-/moonweaveai-cantilune-subprocess/use-this-package/starting-a-managed-process:
+/moonweaveai-orsus-subprocess/use-this-package/starting-a-managed-process:
   en: 891cb74d5d35095c
   zh: 296cb1890116fb05
-/moonweaveai-cantilune-subprocess/use-this-package/choosing-how-output-is-delivered:
+/moonweaveai-orsus-subprocess/use-this-package/choosing-how-output-is-delivered:
   en: c02fe7246326c164
   zh: 1d31096e31e1feee
-/moonweaveai-cantilune-subprocess/use-this-package/using-a-control-pipe:
-  en: 2d3c9bf34e7fea43
-  zh: 74b3d631e087deba
-/moonweaveai-cantilune-subprocess/use-this-package/managing-process-lifetime:
+/moonweaveai-orsus-subprocess/use-this-package/using-a-control-pipe:
+  en: 17cf5d80c0142cb1
+  zh: cb19126feab959de
+/moonweaveai-orsus-subprocess/use-this-package/managing-process-lifetime:
   en: 83d662d278184411
   zh: 2c4e7fbe76823fa8
-/moonweaveai-cantilune-subprocess/use-this-package/running-a-terminal-session:
+/moonweaveai-orsus-subprocess/use-this-package/running-a-terminal-session:
   en: e3631497344c2ebd
   zh: c4ebc7b08f0a316e
-/moonweaveai-cantilune-subprocess/use-this-package/environment-every-child-starts-from:
-  en: 4d4cbb311575d071
-  zh: 7be2d265adb661bc
-/moonweaveai-cantilune-subprocess/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-subprocess/use-this-package/environment-every-child-starts-from:
+  en: dd670ecf603d2e85
+  zh: 0c71535b827cf4e8
+/moonweaveai-orsus-subprocess/use-this-package/what-can-go-wrong:
   en: 51f2f43087a1ed18
   zh: 6d2ebb099b707df3
-/moonweaveai-cantilune-subprocess/understand-the-implementation:
+/moonweaveai-orsus-subprocess/understand-the-implementation:
   en: 25cd344c959cfd9e
   zh: 045880776ab82d1e
-/moonweaveai-cantilune-subprocess/understand-the-implementation/design-concept:
+/moonweaveai-orsus-subprocess/understand-the-implementation/design-concept:
   en: 07201ec2256c25f6
   zh: 046109cfa92194f3
-/moonweaveai-cantilune-subprocess/understand-the-implementation/source-map:
-  en: 85e3d2109f49356d
-  zh: 071ccfef37e8e33f
-/moonweaveai-cantilune-subprocess/understand-the-implementation/data-model-and-flow:
+/moonweaveai-orsus-subprocess/understand-the-implementation/source-map:
+  en: d0c6c0d080c16549
+  zh: 82f84c6062f7b7d9
+/moonweaveai-orsus-subprocess/understand-the-implementation/data-model-and-flow:
   en: 9998dc0a990fbcf1
   zh: ba179617f60cb9bc
-/moonweaveai-cantilune-subprocess/understand-the-implementation/lifecycle-and-invariants:
+/moonweaveai-orsus-subprocess/understand-the-implementation/lifecycle-and-invariants:
   en: a132325eea7cadb4
   zh: 434cbbc61ff9cd0e
-/moonweaveai-cantilune-subprocess/further-exploration:
-  en: f560a70ff8ad00db
-  zh: 1a51eca4b30055cb
-/moonweaveai-cantilune-subprocess/model-experience:
+/moonweaveai-orsus-subprocess/further-exploration:
+  en: adfcaaebd5669179
+  zh: d34619ded94a51bf
+/moonweaveai-orsus-subprocess/model-experience:
   en: 36d8f1820f81de29
   zh: da18a4123bdd28b7
-/moonweaveai-cantilune-subprocess/model-experience/kv-cache-effect:
+/moonweaveai-orsus-subprocess/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: d75d48f485447a74
-/moonweaveai-cantilune-subprocess/known-limitations-and-deferred-work:
+/moonweaveai-orsus-subprocess/known-limitations-and-deferred-work:
   en: 0b1c46aec1ba628d
   zh: cf2a0db9d0682155
-/moonweaveai-cantilune-subprocess/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-subprocess/known-limitations-and-deferred-work/dev-note:
   en: 56709c22873429b5
   zh: c0e86c62982a3e29

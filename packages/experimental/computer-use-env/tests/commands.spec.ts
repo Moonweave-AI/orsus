@@ -1,6 +1,6 @@
 /** One-shot commands: output bounds, timeouts, and failure reporting. */
 import { describe, expect, it } from 'vitest'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { runChecked, runCommand, type CommandLimits } from '../src/commands.ts'
 import { fakeWorld } from './support/fake-world.ts'
 

@@ -1,9 +1,9 @@
 /** Client scope generations route local events independently of Host Agent residency. */
 import { Context as CordisContext } from '@moonweaveai/cordis'
 import type { Context, Fiber } from '@moonweaveai/cordis'
-import type { ClientRemote } from '@moonweaveai/cantilune-api-gateway/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TypertRemoteScopeApi } from '@moonweaveai/cantilune-typert-protocol'
+import type { ClientRemote } from '@moonweaveai/orsus-api-gateway/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TypertRemoteScopeApi } from '@moonweaveai/orsus-typert-protocol'
 
 /** Client Cordis Context carrying one Agent identity and its scoped Remote namespaces. */
 export type AgentContext = Omit<Context, 'remote'> & {

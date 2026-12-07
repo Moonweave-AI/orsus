@@ -1,8 +1,8 @@
 /** Complete provider consent while the authorization link's attempt is displayed. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/cantilune-feed-collector/types'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/orsus-feed-collector/types'
 import { webLink } from './FeedItems.tsx'
 import css from './FeedPage.module.css'
 

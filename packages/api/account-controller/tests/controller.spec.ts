@@ -1,7 +1,7 @@
 /** Account Remote delegation preserves provider results, failures, and stream lifetime. */
 import { Context } from '@moonweaveai/cordis'
-import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountUserId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { OrsusAccount } from '@moonweaveai/orsus-account'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountUserId } from '@moonweaveai/orsus-account/types'
 import type { AccountView, SignInAttemptId } from '../src/types.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import AccountController from '../src/index.ts'
@@ -15,20 +15,20 @@ function fixture() {
   const ctx = new Context()
   roots.push(ctx)
   const provider = {
-    getState: vi.fn<CantiluneAccount['getState']>().mockResolvedValue(state),
-    getProfile: vi.fn<CantiluneAccount['getProfile']>().mockResolvedValue({ status: 'failed' }),
-    getBalance: vi.fn<CantiluneAccount['getBalance']>().mockResolvedValue(null),
-    getUnnotifiedBonuses: vi.fn<CantiluneAccount['getUnnotifiedBonuses']>().mockResolvedValue(null),
-    ackBonusNotified: vi.fn<CantiluneAccount['ackBonusNotified']>().mockResolvedValue(false),
-    startSignIn: vi.fn<CantiluneAccount['startSignIn']>().mockResolvedValue(state),
-    configureOAuthProvider: vi.fn<CantiluneAccount['configureOAuthProvider']>().mockResolvedValue(state),
-    signInWithVerifiedToken: vi.fn<CantiluneAccount['signInWithVerifiedToken']>().mockResolvedValue(state),
-    startDeviceFlow: vi.fn<CantiluneAccount['startDeviceFlow']>().mockResolvedValue(state),
-    cancelSignIn: vi.fn<CantiluneAccount['cancelSignIn']>().mockResolvedValue(state),
-    signOut: vi.fn<CantiluneAccount['signOut']>().mockResolvedValue(state),
-    watch: vi.fn<CantiluneAccount['watch']>(),
+    getState: vi.fn<OrsusAccount['getState']>().mockResolvedValue(state),
+    getProfile: vi.fn<OrsusAccount['getProfile']>().mockResolvedValue({ status: 'failed' }),
+    getBalance: vi.fn<OrsusAccount['getBalance']>().mockResolvedValue(null),
+    getUnnotifiedBonuses: vi.fn<OrsusAccount['getUnnotifiedBonuses']>().mockResolvedValue(null),
+    ackBonusNotified: vi.fn<OrsusAccount['ackBonusNotified']>().mockResolvedValue(false),
+    startSignIn: vi.fn<OrsusAccount['startSignIn']>().mockResolvedValue(state),
+    configureOAuthProvider: vi.fn<OrsusAccount['configureOAuthProvider']>().mockResolvedValue(state),
+    signInWithVerifiedToken: vi.fn<OrsusAccount['signInWithVerifiedToken']>().mockResolvedValue(state),
+    startDeviceFlow: vi.fn<OrsusAccount['startDeviceFlow']>().mockResolvedValue(state),
+    cancelSignIn: vi.fn<OrsusAccount['cancelSignIn']>().mockResolvedValue(state),
+    signOut: vi.fn<OrsusAccount['signOut']>().mockResolvedValue(state),
+    watch: vi.fn<OrsusAccount['watch']>(),
   }
-  ctx.provide('cantiluneAccount', provider as never)
+  ctx.provide('orsusAccount', provider as never)
   return { ctx, provider, controller: new AccountController(ctx) }
 }
 
@@ -80,11 +80,11 @@ it('passes the subscriber lifetime to the provider and returns its state stream'
 
 it('delivers expiry only to current subscribers and stops on disconnect', async () => {
   const { ctx, controller } = fixture()
-  ctx.emit('cantilune-account/session-expired')
+  ctx.emit('orsus-account/session-expired')
   const lifetime = new AbortController()
   const iterator = controller.watchExpiry(lifetime.signal)[Symbol.asyncIterator]()
   const first = iterator.next()
-  ctx.emit('cantilune-account/session-expired')
+  ctx.emit('orsus-account/session-expired')
   expect(await first).toEqual({ done: false, value: 'session-expired' })
   const next = iterator.next()
   lifetime.abort()

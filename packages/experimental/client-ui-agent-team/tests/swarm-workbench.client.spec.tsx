@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   TeamHandoffId,
   TeamInsightId,
@@ -11,16 +11,16 @@ import type {
   TeamSpanId,
   TeamTaskId,
   TeamWaveId,
-} from '@moonweaveai/cantilune-experimental-agent-team/client'
-import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+} from '@moonweaveai/orsus-experimental-agent-team/client'
+import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { en, zh } from '../src/client/locales.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import {
   buildSwarmPromptDirective,
   createSwarmModeRegistry,
@@ -31,8 +31,8 @@ import {
   type OrgSnapshot,
   type SwarmSpaceScope,
 } from '../src/client/org-swarm-store.ts'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { WorkspaceSpaceScope } from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import {
   ALL_SWARM_VIEW_IDS,
   buildPreviewSwarmModel,
@@ -66,7 +66,7 @@ const UI = 'ui-sess' as SessionId
 const sampleOrg: OrgSnapshot = {
   connected: true,
   people: [
-    { id: 'owner-demo', kind: 'human', name: 'Cantilune Demo', status: 'active', title: 'Founder' },
+    { id: 'owner-demo', kind: 'human', name: 'Orsus Demo', status: 'active', title: 'Founder' },
     {
       id: 'nova',
       kind: 'agent',
@@ -75,7 +75,7 @@ const sampleOrg: OrgSnapshot = {
       roleId: 'role-lead',
       model: 'claude-sonnet-4',
       state: 'working',
-      perms: { '@moonweaveai/cantilune-tool-fs': 'write', '@moonweaveai/cantilune-tool-web': 'read' },
+      perms: { '@moonweaveai/orsus-tool-fs': 'write', '@moonweaveai/orsus-tool-web': 'read' },
     },
     {
       id: 'atlas',
@@ -86,7 +86,7 @@ const sampleOrg: OrgSnapshot = {
       model: 'gemini-2.5-pro',
       state: 'waiting',
       waiting: [{ id: 'inbox-1', title: 'Approve schema migration', at: Date.now() - 120_000 }],
-      perms: { '@moonweaveai/cantilune-tool-fs': 'read' },
+      perms: { '@moonweaveai/orsus-tool-fs': 'read' },
     },
   ],
   teams: [
@@ -266,7 +266,7 @@ describe('15-View Affect-UI Swarm Workbench', () => {
       sampleOrg,
     )
     expect(model.conflictCount).toBe(1)
-    expect(model.owners[0]?.name).toBe('Cantilune Demo')
+    expect(model.owners[0]?.name).toBe('Orsus Demo')
     expect(model.agents[0]?.displayName).toBe('Nova')
 
     for (const viewId of ALL_SWARM_VIEW_IDS) {
@@ -362,7 +362,7 @@ describe('15-View Affect-UI Swarm Workbench', () => {
     }
     const ownerOnlyOrg: OrgSnapshot = { ...sampleOrg, people: [sampleOrg.people[0]!], teams: [], roles: [] }
     const model = deriveSwarmViewModel(team, new Map([[LEAD, false]]), new Map(), false, ownerOnlyOrg)
-    expect(model.agents[0]).toMatchObject({ displayName: 'Coordinator', ownerId: 'owner-demo', ownerName: 'Cantilune Demo' })
+    expect(model.agents[0]).toMatchObject({ displayName: 'Coordinator', ownerId: 'owner-demo', ownerName: 'Orsus Demo' })
   })
 
   it('does not hijack orgAgents[0] for an unbound lead and merges only when bound via workSessions, removing literal "lead" labels', () => {
@@ -1068,7 +1068,7 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     render(<SwarmPage {...props} />)
 
     expect(screen.getByText(/3 members · 1 teams · 2 agents · 0 active runs/u)).toBeTruthy()
-    expect(screen.getByText('Cantilune Demo')).toBeTruthy()
+    expect(screen.getByText('Orsus Demo')).toBeTruthy()
     expect(screen.getByText('Nova')).toBeTruthy()
     expect(screen.getByText('Atlas')).toBeTruthy()
 
@@ -1221,8 +1221,8 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
       expect.objectContaining({
         name: '夏季新番研究员',
         perms: {
-          '@moonweaveai/cantilune-tool-fs': 'read',
-          '@moonweaveai/cantilune-tool-web': 'read',
+          '@moonweaveai/orsus-tool-fs': 'read',
+          '@moonweaveai/orsus-tool-web': 'read',
         },
       }),
     )

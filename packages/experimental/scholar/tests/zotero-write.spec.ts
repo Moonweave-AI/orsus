@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Config, prepareWrite, resolveZoteroSpec, writeRequestOf, zoteroCollectionKey, zoteroItemKey, type ZoteroWriteRequest } from '../src/zotero.ts'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { BASE_CONFIG, SECRET, SESSION, TOKEN, approvalRef, bootZotero, call, implOf, rejectedWith, replay, reply, scripted, textOf, type BootZoteroOptions, type ZoteroWorld } from './support/zotero-harness.ts'
 
 let world: ZoteroWorld | undefined

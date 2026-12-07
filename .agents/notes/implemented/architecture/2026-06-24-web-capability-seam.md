@@ -18,9 +18,9 @@ There is also a provider-selection question. Existing `tool-bash` and `tool-fs` 
 
 Web access is a first-class capability seam following [the capability-seam Agent Note](2026-06-13-capability-seams.md):
 
-1. `@moonweaveai/cantilune-web` (`packages/web/web`) owns `ctx.web`, provider registration, provider selection, shared request/result vocabulary, and web-specific errors.
-2. Provider packages implement concrete backends and register capabilities with `ctx.web`, for example `@moonweaveai/cantilune-web-search-exa`, `@moonweaveai/cantilune-web-search-perplexity`, `@moonweaveai/cantilune-web-search-cantilune`, and `@moonweaveai/cantilune-web-fetch-http`.
-3. `@moonweaveai/cantilune-tool-web` (`packages/web/tool-web`) owns the model-facing `web_search` and `web_fetch` tool schemas, prompt sections, argument validation, result formatting, and tool-owned presentation over `ctx.web`.
+1. `@moonweaveai/orsus-web` (`packages/web/web`) owns `ctx.web`, provider registration, provider selection, shared request/result vocabulary, and web-specific errors.
+2. Provider packages implement concrete backends and register capabilities with `ctx.web`, for example `@moonweaveai/orsus-web-search-exa`, `@moonweaveai/orsus-web-search-perplexity`, `@moonweaveai/orsus-web-search-orsus`, and `@moonweaveai/orsus-web-fetch-http`.
+3. `@moonweaveai/orsus-tool-web` (`packages/web/tool-web`) owns the model-facing `web_search` and `web_fetch` tool schemas, prompt sections, argument validation, result formatting, and tool-owned presentation over `ctx.web`.
 
 Providers do not register tools. Providers register capabilities. `dsh-tool-web` is the only owner of model-facing names, descriptions, prompt guidance, JSON schemas, and presentation.
 
@@ -43,13 +43,13 @@ The three-package Service Definition / Service Provider / Consumer split follows
 The dependency direction mirrors bash and filesystem:
 
 ```text
-@moonweaveai/cantilune-tool-web  --depends on-->  @moonweaveai/cantilune-web  <--depends on--  @moonweaveai/cantilune-web-search-exa
+@moonweaveai/orsus-tool-web  --depends on-->  @moonweaveai/orsus-web  <--depends on--  @moonweaveai/orsus-web-search-exa
         consumer                                 interface                       implementation
-                                                                 <--depends on--  @moonweaveai/cantilune-web-search-perplexity
+                                                                 <--depends on--  @moonweaveai/orsus-web-search-perplexity
                                                                                   implementation
-                                                                 <--depends on--  @moonweaveai/cantilune-web-search-cantilune
+                                                                 <--depends on--  @moonweaveai/orsus-web-search-orsus
                                                                                   implementation
-                                                                 <--depends on--  @moonweaveai/cantilune-web-fetch-http
+                                                                 <--depends on--  @moonweaveai/orsus-web-fetch-http
                                                                                   implementation
 ```
 
@@ -57,28 +57,28 @@ At runtime, provider packages register capabilities with `ctx.web`; `tool-web` r
 
 ```mermaid
 flowchart LR
-  exa["@moonweaveai/cantilune-web-search-exa"] -->|registerSearchProvider| web["@moonweaveai/cantilune-web / ctx.web"]
-  perplexity["@moonweaveai/cantilune-web-search-perplexity"] -->|registerSearchProvider| web
-  cantilune["@moonweaveai/cantilune-web-search-cantilune"] -->|registerSearchProvider| web
-  cantiluneApi["@moonweaveai/cantilune-web-cantilune-api"] -->|registerSearchProvider / registerFetchProvider| web
-  fetchLocal["@moonweaveai/cantilune-web-fetch-http"] -->|registerFetchProvider| web
-  toolWeb["@moonweaveai/cantilune-tool-web"] -->|search/fetch| web
+  exa["@moonweaveai/orsus-web-search-exa"] -->|registerSearchProvider| web["@moonweaveai/orsus-web / ctx.web"]
+  perplexity["@moonweaveai/orsus-web-search-perplexity"] -->|registerSearchProvider| web
+  orsus["@moonweaveai/orsus-web-search-orsus"] -->|registerSearchProvider| web
+  orsusApi["@moonweaveai/orsus-web-orsus-api"] -->|registerSearchProvider / registerFetchProvider| web
+  fetchLocal["@moonweaveai/orsus-web-fetch-http"] -->|registerFetchProvider| web
+  toolWeb["@moonweaveai/orsus-tool-web"] -->|search/fetch| web
   toolWeb -->|ctx.tools.register| webSearch["tool: web_search"]
   toolWeb -->|ctx.tools.register| webFetch["tool: web_fetch"]
 ```
 
-`@moonweaveai/cantilune-web` depends only on Cordis and low-level harness support. It declares `ctx.web`, provider interfaces, request/result types, the provider availability contract, and error codes. It does not import tool, agent, session, LLM, or provider packages.
+`@moonweaveai/orsus-web` depends only on Cordis and low-level harness support. It declares `ctx.web`, provider interfaces, request/result types, the provider availability contract, and error codes. It does not import tool, agent, session, LLM, or provider packages.
 
 Provider packages depend only on `dsh-web` and Cordis. They own credentials, endpoints, wire mapping, parsing, and `WebError` translation, using platform `fetch`. Each provider injects the shared service and registers a backend; only `dsh-web` owns the `ctx.web` key. Provider-private protocol shapes do not create dependencies on `ctx.llm` or a Cordis HTTP service.
 
-`@moonweaveai/cantilune-tool-web` depends on `@moonweaveai/cantilune-web`, `@moonweaveai/cantilune-tools`, `@moonweaveai/cantilune-system-prompt`, and Cordis. It never imports concrete provider packages.
+`@moonweaveai/orsus-tool-web` depends on `@moonweaveai/orsus-web`, `@moonweaveai/orsus-tools`, `@moonweaveai/orsus-system-prompt`, and Cordis. It never imports concrete provider packages.
 
 ## `ctx.web` contract
 
 `ctx.web` is a provider registry plus a provider-selecting execution API. The registry half stays close to `LlmRuntime`: a `Map<id, provider>` per capability kind, `registerSearchProvider` / `registerFetchProvider` methods that return disposers, duplicate ids that throw `WebError`, and execution-time resolution that throws when the selected provider is absent or unusable. The authoritative signatures live in `packages/web/web/src/types.ts`; the seam's shape:
 
 ```ts
-import type { WebFetchRequest, WebFetchResult, WebSearchRequest, WebSearchResult } from '@moonweaveai/cantilune-web'
+import type { WebFetchRequest, WebFetchResult, WebSearchRequest, WebSearchResult } from '@moonweaveai/orsus-web'
 
 interface WebSearchProvider {
   readonly id: string
@@ -129,28 +129,28 @@ The "single provider auto-selects" rule is for tests, demos, and simple deployme
 
 ```yaml
 - id: web
-  name: '@moonweaveai/cantilune-web'
+  name: '@moonweaveai/orsus-web'
   config:
     searchProvider: exa
     fetchProvider: http
 
 - id: web-search-exa
-  name: '@moonweaveai/cantilune-web-search-exa'
+  name: '@moonweaveai/orsus-web-search-exa'
 
 - id: web-search-perplexity
-  name: '@moonweaveai/cantilune-web-search-perplexity'
+  name: '@moonweaveai/orsus-web-search-perplexity'
 
-- id: web-search-cantilune
-  name: '@moonweaveai/cantilune-web-search-cantilune'
+- id: web-search-orsus
+  name: '@moonweaveai/orsus-web-search-orsus'
 
 - id: web-fetch-http
-  name: '@moonweaveai/cantilune-web-fetch-http'
+  name: '@moonweaveai/orsus-web-fetch-http'
 
 - id: tool-web
-  name: '@moonweaveai/cantilune-tool-web'
+  name: '@moonweaveai/orsus-tool-web'
 ```
 
-Operational overrides feed the same explicit selection path: `DSH_WEB_SEARCH_PROVIDER=perplexity` is equivalent to config `searchProvider: perplexity`, not a hidden priority chain inside `dsh-tool-web`.
+Operational overrides feed the same explicit selection path: `ORSUS_WEB_SEARCH_PROVIDER=perplexity` is equivalent to config `searchProvider: perplexity`, not a hidden priority chain inside `dsh-tool-web`.
 
 Each search or fetch reads the configured id when it runs, so a saved settings change selects another provider for the next operation without remounting `dsh-web`. The shipped composition pins `searchProvider: searxng`; the Web search page writes `web-search-searxng.baseURL` and does not change the selected provider.
 

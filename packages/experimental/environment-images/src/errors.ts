@@ -1,9 +1,9 @@
 /**
  * Failure constructors shared by recipe and catalog validation.
- * @module @moonweaveai/cantilune-experimental-environment-images/errors
+ * @module @moonweaveai/orsus-experimental-environment-images/errors
  */
 
-import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
 import type { ZodError } from 'zod'
 
 /**

@@ -1,6 +1,6 @@
-import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
-import { SessionFormatError } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
+import { deepEqualJson } from '@moonweaveai/orsus-util-values'
+import { SessionFormatError } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatJsonValue } from '@moonweaveai/orsus-session-format'
 import { releasedV0Record } from './validation-helpers.ts'
 import { RELEASED_V0_EVENT_DISPOSITIONS } from './dispositions.ts'
 

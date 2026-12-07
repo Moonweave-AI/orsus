@@ -1,12 +1,12 @@
 /**
  * Host RPC namespace `watchdog.*`: the restricted control interface for the watchdog principal.
- * @module @moonweaveai/cantilune-experimental-watchdog/controller
+ * @module @moonweaveai/orsus-experimental-watchdog/controller
  */
 
 import type { ZodType } from 'zod'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-api-remote-access'
-import { Remote, RemoteError, TypertRemoteService, type PeerScope } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-remote-access'
+import { Remote, RemoteError, TypertRemoteService, type PeerScope } from '@moonweaveai/orsus-typert-protocol'
 import {
   type ActiveTurnInfo,
   type BudgetRatesParams,

@@ -8,16 +8,16 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PassThrough, type Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/cantilune-subprocess'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/orsus-subprocess'
 import * as acp from '../src/index.ts'
 import * as acpRun from '../src/run.ts'
 import { acpStopReason, acpContentText, DEFAULT_DISPOSE_EOF_GRACE_MS, DEFAULT_DISPOSE_GRACE_MS, disposeAcpChild, startAcpRun, toAcpPrompt, type AcpRunSpec } from '../src/run.ts'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import { spawnSubprocess } from '@moonweaveai/cantilune-subprocess-local/src/spawn.ts'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import { spawnSubprocess } from '@moonweaveai/orsus-subprocess-local/src/spawn.ts'
 
 /**
  * Keyless integration tests for the ACP subagent backend. Each spawns a REAL
@@ -226,12 +226,12 @@ describe('child env layering (through the subprocess seam)', () => {
           process.execPath,
           '--input-type=module',
           '--eval',
-          'process.stdout.write(JSON.stringify([process.env.ACP_TEST_AMBIENT_SECRET_TOKEN ?? "absent", process.env.CANTILUNE_API_KEY]))',
+          'process.stdout.write(JSON.stringify([process.env.ACP_TEST_AMBIENT_SECRET_TOKEN ?? "absent", process.env.ORSUS_API_KEY]))',
         ],
         cwd: process.cwd(),
         stdio: { stdin: 'ignore', stdout: { maxBytes: 1000 }, stderr: { maxBytes: 1000 } },
         graceMs: 1000,
-        env: { CANTILUNE_API_KEY: 'explicit' },
+        env: { ORSUS_API_KEY: 'explicit' },
       })
       await running.done
       expect(running.collected.stdout!.readFrom(0).text).toBe('["absent","explicit"]')
@@ -240,11 +240,11 @@ describe('child env layering (through the subprocess seam)', () => {
     }
   })
 
-  it('forwards explicit DSH_* config entries to the child', async () => {
-    // A deployment sets child-harness facts like DSH_PERMISSION_MODE in
+  it('forwards explicit ORSUS_* config entries to the child', async () => {
+    // A deployment sets child-harness facts like ORSUS_PERMISSION_MODE in
     // config.env; the seam's scrub drops only the AMBIENT namesakes, so the
     // explicit entry merges after it and the child must see the value.
-    const ctx = await setup({ MOCK_ECHO_ENV: 'DSH_ACP_TEST_FACT', DSH_ACP_TEST_FACT: 'managed' })
+    const ctx = await setup({ MOCK_ECHO_ENV: 'ORSUS_ACP_TEST_FACT', ORSUS_ACP_TEST_FACT: 'managed' })
     const parent = { id: 'parent', session: { header: { cwd: process.cwd() } } } as unknown as Agent
     const run = await startExternalActivation(ctx, 'acp', {
       label: 'p', prompt: [{ type: 'text' as const, text: 'p' }], parent, signal: new AbortController().signal,

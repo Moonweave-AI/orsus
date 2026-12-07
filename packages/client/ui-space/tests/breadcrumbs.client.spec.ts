@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { SpaceScreen } from '../src/client/store-types.ts'
 import { spaceBreadcrumbs } from '../src/client/breadcrumbs.ts'
 import { en } from '../src/client/locales.ts'

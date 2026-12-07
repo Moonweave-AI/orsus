@@ -1,7 +1,7 @@
 /** The Space-backed ledger store over a workspace double. */
 
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { SpaceLedgerStore } from '../src/ledger/store.ts'
 import { charge } from './helpers.ts'
 import { FakeWorkspace } from './workspace-fake.ts'

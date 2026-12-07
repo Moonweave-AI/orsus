@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { ArtifactStore, BenchError, BenchRunId, createBoundSessionRunner } from '../src/index.ts'
 import { runnerHost, type RunnerHost } from './runner-host.ts'
 import { twoTaskSuite } from './support.ts'
@@ -136,7 +136,7 @@ describe('the production task runner', () => {
   })
 
   it('refuses a suite with overlay patches or a model without a provider before starting', async () => {
-    const patched = await open({ suites: [twoTaskSuite({ preset: { id: 'p', model: 'cantilune-official/cantilune-v4-flash', packVersion: '1', patches: ['x.yml'] } })] })
+    const patched = await open({ suites: [twoTaskSuite({ preset: { id: 'p', model: 'orsus-official/orsus-v4-flash', packVersion: '1', patches: ['x.yml'] } })] })
     expect((await failure(patched.ctx.bench.run({ suite: 'two-task' }))).code).toBe('BENCH_RUNNER_UNAVAILABLE')
     const bare = await open({ suites: [twoTaskSuite({ preset: { id: 'p', model: 'no-provider', packVersion: '1', patches: [] } })] })
     expect((await failure(bare.ctx.bench.run({ suite: 'two-task' }))).code).toBe('BENCH_MODEL_INVALID')

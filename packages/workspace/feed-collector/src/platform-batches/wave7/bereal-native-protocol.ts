@@ -1,7 +1,7 @@
 /** BeReal's current browser signals, SMS phone proof, identity/token RPCs and native Friends posts. */
 import { createHmac, randomUUID } from 'node:crypto'
 import { machine, release, type as osType } from 'node:os'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import { z } from 'zod'
 import { FeedAccountError, accountHttpError } from '../../account-errors.ts'
 import { boundedFeedResponse } from '../../bounded-fetch.ts'
@@ -60,7 +60,7 @@ function headers(deviceId: string): Record<string, string> {
     'bereal-device-language': new Intl.Locale(locale.locale).language, 'bereal-app-language': locale.locale,
     'bereal-timezone': locale.timeZone, 'bereal-device-id': deviceId, 'bereal-device': `${osType()} ${machine()} ${release()}`,
     'x-request-id': randomUUID(), 'bereal-signature': signature,
-    'user-agent': `Cantilune BeReal-compatible/3.99.1 (build:3603560; ${osType()} ${release()}; ${machine()})`, accept: 'application/json' }
+    'user-agent': `Orsus BeReal-compatible/3.99.1 (build:3603560; ${osType()} ${release()}; ${machine()})`, accept: 'application/json' }
 }
 
 /** Native transport. Callers own request deadlines, cancellation and atomic credential storage. */

@@ -9,14 +9,14 @@
   en: 4945ce54f66df55c
   zh: 9fbd833c1d8122a7
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/decision:
-  en: 29e47261f15d36d1
-  zh: 8cac02e954ab27ba
+  en: cea08156e1bd88d6
+  zh: 8ace4a9cbdb117c6
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/incremental-session-log-field:
-  en: 09c905b00806b1dc
-  zh: 66a7b9bc463fe0be
+  en: b4ff9b7084fe155b
+  zh: bb11e7f6c23f75e7
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/plugin-package-field:
-  en: 257e38032995afd1
-  zh: 2e93f515ef91433d
+  en: 9894eba820bf1462
+  zh: 9d567e1a533844a9
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/deferred-inventory-caching:
   en: eb69576e756f4aa1
   zh: 5c1923159da3f7a2
@@ -24,8 +24,8 @@
   en: ed730f117365f007
   zh: a9a36702bc72a9f7
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/alternatives-considered:
-  en: a469ff705349b837
-  zh: cc858fe29aeb8f0b
+  en: 5eeb09007ffbe9fe
+  zh: a37a94cbe1b78c56
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/alternatives-considered/why-not-request-relative-message-references:
   en: 3f03c2028adf5814
   zh: c50f7f7b0af04655
@@ -33,5 +33,5 @@
   en: b6eff63f49220dcc
   zh: 8e4a6c785ed2256a
 /agent-note-deepseek-llm-api-request-extensions-for-session-logs-and-plugin-packages/consequences:
-  en: 5136687674424273
-  zh: b43369806d331d70
+  en: 7a533689ba48654a
+  zh: 99e5bcd456a3e771

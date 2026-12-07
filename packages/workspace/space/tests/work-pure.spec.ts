@@ -9,7 +9,7 @@ import { countLineChanges, summarizeChecks } from '../src/task-outcome.ts'
 import { viewRecord } from '../src/spec.ts'
 
 it('derives and formats task keys', () => {
-  expect(deriveTaskKeyPrefix('Cantilune Core')).toBe('CAN')
+  expect(deriveTaskKeyPrefix('Orsus Core')).toBe('CAN')
   expect(deriveTaskKeyPrefix('a b')).toBe('AB')
   expect(deriveTaskKeyPrefix('日本語')).toBe('TSK')
   expect(deriveTaskKeyPrefix('7')).toBe('TSK')

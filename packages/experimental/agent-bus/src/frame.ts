@@ -1,12 +1,12 @@
 /**
  * Fixed model-facing frame for a delivered bus envelope.
- * @module @moonweaveai/cantilune-experimental-agent-bus/frame
+ * @module @moonweaveai/orsus-experimental-agent-bus/frame
  */
 
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import type { BusEnvelope } from './types.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /**
      * An envelope delivered into a resident work thread.

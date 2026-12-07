@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -30,31 +30,31 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('doc', EntityId(pageId), actor)).toEqual({
       title: 'Architecture Spec',
       icon: 'doc',
-      href: `cantilune://doc/${pageId}`,
+      href: `orsus://doc/${pageId}`,
     })
     expect(domain.summarizeEntity('doc', EntityId(folderId), actor)).toEqual({
       title: 'Engineering',
       badge: 'folder',
       icon: 'folder',
-      href: `cantilune://doc/${folderId}`,
+      href: `orsus://doc/${folderId}`,
     })
     expect(domain.summarizeEntity('doc', EntityId(dbId), actor)).toEqual({
       title: 'Roadmap DB',
       badge: 'db',
       icon: 'db',
-      href: `cantilune://doc/${dbId}`,
+      href: `orsus://doc/${dbId}`,
     })
 
     expect(domain.resolveEntityRef('doc', 'architecture spec', actor)).toMatchObject({
       status: 'exact',
       id: pageId,
-      summary: { title: 'Architecture Spec', href: `cantilune://doc/${pageId}` },
+      summary: { title: 'Architecture Spec', href: `orsus://doc/${pageId}` },
     })
-    expect(domain.resolveEntityRef('doc', `cantilune://doc/${dbId}`, actor)).toMatchObject({
+    expect(domain.resolveEntityRef('doc', `orsus://doc/${dbId}`, actor)).toMatchObject({
       status: 'exact',
       id: dbId,
     })
-    expect(domain.resolveEntityRef('doc', `dsh://doc/${dbId}`, actor)).toMatchObject({
+    expect(domain.resolveEntityRef('doc', `orsus://doc/${dbId}`, actor)).toMatchObject({
       status: 'exact',
       id: dbId,
     })
@@ -65,13 +65,13 @@ describe('kind descriptors and reference resolution', () => {
       title: 'summary.md',
       badge: 'md',
       icon: 'file',
-      href: `cantilune://file/${fileId}`,
+      href: `orsus://file/${fileId}`,
     })
     expect(domain.summarizeEntity('file', folderRow.id, actor)).toEqual({
       title: 'reports',
       badge: 'folder',
       icon: 'folder',
-      href: `cantilune://file/${String(folderRow.id)}`,
+      href: `orsus://file/${String(folderRow.id)}`,
     })
     expect(domain.resolveEntityRef('file', 'reports/q4/summary.md', actor)).toMatchObject({
       status: 'exact',
@@ -83,7 +83,7 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('tab', tabId, actor)).toEqual({
       title: 'summary.md',
       icon: 'tab',
-      href: `cantilune://tab/${String(tabId)}`,
+      href: `orsus://tab/${String(tabId)}`,
     })
 
     // Open member tab then force-delete file to generate a notice
@@ -95,7 +95,7 @@ describe('kind descriptors and reference resolution', () => {
       title: 'File closed: summary.md',
       badge: 'file-closed',
       icon: 'notice',
-      href: `cantilune://notice/${String(notice.id)}`,
+      href: `orsus://notice/${String(notice.id)}`,
     })
     expect(noticeSummary?.title).not.toBe(String(notice.id))
 
@@ -106,7 +106,7 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('comment', EntityId(commentId), actor)).toMatchObject({
       title: 'Looks solid!',
       icon: 'comment',
-      href: `cantilune://comment/${commentId}`,
+      href: `orsus://comment/${commentId}`,
     })
 
     const attId = ok<{ id: string }>(await domain.act('addAttachment', {
@@ -119,7 +119,7 @@ describe('kind descriptors and reference resolution', () => {
       title: 'diagram.svg',
       badge: 'image/svg+xml',
       icon: 'attachment',
-      href: `cantilune://attachment/${attId}`,
+      href: `orsus://attachment/${attId}`,
     })
     expect(domain.resolveEntityRef('attachment', 'diagram.svg', actor)).toMatchObject({
       status: 'exact',
@@ -144,7 +144,7 @@ describe('docs v2 upgrades', () => {
 
     const sourceId = ok<{ id: string }>(await domain.act('createDoc', {
       title: 'Source Doc',
-      content: `References dsh://doc/${targetId} directly.`,
+      content: `References orsus://doc/${targetId} directly.`,
     }, actor)).value.id
     const backlinks = domain.backlinksOf({ kind: 'doc', id: EntityId(targetId) }, actor)
     expect(backlinks).toMatchObject([{ fromKind: 'doc', fromId: sourceId, fromTitle: 'Source Doc' }])
@@ -197,7 +197,7 @@ describe('docs v2 upgrades', () => {
     const results = await Promise.all([
       domain.act('updateDoc', { pageId: docId, mode: 'append', content: 'Append 1' }, actor),
       domain.act('editDoc', { docId, mode: 'append', body: 'Append 2' }, actor),
-      domain.act('writeDoc', { id: docId, mode: 'append', markdown: `Append 3 -> dsh://doc/${refId}` }, actor),
+      domain.act('writeDoc', { id: docId, mode: 'append', markdown: `Append 3 -> orsus://doc/${refId}` }, actor),
     ])
     for (const res of results) expect(res.ok).toBe(true)
 
@@ -346,7 +346,7 @@ describe('comments v2 aliases and backlinks', () => {
 
     const c1 = ok<{ id: string }>(await domain.act('createComment', {
       pageId: specId,
-      content: `Compare with dsh://doc/${targetId}`,
+      content: `Compare with orsus://doc/${targetId}`,
     }, actor)).value.id
 
     const backlinks = domain.backlinksOf({ kind: 'doc', id: EntityId(targetId) }, actor)

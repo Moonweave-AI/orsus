@@ -4,18 +4,18 @@
  * per-channel sequential 1-at-a-time speaking queue, bounded multi-turn peer `@mention`
  * dialogue (`RoomPostBudget` with duplicate suppression, pair cap, and ring-loop breaking),
  * sticky `lastAddressedAgent` continuity, and live `floorQueue` projection.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/floor-controller
+ * @module @moonweaveai/orsus-experimental-workspace-comms/floor-controller
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ChannelId, SpaceChat,
   type ChatDelivery, type ChatFloorState, type ChatMessageId,
-} from '@moonweaveai/cantilune-experimental-space-chat'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-experimental-space-chat'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupFloorQueue } from './types.ts'

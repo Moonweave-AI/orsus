@@ -86,7 +86,7 @@ The [run resource types](../../packages/workspace/space/src/run-resources.ts) di
 
 ### Native capability composition
 
-`CantiluneToolGroup` names the `space`, `content`, `work`, and `agency` providers. `CantiluneExecution` supplies their typed, authenticated operation callbacks. The [native tool registry](../../packages/workspace/cantilune-tools/README.md) installs active selected providers into one exact Agent; Loader withdrawal removes a provider's registrations from existing installations, and re-enablement restores their selected groups.
+`OrsusToolGroup` names the `space`, `content`, `work`, and `agency` providers. `OrsusExecution` supplies their typed, authenticated operation callbacks. The [native tool registry](../../packages/workspace/workspace-tools/README.md) installs active selected providers into one exact Agent; Loader withdrawal removes a provider's registrations from existing installations, and re-enablement restores their selected groups.
 
 ## Identity
 
@@ -278,44 +278,6 @@ The Host injects `AppleNewsNativeFeedProvider`, `AppleNewsCachedChannelProvider`
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
-
-<a id="ctxcantilunetools--cantilunetoolregistry"></a>
-
-### `ctx.cantiluneTools` — `CantiluneToolRegistry`
-
-Own native group availability independently from each authenticated Agent scope. Group providers are ordinary Loader plugins; they contribute no global tools.
-
-```ts cordis-catalog
-/**
- * Activate one group for existing and future selected Agent installations.
- * Provider disposal removes its tools from every live installation.
- * @param group - Unique semantic group owned by the calling plugin.
- * @returns Provider-owned disposer that withdraws that group.
- */
-register(group: CantiluneToolGroup): () => Promise<void>
-
-/**
- * Read currently active providers in semantic group order.
- * @returns Groups whose Loader-owned provider is active.
- */
-groups(): readonly CantiluneToolGroup[]
-
-/**
- * Install active selected groups for one authenticated Agent. Disabled groups
- * stay absent; subsequent provider enablement or HMR updates this same scope.
- * Callers must dispose the installation before releasing its trusted callbacks.
- * @param agent - Exact Agent owning all tool registrations and cleanup.
- * @param execution - Trusted application operations retaining current authorization.
- * @param groups - Explicit selected groups; omission selects all four providers.
- * @param audit - ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.
- * @returns Agent-owned disposer removing this installation and its registrations.
- */
-install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS, audit?: CantiluneOperationAudit): () => Promise<void>
-```
-
-Types: [Agent](core.md)
-
-Source: [`packages/workspace/cantilune-tools/src/index.ts`](../../packages/workspace/cantilune-tools/src/index.ts)
 
 <a id="ctxdatatree--datatree"></a>
 
@@ -1327,7 +1289,7 @@ producerEvidenceReads(sessionId: string): readonly TaskEvidenceRead[]
  * @param readIndex - position within this tool call's successful source reads.
  * @returns stable read identity; replay requires identical observed facts and never changes the candidate.
  */
-async recordEvidenceRead(sessionId: string, observation: NativeReadObservation, call: CantiluneCallContext, readIndex: number): Promise<NativeReviewReadId>
+async recordEvidenceRead(sessionId: string, observation: NativeReadObservation, call: OrsusCallContext, readIndex: number): Promise<NativeReviewReadId>
 
 /**
  * Query actual successful reviewer reads without changing producer evidence or the review version.
@@ -1363,7 +1325,7 @@ readRevision(sessionId: string, pageId: string, revisionId?: string): RevisionRe
  * @param signal - Calling tool cancellation.
  * @returns Decision and retained review identity.
  */
-async decideForSession(sessionId: string, args: CantiluneArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue>
+async decideForSession(sessionId: string, args: OrsusArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue>
 
 /**
  * Cancel an independent review under current cancellation authority.
@@ -1373,9 +1335,47 @@ async decideForSession(sessionId: string, args: CantiluneArguments<'reviewDecide
 async cancel(id: string, authorize: () => void): Promise<void>
 ```
 
-Types: [CantiluneCallContext](../../packages/workspace/cantilune-tools/README.md#use-this-package) · [NativeAutoReviewState](../../packages/api/space-controller/README.md#teams-requests-and-results) · [NativeReadObservation](../../packages/workspace/cantilune-tools/README.md#use-this-package) · [NativeReviewRead](../../packages/api/space-controller/README.md#independent-review) · [NativeReviewReadId](../../packages/api/space-controller/README.md#independent-review) · [TaskEvidenceRead](../../packages/workspace/space/README.md#access-and-durable-writes)
+Types: [NativeAutoReviewState](../../packages/api/space-controller/README.md#teams-requests-and-results) · [NativeReadObservation](../../packages/workspace/workspace-tools/README.md#use-this-package) · [NativeReviewRead](../../packages/api/space-controller/README.md#independent-review) · [NativeReviewReadId](../../packages/api/space-controller/README.md#independent-review) · [OrsusCallContext](../../packages/workspace/workspace-tools/README.md#use-this-package) · [TaskEvidenceRead](../../packages/workspace/space/README.md#access-and-durable-writes)
 
 Source: [`packages/api/space-controller/src/native-review.ts`](../../packages/api/space-controller/src/native-review.ts)
+
+<a id="ctxorsustools--orsustoolregistry"></a>
+
+### `ctx.orsusTools` — `OrsusToolRegistry`
+
+Own native group availability independently from each authenticated Agent scope. Group providers are ordinary Loader plugins; they contribute no global tools.
+
+```ts cordis-catalog
+/**
+ * Activate one group for existing and future selected Agent installations.
+ * Provider disposal removes its tools from every live installation.
+ * @param group - Unique semantic group owned by the calling plugin.
+ * @returns Provider-owned disposer that withdraws that group.
+ */
+register(group: OrsusToolGroup): () => Promise<void>
+
+/**
+ * Read currently active providers in semantic group order.
+ * @returns Groups whose Loader-owned provider is active.
+ */
+groups(): readonly OrsusToolGroup[]
+
+/**
+ * Install active selected groups for one authenticated Agent. Disabled groups
+ * stay absent; subsequent provider enablement or HMR updates this same scope.
+ * Callers must dispose the installation before releasing its trusted callbacks.
+ * @param agent - Exact Agent owning all tool registrations and cleanup.
+ * @param execution - Trusted application operations retaining current authorization.
+ * @param groups - Explicit selected groups; omission selects all four providers.
+ * @param audit - ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.
+ * @returns Agent-owned disposer removing this installation and its registrations.
+ */
+install(agent: Agent, execution: OrsusExecution, groups: readonly OrsusToolGroup[] = GROUPS, audit?: OrsusOperationAudit): () => Promise<void>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/workspace/workspace-tools/src/index.ts`](../../packages/workspace/workspace-tools/src/index.ts)
 
 <a id="ctxprojectgraph--projectgraph"></a>
 
@@ -2091,7 +2091,7 @@ async restoreProducerSession(sessionId: string): Promise<void>
  * @param sessionId - Existing execution identity.
  * @param message - Durable continuation instruction from the owning project or reviewer.
  */
-async continueExecution(sessionId: string, message: import('@moonweaveai/cantilune-llm').UserMessage): Promise<void>
+async continueExecution(sessionId: string, message: import('@moonweaveai/orsus-llm').UserMessage): Promise<void>
 
 /**
  * Open the AI member's own conversation without borrowing a task session or implicit page access.
@@ -5290,7 +5290,7 @@ peek(spaceId: string): ResolvedSpaceRoot | undefined
 /**
  * Synchronously resolve a Space's root directory.
  * Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under
- * `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
+ * `$ORSUS_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
  * @param spaceId - Space identifier.
  * @param options - optional fallback creation flag.
  * @returns canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.

@@ -1,9 +1,9 @@
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
-- id: llm-cantilune-account
+- id: llm-orsus-account
   disabled: true
 - id: session-title-llm
   disabled: true

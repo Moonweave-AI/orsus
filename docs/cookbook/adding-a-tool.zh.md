@@ -9,7 +9,7 @@
 ```ts
 import { readFile } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 export const name = 'my-tool'
 export const inject = ['tools']

@@ -3,13 +3,13 @@
  * {@link agentEvents} couples the agent subject to its scope carrier, so the
  * scope key and the payload's `agent` cannot diverge; repeat dispatchers (the
  * loop driver) build it once in the agent's constructor and reuse it.
- * @module @moonweaveai/cantilune-agent/dispatch
+ * @module @moonweaveai/orsus-agent/dispatch
  */
 
 import type { Context, Events } from '@moonweaveai/cordis'
-import { scopeTarget } from '@moonweaveai/cantilune-scope'
-import type { Scoped } from '@moonweaveai/cantilune-scope'
-import type { AssembleContext } from '@moonweaveai/cantilune-system-prompt'
+import { scopeTarget } from '@moonweaveai/orsus-scope'
+import type { Scoped } from '@moonweaveai/orsus-scope'
+import type { AssembleContext } from '@moonweaveai/orsus-system-prompt'
 import type { Agent } from './types.ts'
 
 /** Extract the parameter tuple from an event handler type (its `this` is not part of the tuple). */

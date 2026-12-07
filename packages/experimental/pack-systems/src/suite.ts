@@ -2,14 +2,14 @@
  * Evaluation suite of the systems pack, loaded synchronously from `eval/manifest.json` (zero module-scope await)
  * with deterministic keyless grading covering SWE-bench Verified style patch checks, IaC plan correctness checks,
  * and OTel trace incident analysis.
- * @module @moonweaveai/cantilune-experimental-pack-systems/suite
+ * @module @moonweaveai/orsus-experimental-pack-systems/suite
  */
 
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import type { BenchTask, PackSuite } from '@moonweaveai/cantilune-experimental-bench'
+import type { BenchTask, PackSuite } from '@moonweaveai/orsus-experimental-bench'
 import { PackSystemsError } from './errors.ts'
 import { gradeSystemsTask } from './eval/grader.ts'
 

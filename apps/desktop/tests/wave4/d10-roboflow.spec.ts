@@ -33,7 +33,7 @@ it('uses anonymous Desktop navigation and returns exact editorial, ranked, or se
   const cases = [
     { flow: 'F1', navigation: [[home]], summary: 'Roboflow Universe · editorial Featured Projects' },
     { flow: 'F4', navigation: [[home], [ranking]], summary: 'Roboflow Universe · daily trending #1' },
-    { flow: 'F2', input: profile, navigation: [[home], [profile]], summary: 'Cantilune subscription · Roboflow Universe @selected public projects' },
+    { flow: 'F2', input: profile, navigation: [[home], [profile]], summary: 'Orsus subscription · Roboflow Universe @selected public projects' },
   ] as const
   for (const entry of cases) {
     const browser = fixture()

@@ -22,22 +22,22 @@ import SessionStore, {
   SessionId,
   SessionLogOffset,
   SessionSeq,
-} from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import Storage from '@moonweaveai/cantilune-storage'
+} from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import Storage from '@moonweaveai/orsus-storage'
 import {
   apply as storageJsonApply, Config as storageJsonConfig, inject as storageJsonInject, name as storageJsonName,
-} from '@moonweaveai/cantilune-storage-json'
+} from '@moonweaveai/orsus-storage-json'
 import {
   apply as storageDomainApply, Config as storageDomainConfig, inject as storageDomainInject, name as storageDomainName,
-} from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-storage-domain'
 import SessionProjectionCache from '../src/index.ts'
 import { checkpointRecord, projectionCacheDomainSpec } from '../src/spec.ts'
 import type { CheckpointRecord } from '../src/spec.ts'
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     'cache-test/marks': MarksState
     'cache-test/secondary-marks': MarksState
@@ -55,7 +55,7 @@ declare module '@moonweaveai/cantilune-session-projection/types' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     'cache-test/mark': { marks: string[] }
   }

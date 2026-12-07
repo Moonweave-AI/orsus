@@ -2,9 +2,9 @@
  * Agent Skills specification fields: the frontmatter grammar shared by every skill provider.
  *
  * The parser covers the specification's `name`, `description`, `license`, `compatibility`, `metadata`, and
- * `allowed-tools` fields. Invocation controls and `whenToUse` are Cantilune fields owned by their providers.
+ * `allowed-tools` fields. Invocation controls and `whenToUse` are Orsus fields owned by their providers.
  *
- * @module @moonweaveai/cantilune-skill/spec
+ * @module @moonweaveai/orsus-skill/spec
  */
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

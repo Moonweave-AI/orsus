@@ -14,7 +14,7 @@ import { defaultParallelism } from './parallelism.ts'
 import { isBrowserBundleFormatFalsePositive } from './publint-browser-format.ts'
 import { publicationImports } from './publication-imports.ts'
 
-const CONCURRENCY_ENV = 'DSH_PUBLINT_CONCURRENCY'
+const CONCURRENCY_ENV = 'ORSUS_PUBLINT_CONCURRENCY'
 const repositoryRoot = resolve(import.meta.dirname, '..')
 const { values: options } = parseArgs({
   args: process.argv.slice(2),

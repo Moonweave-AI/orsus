@@ -20,10 +20,10 @@ Function un.CleanData
   ${IfNot} ${Errors}
     Return
   ${EndIf}
-  ; Only a CANTILUNE_HOME or DSH_HOME published as a Windows environment variable is visible here.
-  ReadEnvStr $UnHome CANTILUNE_HOME
+  ; Only a ORSUS_HOME or ORSUS_HOME published as a Windows environment variable is visible here.
+  ReadEnvStr $UnHome ORSUS_HOME
   ${If} $UnHome == ""
-    ReadEnvStr $UnHome DSH_HOME
+    ReadEnvStr $UnHome ORSUS_HOME
   ${EndIf}
   ClearErrors
   StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
@@ -34,6 +34,6 @@ Function un.CleanData
     Call un.RemoveData
     System::Call '$PLUGINSDIR\window-frame.dll::UninstallRemoveEmptyParents(w "$UnTarget", w "$APPDATA") ?c'
   !endif
-  StrCpy $UnTarget "$LOCALAPPDATA\${DSH_UPDATER_CACHE_NAME}"
+  StrCpy $UnTarget "$LOCALAPPDATA\${ORSUS_UPDATER_CACHE_NAME}"
   Call un.RemoveData
 FunctionEnd

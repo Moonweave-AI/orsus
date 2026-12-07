@@ -1,5 +1,5 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
@@ -7,14 +7,14 @@ import {
   CompactionEngine,
   compactCheckpointSource,
   isCompactCheckpointSource,
-} from '@moonweaveai/cantilune-compaction'
-import type { CompactionResult, CompactionTrigger } from '@moonweaveai/cantilune-compaction'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { CompactionAgentContext } from '@moonweaveai/cantilune-compaction'
-import type { ManualCompactAgentContext } from '@moonweaveai/cantilune-compaction'
+} from '@moonweaveai/orsus-compaction'
+import type { CompactionResult, CompactionTrigger } from '@moonweaveai/orsus-compaction'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionSeq } from '@moonweaveai/orsus-session'
+import type { CompactionAgentContext } from '@moonweaveai/orsus-compaction'
+import type { ManualCompactAgentContext } from '@moonweaveai/orsus-compaction'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'other': { kind: 'other' } & ContextFormed
   }

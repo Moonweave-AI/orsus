@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Orsus capability registry",
+    "description": "Owns native capability providers and authenticated Agent tool installations."
+  }
+}

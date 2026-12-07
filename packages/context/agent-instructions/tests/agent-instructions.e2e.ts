@@ -1,19 +1,19 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import * as AgentInstructions from '@moonweaveai/cantilune-agent-instructions'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import * as AgentInstructions from '@moonweaveai/orsus-agent-instructions'
 import { candidateScopeKey } from '../src/render.ts'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 
 const PROBE = 'banana-271828'
 const NESTED_PROBE = 'papaya-314159'
@@ -42,15 +42,15 @@ async function harness(): Promise<{ ctx: Context; agent: Agent }> {
   await ctx.plugin(LocalFileSystem, { cwd: '/' })
   await ctx.plugin(ToolFs)
   // Keep the developer's real ~/.dsh and ~/.agents out of the model-visible baseline.
-  vi.stubEnv('DSH_HOME', join(workdir, 'absent-dsh'))
-  vi.stubEnv('DSH_AGENTS_HOME', join(workdir, 'absent-agents'))
+  vi.stubEnv('ORSUS_HOME', join(workdir, 'absent-dsh'))
+  vi.stubEnv('ORSUS_AGENTS_HOME', join(workdir, 'absent-agents'))
   await ctx.plugin(AgentInstructions, { maxBytes: 65536 })
   await ctx.plugin(AgentLoop, { agents: [] })
-  await ctx.plugin(LlmCantilune, { models: [{ id: 'cantilune-v4-flash' }] })
+  await ctx.plugin(LlmOrsus, { models: [{ id: 'orsus-v4-flash' }] })
   const handle = await ctx.agents.create({
     sessionId: SessionId('workspace-context-e2e-session'),
     meta: { cwd: workdir },
-    agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+    agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
   })
   return { ctx, agent: handle.agent }
 }
@@ -75,7 +75,7 @@ function finalText(events: readonly SessionEvent[]): string {
     .join('')
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('workspace context e2e: real model sees AGENTS.md baseline', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('workspace context e2e: real model sees AGENTS.md baseline', () => {
   it('obeys a probe instruction loaded from the workspace', async () => {
     const live = await harness()
 

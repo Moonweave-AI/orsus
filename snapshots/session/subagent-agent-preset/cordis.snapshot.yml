@@ -1,24 +1,24 @@
 # Replay patch shared by the ordinary headless snapshot composition. The model
 # script comes from the scenario's committed session JSONL.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - id: session-title-llm
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@moonweaveai/cantilune-sandbox-local'
+  name: '@moonweaveai/orsus-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -30,13 +30,13 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -46,33 +46,33 @@
 
 - insert:
     - id: subagent-model-selection-settings
-      name: '@moonweaveai/cantilune-tool-subagent/model-selection-settings'
+      name: '@moonweaveai/orsus-tool-subagent/model-selection-settings'
     - id: agent-preset-registry
-      name: '@moonweaveai/cantilune-agent-preset-registry'
+      name: '@moonweaveai/orsus-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@moonweaveai/cantilune-agent-preset'
+      name: '@moonweaveai/orsus-agent-preset'
       config:
         id: parent
         name: Parent
         description: Headless parent tools.
         plugins: []
     - id: preset-reviewer
-      name: '@moonweaveai/cantilune-agent-preset'
+      name: '@moonweaveai/orsus-agent-preset'
       config:
         id: reviewer
         name: Reviewer
         description: File review.
         plugins:
           - id: persona
-            name: '@moonweaveai/cantilune-persona'
+            name: '@moonweaveai/orsus-persona'
             config:
               prefix: You are a file reviewer. Inspect the requested files and report your findings.
           - id: tool-fs
-            name: '@moonweaveai/cantilune-tool-fs'
+            name: '@moonweaveai/orsus-tool-fs'
           - id: tool-subagent
-            name: '@moonweaveai/cantilune-tool-subagent'
+            name: '@moonweaveai/orsus-tool-subagent'
             config:
               provider: spawn
               toolName: reviewer_delegate
@@ -81,7 +81,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

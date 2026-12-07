@@ -1,13 +1,13 @@
 /** Restricted maintenance turns that publish validated resident self-summaries. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { omitPriorMaintenanceTurns } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-session-persistence'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { MemoryFact, ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import { omitPriorMaintenanceTurns } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-session-persistence'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { MemoryFact, ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'resident-consolidation': { kind: 'resident-consolidation' }
   }

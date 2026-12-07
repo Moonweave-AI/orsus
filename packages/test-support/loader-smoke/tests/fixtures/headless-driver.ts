@@ -2,13 +2,13 @@
 /** Snapshot-only Loader driver: stream one fixture turn as canonical JSONL. */
 
 import type { Context, FiberState } from '@moonweaveai/cordis'
-import { installFailLoud, loadEnv, resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
-import { runFixtureTurn } from '@moonweaveai/cantilune-loader-smoke'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { installFailLoud, loadEnv, resolveConfigPath } from '@moonweaveai/orsus-app-boot'
+import { runFixtureTurn } from '@moonweaveai/orsus-loader-smoke'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { bootProductionProfile } from './production-profile.ts'
 
 const NAME = 'headless-test-driver'
-const REQUIRED_ENTRY_ENV = 'DSH_LOADER_SMOKE_REQUIRED_ENTRY_ID'
+const REQUIRED_ENTRY_ENV = 'ORSUS_LOADER_SMOKE_REQUIRED_ENTRY_ID'
 const FIBER_ACTIVE = 2 as FiberState.ACTIVE
 const [configPath, ...taskParts] = process.argv.slice(2)
 if (configPath === undefined || taskParts.length === 0 || taskParts.every(part => part.trim() === '')) {

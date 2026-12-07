@@ -1,4 +1,4 @@
-/** OAuth exchange and authenticated feed reads for the bundled Cantilune Feed clients. */
+/** OAuth exchange and authenticated feed reads for the bundled Orsus Feed clients. */
 import { DurableObject } from 'cloudflare:workers'
 import { readNativeWorkProjects, readWorkProjects } from './work-projects.mjs'
 import { readNativeWorkspace, readWorkspaceFeed, resolveWorkspaceRead } from './workspace-feeds.mjs'
@@ -235,7 +235,7 @@ async function accountName(providerId, token, payload) {
     if (typeof name !== 'string' && typeof name !== 'number') throw new Error('account')
     return String(name)
   }
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Cantilune-Feeds' }
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Orsus-Feeds' }
   if (providerId === 'vimeo') headers.accept = 'application/vnd.vimeo.*+json;version=3.4'
   const url = {
     github: 'https://api.github.com/user',
@@ -335,7 +335,7 @@ async function revokeSession(provider, session, env) {
   }
   if (provider.id === 'github' || provider.id === 'notion') {
     if (!clientId || !secret) throw new Response(null, { status: 503 })
-    const headers = { authorization: 'Basic ' + btoa(clientId + ':' + secret), 'content-type': 'application/json', 'user-agent': 'Cantilune-Feeds' }
+    const headers = { authorization: 'Basic ' + btoa(clientId + ':' + secret), 'content-type': 'application/json', 'user-agent': 'Orsus-Feeds' }
     const github = provider.id === 'github'
     const endpoint = github ? 'https://api.github.com/applications/' + encodeURIComponent(clientId) + '/token' : 'https://api.notion.com/v1/oauth/revoke'
     const response = await upstream(endpoint, {
@@ -449,7 +449,7 @@ function matches(value, pattern) {
 }
 
 async function jiraSearch(token, jql) {
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Cantilune-Feeds' }
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Orsus-Feeds' }
   const resources = await upstream('https://api.atlassian.com/oauth/token/accessible-resources', { headers })
   requireOk(resources)
   const sites = await resources.json()
@@ -656,7 +656,7 @@ function readNativeFeed(providerId, source, operation, value, token) {
 }
 
 async function readFeed(providerId, flow, token, resource, env) {
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Cantilune-Feeds' }
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Orsus-Feeds' }
   if (providerId === 'tumblr') return readTumblrFeed(flow, headers, upstream)
   if (providerId === 'disqus') return readDisqus(flow, resource, env.FEED_DISQUS_CLIENT_ID)
   if (providerId === 'vimeo') headers.accept = 'application/vnd.vimeo.*+json;version=3.4'
@@ -841,7 +841,7 @@ function page(message, status = 200) {
 
 const blueskyClientMetadata = {
   client_id: 'https://auth.moonweaveai.org/oauth/feeds/bsky-client-metadata.json',
-  application_type: 'web', client_name: 'Cantilune Feeds',
+  application_type: 'web', client_name: 'Orsus Feeds',
   grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], redirect_uris: [CALLBACK],
   scope: BLUESKY_FEED_SCOPE, token_endpoint_auth_method: 'private_key_jwt',
   token_endpoint_auth_signing_alg: 'ES256', dpop_bound_access_tokens: true,
@@ -893,7 +893,7 @@ export class FeedSession extends DurableObject {
       const retry = error instanceof Response && error.headers.get('retry-after')
       if (retry) headers.set('retry-after', retry)
       if (new URL(request.url).pathname.endsWith('/callback')) {
-        return page('Authorization could not be completed. Return to Cantilune to try again.', status)
+        return page('Authorization could not be completed. Return to Orsus to try again.', status)
       }
       return new Response(null, { status, headers })
     } finally {
@@ -1005,8 +1005,8 @@ export class FeedSession extends DurableObject {
       }
     }
     if (operation === 'callback') {
-      if (provider.id === 'feishu') return page('Return to Cantilune on the device that started authorization.', 400)
-      if (session?.kind !== 'pending' && session?.kind !== 'pending-relay') return page('This authorization attempt expired. Start again in Cantilune.', 410)
+      if (provider.id === 'feishu') return page('Return to Orsus on the device that started authorization.', 400)
+      if (session?.kind !== 'pending' && session?.kind !== 'pending-relay') return page('This authorization attempt expired. Start again in Orsus.', 410)
       if (provider.id === 'pleroma' && !matchesPleromaCallback(url, session)) return page('Unexpected authorization issuer.', 400)
       const issuers = url.searchParams.getAll('iss')
       if ((provider.id === 'discord' && (issuers.length !== 1 || issuers[0] !== 'https://discord.com'))
@@ -1016,12 +1016,12 @@ export class FeedSession extends DurableObject {
       const code = url.searchParams.get(provider.id === 'plurk' ? 'oauth_verifier' : 'code')
       if (url.searchParams.has('error')) {
         await this.save({ kind: 'denied', proof: session.proof }, PENDING_TTL)
-        return page('Authorization was declined. Return to Cantilune.', 403)
+        return page('Authorization was declined. Return to Orsus.', 403)
       }
       if (!code || code.length > 4_096) return page('The authorization code is missing.', 400)
       if (session.kind === 'pending-relay') {
         await this.save({ kind: 'callback-code', proof: session.proof, code }, 120)
-        return page('Return to Cantilune to complete the authorization.')
+        return page('Return to Orsus to complete the authorization.')
       }
       if (provider.id === 'bluesky' && url.searchParams.get('iss') !== session.issuer) return page('Unexpected authorization issuer.', 400)
       const callbackIssuer = url.searchParams.get('iss')
@@ -1053,7 +1053,7 @@ export class FeedSession extends DurableObject {
         await this.save({ kind: 'failed', proof: session.proof, status }, PENDING_TTL)
         throw new Response(null, { status })
       }
-      return page('Cantilune Feeds connected. Return to the app to finish.')
+      return page('Orsus Feeds connected. Return to the app to finish.')
     }
     if (operation === 'claim') {
       if (provider.id !== 'mastodon') return json({ error: 'invalid-request' }, 400)
@@ -1187,7 +1187,7 @@ export default {
     const url = new URL(request.url)
     if (request.method === 'GET' && url.pathname === '/oauth/feeds/bsky-client-metadata.json') return json(blueskyClientMetadata)
     if (request.method === 'GET' && url.pathname === '/oauth/feeds/applemusic/device') return appleMusicDevicePage(request, env)
-    if (request.method === 'GET' && url.pathname === '/') return page('Cantilune Feeds authorization broker')
+    if (request.method === 'GET' && url.pathname === '/') return page('Orsus Feeds authorization broker')
     const pleromaCallback = isPleromaCallback(url.pathname)
     if ((pleromaCallback ? 'GET' : OPERATIONS.get(url.pathname)) !== request.method) return page('Unknown Feed authorization operation.', 404)
     const body = request.method === 'POST' ? await readBody(request) : undefined

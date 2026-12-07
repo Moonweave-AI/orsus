@@ -3,7 +3,7 @@
  * and whether an approval comes from a human editor. Packages that own the
  * objects (presets, skills, Space pages, project-graph objects, Space
  * members) register the resolvers; the resident registry consumes them.
- * @module @moonweaveai/cantilune-experimental-resident/src/charter-resolvers
+ * @module @moonweaveai/orsus-experimental-resident/src/charter-resolvers
  */
 
 import { CharterVerificationFailed } from './charter-errors.ts'

@@ -3,8 +3,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import { resolvePeerLogin } from '@moonweaveai/cantilune-space'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import { resolvePeerLogin } from '@moonweaveai/orsus-space'
 import { createSamlProvider, isSamlLoopback, trustedSamlUrl } from './saml-trust.ts'
 
 const routePrefix = '/space-sso'
@@ -260,7 +260,7 @@ class BrowserSignIn {
       'content-type': 'text/html; charset=utf-8',
       'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
       refresh: `0; url=${restart.href}`,
-    }).end('<!doctype html><meta charset="utf-8"><title>Cantilune</title>')
+    }).end('<!doctype html><meta charset="utf-8"><title>Orsus</title>')
   }
 
   private logFailure(message: string, error: unknown): void {

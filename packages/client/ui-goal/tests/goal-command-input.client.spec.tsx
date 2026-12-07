@@ -1,21 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionLiveEventEntry } from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   ConversationNodeDefinition, ConversationViewDefinition, UserTextInput,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { ConversationNodeAssembler } from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { ConversationNodeAssembler } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ChatConversationViewNode, ChatSnapshot,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { PropsRenderFactories } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { PropsRenderFactories } from '@moonweaveai/orsus-client-ui-slots'
 import { createUserTextFixture } from '../../ui-conversation/tests/user-text-component-fixture.client.tsx'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import { commandDefinition } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/command.ts'
-import { chatViewDefinition } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import { commandDefinition } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/command.ts'
+import { chatViewDefinition } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { GoalCommandInputView } from '../src/client/GoalCommandInputView.tsx'
 import {
   goalCommandInputDefinition, goalCommandText,

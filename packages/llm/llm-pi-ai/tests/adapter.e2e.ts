@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
-import type { PiAiProviderProfile } from '@moonweaveai/cantilune-llm-pi-ai'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { Message, ToolSchema } from '@moonweaveai/orsus-llm'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
+import type { PiAiProviderProfile } from '@moonweaveai/orsus-llm-pi-ai'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
 import { assemble, type AssembledResult } from './assemble.ts'
 
 /**
@@ -23,7 +23,7 @@ async function harness(_model: string, config: Partial<PiAiProviderProfile> = {}
   await ctx.plugin(LlmPiAi, {
     providers: {
       deepseek: {
-        ...process.env.CANTILUNE_API_KEY === undefined ? {} : { apiKey: process.env.CANTILUNE_API_KEY },
+        ...process.env.ORSUS_API_KEY === undefined ? {} : { apiKey: process.env.ORSUS_API_KEY },
         ...config,
       },
     },
@@ -38,7 +38,7 @@ afterEach(async () => {
 function ask(text: string): Message[] {
   return [createUserMessage({
     content: [{ type: 'text', text }],
-    source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+    source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
   })]
 }
 
@@ -63,7 +63,7 @@ const weatherTool: ToolSchema = {
   },
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('llm-pi-ai e2e (real API)', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('llm-pi-ai e2e (real API)', () => {
   it(`${FLASH} + provider-default reasoning: plain text generation`, async () => {
     const ctx = await harness(FLASH)
     const result = await assemble(ctx,{
@@ -142,23 +142,23 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('llm-pi-ai e2e (real API)', () =
     expect(textOf(second).toLowerCase()).toMatch(/sunny|22/)
   })
 
-  it('produces the same block structure as llm-cantilune for the same prompt', async () => {
+  it('produces the same block structure as llm-orsus for the same prompt', async () => {
     // Loose structural equivalence between the two independent adapters:
     // same block KINDS in the same order for a deterministic prompt — the
     // cross-implementation check that the StreamChunk design holds.
-    const cantiluneCtx = new Context()
-    contexts.push(cantiluneCtx)
-    await cantiluneCtx.plugin(LlmRuntime)
-    await cantiluneCtx.plugin(LlmCantilune, { thinking: 'disabled' })
+    const orsusCtx = new Context()
+    contexts.push(orsusCtx)
+    await orsusCtx.plugin(LlmRuntime)
+    await orsusCtx.plugin(LlmOrsus, { thinking: 'disabled' })
 
     const piCtx = await harness(FLASH)
 
     const prompt = ask('Reply with exactly the word: pong')
-    const [fromCantilune, fromPiAi] = await Promise.all([
-      assemble(cantiluneCtx, { provider: 'cantilune-official', model: FLASH, messages: prompt, maxTokens: 50 }),
+    const [fromOrsus, fromPiAi] = await Promise.all([
+      assemble(orsusCtx, { provider: 'orsus-official', model: FLASH, messages: prompt, maxTokens: 50 }),
       assemble(piCtx, { model: FLASH, messages: prompt, maxTokens: 50 }),
     ])
-    expect(blockKinds(fromPiAi)).toEqual(blockKinds(fromCantilune))
-    expect(fromPiAi.finish.kind).toBe(fromCantilune.finish.kind)
+    expect(blockKinds(fromPiAi)).toEqual(blockKinds(fromOrsus))
+    expect(fromPiAi.finish.kind).toBe(fromOrsus.finish.kind)
   })
 })

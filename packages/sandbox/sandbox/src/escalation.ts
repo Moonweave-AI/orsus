@@ -1,6 +1,6 @@
 /**
  * The escalation vocabulary and choreography shared by every sandbox-enforcing
- * tool family (`@moonweaveai/cantilune-tool-bash`, `@moonweaveai/cantilune-tool-fs`): the
+ * tool family (`@moonweaveai/orsus-tool-bash`, `@moonweaveai/orsus-tool-fs`): the
  * strictly-wider ladder, the argument-pairing validation, the model-facing
  * denial/hint markers, and {@link approveEscalation} — the ordered fail-closed
  * sequence that resolves a `sandbox_permissions` request through a
@@ -16,7 +16,7 @@
  * @module dsh-sandbox/escalation
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { SandboxMode } from './index.ts'
 
 /**

@@ -1,10 +1,10 @@
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { type Agent } from '@moonweaveai/cantilune-agent'
-import SubagentRuntime, { type ResolvedSubagentStartRequest } from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { type Agent } from '@moonweaveai/orsus-agent'
+import SubagentRuntime, { type ResolvedSubagentStartRequest } from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { SessionId } from '@moonweaveai/orsus-session'
 import * as scripted from './scripted-provider.ts'
 
 /** A minimal parent; the scripted provider only reads its id. */

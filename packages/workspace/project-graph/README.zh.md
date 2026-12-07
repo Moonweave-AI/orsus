@@ -3,7 +3,7 @@ description: "通过有界关系、精确证据引用与持久化项目检查点
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-project-graph
+# @moonweaveai/orsus-project-graph
 
 [English](README.md) | 中文
 
@@ -59,7 +59,7 @@ kind: "package-reference"
 
 - [Space 事实与验收](../space/README.zh.md)
 - [Data Tree 来源引用](../data-tree/README.zh.md)
-- [工作区工具](../cantilune-tools/README.zh.md)
+- [工作区工具](../workspace-tools/README.zh.md)
 - [Linear 里程碑](https://linear.app/docs/project-milestones)：围绕项目成果聚合任务。
 - [W3C PROV 数据模型](https://www.w3.org/TR/prov-dm/)：区分实体、活动与主体。
 - [GraphRAG 研究](https://arxiv.org/abs/2404.16130)：逐步收窄查询范围；此服务不生成嵌入或全局摘要。
@@ -72,7 +72,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-没有直接内容。`@moonweaveai/cantilune-cantilune-tools` 将有界授权图谱结果写入 Session 工具日志。
+没有直接内容。`@moonweaveai/orsus-workspace-tools` 将有界授权图谱结果写入 Session 工具日志。
 
 #### Token 影响
 

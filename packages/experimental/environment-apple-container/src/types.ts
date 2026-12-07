@@ -2,11 +2,11 @@
  * Types of the Apple container environment provider: configuration, CLI runner,
  * machine-readable inspection and statistics payloads, vsock dialing, and isolation probes.
  * Contains only types with no runtime code.
- * @module @moonweaveai/cantilune-experimental-environment-apple-container/types
+ * @module @moonweaveai/orsus-experimental-environment-apple-container/types
  */
 
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type { ExecSession, HelperLaunch, VsockDialer } from '@moonweaveai/cantilune-remote-helper'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { ExecSession, HelperLaunch, VsockDialer } from '@moonweaveai/orsus-remote-helper'
 
 /** Transport strategy used by {@link AppleContainerEnvironmentProvider.connect}. */
 export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
@@ -40,7 +40,7 @@ export interface AppleContainerSpec {
   readonly readOnlyRootfs: boolean
   /** Resolved absolute host root directory owning per-environment volume subdirectories. */
   readonly volumesDirectory: string
-  /** Resolved short absolute host root directory owning per-environment `/run/cantilune-helper` socket mounts. */
+  /** Resolved short absolute host root directory owning per-environment `/run/orsus-helper` socket mounts. */
   readonly socketDirectory: string
   /** Default virtual CPU count. */
   readonly defaultCpus: number
@@ -188,7 +188,7 @@ export interface PreparedVolumeMount {
 
 /** Per-instance host directories prepared before `container create`. */
 export interface PreparedInstanceMounts {
-  /** Short private (`0o700`) host directory bind-mounted at `/run/cantilune-helper`. */
+  /** Short private (`0o700`) host directory bind-mounted at `/run/orsus-helper`. */
   readonly socketDirectory: string
   /** Private (`0o700`) host root directory owning this instance's persistent volume subdirectories. */
   readonly volumesRoot: string

@@ -1,18 +1,18 @@
 /** Account settings registration and reconnecting Remote subscription. */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
-import type { TranscriptViewMode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
+import type { TranscriptViewMode } from '@moonweaveai/orsus-client-ui-chat/client'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-theme/client'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-theme/client'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -40,7 +40,7 @@ export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
 export type { AccountKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 
@@ -63,7 +63,7 @@ declare module '@moonweaveai/cordis' {
 export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'sessions', 'theme', 'configForms']
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
-  const desktop = 'dshDesktop' in globalThis
+  const desktop = 'orsusDesktop' in globalThis
   ctx.effect(() => ctx.locale.register('settings.account', { en, zh }), 'account: dictionaries')
   const t = ctx.locale.bind('settings.account')
   const spaceName = createSnapshotStore<string | null>(null)
@@ -110,7 +110,7 @@ export function apply(ctx: Context): void {
   const avatar = new AccountAvatarLoader((value) => { publish({ ...snapshot, avatar: value }) })
   ctx.effect(() => () => { avatar.dispose() }, 'account: profile picture lifetime')
   /** @returns the client identity for one account call, read at call time so it carries the language and zone in effect then. */
-  const client = () => accountClientMetadata(ctx.locale.getSnapshot().active, process.env.DSH_CLIENT_VERSION)
+  const client = () => accountClientMetadata(ctx.locale.getSnapshot().active, process.env.ORSUS_CLIENT_VERSION)
   // The browser half of the notice lifecycle: reads when the account becomes
   // active and on an explicit refresh, and acknowledges an order only after its
   // card reports a presented frame. The Host owns which bonus is unnotified and
@@ -152,7 +152,7 @@ export function apply(ctx: Context): void {
       let value: AccountDetails[K] | null
       try { value = await query() }
       catch { value = { status: 'failed' } }
-      if (value?.status === 'failed') console.error('[cantilune-account] account read failed', { field })
+      if (value?.status === 'failed') console.error('[orsus-account] account read failed', { field })
       if (generation === revision && value !== null) publish({ ...snapshot, details: { ...snapshot.details, [field]: value } })
     }
     const request = Promise.all([
@@ -212,9 +212,9 @@ export function apply(ctx: Context): void {
       if (initialize) void (async () => {
         try {
           const initialized = await ctx.remote.session.initializeDefaultModel()
-          if (!initialized.ok) console.error('[cantilune-account] default model initialization failed', { reason: 'refused' })
+          if (!initialized.ok) console.error('[orsus-account] default model initialization failed', { reason: 'refused' })
         } catch (_error) {
-          console.error('[cantilune-account] default model initialization failed', { reason: 'disconnected' })
+          console.error('[orsus-account] default model initialization failed', { reason: 'disconnected' })
         }
       })()
       void refresh()
@@ -247,8 +247,8 @@ export function apply(ctx: Context): void {
     })
   const callbackOrigin = (): { origin: string; source: 'web' | 'desktop' } => {
     const transport = (globalThis as typeof globalThis & {
-      __DSH_TRANSPORT__?: { streamBaseUrl?: string }
-    }).__DSH_TRANSPORT__
+      __ORSUS_TRANSPORT__?: { streamBaseUrl?: string }
+    }).__ORSUS_TRANSPORT__
     return {
       origin: desktop && transport?.streamBaseUrl !== undefined ? new URL(transport.streamBaseUrl).origin : window.location.origin,
       source: desktop ? 'desktop' : 'web',
@@ -268,7 +268,7 @@ export function apply(ctx: Context): void {
   }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
-    subscribeModelSignInRequired: listener => ctx.remote.$on('cantilune-account/model-sign-in-required', listener),
+    subscribeModelSignInRequired: listener => ctx.remote.$on('orsus-account/model-sign-in-required', listener),
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
     contactUs() {
@@ -277,15 +277,15 @@ export function apply(ctx: Context): void {
       const profile = snapshot.details?.profile
       const context = {
         uid: profile?.status === 'ready' ? profile.value.id : null,
-        version: process.env.DSH_CLIENT_VERSION,
+        version: process.env.ORSUS_CLIENT_VERSION,
         width: window.screen.width, height: window.screen.height, pixelRatio: window.devicePixelRatio,
       }
       const openForm = (deviceInfo: string): void => {
         window.open(contactUrl(config, { ...context, deviceInfo }), '_blank', 'noopener,noreferrer')
       }
       const readDeviceInfo = (globalThis as typeof globalThis & {
-        dshDesktop?: { deviceInfo?: () => Promise<string> }
-      }).dshDesktop?.deviceInfo
+        orsusDesktop?: { deviceInfo?: () => Promise<string> }
+      }).orsusDesktop?.deviceInfo
       if (readDeviceInfo === undefined) {
         // A plain browser, or a Desktop bridge without the optional reader, reports the renderer user agent.
         openForm(navigator.userAgent)

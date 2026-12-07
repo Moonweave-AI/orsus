@@ -3,7 +3,7 @@ description: "Claim ledger with content-addressed claims and sources, run reprod
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-evidence
+# @moonweaveai/orsus-experimental-evidence
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Records where every claim came from. Claims and sources are content-addressed, s
 
 ### When to choose it
 
-Choose this package when claims need a durable record of their sources: a literature claim with its page and figure, a measured number with its data, or a result with the run that produced it. Mount `@moonweaveai/cantilune-storage-domain` before loading the plugin. When `ctx.tools` is mounted, the plugin also registers the four evidence tools described under [Model tools and verification](#model-tools-and-verification).
+Choose this package when claims need a durable record of their sources: a literature claim with its page and figure, a measured number with its data, or a result with the run that produced it. Mount `@moonweaveai/orsus-storage-domain` before loading the plugin. When `ctx.tools` is mounted, the plugin also registers the four evidence tools described under [Model tools and verification](#model-tools-and-verification).
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-evidence'
+- name: '@moonweaveai/orsus-experimental-evidence'
   config:
     maxClaimTextChars: 2000
     maxExcerptChars: 4000
@@ -57,15 +57,15 @@ Choose this package when claims need a durable record of their sources: a litera
 | `maxVerifyBytes` | `4000000` | Largest file `evidence_verify` reads, in bytes. |
 | `maxVerifyChars` | `400000` | Most characters `evidence_verify` converts from one fetched page. |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-evidence) lists every accepted field. A non-positive or fractional limit, a `defaultQueryLimit` above `maxQueryLimit`, an `agentPathPrefixes` entry that is not an absolute path or holds a `..` segment, and an unknown key fail at load before `ctx.evidence` mounts.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-evidence) lists every accepted field. A non-positive or fractional limit, a `defaultQueryLimit` above `maxQueryLimit`, an `agentPathPrefixes` entry that is not an absolute path or holds a `..` segment, and an unknown key fail at load before `ctx.evidence` mounts.
 
 ### Recording a result and exporting it
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { EvidenceActorId, hashContent } from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { EvidenceActorId, hashContent } from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
 
 declare const ctx: Context
 
@@ -167,7 +167,7 @@ When a service a source needs is not mounted, the call fails with `EVIDENCE_VERI
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-evidence) defines `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query`. The schemas tell the model to copy the supporting passage verbatim into `excerpt`, that a measured result needs a supporting `experiment-run` source with a complete run, that `evidence_verify` fetches sources again and marks a claim `contradicted` or `unverified` without deleting anything, and that `retract` withdraws a claim. Results are JSON text: `evidence_add` returns the claim id, status, and linked sources with their ids; `evidence_verify` returns the previous and new status and one check per source with its outcome and a short detail; `evidence_query` returns claim summaries or one claim with sources, runs, and status history. A refused call returns the structured error: a stable `code` such as `EVIDENCE_RUN_TUPLE_INCOMPLETE` or `EVIDENCE_VERIFY_UNAVAILABLE`, a message that names fields and the missing service without Host paths or locators, and `missingFields` for an incomplete run. Run commands appear with credential-like values replaced by `[REDACTED]`.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-evidence) defines `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query`. The schemas tell the model to copy the supporting passage verbatim into `excerpt`, that a measured result needs a supporting `experiment-run` source with a complete run, that `evidence_verify` fetches sources again and marks a claim `contradicted` or `unverified` without deleting anything, and that `retract` withdraws a claim. Results are JSON text: `evidence_add` returns the claim id, status, and linked sources with their ids; `evidence_verify` returns the previous and new status and one check per source with its outcome and a short detail; `evidence_query` returns claim summaries or one claim with sources, runs, and status history. A refused call returns the structured error: a stable `code` such as `EVIDENCE_RUN_TUPLE_INCOMPLETE` or `EVIDENCE_VERIFY_UNAVAILABLE`, a message that names fields and the missing service without Host paths or locators, and `missingFields` for an incomplete run. Run commands appear with credential-like values replaced by `[REDACTED]`.
 
 #### Token effect
 

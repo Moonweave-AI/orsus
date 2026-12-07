@@ -2,7 +2,7 @@
 /** Focused tests for work view model, Activity, ProjectCards, Filters, cells, and BoardView. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityDialog, entryText, useAgo } from '../src/client/projects/Activity.tsx'
 import { BoardView } from '../src/client/projects/BoardView.tsx'
 import { FieldPop, dueTone, fieldSpec, useDueText } from '../src/client/projects/cells.tsx'

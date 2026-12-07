@@ -1,9 +1,9 @@
 /**
  * Locator syntax checks and normalization for each source kind.
- * @module @moonweaveai/cantilune-experimental-evidence/locator
+ * @module @moonweaveai/orsus-experimental-evidence/locator
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { EvidenceError } from './errors.ts'
 import type { SourceKind } from './ids.ts'
 

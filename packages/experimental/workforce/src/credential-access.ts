@@ -6,16 +6,16 @@
  * that exact name, or when the name is configured open (`credentials.residentOpenNames`, for provider keys and
  * infrastructure references). A name that no grant has ever named is therefore denied. Every credential is refused to
  * a bound resident while reconciliation is in progress.
- * @module @moonweaveai/cantilune-experimental-workforce/credential-access
+ * @module @moonweaveai/orsus-experimental-workforce/credential-access
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type { CredentialAccessGrant, CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import { residentBindingForSession, type ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type {} from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/orsus-agent'
+import type { CredentialAccessGrant, CredentialProvider } from '@moonweaveai/orsus-credentials'
+import { residentBindingForSession, type ResidentBindingService } from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type {} from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { openChecked } from './domain-open.ts'
 import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
 

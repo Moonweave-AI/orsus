@@ -3,13 +3,13 @@
  * recovery after an HMR collapse of the declaring entry. */
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
-import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
+import { TestRemote } from '@moonweaveai/orsus-client-test-runtime'
 import {
   apply, inject, SETTINGS_NS,
-} from '@moonweaveai/cantilune-client-locale/client'
-import type { LanguageRowInjected, LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+} from '@moonweaveai/orsus-client-locale/client'
+import type { LanguageRowInjected, LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '../src/locale-settings.ts'
 import { LanguageRow } from '../src/client/LanguageRow.tsx'
 import type { createLanguageRowStore } from '../src/client/settings-store.ts'
@@ -70,7 +70,7 @@ describe('locale apply', () => {
     const ready = Promise.withResolvers<unknown>()
     const read = vi.fn(() => ready.promise)
     const onChange = vi.fn()
-    vi.stubGlobal('__DSH_LOCALE__', { read, onChange })
+    vi.stubGlobal('__ORSUS_LOCALE__', { read, onChange })
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     try {
       await vi.waitFor(() => { expect(read).toHaveBeenCalledOnce() })
@@ -90,7 +90,7 @@ describe('locale apply', () => {
     const b = await bench('zh')
     const ready = Promise.withResolvers<unknown>()
     const onChange = vi.fn()
-    vi.stubGlobal('__DSH_LOCALE__', { read: () => ready.promise, onChange })
+    vi.stubGlobal('__ORSUS_LOCALE__', { read: () => ready.promise, onChange })
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     try {
       expect(b.ctx.get('locale')).toBeUndefined()

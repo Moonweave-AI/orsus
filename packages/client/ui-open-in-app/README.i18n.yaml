@@ -5,36 +5,36 @@
 /:
   en: be11314755d8f4f9
   zh: dd75b03074eea543
-/moonweaveai-cantilune-client-ui-open-in-app:
-  en: 8acfc6ad6707d5a8
-  zh: 5280e135ba1de523
-/moonweaveai-cantilune-client-ui-open-in-app/summary:
+/moonweaveai-orsus-client-ui-open-in-app:
+  en: 50a2ebed1a276ddc
+  zh: 6ff021146b748ab7
+/moonweaveai-orsus-client-ui-open-in-app/summary:
   en: e69e4c6df4ddffa1
   zh: d1ef0a722f48e9bd
-/moonweaveai-cantilune-client-ui-open-in-app/table-of-contents:
+/moonweaveai-orsus-client-ui-open-in-app/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-cantilune-client-ui-open-in-app/use-this-package:
+/moonweaveai-orsus-client-ui-open-in-app/use-this-package:
   en: 056e2bd9e3c78dd8
   zh: be35d2ba53be0442
-/moonweaveai-cantilune-client-ui-open-in-app/use-this-package/what-to-expect:
+/moonweaveai-orsus-client-ui-open-in-app/use-this-package/what-to-expect:
   en: 42f7977b585f9c3a
   zh: a13772312d52b97f
-/moonweaveai-cantilune-client-ui-open-in-app/understand-the-implementation:
-  en: 887439a80e881477
-  zh: cedd5f996332bf10
-/moonweaveai-cantilune-client-ui-open-in-app/further-exploration:
+/moonweaveai-orsus-client-ui-open-in-app/understand-the-implementation:
+  en: a9696b90f4751bc6
+  zh: 486dba4f8f03c415
+/moonweaveai-orsus-client-ui-open-in-app/further-exploration:
   en: 562c58d589fb7afa
   zh: 9ba88b381160cc96
-/moonweaveai-cantilune-client-ui-open-in-app/model-experience:
+/moonweaveai-orsus-client-ui-open-in-app/model-experience:
   en: 5f9e6e0fb0438628
   zh: fc9a81185ea6cb14
-/moonweaveai-cantilune-client-ui-open-in-app/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-open-in-app/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: c2241315dc0c89c9
-/moonweaveai-cantilune-client-ui-open-in-app/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-open-in-app/known-limitations-and-deferred-work:
   en: 59c434b70679fc16
   zh: 7fe9e52b0bb82df1
-/moonweaveai-cantilune-client-ui-open-in-app/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-open-in-app/known-limitations-and-deferred-work/dev-note:
   en: 84f92568fc74adf1
   zh: 286b47e6b5b1a556

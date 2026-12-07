@@ -3,7 +3,7 @@ description: "Open, recover and control interactive shell tabs in the Web right 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-sidebar-terminal
+# @moonweaveai/orsus-client-ui-sidebar-terminal
 
 English | [中文](README.zh.md)
 

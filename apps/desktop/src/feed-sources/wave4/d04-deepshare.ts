@@ -1,5 +1,5 @@
 /** Latest updates displayed for subscribed DeepShare course columns. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const courses = 'https://ai.deepshare.net'

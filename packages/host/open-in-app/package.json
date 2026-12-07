@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-host-open-in-app",
+  "name": "@moonweaveai/orsus-host-open-in-app",
   "description": "Host half of open-in-app: resolved application catalog, icons, and the launch endpoint as three webServer routes",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/host/open-in-app"
   },
   "type": "module",
@@ -38,9 +38,9 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-native-command": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-native-command": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
@@ -49,6 +49,6 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*"
+    "@moonweaveai/orsus-host-webserver": "workspace:*"
   }
 }

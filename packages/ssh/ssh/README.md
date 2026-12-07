@@ -3,7 +3,7 @@ description: "OpenSSH connection configuration and remote helper lifecycle for d
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-ssh
+# @moonweaveai/orsus-ssh
 
 English | [中文](README.zh.md)
 

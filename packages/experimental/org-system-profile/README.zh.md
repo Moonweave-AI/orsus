@@ -3,7 +3,7 @@ description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织�
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-org-system-profile
+# @moonweaveai/orsus-experimental-org-system-profile
 
 [English](README.md) | 中文
 
@@ -31,20 +31,20 @@ kind: "package-bundle"
 
 ### 安装到 profile
 
-若 profile 已含 `@moonweaveai/cantilune-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
+若 profile 已含 `@moonweaveai/orsus-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
 
 ```sh
-dsh plugin --profile web add @moonweaveai/cantilune-experimental-org-system-profile
+dsh plugin --profile web add @moonweaveai/orsus-experimental-org-system-profile
 dsh --profile web
 ```
 
 桌面 profile 使用 `--profile desktop`。在源码检出中，先运行一次 `pnpm run build:artifacts`，再按路径添加本包：
 
 ```sh
-dsh plugin --profile web add link:/absolute/path/to/cantilune/packages/experimental/org-system-profile
+dsh plugin --profile web add link:/absolute/path/to/orsus/packages/experimental/org-system-profile
 ```
 
-profile 必须已含 `@moonweaveai/cantilune-base` 和 `@moonweaveai/cantilune-web-app`，它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。`dsh plugin --profile web remove @moonweaveai/cantilune-experimental-org-system-profile` 会移除该层。
+profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`，它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。`dsh plugin --profile web remove @moonweaveai/orsus-experimental-org-system-profile` 会移除该层。
 
 ### 环境设置
 
@@ -52,22 +52,22 @@ profile 必须已含 `@moonweaveai/cantilune-base` 和 `@moonweaveai/cantilune-w
 
 | 变量 | 默认值 | 作用 |
 |---|---|---|
-| `DSH_ORG_OWNER_PRINCIPAL` | 本机 Space 所有者 | 接收组织升级事项的人类主体。 |
-| `DSH_ORG_TRIAGE_MODEL` | `cantilune-official/deepseek-flash` | `duty` 为常驻 agent 分诊事件时使用的低成本模型路由。没有常驻 agent 时启动不会调用模型。 |
-| `DSH_WATCHDOG_TOKEN` | 未设置 | 设置该凭据前，`watchdog` 行保持禁用。同时设置 `DSH_WATCHDOG_TOKEN_EXPIRES_AT`；没有有效到期时间时，[watchdog](../watchdog/README.zh.md#use-this-package) 行在加载时失败。 |
+| `ORSUS_ORG_OWNER_PRINCIPAL` | 本机 Space 所有者 | 接收组织升级事项的人类主体。 |
+| `ORSUS_ORG_TRIAGE_MODEL` | `orsus-official/deepseek-flash` | `duty` 为常驻 agent 分诊事件时使用的低成本模型路由。没有常驻 agent 时启动不会调用模型。 |
+| `ORSUS_WATCHDOG_TOKEN` | 未设置 | 设置该凭据前，`watchdog` 行保持禁用。同时设置 `ORSUS_WATCHDOG_TOKEN_EXPIRES_AT`；没有有效到期时间时，[watchdog](../watchdog/README.zh.md#use-this-package) 行在加载时失败。 |
 
 ### 你会得到什么
 
 | 行 | 包 | 作用 |
 |---|---|---|
 | `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行；`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、记忆、人工审批和档案控制器。 |
-| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。`workforce` 把 `CANTILUNE_API_KEY` 列为常驻成员无需授权即可读取；其他凭据都需要授权。 |
+| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。`workforce` 把 `ORSUS_API_KEY` 列为常驻成员无需授权即可读取；其他凭据都需要授权。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |
 | `environment`、`environment-binding` | [`environment`](../environment/README.zh.md) | 智能体环境，并为每个智能体默认绑定 `host` 环境，同时记录 `environment/bound` 事件。常驻 agent 通过章程选择 `own` 或 `project` 环境。 |
 | `automations` | [`automations`](../automations/README.zh.md) | 不允许任何 HTTP 主机的规则。 |
 | `budget`、`agent-bus`、`space-chat` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md) | 花费账本与熔断并为现有常驻 agent 补建账户（章程未设上限时每天 5 美元）、有界的常驻 agent 消息（6 跳，每对每小时 30 条）以及 Space 频道。 |
-| `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `DSH_WATCHDOG_TOKEN` 时关闭。 |
+| `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `ORSUS_WATCHDOG_TOKEN` 时关闭。 |
 | `tool-agent-bus` | [`tool-agent-bus`](../tool-agent-bus/README.zh.md) | 面向总线消息的模型工具。 |
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.zh.md) | 侧栏页面：主页、收件箱和计划页。 |
 | `client-ui-space-views`、`client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.zh.md)、[`client-ui-command-palette`](../client-ui-command-palette/README.zh.md) | Space 已存视图渲染器和命令面板。 |
@@ -123,7 +123,7 @@ profile 必须已含 `@moonweaveai/cantilune-base` 和 `@moonweaveai/cantilune-w
 <a id="known-limitations-and-deferred-work"></a>
 
 - **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
-- **目标页面需要 Space** — 仅监听回环地址的 Host 持久保存首个可唯一确认所有者的 Space。归档该 Space 会暂停访问。共享 Host 使用 `DSH_ORG_SPACE_ID` 明确指定 Space。
+- **目标页面需要 Space** — 仅监听回环地址的 Host 持久保存首个可唯一确认所有者的 Space。归档该 Space 会暂停访问。共享 Host 使用 `ORSUS_ORG_SPACE_ID` 明确指定 Space。
 - **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
 - **取代 `org-profile`** — 两个组合包不能同时选用。
 

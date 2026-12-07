@@ -1,6 +1,6 @@
 /** Local usage charts for the signed-in account page. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import {
   PLOT, axisLabels, axisTicks, axisTop, callSeries, combined, messageSeries, percents, plotX, plotY, rankedChats,
@@ -11,7 +11,7 @@ import css from './UsageBoard.module.css'
 
 /** Chromatic ramps from the product semantics, in that document's order. */
 const COLORS = [
-  'var(--dsw-static-cantilune-500)',
+  'var(--dsw-static-orsus-500)',
   'var(--dsw-static-blue-500)',
   'var(--dsw-static-red-500)',
   'var(--dsw-static-green-500)',

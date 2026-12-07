@@ -1,25 +1,25 @@
 # Keyless replay counterpart to pty.cordis.yml.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - insert:
     - id: pty
-      name: '@moonweaveai/cantilune-terminal'
+      name: '@moonweaveai/orsus-terminal'
     - id: pty-snapshot-backend
       name: './pty-snapshot-backend.mjs'
     - id: tool-terminal
-      name: '@moonweaveai/cantilune-tool-terminal'
+      name: '@moonweaveai/orsus-tool-terminal'
       config:
         maxResultBytes: 64
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -27,5 +27,5 @@
               - id: deepseek-v4-flash
               - id: deepseek-v4-pro
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true

@@ -7,26 +7,26 @@
  * `turn.complete` on `turn/end`, `session.end` on `agent/disposed`, and
  * `command.run` from the commands a mod registers. The `$` a hook receives is
  * served by {@link createHostOps} over the composed harness services.
- * @module @moonweaveai/cantilune-experimental-claude-code-mods
+ * @module @moonweaveai/orsus-experimental-claude-code-mods
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type { AssistantMessage, ContentBlock, TokenUsage } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { UserMessage } from '@moonweaveai/cantilune-session'
-import { scopeOf } from '@moonweaveai/cantilune-scope'
-import { validateJsonSchemaValue } from '@moonweaveai/cantilune-tools'
-import type { PostToolDecision, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type { AssistantMessage, ContentBlock, TokenUsage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { UserMessage } from '@moonweaveai/orsus-session'
+import { scopeOf } from '@moonweaveai/orsus-scope'
+import { validateJsonSchemaValue } from '@moonweaveai/orsus-tools'
+import type { PostToolDecision, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/orsus-tools'
 import type { LoadedMod } from './chain.ts'
 import { RewriteRefusedError } from './chain.ts'
 import { ModsEngine } from './engine.ts'
 import { createHostOps, toolCallResultOf } from './host-ops.ts'
 import type { AgentBinding } from './host-ops.ts'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { SurfaceTable } from './surfaces.ts'
 import { createToolNameAliases } from './tool-names.ts'
 import { messageOf, record, stringify } from './values.ts'

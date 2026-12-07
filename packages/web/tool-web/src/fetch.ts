@@ -8,10 +8,10 @@
 import type { Context } from '@moonweaveai/cordis'
 import TurndownService from 'turndown'
 import { gfm } from '@joplin/turndown-plugin-gfm'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, ToolResult, WebFetchResultView } from '@moonweaveai/cantilune-tools'
-import type { WebFetchBody, WebFetchResult } from '@moonweaveai/cantilune-web'
-import { assertNever, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, ToolResult, WebFetchResultView } from '@moonweaveai/orsus-tools'
+import type { WebFetchBody, WebFetchResult } from '@moonweaveai/orsus-web'
+import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { EXTERNAL_WEB_CONTENT_NOTICE } from './trust.ts'
 
 /**
@@ -98,7 +98,7 @@ turndown.addRule('tableRowWithoutSpanExpansion', {
  * Validate value constraints the schema DSL can't express: a non-blank `url`.
  * Throws a plain `Error` otherwise. No timeout parameter — the tool-call budget
  * is deployment policy declared via `fetchTimeoutMs` config and enforced by
- * `@moonweaveai/cantilune-tool-call-timeout-policy`, not a model argument.
+ * `@moonweaveai/orsus-tool-call-timeout-policy`, not a model argument.
  *
  * @param args - the schema-validated `web_fetch` arguments.
  * @returns the arguments as the seam's request fields.
@@ -440,7 +440,7 @@ export function presentFetchResult(args: { url: string }, result: ToolResult): W
  * @param ctx - context whose `tools` and `systemPrompt` registries receive the
  *   registrations; both are effect-scoped and unregister on plugin dispose.
  * @param timeoutMs - the cooperative tool-call budget (ms) attached as the tool's
- *   `ToolDefinition.timeoutMs` for `@moonweaveai/cantilune-tool-call-timeout-policy` to enforce.
+ *   `ToolDefinition.timeoutMs` for `@moonweaveai/orsus-tool-call-timeout-policy` to enforce.
  * @param maxOutputChars - cap on the complete rendered tool output (see
  *   {@link formatFetchOutput}) and on source characters converted synchronously.
  */
@@ -513,5 +513,5 @@ export function applyWebFetchTool(ctx: Context, timeoutMs: number, maxOutputChar
     presentResult: (args, result) => presentFetchResult(args, result),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-web', effect: 'read' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-web', effect: 'read' })
 }

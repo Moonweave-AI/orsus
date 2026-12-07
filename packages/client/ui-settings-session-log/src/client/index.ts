@@ -1,18 +1,18 @@
 /** General settings companion for the Host Session-log upload configuration. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
 import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
 import { StorageRow, StorageFailureError, type StorageInjected, type StoragePort } from './StorageRow.tsx'
 import { en, zh } from './locales.ts'
 export type { StorageFailure, StoragePort, StorageSelection, StorageUsage } from './StorageRow.tsx'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** API Session-log preference copy. */
     'settings.sessionLog': keyof typeof en
@@ -54,7 +54,7 @@ export function storagePort(remote: Context['remote']['session']): StoragePort {
  */
 export function apply(ctx: Context): void {
   const locale = 'settings.sessionLog'
-  const namespace = 'session-log-cantilune'
+  const namespace = 'session-log-orsus'
   ctx.effect(() => ctx.locale.register(locale, { en, zh }))
   const t = ctx.locale.bind(locale)
   const form = ctx.configForms.get<UploadSettings>(namespace)

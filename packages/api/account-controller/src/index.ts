@@ -1,14 +1,14 @@
 /** Authenticated Remote operations for account UI consumers. */
 import { Context } from '@moonweaveai/cordis'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import { isRunningAccountTask } from '@moonweaveai/cantilune-cantilune-account'
-import type {} from '@moonweaveai/cantilune-agent'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/cantilune-cantilune-account/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import { isRunningAccountTask } from '@moonweaveai/orsus-account'
+import type {} from '@moonweaveai/orsus-agent'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/orsus-account/types'
 import type { AccountView, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */
 export class AccountController extends TypertRemoteService {
-  static inject = ['cantiluneAccount', 'agents']
+  static inject = ['orsusAccount', 'agents']
   /** @param ctx - Host with the account provider mounted. */
   constructor(ctx: Context) { super(ctx, 'accountController', { namespace: 'account' }) }
   /**
@@ -16,15 +16,15 @@ export class AccountController extends TypertRemoteService {
    * @returns current account and attempt state.
    */
   @Remote
-  getState(): Promise<AccountView> { return this.ctx.cantiluneAccount.getState() }
+  getState(): Promise<AccountView> { return this.ctx.orsusAccount.getState() }
   /**
-   * Change the name or picture shown in Cantilune. The bound provider account is left unchanged.
+   * Change the name or picture shown in Orsus. The bound provider account is left unchanged.
    * @param change - name and picture edits. A null name or picture restores the provider value. An omitted picture is left as it is.
    * @returns the profile after the change, or null when nobody is signed in.
    */
   @Remote('updateLocalProfile')
   updateLocalProfile(change: { readonly name?: string | null; readonly avatar?: string | null }): Promise<AccountDetails['profile'] | null> {
-    return this.ctx.cantiluneAccount.updateLocalProfile(change.name, change.avatar)
+    return this.ctx.orsusAccount.updateLocalProfile(change.name, change.avatar)
   }
 
   /**
@@ -34,7 +34,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getProfile(client: AccountClientMetadata): Promise<AccountDetails['profile'] | null> {
-    return this.ctx.cantiluneAccount.getProfile(client)
+    return this.ctx.orsusAccount.getProfile(client)
   }
   /**
    * Query Platform recharge-wallet balances.
@@ -43,7 +43,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null> {
-    return this.ctx.cantiluneAccount.getBalance(client)
+    return this.ctx.orsusAccount.getBalance(client)
   }
   /**
    * Query the granted bonuses Platform has not yet recorded as displayed.
@@ -52,7 +52,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null> {
-    return this.ctx.cantiluneAccount.getUnnotifiedBonuses(client)
+    return this.ctx.orsusAccount.getUnnotifiedBonuses(client)
   }
   /**
    * Record one displayed bonus as notified for the account it belongs to.
@@ -63,7 +63,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean> {
-    return this.ctx.cantiluneAccount.ackBonusNotified(accountId, orderId, client)
+    return this.ctx.orsusAccount.ackBonusNotified(accountId, orderId, client)
   }
   /**
    * Begin browser sign-in.
@@ -74,7 +74,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView> {
-    return this.ctx.cantiluneAccount.startSignIn(client, callbackOrigin, loginSource)
+    return this.ctx.orsusAccount.startSignIn(client, callbackOrigin, loginSource)
   }
   /**
    * Create an email account and continue with browser authorization for the service grant.
@@ -87,7 +87,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   register(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
-    return this.ctx.cantiluneAccount.register(client, callbackOrigin, loginSource, email, password)
+    return this.ctx.orsusAccount.register(client, callbackOrigin, loginSource, email, password)
   }
   /**
    * Check an email and password and continue with browser authorization for the service grant.
@@ -100,7 +100,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
-    return this.ctx.cantiluneAccount.signInWithPassword(client, callbackOrigin, loginSource, email, password)
+    return this.ctx.orsusAccount.signInWithPassword(client, callbackOrigin, loginSource, email, password)
   }
   /**
    * Request a password reset challenge for an email address.
@@ -113,7 +113,7 @@ export class AccountController extends TypertRemoteService {
     if (!trimmed.includes('@') || trimmed.length < 5) {
       throw new RemoteError('gateway/bad-request', 'A valid email address is required.', {})
     }
-    return this.ctx.cantiluneAccount.requestPasswordReset(trimmed)
+    return this.ctx.orsusAccount.requestPasswordReset(trimmed)
   }
   /**
    * Complete a password reset using a reset token and a new password.
@@ -126,7 +126,7 @@ export class AccountController extends TypertRemoteService {
     if (token.trim().length === 0 || newPassword.length < 8) {
       throw new RemoteError('gateway/bad-request', 'A valid reset token and a password of at least 8 characters are required.', {})
     }
-    return this.ctx.cantiluneAccount.resetPassword(token, newPassword)
+    return this.ctx.orsusAccount.resetPassword(token, newPassword)
   }
   /**
    * Start Google, GitHub, or Apple proof, then the same service-grant authorization.
@@ -139,7 +139,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: 'google' | 'github' | 'apple', intent: 'login' | 'register'): Promise<AccountView> {
-    return this.ctx.cantiluneAccount.startOAuth(client, callbackOrigin, loginSource, provider, intent)
+    return this.ctx.orsusAccount.startOAuth(client, callbackOrigin, loginSource, provider, intent)
   }
   /**
    * Persist or clear runtime OAuth client credentials for Google or GitHub on this Host.
@@ -152,7 +152,7 @@ export class AccountController extends TypertRemoteService {
     if (input.provider !== 'google' && input.provider !== 'github') {
       throw new RemoteError('gateway/bad-request', 'OAuth provider must be google or github.', {})
     }
-    return this.ctx.cantiluneAccount.configureOAuthProvider(input)
+    return this.ctx.orsusAccount.configureOAuthProvider(input)
   }
   /**
    * Verify a live Google or GitHub token directly with the provider API and sign in the verified identity.
@@ -169,7 +169,7 @@ export class AccountController extends TypertRemoteService {
     if (token.trim().length === 0) {
       throw new RemoteError('gateway/bad-request', 'A non-empty provider token is required.', {})
     }
-    return this.ctx.cantiluneAccount.signInWithVerifiedToken(provider, token)
+    return this.ctx.orsusAccount.signInWithVerifiedToken(provider, token)
   }
   /**
    * Start GitHub OAuth Device Authorization Flow and return the active device-code prompt.
@@ -183,7 +183,7 @@ export class AccountController extends TypertRemoteService {
     if (provider !== 'github') {
       throw new RemoteError('gateway/bad-request', 'Device flow is supported only for github.', {})
     }
-    return this.ctx.cantiluneAccount.startDeviceFlow(provider, clientId)
+    return this.ctx.orsusAccount.startDeviceFlow(provider, clientId)
   }
   /**
    * Cancel the named local attempt.
@@ -191,7 +191,7 @@ export class AccountController extends TypertRemoteService {
    * @returns settled cancellation or commit state.
    */
   @Remote
-  cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> { return this.ctx.cantiluneAccount.cancelSignIn(attemptId) }
+  cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> { return this.ctx.orsusAccount.cancelSignIn(attemptId) }
   /**
    * Inspect the latest logged request providers of running tasks, including tools and retries.
    * @returns whether running work has a latest request context on the account route.
@@ -206,7 +206,7 @@ export class AccountController extends TypertRemoteService {
    * @returns state after removing the local account grant.
    */
   @Remote
-  signOut(client: AccountClientMetadata): Promise<AccountView> { return this.ctx.cantiluneAccount.signOut(client) }
+  signOut(client: AccountClientMetadata): Promise<AccountView> { return this.ctx.orsusAccount.signOut(client) }
   /**
    * Subscribe to credential expiry without replaying prior notifications.
    * @param signal - stream lifetime.
@@ -216,7 +216,7 @@ export class AccountController extends TypertRemoteService {
   async *watchExpiry(signal: AbortSignal): AsyncIterable<'session-expired'> {
     let pending = 0
     let wake: (() => void) | undefined
-    const stop = this.ctx.on('cantilune-account/session-expired', () => { pending++; wake?.() })
+    const stop = this.ctx.on('orsus-account/session-expired', () => { pending++; wake?.() })
     const abort = (): void => { wake?.() }
     signal.addEventListener('abort', abort, { once: true })
     try {
@@ -235,6 +235,6 @@ export class AccountController extends TypertRemoteService {
    * @returns initial snapshot and subsequent changes.
    */
   @Remote({ mode: 'stream' })
-  watch(signal: AbortSignal): AsyncIterable<AccountView> { return this.ctx.cantiluneAccount.watch(signal) }
+  watch(signal: AbortSignal): AsyncIterable<AccountView> { return this.ctx.orsusAccount.watch(signal) }
 }
 export default AccountController

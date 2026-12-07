@@ -75,7 +75,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   relayCommand: z.string().pattern(/\S/u).default('node'),
   profileDir: z.string().default('/workspace/.chromium-profile'),
   policyDir: z.string().default(CHROMIUM_MANAGED_POLICY_DIR),
-  policyFileName: z.string().default('cantilune-profile.json'),
+  policyFileName: z.string().default('orsus-profile.json'),
   cdpPort: positiveInt().max(65535).default(9222),
   display: z.union([z.const(undefined), z.string()]),
   chromiumSandbox: z.boolean().default(false),

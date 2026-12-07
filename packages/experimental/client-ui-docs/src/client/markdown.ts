@@ -3,7 +3,7 @@
  * callouts with tone, lossless toggles, fenced code with language, dividers, tables, media blocks (image, video, audio,
  * file, bookmark), database blocks (inline_db, linked_db), advanced blocks (toc, math, button, breadcrumbs, tabs,
  * synced, toggle_h1..h3, columns, ai_block), wikilinks, mentions, and inline links.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/markdown
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/markdown
  */
 
 /** Special Notion-style directive block kinds serialized as `:::<kind> <json>` lines. */

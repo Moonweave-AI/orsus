@@ -175,10 +175,10 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
         }
         const client = new Context()
         for (const id of [
-          '@moonweaveai/cantilune-typert-registry',
-          '@moonweaveai/cantilune-client-connection',
-          '@moonweaveai/cantilune-api-gateway',
-          '@moonweaveai/cantilune-api-remotes',
+          '@moonweaveai/orsus-typert-registry',
+          '@moonweaveai/orsus-client-connection',
+          '@moonweaveai/orsus-api-gateway',
+          '@moonweaveai/orsus-api-remotes',
         ]) {
           const plugin = instantiate(id)
           await client.plugin({ inject: plugin.inject, apply: plugin.apply })

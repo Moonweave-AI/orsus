@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-tool-jobs",
+  "name": "@moonweaveai/orsus-tool-jobs",
   "description": "Model-facing background job control tools (job_output, job_list, job_kill) over the ctx.jobs registry",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/jobs/tool-jobs"
   },
   "type": "module",
@@ -32,23 +32,23 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-output-retention": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-output-retention": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-output-retention": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-jobs-local": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-output-retention": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-jobs-local": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

@@ -5,93 +5,93 @@
 /:
   en: bab11659311ef065
   zh: 00536402873e1a55
-/moonweaveai-cantilune-tool-jobs:
-  en: e4e06e1b0220de85
-  zh: 7ccdb40a5ed5dcd2
-/moonweaveai-cantilune-tool-jobs/summary:
+/moonweaveai-orsus-tool-jobs:
+  en: 9977ae14c27cbd43
+  zh: 605688dda2669d4b
+/moonweaveai-orsus-tool-jobs/summary:
   en: b32de88c29a3c2e0
   zh: 63142a605332b4b7
-/moonweaveai-cantilune-tool-jobs/table-of-contents:
+/moonweaveai-orsus-tool-jobs/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-tool-jobs/use-this-package:
+/moonweaveai-orsus-tool-jobs/use-this-package:
   en: 823e94910a15e2e1
   zh: c23e0b605f32f0bd
-/moonweaveai-cantilune-tool-jobs/use-this-package/the-three-tools:
+/moonweaveai-orsus-tool-jobs/use-this-package/the-three-tools:
   en: e9e9cb2ee5cea462
   zh: 833beb2bca84bd6a
-/moonweaveai-cantilune-tool-jobs/use-this-package/completion-notices:
+/moonweaveai-orsus-tool-jobs/use-this-package/completion-notices:
   en: f69e3f96353234c3
   zh: 6caa74174a2d79b1
-/moonweaveai-cantilune-tool-jobs/use-this-package/minimal-configuration:
-  en: c70ce2b50c26d4ce
-  zh: 83694cc09d9d1645
-/moonweaveai-cantilune-tool-jobs/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-tool-jobs/use-this-package/minimal-configuration:
+  en: 37cdc441b9a03fe7
+  zh: c19787c16206b19a
+/moonweaveai-orsus-tool-jobs/use-this-package/what-can-go-wrong:
   en: a09c5c8225dec06c
   zh: 3e9fcab42613775e
-/moonweaveai-cantilune-tool-jobs/understand-the-implementation:
+/moonweaveai-orsus-tool-jobs/understand-the-implementation:
   en: 32a36a3fe388e2c1
   zh: f4bd2866fff6fa8d
-/moonweaveai-cantilune-tool-jobs/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-tool-jobs/understand-the-implementation/design-philosophy:
   en: e1d89b73fdcc5b24
   zh: 38dd176ae111561f
-/moonweaveai-cantilune-tool-jobs/understand-the-implementation/source-map:
+/moonweaveai-orsus-tool-jobs/understand-the-implementation/source-map:
   en: 6f006ff2d901bc92
   zh: 779d18ba7bec4202
-/moonweaveai-cantilune-tool-jobs/understand-the-implementation/output-capping:
+/moonweaveai-orsus-tool-jobs/understand-the-implementation/output-capping:
   en: ca18e4bdfb12a1e2
   zh: 6592697c561c6e6d
-/moonweaveai-cantilune-tool-jobs/understand-the-implementation/notice-delivery-lanes:
+/moonweaveai-orsus-tool-jobs/understand-the-implementation/notice-delivery-lanes:
   en: 2540b7abbb3c9710
   zh: 4fb355bceab2f865
-/moonweaveai-cantilune-tool-jobs/further-exploration:
-  en: 5eafb901482f9ec2
-  zh: c1ae3c126f7efecf
-/moonweaveai-cantilune-tool-jobs/model-experience:
+/moonweaveai-orsus-tool-jobs/further-exploration:
+  en: 03bd3bc5c7ecbfc7
+  zh: 29f06d8b241a467a
+/moonweaveai-orsus-tool-jobs/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tool-jobs/model-experience/system-prompt:
+/moonweaveai-orsus-tool-jobs/model-experience/system-prompt:
   en: cf78b9dd5596495f
   zh: bd44560f8c2435e8
-/moonweaveai-cantilune-tool-jobs/model-experience/system-prompt/what-the-model-sees:
+/moonweaveai-orsus-tool-jobs/model-experience/system-prompt/what-the-model-sees:
   en: 39e8a31dc801e9c5
   zh: 372c41269cf9c41b
-/moonweaveai-cantilune-tool-jobs/model-experience/system-prompt/what-the-model-sees/background-job-guidance:
+/moonweaveai-orsus-tool-jobs/model-experience/system-prompt/what-the-model-sees/background-job-guidance:
   en: 3d751cf8e40e220f
   zh: 91df3ed91d02b5f2
-/moonweaveai-cantilune-tool-jobs/model-experience/system-prompt/token-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/system-prompt/token-effect:
   en: 544674c70d5e5e0f
   zh: eec61a623f4cfc13
-/moonweaveai-cantilune-tool-jobs/model-experience/system-prompt/kv-cache-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/system-prompt/kv-cache-effect:
   en: 13e7c6007bf6b5dc
   zh: 9663c65441f0a3f0
-/moonweaveai-cantilune-tool-jobs/model-experience/tool-schemas:
+/moonweaveai-orsus-tool-jobs/model-experience/tool-schemas:
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
-/moonweaveai-cantilune-tool-jobs/model-experience/tool-schemas/what-the-model-sees:
-  en: 88b362b48729a3d5
-  zh: 0ab81c51c82a791a
-/moonweaveai-cantilune-tool-jobs/model-experience/tool-schemas/token-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/tool-schemas/what-the-model-sees:
+  en: d3d8db58616e3f41
+  zh: 989a49ea5784021e
+/moonweaveai-orsus-tool-jobs/model-experience/tool-schemas/token-effect:
   en: 3ce42a9605c3596c
   zh: ab29758f0fbbb1c6
-/moonweaveai-cantilune-tool-jobs/model-experience/tool-schemas/kv-cache-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/tool-schemas/kv-cache-effect:
   en: 24266e9d669810a2
   zh: bfde811c7e84890f
-/moonweaveai-cantilune-tool-jobs/model-experience/results-and-notices:
+/moonweaveai-orsus-tool-jobs/model-experience/results-and-notices:
   en: 8160e01d6bfc5e0c
   zh: 570dc95be7f13260
-/moonweaveai-cantilune-tool-jobs/model-experience/results-and-notices/what-the-model-sees:
+/moonweaveai-orsus-tool-jobs/model-experience/results-and-notices/what-the-model-sees:
   en: 960436b3f61c7f96
   zh: 2c956bb4fee134c2
-/moonweaveai-cantilune-tool-jobs/model-experience/results-and-notices/token-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/results-and-notices/token-effect:
   en: 16efd9cb948ca4bf
   zh: 563cc4c78dc63b4d
-/moonweaveai-cantilune-tool-jobs/model-experience/results-and-notices/kv-cache-effect:
+/moonweaveai-orsus-tool-jobs/model-experience/results-and-notices/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: f681f89596f500f5
-/moonweaveai-cantilune-tool-jobs/known-limitations-and-deferred-work:
+/moonweaveai-orsus-tool-jobs/known-limitations-and-deferred-work:
   en: 1971e3b84c568c3c
   zh: 3e357265178a8b00
-/moonweaveai-cantilune-tool-jobs/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tool-jobs/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

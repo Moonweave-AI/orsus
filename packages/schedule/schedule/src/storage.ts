@@ -1,8 +1,8 @@
 /** Durable Host-wide Schedule tasks, independently of Session activation. */
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { MessageId } from '@moonweaveai/orsus-llm/brand'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { decodeScheduleRecord } from './domain.ts'
 import type { ScheduleId, ScheduleRecord } from './types.ts'
 

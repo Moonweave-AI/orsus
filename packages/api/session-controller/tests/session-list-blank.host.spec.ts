@@ -9,14 +9,14 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SessionStore from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
-import { CommandId } from '@moonweaveai/cantilune-commands/brand'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SessionStore from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
+import { CommandId } from '@moonweaveai/orsus-commands/brand'
 // Side-effect type imports: the configuration-event SessionEventMap merges.
-import type {} from '@moonweaveai/cantilune-permission-presets'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/orsus-permission-presets'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 import { createSessionTestRemote, type TestSessionRemote } from './test-remote.ts'
 
 async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; attach: (session: Session) => Promise<void> }> {

@@ -9,23 +9,23 @@
  */
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 // Type-only imports: a plugin-to-plugin value import is a bundle purity
 // error, so scope resolution goes through the sessions service (scopeOf
 // method) instead of the standalone helper.
 import type {
   ISessions, PendingSubmissionRetirement, SessionBinding, SessionFace,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type {} from '@moonweaveai/cantilune-client-file-upload/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type {} from '@moonweaveai/orsus-client-file-upload/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ImageMediaType } from '@moonweaveai/orsus-attachment'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
-import type { QueueAction } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { QueueAction } from '@moonweaveai/orsus-api-session-controller/types'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,

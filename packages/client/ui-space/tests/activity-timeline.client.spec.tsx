@@ -7,9 +7,9 @@ import { SpacePageActivity, SpaceTeamActivity } from '../src/client/SpaceTeamAct
 import { teamActivityText } from '../src/client/team-presentation.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { en, zh } from '../src/client/locales.ts'
-import type { ResourceSnapshot } from '@moonweaveai/cantilune-client-resources/client'
-import type { ActivityViewConfig, TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/cantilune-space/types'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { ResourceSnapshot } from '@moonweaveai/orsus-client-resources/client'
+import type { ActivityViewConfig, TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/orsus-space/types'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { api } from './space-api.ts'
 
 afterEach(cleanup)

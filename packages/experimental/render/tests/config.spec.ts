@@ -9,7 +9,7 @@ const settings = resolveSettings({})
 describe('resolveSettings', () => {
   it('fills every omitted value from the built-in defaults', () => {
     expect(settings.world).toBe('binding')
-    expect(settings.outputDir).toBe('.cantilune/render')
+    expect(settings.outputDir).toBe('.orsus/render')
     expect(settings.limits).toEqual({ maxDimension: 4096, maxDpi: 600, maxScale: 4, maxPages: 8 })
     expect(settings.defaults).toEqual({ format: 'png', width: 1024, height: 768, scale: 1, dpi: 144, background: 'white' })
     expect(settings.renderers).toEqual(DEFAULT_RENDERERS)
@@ -100,7 +100,7 @@ describe('resolveSettings', () => {
     ['{intermediate} without an earlier step', { renderers: { latex: { commands: { png: [['pdftoppm', '{intermediate}', '{outputStem}']] } } } }, /without an earlier step/u],
     ['an environment name that looks like a credential', { renderers: { matplotlib: { env: { OPENAI_API_KEY: 'x' } } } }, /looks like a credential/u],
     ['a reserved environment name', { renderers: { matplotlib: { env: { RENDER_OUTPUT: '/x' } } } }, /reserved/u],
-    ['a DSH environment name', { renderers: { matplotlib: { env: { DSH_HOME: '/x' } } } }, /reserved/u],
+    ['a DSH environment name', { renderers: { matplotlib: { env: { ORSUS_HOME: '/x' } } } }, /reserved/u],
     ['an invalid environment name', { renderers: { matplotlib: { env: { 'A B': 'x' } } } }, /not a valid environment variable name/u],
     ['an environment value with NUL', { renderers: { matplotlib: { env: { A: 'x\0y' } } } }, /without NUL/u],
   ]

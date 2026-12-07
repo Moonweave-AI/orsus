@@ -2,12 +2,12 @@
  * Evidence ledger (`ctx.evidence`): content-addressed claims and sources, run reproducibility tuples,
  * PROV-O JSON-LD, RO-Crate 1.2, BibTeX, and CSL JSON exports over the `evidence` storage domain, and the model tools
  * `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query`.
- * @module @moonweaveai/cantilune-experimental-evidence
+ * @module @moonweaveai/orsus-experimental-evidence
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import z from '@moonweaveai/schemastery'
 import { openEvidenceDomain, type EvidenceDomain } from './schema.ts'
 import { createClaimReports } from './claim-reports.ts'
@@ -63,7 +63,7 @@ export const name = 'evidence'
 /** Services required before `ctx.evidence` mounts. */
 export const inject = ['storageDomain']
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-evidence`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-evidence`. */
 export interface Config {
   /** Longest accepted claim text, in UTF-16 code units. */
   maxClaimTextChars: number
@@ -132,7 +132,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   verifyTimeoutMs: z.number().step(1).min(1).default(600_000),
   maxVerifyBytes: z.number().step(1).min(1).default(4_000_000),
   maxVerifyChars: z.number().step(1).min(1).default(400_000),
-  rerunImageRepository: z.string().pattern(IMAGE_REPOSITORY_PATTERN).default('cantilune/evidence-rerun'),
+  rerunImageRepository: z.string().pattern(IMAGE_REPOSITORY_PATTERN).default('orsus/evidence-rerun'),
   rerunMetricsPath: z.string().min(1).default('metrics.json'),
   rerunGraceMs: z.number().step(1).min(1).max(2_147_483_647).default(5_000),
   rerunOutputMaxBytes: z.number().step(1).min(1).default(65_536),

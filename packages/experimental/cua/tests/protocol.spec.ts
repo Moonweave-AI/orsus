@@ -1,6 +1,6 @@
 /** Model-authored operation JSON cannot supply host configuration or bypass retained identities. */
 import { expect, it } from 'vitest'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { Request, ScreenshotResult } from '../src/protocol.ts'
 
 const rejectedRequests: Array<{ reason: string; request: JsonValue }> = [

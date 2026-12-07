@@ -3,7 +3,7 @@ description: "dsh Web 客户端的 skill 引用与专属 skill 工具行：/ 触
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-skill
+# @moonweaveai/orsus-client-ui-skill
 
 [English](README.md) | 中文
 

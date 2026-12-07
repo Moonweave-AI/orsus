@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility, descriptorOf } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
-import { Config, SqliteStorageBackend } from '@moonweaveai/cantilune-storage-sqlite'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility, descriptorOf } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
+import { Config, SqliteStorageBackend } from '@moonweaveai/orsus-storage-sqlite'
 import SpaceRegistry, { pageMutationRevision, resolvePeerLogin, setAuthorizedSpaceProperty } from '../src/index.ts'
 import { spaceDomainSpec } from '../src/spec.ts'
 import { spaceBlobPath } from '../src/blob-file.ts'
@@ -21,11 +21,11 @@ afterEach(async () => {
 async function boot(storageKind: 'sqlite' | 'json' = 'sqlite') {
   const directory = await mkdtemp(join(tmpdir(), 'space-persistence-'))
   cleanups.push(() => rm(directory, { recursive: true, force: true }))
-  const previousHome = process.env.DSH_HOME
-  process.env.DSH_HOME = directory
+  const previousHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = directory
   cleanups.push(async () => {
-    if (previousHome === undefined) delete process.env.DSH_HOME
-    else process.env.DSH_HOME = previousHome
+    if (previousHome === undefined) delete process.env.ORSUS_HOME
+    else process.env.ORSUS_HOME = previousHome
   })
   const backend = storageKind === 'json' ? new JsonStorageBackend(directory)
     : new SqliteStorageBackend(new Config({ path: join(directory, 'space.db') }))

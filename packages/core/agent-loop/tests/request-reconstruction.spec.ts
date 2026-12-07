@@ -7,19 +7,19 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createUserMessage, LlmError, ReasoningEffortId  } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import SessionStore, { Session, SessionId, foldRequestHeader } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import LlmRuntime, { createUserMessage, LlmError, ReasoningEffortId  } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import SessionStore, { Session, SessionId, foldRequestHeader } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
 
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'outer-wrapper': { kind: 'outer-wrapper' } & ContextFormed
     'test': { kind: 'test' } & ContextFormed
@@ -284,15 +284,15 @@ describe('request stability across the loop', () => {
   })
 
   it('rematerializes the selected adapter maxTokens default after a provider switch', async () => {
-    const cantilune = new MockAdapter([textResponse('cantilune')], undefined, 256_000)
+    const orsus = new MockAdapter([textResponse('orsus')], undefined, 256_000)
     const other = new MockAdapter([textResponse('other')], undefined, 8_192)
     const ctx = await harnessRoutes([
-      ['cantilune', cantilune],
+      ['orsus', orsus],
       ['other', other],
     ])
     const agent = await ctx.agentLoop.create(SessionId('adapter-max-tokens-switch'), {
-      provider: 'cantilune',
-      model: 'cantilune-model',
+      provider: 'orsus',
+      model: 'orsus-model',
     })
     ctx.on('agent/request', async ({ turn }, next) => {
       const config = await next()
@@ -306,7 +306,7 @@ describe('request stability across the loop', () => {
     send(agent, 'second')
     await waitForIdle(ctx, agent)
 
-    expect(cantilune.requests[0]?.maxTokens).toBe(256_000)
+    expect(orsus.requests[0]?.maxTokens).toBe(256_000)
     expect(other.requests[0]?.maxTokens).toBe(8_192)
     const headers = agent.session.snapshotEvents().filter(event => event.type === 'request/header')
     expect(headers.map(event => event.data.header.config.maxTokens)).toEqual([256_000, 8_192])
@@ -317,15 +317,15 @@ describe('request stability across the loop', () => {
   })
 
   it('preserves an explicit agent maxTokens cap across a provider switch', async () => {
-    const cantilune = new MockAdapter([textResponse('cantilune')], undefined, 256_000)
+    const orsus = new MockAdapter([textResponse('orsus')], undefined, 256_000)
     const other = new MockAdapter([textResponse('other')], undefined, 8_192)
     const ctx = await harnessRoutes([
-      ['cantilune', cantilune],
+      ['orsus', orsus],
       ['other', other],
     ])
     const agent = await ctx.agentLoop.create(SessionId('explicit-max-tokens-switch'), {
-      provider: 'cantilune',
-      model: 'cantilune-model',
+      provider: 'orsus',
+      model: 'orsus-model',
       maxTokens: 4_096,
     })
     ctx.on('agent/request', async ({ turn }, next) => {
@@ -340,7 +340,7 @@ describe('request stability across the loop', () => {
     send(agent, 'second')
     await waitForIdle(ctx, agent)
 
-    expect(cantilune.requests[0]?.maxTokens).toBe(4_096)
+    expect(orsus.requests[0]?.maxTokens).toBe(4_096)
     expect(other.requests[0]?.maxTokens).toBe(4_096)
     const headers = agent.session.snapshotEvents().filter(event => event.type === 'request/header')
     expect(headers.map(event => event.data.header.config.maxTokens)).toEqual([4_096, 4_096])

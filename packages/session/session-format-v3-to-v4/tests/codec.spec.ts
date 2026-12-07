@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
-import { releasedV2SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v2-to-v3'
+import { SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
+import { releasedV2SessionFormatCodec } from '@moonweaveai/orsus-session-format-v2-to-v3'
 import { assertReleasedV4Header, assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'parent', createdAt: 1, isSeeded: false, delegationDepth: 0 }

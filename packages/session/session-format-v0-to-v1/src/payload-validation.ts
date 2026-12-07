@@ -1,9 +1,9 @@
-import { SessionFormatError, sessionFormatCount, sessionFormatSafeInteger } from '@moonweaveai/cantilune-session-format'
-import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
+import { SessionFormatError, sessionFormatCount, sessionFormatSafeInteger } from '@moonweaveai/orsus-session-format'
+import { deepEqualJson } from '@moonweaveai/orsus-util-values'
 import type {
   SessionFormatEvent,
   SessionFormatJsonValue,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import { assertReleasedV0Keys, releasedV0Record } from './validation-helpers.ts'
 
 type JsonRecord = Record<string, SessionFormatJsonValue>
@@ -287,7 +287,7 @@ export function assertReleasedPayloadSemantics(event: SessionFormatEvent, versio
     case 'web/deepseek-search-llm-request':
       nonEmptyString(data['endpoint'], `${label} endpoint`)
       nonEmptyString(data['apiVersion'], `${label} apiVersion`)
-      cantiluneSearchBodyValue(data['body'], `${label} body`)
+      orsusSearchBodyValue(data['body'], `${label} body`)
       return
     /* v8 ignore next -- the frozen disposition rejects unknown types before semantic dispatch. */
     default:
@@ -1037,7 +1037,7 @@ function workflowIdentity(data: JsonRecord, label: string): void {
   positiveIntegerValue(data['seq'], `${label} seq`)
 }
 
-function cantiluneSearchBodyValue(value: SessionFormatJsonValue | undefined, label: string): void {
+function orsusSearchBodyValue(value: SessionFormatJsonValue | undefined, label: string): void {
   const body = exactRecord(value, label, ['model', 'max_tokens', 'messages', 'tools'])
   nonEmptyString(body['model'], `${label} model`)
   positiveIntegerValue(body['max_tokens'], `${label} max_tokens`)

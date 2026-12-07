@@ -1,6 +1,6 @@
 /**
  * Types for the OpenTelemetry OTLP JSON trace incident analyzer and its evidence claim drafts.
- * @module @moonweaveai/cantilune-experimental-pack-systems/traces/types
+ * @module @moonweaveai/orsus-experimental-pack-systems/traces/types
  */
 
 /** Severity of a trace incident finding. */

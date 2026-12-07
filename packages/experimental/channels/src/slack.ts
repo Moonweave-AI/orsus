@@ -2,11 +2,11 @@
  * Slack adapter: an Events API endpoint that checks the v0 HMAC-SHA256 request signature and its timestamp, answers
  * `url_verification`, and admits direct messages from people, plus `chat.postMessage` for approved replies. The bot
  * token and the signing secret come only from `ctx.credentials`.
- * @module @moonweaveai/cantilune-experimental-channels/slack
+ * @module @moonweaveai/orsus-experimental-channels/slack
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import type { ResolvedSlackConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'

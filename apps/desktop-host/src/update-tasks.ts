@@ -1,9 +1,9 @@
 /** Desktop installation admission and task inspection for the shared Web Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-jobs'
-import type {} from '@moonweaveai/cantilune-client-connection'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-jobs'
+import type {} from '@moonweaveai/orsus-client-connection'
 
 /**
  * Whether stopping the Host now would interrupt work: a generating or tool-running

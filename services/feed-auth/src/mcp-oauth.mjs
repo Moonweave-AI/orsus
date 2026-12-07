@@ -101,7 +101,7 @@ function providerFor(settings, state, callback, saved) {
     provider: {
       redirectUrl: callback,
       clientMetadata: {
-        client_name: 'Cantilune Feeds',
+        client_name: 'Orsus Feeds',
         redirect_uris: [callback],
         grant_types: settings.grants ?? ['authorization_code', 'refresh_token'],
         response_types: ['code'],

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   CapacityScheduler,
   Config,
@@ -22,7 +22,7 @@ import {
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, expectEnvError } from './support.ts'
 
-const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const DIGEST_CORE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 const OWNER: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
 const ACTOR: EnvironmentActor = { kind: 'human', id: 'alice' }
 const WORK: EnvironmentLeaseHolder = { id: 'turn-1', kind: 'session', priority: 'work' }
@@ -115,7 +115,7 @@ describe('environment lifecycle serialization', () => {
       for (const name of ['/Users/owner/.ssh', '../../etc', '.hidden', '-v', 'a:b', '']) {
         await expectEnvError(ctx.environments.resolve({ provider: 'docker', volumes: [volume(name, '/data')] }), 'ENVIRONMENT_INPUT_INVALID')
       }
-      for (const mountPath of ['data', '/', '/a/../b', '/a/./b', '/a//b', '/workspace/', '/a\0b', '/opt/cantilune', '/opt/cantilune/helper', '/run/cantilune-helper/x']) {
+      for (const mountPath of ['data', '/', '/a/../b', '/a/./b', '/a//b', '/workspace/', '/a\0b', '/opt/orsus', '/opt/orsus/helper', '/run/orsus-helper/x']) {
         await expectEnvError(ctx.environments.resolve({ provider: 'docker', volumes: [volume('v', mountPath)] }), 'ENVIRONMENT_INPUT_INVALID')
       }
       await expectEnvError(
@@ -144,15 +144,15 @@ describe('environment lifecycle serialization', () => {
       expect(isValidVolumeName('/work')).toBe(false)
       expect(volumeMountPathProblem('/workspace')).toBeUndefined()
       expect(volumeMountPathProblem('/workspace/')).toContain('normalized')
-      expect(volumeMountPathProblem('/run/cantilune-egress')).toContain('/run/cantilune-egress')
-      expect(volumeMountPathProblem('/run/cantilune-egress/g.sock')).toContain('/run/cantilune-egress')
+      expect(volumeMountPathProblem('/run/orsus-egress')).toContain('/run/orsus-egress')
+      expect(volumeMountPathProblem('/run/orsus-egress/g.sock')).toContain('/run/orsus-egress')
       expect(volumeMountPathProblem('/run')).toContain('ancestor')
       expect(volumeMountPathProblem('/opt')).toContain('ancestor')
 
       await mountService()
       const docker = createFakeProvider({ kind: 'docker' })
       const record = await provisionOn(docker)
-      const stored = environmentRecordSchema.safeParse({ ...record, volumes: [{ name: 'v', mountPath: '/opt/cantilune', readOnly: false }] })
+      const stored = environmentRecordSchema.safeParse({ ...record, volumes: [{ name: 'v', mountPath: '/opt/orsus', readOnly: false }] })
       expect(stored.success).toBe(false)
       expect(environmentRecordSchema.safeParse({ ...record, volumes: [{ name: '/x', mountPath: '/data', readOnly: false }] }).success).toBe(false)
       expect(environmentRecordSchema.safeParse({ ...record, volumes: [{ name: 'ok', mountPath: '/data', readOnly: true }] }).success).toBe(true)
@@ -398,7 +398,7 @@ describe('environment lifecycle serialization', () => {
         ctx.environments.updateRecord(env.id, running.revision, { resources: { cpus: 2, memoryMiB: 2048, gpus: 0 } }),
         'ENVIRONMENT_INVALID_STATE',
       )
-      await expectEnvError(ctx.environments.updateRecord(env.id, running.revision, { image: `cantilune/other@sha256:${'c'.repeat(64)}` as never }), 'ENVIRONMENT_INVALID_STATE')
+      await expectEnvError(ctx.environments.updateRecord(env.id, running.revision, { image: `orsus/other@sha256:${'c'.repeat(64)}` as never }), 'ENVIRONMENT_INVALID_STATE')
       await expectEnvError(ctx.environments.updateRecord(env.id, running.revision, { volumes: [] }), 'ENVIRONMENT_INVALID_STATE')
       await lease.release()
       await ctx.environments.suspend(env.id)

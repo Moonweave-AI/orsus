@@ -4,12 +4,12 @@
  * generated fixtures: a born-digital paper with an equation, a table, and a reference, and an image-only page.
  *
  * Environment:
- * - `DSH_ENV_IMAGE_REGISTRY` registry prefix that serves the catalog images (for example `localhost:5001`); required.
- * - `DSH_DOCPARSE_E2E_ENGINES` comma list of `grobid`, `docling`, `mineru`, `olmocr`; default `grobid`, the one layer that
+ * - `ORSUS_ENV_IMAGE_REGISTRY` registry prefix that serves the catalog images (for example `localhost:5001`); required.
+ * - `ORSUS_DOCPARSE_E2E_ENGINES` comma list of `grobid`, `docling`, `mineru`, `olmocr`; default `grobid`, the one layer that
  *   fits a laptop. The others pull multi-gigabyte images (and `olmocr` needs a GPU), so they run only when named.
- * - `DSH_DOCPARSE_E2E_MEMORY` container memory limit; default `4g` for grobid and `8g` for the others.
- * - `DSH_DOCPARSE_E2E_LABEL` `key=value` label put on every container, so a caller can find and remove leftovers.
- * - `DSH_IMAGE_SMOKE_RUNTIME` container CLI, default `docker` then `podman`.
+ * - `ORSUS_DOCPARSE_E2E_MEMORY` container memory limit; default `4g` for grobid and `8g` for the others.
+ * - `ORSUS_DOCPARSE_E2E_LABEL` `key=value` label put on every container, so a caller can find and remove leftovers.
+ * - `ORSUS_IMAGE_SMOKE_RUNTIME` container CLI, default `docker` then `podman`.
  * The test never closes a terminal in the environment; the container is removed with `rm -f`.
  */
 import { execFile, spawn, spawnSync } from 'node:child_process'
@@ -19,11 +19,11 @@ import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ContentHash, createEvidencePlugin, sourceIdOf } from '@moonweaveai/cantilune-experimental-evidence'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineTool } from '@moonweaveai/cantilune-tools'
+import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ContentHash, createEvidencePlugin, sourceIdOf } from '@moonweaveai/orsus-experimental-evidence'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineTool } from '@moonweaveai/orsus-tools'
 import { describe, expect, it } from 'vitest'
 import { IMAGES_DIR } from './support.ts'
 import { bornDigitalPaper, PAPER, scannedPage, SCANNED_TEXT } from './support/pdf-fixtures.ts'
@@ -38,24 +38,24 @@ const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes)
 const squash = (text: string): string => text.replace(/[\s\\{}]+/g, '')
 
 function findRuntime(): string | undefined {
-  const candidates = process.env.DSH_IMAGE_SMOKE_RUNTIME === undefined ? ['docker', 'podman'] : [process.env.DSH_IMAGE_SMOKE_RUNTIME]
+  const candidates = process.env.ORSUS_IMAGE_SMOKE_RUNTIME === undefined ? ['docker', 'podman'] : [process.env.ORSUS_IMAGE_SMOKE_RUNTIME]
   return candidates.find(command => spawnSync(command, ['version'], { stdio: 'ignore', timeout: 10_000 }).status === 0)
 }
 
 function selectedEngines(): Engine[] {
-  const names = (process.env.DSH_DOCPARSE_E2E_ENGINES ?? 'grobid').split(',').map(name => name.trim()).filter(name => name !== '')
+  const names = (process.env.ORSUS_DOCPARSE_E2E_ENGINES ?? 'grobid').split(',').map(name => name.trim()).filter(name => name !== '')
   const unknown = names.find(name => !ENGINES.some(engine => engine === name))
-  if (unknown !== undefined) throw new Error(`DSH_DOCPARSE_E2E_ENGINES names an unknown engine: ${unknown}`)
+  if (unknown !== undefined) throw new Error(`ORSUS_DOCPARSE_E2E_ENGINES names an unknown engine: ${unknown}`)
   return ENGINES.filter(engine => names.includes(engine))
 }
 
 const runtime = findRuntime()
-const registry = process.env.DSH_ENV_IMAGE_REGISTRY
+const registry = process.env.ORSUS_ENV_IMAGE_REGISTRY
 const catalog = Images.loadCatalog(`${IMAGES_DIR}images.json`)
 const skipReason = runtime === undefined
   ? 'no container runtime (docker or podman) answered `version`'
   : registry === undefined
-    ? 'DSH_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
+    ? 'ORSUS_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
     : undefined
 if (skipReason !== undefined) console.warn(`document-parsing e2e skipped: ${skipReason}`)
 
@@ -85,8 +85,8 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
     const paperHash = sha256(paper)
     const entry = catalog.images.find(image => image.name === `env-docparse-${engine}`)
     expect(entry, `images.json lists env-docparse-${engine}`).toBeDefined()
-    const [labelKey, labelValue] = (process.env.DSH_DOCPARSE_E2E_LABEL ?? 'dsh.test=docparse-e2e').split('=')
-    const memory = process.env.DSH_DOCPARSE_E2E_MEMORY ?? (engine === 'grobid' ? '4g' : '8g')
+    const [labelKey, labelValue] = (process.env.ORSUS_DOCPARSE_E2E_LABEL ?? 'dsh.test=docparse-e2e').split('=')
+    const memory = process.env.ORSUS_DOCPARSE_E2E_MEMORY ?? (engine === 'grobid' ? '4g' : '8g')
     const { stdout } = await run(runtime!, [
       'run', '-d', '--label', `${labelKey}=${labelValue}`, '--network', 'none', '--read-only', '--cap-drop', 'ALL',
       '--security-opt', 'no-new-privileges:true', '--memory', memory,
@@ -102,7 +102,7 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
       const client = new Client({ name: 'docparse-e2e', version: '1' }, { versionNegotiation: { mode: { pin: PROTOCOL } } })
       await client.connect(new StdioClientTransport({
         command: runtime!,
-        args: ['exec', '-i', id, 'node', '/opt/cantilune/docparse/docparse-mcp-server.mjs', '--config', '/opt/cantilune/docparse/docparse.json'],
+        args: ['exec', '-i', id, 'node', '/opt/orsus/docparse/docparse-mcp-server.mjs', '--config', '/opt/orsus/docparse/docparse.json'],
       }))
       const context = new Context()
       try {

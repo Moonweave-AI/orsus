@@ -2,7 +2,7 @@
  * `docker` environment provider: runs each environment as a rootless, non-privileged container on
  * an internal network, controlled over a Docker-compatible Engine API socket, and connects to the
  * in-image helper with the `exec-stdio` transport.
- * @module @moonweaveai/cantilune-experimental-environment-docker/provider
+ * @module @moonweaveai/orsus-experimental-environment-docker/provider
  */
 
 import {
@@ -18,7 +18,7 @@ import {
   type ProbeResult,
   type ProviderCreateResult,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import {
   ExecStdioTransport,
   RemoteHelperClient,
@@ -26,7 +26,7 @@ import {
   type HelperTransport,
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
-} from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-remote-helper'
 import { withEngineStreams } from './admin-only.ts'
 import { bridgeReapCommandOf } from './bridge-script.ts'
 import { MIN_API_MINOR } from './config.ts'
@@ -567,7 +567,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const seam = this.currentEgress()
     if (seam === undefined && spec.network.posture !== 'disabled') {
       throw new EnvironmentError(
-        `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/cantilune-experimental-environment-egress, pass the \`egress\` option, or set the posture to 'disabled'.`,
+        `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/orsus-experimental-environment-egress, pass the \`egress\` option, or set the posture to 'disabled'.`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
         { environmentId: id, provider: this.kind },
       )

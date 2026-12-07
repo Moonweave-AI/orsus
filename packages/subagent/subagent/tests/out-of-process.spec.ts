@@ -8,7 +8,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import {
   assertPositiveFinite,
   assertUsableCwd,

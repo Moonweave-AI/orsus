@@ -1,11 +1,11 @@
 /** Provider-independent inputs to the experimental translation service. */
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 
 /** Anonymous browser endpoint selected for one translation. */
 export type AnonymousTranslationProvider = 'google' | 'bing'
 
-/** Explicit native Cantilune credential route selected for paid translation. */
-export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
+/** Explicit native Orsus credential route selected for paid translation. */
+export type PaidTranslationProvider = 'orsus-account' | 'orsus-official'
 
 /** Explicit anonymous endpoint or native paid model route. */
 export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider
@@ -77,7 +77,7 @@ export interface TranslationResultRecord {
   readonly text: string
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface PluginRecordMap {
     /** Provider-independent translation input, retained before dispatch. */
     'plugin:translator/request': TranslationRequestRecord

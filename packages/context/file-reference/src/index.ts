@@ -1,11 +1,11 @@
 /**
  * File-reference discovery seam shared by host-backed user interfaces.
  *
- * @module @moonweaveai/cantilune-file-reference
+ * @module @moonweaveai/orsus-file-reference
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
 import type { FileReferenceCandidate } from './types.ts'
 

@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import { LlmAdapter, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter, type StreamChunk } from '@moonweaveai/orsus-llm'
 
 /** Deterministic one-step adapter for the time-context Loader fixture. */
 class TimeContextMockAdapter extends LlmAdapter {

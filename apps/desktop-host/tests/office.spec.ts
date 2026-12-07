@@ -5,16 +5,16 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import SkillRegistry from '@moonweaveai/cantilune-skill'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import SkillRegistry from '@moonweaveai/orsus-skill'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import { expect, it, vi } from 'vitest'
 import * as desktopOffice from '../src/office.ts'
 
 it('loads Desktop Office CLI paths and removes them on disposal', async () => {
   const root = await mkdtemp(join(tmpdir(), 'desktop-office-'))
-  vi.stubEnv('DSH_HOME', root)
+  vi.stubEnv('ORSUS_HOME', root)
   const ctx = new Context()
 
   try {

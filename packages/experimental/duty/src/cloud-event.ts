@@ -3,12 +3,12 @@
  * messages, connector pushes, and feed items into a {@link CloudEvent} with `source`, `type`, `subject`, `time`,
  * a trust label, and the `dedupkey` and `clusterkey` extensions, then into the {@link TriggerEvent} that duty
  * admission accepts.
- * @module @moonweaveai/cantilune-experimental-duty/cloud-event
+ * @module @moonweaveai/orsus-experimental-duty/cloud-event
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { isJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { isJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { admissionTrustFor, triggerSourceKindOf } from './trust.ts'
 import { TriggerEventId, type TriggerEvent, type TriggerTrust } from './types.ts'
 
@@ -73,9 +73,9 @@ export interface CloudEvent {
   readonly specversion: '1.0'
   /** Identity assigned by the producing system; unique within `source`. */
   readonly id: string
-  /** `cantilune:<kind>/<instance>` URI-reference of the adapter instance. */
+  /** `orsus:<kind>/<instance>` URI-reference of the adapter instance. */
   readonly source: string
-  /** Reverse-DNS event type, `ai.moonweave.cantilune.<kind>.<name>`, or the type of an accepted raw envelope. */
+  /** Reverse-DNS event type, `ai.moonweave.orsus.<kind>.<name>`, or the type of an accepted raw envelope. */
   readonly type: string
   /** What the event is about; it determines `clusterkey`. */
   readonly subject: string
@@ -239,7 +239,7 @@ export interface CloudEventParser {
   parse(raw: unknown, binding: CloudEventBinding): NormalizedTrigger
 }
 
-const TYPE_PREFIX = 'ai.moonweave.cantilune'
+const TYPE_PREFIX = 'ai.moonweave.orsus'
 const TYPE_NAME = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/
 const EXTENSION_NAME = /^[a-z0-9]+$/
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$/
@@ -273,10 +273,10 @@ function requireTypeName(attribute: string, value: string): string {
  * Derive the URI-reference of an adapter instance.
  * @param kind - source kind.
  * @param instance - configured adapter instance.
- * @returns `cantilune:<kind>/<instance>` with the instance percent-encoded.
+ * @returns `orsus:<kind>/<instance>` with the instance percent-encoded.
  */
 export function cloudEventSourceUri(kind: CloudEventSourceKind, instance: string): string {
-  return `cantilune:${kind}/${encodeURIComponent(requireText('source', instance))}`
+  return `orsus:${kind}/${encodeURIComponent(requireText('source', instance))}`
 }
 
 /**

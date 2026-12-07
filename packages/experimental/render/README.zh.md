@@ -3,7 +3,7 @@ description: "渲染与查看服务和工具：在会话环境内把 mermaid、g
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-render
+# @moonweaveai/orsus-experimental-render
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-render'
+- name: '@moonweaveai/orsus-experimental-render'
   config:
     world: binding
 ```
@@ -40,7 +40,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `world` | `binding` | `binding` 使用调用方智能体已挂载的隔离环境及其工作区。`realm` 使用插件所在领域的服务，部署必须隔离该领域。没有可用世界时，调用以 `RENDER_ENVIRONMENT_UNAVAILABLE` 失败。 |
-| `outputDir` | `.cantilune/render` | 存放源码与输出的工作区相对目录。 |
+| `outputDir` | `.orsus/render` | 存放源码与输出的工作区相对目录。 |
 | `graceMs` | `2000` | 渲染器结束后其进程范围在被终止前获得的结束时间。 |
 | `diagnosticBytes` | `32768` | 为诊断保留的渲染器 stdout 与 stderr 字节数。 |
 | `limits` | `maxDimension` 4096、`maxDpi` 600、`maxScale` 4、`maxPages` 8 | 一次请求可要求的最大 `width` 或 `height`、`dpi`、`scale` 与页数。 |
@@ -56,8 +56,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-render'
-import type { RenderWorld } from '@moonweaveai/cantilune-experimental-render'
+import type {} from '@moonweaveai/orsus-experimental-render'
+import type { RenderWorld } from '@moonweaveai/orsus-experimental-render'
 
 declare const ctx: Context
 declare function environmentSeams(): RenderWorld
@@ -104,7 +104,7 @@ const dispose = ctx.render.registerWorld({
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-render)定义了 `render`。模型收到输出路径、格式、字节数、适用时的页码及源码路径。PNG 以图像块显示，清理后的 SVG 以文件引用显示。渲染失败时会报告错误码，并在有信息时给出源码位置。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-render)定义了 `render`。模型收到输出路径、格式、字节数、适用时的页码及源码路径。PNG 以图像块显示，清理后的 SVG 以文件引用显示。渲染失败时会报告错误码，并在有信息时给出源码位置。
 
 #### Token 影响
 
@@ -118,7 +118,7 @@ schema 不变时请求前缀保持不变。结果追加在已有历史之后。
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-render)定义了 `look`。结果是一行文字，依次写出目标种类、目标（URL 不含查询）、所显示的像素大小与全尺寸像素大小，随后是图像块。裁剪以全尺寸图像的像素表示，因此第二次调用可以放大第一次所显示的某个区域。被拒绝的调用返回错误码与处理办法：`LOOK_SERVICE_UNAVAILABLE` 指明服务该目标种类的插件，`LOOK_CROP_INVALID` 给出图像尺寸。技能 `check-your-visual-work` 列出循环，并在 `look.maxRounds` 轮后停止。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-render)定义了 `look`。结果是一行文字，依次写出目标种类、目标（URL 不含查询）、所显示的像素大小与全尺寸像素大小，随后是图像块。裁剪以全尺寸图像的像素表示，因此第二次调用可以放大第一次所显示的某个区域。被拒绝的调用返回错误码与处理办法：`LOOK_SERVICE_UNAVAILABLE` 指明服务该目标种类的插件，`LOOK_CROP_INVALID` 给出图像尺寸。技能 `check-your-visual-work` 列出循环，并在 `look.maxRounds` 轮后停止。
 
 #### Token 影响
 
@@ -135,7 +135,7 @@ schema 不变时请求前缀保持不变。技能正文只在模型加载它时�
 - **领域模式依赖部署的隔离。** 仅在文件系统和子进程服务已隔离的领域挂载 `world: realm`。绑定模式会检查调用方智能体的实时环境。
 - **自主性。** `look` 使用常规读取类别。未声明类别的 `render` 调用按默认的 `external-send` 类别处理。
 - **环境必须自带渲染器。** 默认命令均不由此包安装；缺少可执行文件时以 `RENDER_RENDERER_MISSING` 失败。
-- **多数错误夹具不是从真实渲染器录制的。** Python 与 json5 夹具是录制的；Mermaid、Graphviz、D2、vega-lite、SVG、LaTeX、Excalidraw 与 PDF 夹具复现文档记载的消息格式。在存在容器运行时与 `DSH_RENDER_E2E_IMAGE` 的地方，真实渲染器 e2e 会重新核对它们。
+- **多数错误夹具不是从真实渲染器录制的。** Python 与 json5 夹具是录制的；Mermaid、Graphviz、D2、vega-lite、SVG、LaTeX、Excalidraw 与 PDF 夹具复现文档记载的消息格式。在存在容器运行时与 `ORSUS_RENDER_E2E_IMAGE` 的地方，真实渲染器 e2e 会重新核对它们。
 - **`html` 是对本地文件的截图。** 默认命令行禁用脚本，因此需要脚本的页面无法渲染。
 - **远程目标需要绑定隔离环境。** URL 目标需要环境浏览器，窗口目标需要环境计算机使用提供者。挂载污点跟踪插件时，成功获取 URL 截图会将会话输入标为不可信。
 - **调用参数会记录 URL 目标。** 请使用可以存入会话历史的 URL。截图显示加载事件及配置的等待时间结束后的视口。
@@ -149,6 +149,6 @@ schema 不变时请求前缀保持不变。技能正文只在模型加载它时�
 <details>
 <summary>维护者的工作背景 — 点击展开</summary>
 
-`tests/support.ts` 提供夹具使用的内存文件系统与脚本化进程接缝；`tests/composition.ts` 通过 Loader 启动仅用于测试的 `cordis.yml`。`tests/look-support.ts` 生成测试图像，并为 URL 目标脚本化一个 DevTools 端点。`tests/render.e2e.ts` 在 `docker run` 容器中运行 graphviz 与 matplotlib，在没有容器引擎与 `DSH_RENDER_E2E_IMAGE` 时跳过。
+`tests/support.ts` 提供夹具使用的内存文件系统与脚本化进程接缝；`tests/composition.ts` 通过 Loader 启动仅用于测试的 `cordis.yml`。`tests/look-support.ts` 生成测试图像，并为 URL 目标脚本化一个 DevTools 端点。`tests/render.e2e.ts` 在 `docker run` 容器中运行 graphviz 与 matplotlib，在没有容器引擎与 `ORSUS_RENDER_E2E_IMAGE` 时跳过。
 
 </details>

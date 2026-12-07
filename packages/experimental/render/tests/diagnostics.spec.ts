@@ -12,13 +12,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
 import { excerptOfLine, parseRenderDiagnostic, RenderError, RenderServiceImpl, resolveSettings } from '../src/index.ts'
 import type { RenderKind } from '../src/index.ts'
 import { createEnvironment, WORKSPACE } from './support.ts'
 
 const stderrOf = (name: string): string => readFileSync(new URL(`fixtures/stderr/${name}.txt`, import.meta.url), 'utf8')
-const DIR = `${WORKSPACE}/.cantilune/render`
+const DIR = `${WORKSPACE}/.orsus/render`
 
 interface SeededError {
   readonly kind: RenderKind

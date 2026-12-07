@@ -1,9 +1,9 @@
 /** Actual producer reads over exact source versions. @module dsh-api-space-controller/native-read-observation */
 import type { Context } from '@moonweaveai/cordis'
-import type { DataAccess } from '@moonweaveai/cantilune-data-tree'
-import type { NativeReadObserver } from '@moonweaveai/cantilune-cantilune-tools'
-import type { Session } from '@moonweaveai/cantilune-session'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { DataAccess } from '@moonweaveai/orsus-data-tree'
+import type { NativeReadObserver } from '@moonweaveai/orsus-workspace-tools'
+import type { Session } from '@moonweaveai/orsus-session'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 
 /**
  * Record exact returned references without retargeting declared inputs or selected candidates.

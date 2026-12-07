@@ -1,28 +1,28 @@
 # Keyless replay counterpart of system-prompt-in-history/cordis.yml: the
 # replay route declares the same in-history capability.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
+    provider: orsus-official
     model: deepseek-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
               - id: deepseek-flash
                 systemPromptUpdate: in-history

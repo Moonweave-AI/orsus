@@ -111,8 +111,8 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
 
 describe('lab Focus (useRemembered and CollapsedSummary)', () => {
   it('reads existing JSON, falls back on corrupt JSON, supports updaters and ignores storage write failures', () => {
-    localStorage.setItem('cantilune.focus.preloaded', JSON.stringify(7))
-    localStorage.setItem('cantilune.focus.corrupt', '{bad-json')
+    localStorage.setItem('orsus.focus.preloaded', JSON.stringify(7))
+    localStorage.setItem('orsus.focus.corrupt', '{bad-json')
 
     function Probe() {
       const [a, setA] = lab.useRemembered('preloaded', 0)

@@ -1,7 +1,7 @@
 /** Source-neutral identities, versions, authorization, and adapter protocol for the Data Tree.
- * @module @moonweaveai/cantilune-data-tree/types
+ * @module @moonweaveai/orsus-data-tree/types
  */
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Stable object identity in one authoritative source scope. */
 export interface DataTarget {

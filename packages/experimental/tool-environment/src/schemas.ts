@@ -1,6 +1,6 @@
 /** Model-visible parameter and result schemas of the `environment` tool. */
 
-import type { ParameterSchemaSpec } from '@moonweaveai/cantilune-tools'
+import type { ParameterSchemaSpec } from '@moonweaveai/orsus-tools'
 import { ENVIRONMENT_ACTIONS, ENVIRONMENT_CHANGE_KINDS, ENVIRONMENT_TAKEOVER_SURFACES } from './request.ts'
 
 /** Parameters of the `environment` tool; which fields an action needs is stated in the tool description. */

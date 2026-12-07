@@ -13,7 +13,7 @@ const pubmed: FeedInputAdapter = {
   resolve(input, flow) {
     if (flow !== 'F5' || !input) return undefined
     const url = new URL('/entrez/eutils/esearch.fcgi', ORIGIN)
-    url.search = new URLSearchParams({ db: 'pubmed', term: input, sort: 'pub_date', retmode: 'json', retmax: '20', tool: 'cantilune' }).toString()
+    url.search = new URLSearchParams({ db: 'pubmed', term: input, sort: 'pub_date', retmode: 'json', retmax: '20', tool: 'orsus' }).toString()
     return url
   },
   async read(url, get) {
@@ -24,7 +24,7 @@ const pubmed: FeedInputAdapter = {
     if (ids.length > 20 || ids.some(id => typeof id !== 'string' || !/^\d+$/.test(id))) throw new Error('Invalid PubMed identifiers')
     if (!ids.length) return []
     const summary = new URL('/entrez/eutils/esummary.fcgi', ORIGIN)
-    summary.search = new URLSearchParams({ db: 'pubmed', id: ids.join(','), retmode: 'json', tool: 'cantilune' }).toString()
+    summary.search = new URLSearchParams({ db: 'pubmed', id: ids.join(','), retmode: 'json', tool: 'orsus' }).toString()
     const response = fields(JSON.parse(await get(summary)))
     const entries = fields(response.result)
     if (response.error || !Array.isArray(entries.uids)) throw new Error('Invalid PubMed summary')

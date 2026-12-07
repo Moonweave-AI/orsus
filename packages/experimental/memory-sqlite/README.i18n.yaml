@@ -5,57 +5,57 @@
 /:
   en: fba96bc9d6004fa5
   zh: 72bf86db957327de
-/moonweaveai-cantilune-experimental-memory-sqlite:
-  en: ecf14c8ad3dddd96
-  zh: 9ac002d1f6a2d232
-/moonweaveai-cantilune-experimental-memory-sqlite/summary:
+/moonweaveai-orsus-experimental-memory-sqlite:
+  en: 3f10c7a47426fd4d
+  zh: a91b35b133fea484
+/moonweaveai-orsus-experimental-memory-sqlite/summary:
   en: 3fce6d4669ae3e57
   zh: c82a1f851dfdda48
-/moonweaveai-cantilune-experimental-memory-sqlite/table-of-contents:
+/moonweaveai-orsus-experimental-memory-sqlite/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package:
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package:
   en: 114332a1422b0f22
   zh: c408f04fed4a2b6d
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package/configuration:
-  en: 043077979fd85a6a
-  zh: 90a8cbb17de8d52d
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package/facts-and-time:
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package/configuration:
+  en: 1a8dc41579d451c4
+  zh: 22625f280de7f411
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package/facts-and-time:
   en: fcb37b767c60b420
   zh: 92cf7346419eac89
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package/recall:
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package/recall:
   en: 8c96d51548e5b60f
   zh: b949c45195987ed3
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package/consolidation:
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package/consolidation:
   en: aa76ba2cd658a138
   zh: a7faf30ea330c34a
-/moonweaveai-cantilune-experimental-memory-sqlite/use-this-package/vector-index:
+/moonweaveai-orsus-experimental-memory-sqlite/use-this-package/vector-index:
   en: ed81985e88fa8d88
   zh: fa641c6f1157b71c
-/moonweaveai-cantilune-experimental-memory-sqlite/understand-the-implementation:
+/moonweaveai-orsus-experimental-memory-sqlite/understand-the-implementation:
   en: 1f893680b5e593a5
   zh: c1f6e6cf08e8958e
-/moonweaveai-cantilune-experimental-memory-sqlite/understand-the-implementation/schema:
+/moonweaveai-orsus-experimental-memory-sqlite/understand-the-implementation/schema:
   en: a2ebbd71ddd539b3
   zh: 54edfa3ea60d4fe2
-/moonweaveai-cantilune-experimental-memory-sqlite/understand-the-implementation/versions-and-migrations:
+/moonweaveai-orsus-experimental-memory-sqlite/understand-the-implementation/versions-and-migrations:
   en: 143e3ef3d66f4255
   zh: 0936d20e105de7e9
-/moonweaveai-cantilune-experimental-memory-sqlite/understand-the-implementation/source-map:
+/moonweaveai-orsus-experimental-memory-sqlite/understand-the-implementation/source-map:
   en: e00ac81877d6ad91
   zh: 6dce70cf07decc40
-/moonweaveai-cantilune-experimental-memory-sqlite/further-exploration:
+/moonweaveai-orsus-experimental-memory-sqlite/further-exploration:
   en: c175c2c8ed63e39c
   zh: 701a05bc4925ed68
-/moonweaveai-cantilune-experimental-memory-sqlite/model-experience:
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience:
   en: 89943bf5ab981e84
   zh: fc0c103b435f91c2
-/moonweaveai-cantilune-experimental-memory-sqlite/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/kv-cache-effect:
   en: 69f2bd083245c246
   zh: cf656ceeb6891980
-/moonweaveai-cantilune-experimental-memory-sqlite/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-memory-sqlite/known-limitations-and-deferred-work:
   en: d08da87c38d68fb2
   zh: 5dcafaa005892799
-/moonweaveai-cantilune-experimental-memory-sqlite/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-memory-sqlite/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

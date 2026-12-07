@@ -3,36 +3,36 @@ requires = ["hatchling==1.32.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cantilune-runtime-bin"
-version = "0.0.0.dev0"
-description = "Bundled dsh CLI runtime for the Cantilune Python SDK"
+name = "orsus-runtime-bin"
+version = "0.1.0b1"
+description = "Bundled dsh CLI runtime for the Orsus Python SDK"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Cantilune" }]
+authors = [{ name = "Orsus" }]
 
 [project.urls]
-Homepage = "https://github.com/Moonweave-AI/cantilune"
-Documentation = "https://github.com/Moonweave-AI/cantilune/blob/master/python/sdk-runtime/README.md"
-Issues = "https://github.com/Moonweave-AI/cantilune/issues"
-Source = "https://github.com/Moonweave-AI/cantilune"
+Homepage = "https://github.com/Moonweave-AI/orsus"
+Documentation = "https://github.com/Moonweave-AI/orsus/blob/master/python/sdk-runtime/README.md"
+Issues = "https://github.com/Moonweave-AI/orsus/issues"
+Source = "https://github.com/Moonweave-AI/orsus"
 
 [project.scripts]
-cantilune = "cantilune_runtime:main"
+orsus = "orsus_runtime:main"
 
 # Include the injected dsh executable and sidecars; exclude the dev-only node closure.
 [tool.hatch.build]
 artifacts = [
-  "src/cantilune_runtime/runtime/cantilune-sdk-runtime-*",
-  "src/cantilune_runtime/runtime/cantilune-sdk-runtime-*/**",
-  "src/cantilune_runtime/runtime/linux-*/**",
-  "src/cantilune_runtime/runtime/macos-*/**",
-  "src/cantilune_runtime/runtime/win-*/**",
+  "src/orsus_runtime/runtime/orsus-sdk-runtime-*",
+  "src/orsus_runtime/runtime/orsus-sdk-runtime-*/**",
+  "src/orsus_runtime/runtime/linux-*/**",
+  "src/orsus_runtime/runtime/macos-*/**",
+  "src/orsus_runtime/runtime/win-*/**",
 ]
-exclude = ["src/cantilune_runtime/runtime/node"]
+exclude = ["src/orsus_runtime/runtime/node"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cantilune_runtime"]
+packages = ["src/orsus_runtime"]
 # The release job uses Twine 6.2.0, which accepts core metadata through 2.4.
 core-metadata-version = "2.4"
 

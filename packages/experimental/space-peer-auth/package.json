@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-space-peer-auth",
+  "name": "@moonweaveai/orsus-experimental-space-peer-auth",
   "description": "Space-authenticated Connection peers for resident profile RPCs",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/space-peer-auth"
   },
   "type": "module",
@@ -53,42 +53,42 @@
   "dependencies": {
     "@node-saml/node-saml": "5.2.0",
     "@xmldom/xmldom": "^0.8.15",
-    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*"
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*"
   },
   "devDependencies": {
     "selfsigned": "^4.0.1",
     "xml-crypto": "^6.4.0",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
-    "@moonweaveai/cantilune-experimental-inspector": "workspace:*",
-    "@moonweaveai/cantilune-experimental-webworker-runtime": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*",
-    "@moonweaveai/cantilune-web-app": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*"
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-api-remote-access": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-client-ui-space": "workspace:*",
+    "@moonweaveai/orsus-experimental-inspector": "workspace:*",
+    "@moonweaveai/orsus-experimental-webworker-runtime": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*",
+    "@moonweaveai/orsus-web-app": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-remotes",
-        "@moonweaveai/cantilune-client-connection"
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-client-connection"
       ],
       "platform": "web"
     }

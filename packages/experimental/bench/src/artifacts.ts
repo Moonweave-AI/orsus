@@ -1,12 +1,12 @@
 /**
  * Artifact keeping: copies a task's Session log and declared files out of the environment into a Host directory
  * before the environment is destroyed. Locators are relative to that directory; a Host path never reaches a caller.
- * @module @moonweaveai/cantilune-experimental-bench/artifacts
+ * @module @moonweaveai/orsus-experimental-bench/artifacts
  */
 
 import { mkdir, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, posix } from 'node:path'
-import type { EnvironmentLease } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentLease } from '@moonweaveai/orsus-experimental-environment'
 import { z } from 'zod'
 import { BenchError } from './errors.ts'
 import type { BenchRunId } from './ids.ts'

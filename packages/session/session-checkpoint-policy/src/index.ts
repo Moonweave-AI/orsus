@@ -1,15 +1,15 @@
 /**
  * Semantic durability checkpoints for model requests, top-level tool dispatch,
  * and completed agent steps.
- * @module @moonweaveai/cantilune-session-checkpoint-policy
+ * @module @moonweaveai/orsus-session-checkpoint-policy
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { PreStepDecision } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-session-persistence'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { PreStepDecision } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-session-persistence'
 
 /** Cordis plugin name used by Loader diagnostics. */
 export const name = 'session-checkpoint-policy'

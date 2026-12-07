@@ -5,63 +5,63 @@
 /:
   en: e562521af5095c9b
   zh: f879f7db6ee3c2b9
-/moonweaveai-cantilune-tool-workspace-dependencies:
-  en: eb7cf0ffed51ab46
-  zh: 5782eaf219f9ed66
-/moonweaveai-cantilune-tool-workspace-dependencies/summary:
+/moonweaveai-orsus-tool-workspace-dependencies:
+  en: d35fef76801103c0
+  zh: fa41e04f52b29e85
+/moonweaveai-orsus-tool-workspace-dependencies/summary:
   en: 564382de2022c781
   zh: 22657ad5d2c8efd2
-/moonweaveai-cantilune-tool-workspace-dependencies/table-of-contents:
+/moonweaveai-orsus-tool-workspace-dependencies/table-of-contents:
   en: d152484eb41ac6b4
   zh: 43ad67236ccda19a
-/moonweaveai-cantilune-tool-workspace-dependencies/use-this-package:
-  en: 2c26badc249cded3
-  zh: 52d3259aea9267ed
-/moonweaveai-cantilune-tool-workspace-dependencies/use-this-package/minimal-configuration:
+/moonweaveai-orsus-tool-workspace-dependencies/use-this-package:
+  en: 838db6bddeea6914
+  zh: 6b147980a4290354
+/moonweaveai-orsus-tool-workspace-dependencies/use-this-package/minimal-configuration:
   en: 97b1f99b4e9c2569
   zh: bf6c6ce74073413f
-/moonweaveai-cantilune-tool-workspace-dependencies/use-this-package/payload-layout:
-  en: 709eda9a01bc0a81
-  zh: bb4693ddd755866a
-/moonweaveai-cantilune-tool-workspace-dependencies/use-this-package/build-a-carrier-payload:
-  en: 0f3e570525053f09
-  zh: 1b0cd3b653e1bd5d
-/moonweaveai-cantilune-tool-workspace-dependencies/understand-the-implementation:
+/moonweaveai-orsus-tool-workspace-dependencies/use-this-package/payload-layout:
+  en: 748e7325393c8ac5
+  zh: d3068f094f37976c
+/moonweaveai-orsus-tool-workspace-dependencies/use-this-package/build-a-carrier-payload:
+  en: 148c9dd376b3f072
+  zh: 356cf90d78c89bc7
+/moonweaveai-orsus-tool-workspace-dependencies/understand-the-implementation:
   en: 0121e57a754cb26f
   zh: 2933fc0415da013d
-/moonweaveai-cantilune-tool-workspace-dependencies/further-exploration:
+/moonweaveai-orsus-tool-workspace-dependencies/further-exploration:
   en: e78508a7d92652c4
   zh: 5788b94b7af15ada
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-schema:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-schema:
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-schema/what-the-model-sees:
-  en: c162c2ec0736ab7d
-  zh: fc0fcffd5a031868
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-schema/token-effect:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-schema/what-the-model-sees:
+  en: 12f7efdf863d4ea2
+  zh: b2889a81eab0bcf2
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-schema/token-effect:
   en: 615cce9c7fcb746d
   zh: 6b9f58e263a38d61
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-schema/kv-cache-effect:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-schema/kv-cache-effect:
   en: 4ee92571a5f8a71a
   zh: 6fa2a5b21b9f0150
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-result:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-result:
   en: f8ffc2b983f05ffc
   zh: 8573891441963be4
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-result/what-the-model-sees:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-result/what-the-model-sees:
   en: c25c9db51e7d06da
   zh: a4cdcd37bd501503
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-result/token-effect:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-result/token-effect:
   en: 0efada793d1e65b1
   zh: 3eed908f43174b88
-/moonweaveai-cantilune-tool-workspace-dependencies/model-experience/tool-result/kv-cache-effect:
+/moonweaveai-orsus-tool-workspace-dependencies/model-experience/tool-result/kv-cache-effect:
   en: 42325f307b6c259d
   zh: d53a45f1c00ba16f
-/moonweaveai-cantilune-tool-workspace-dependencies/known-limitations-and-deferred-work:
+/moonweaveai-orsus-tool-workspace-dependencies/known-limitations-and-deferred-work:
   en: 8aeacc5404854231
   zh: 43d970fa23ac2473
-/moonweaveai-cantilune-tool-workspace-dependencies/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tool-workspace-dependencies/known-limitations-and-deferred-work/dev-note:
   en: f57d5fcd5b2e8a44
   zh: b210a0dce56f2e8a

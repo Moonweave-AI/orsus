@@ -1,7 +1,7 @@
 /** Pure replay fold and strict decoder for durable goal changes. */
 
-import type { MessageSource } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { MessageSource } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { GOAL_CHANGE_VERSION, GoalId } from './runtime.ts'
 import type { GoalBlockReason, GoalPhase, GoalRef, GoalSnapshot } from './types.ts'
 import type {

@@ -2,11 +2,11 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StartedToolCall, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ToolCallOwnerProps } from '@moonweaveai/cantilune-client-ui-tool/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { StartedToolCall, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ToolCallOwnerProps } from '@moonweaveai/orsus-client-ui-tool/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { SkillRow } from '../src/client/SkillRow.tsx'
 import { zh } from '../src/client/locales.ts'
 

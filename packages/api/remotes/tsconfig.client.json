@@ -118,7 +118,7 @@
       "path": "../account-controller"
     },
     {
-      "path": "../../credentials/cantilune-account"
+      "path": "../../credentials/orsus-account"
     }
   ]
 }

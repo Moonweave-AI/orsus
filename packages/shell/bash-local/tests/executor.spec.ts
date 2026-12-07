@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SubprocessRuntime from '@moonweaveai/orsus-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@moonweaveai/orsus-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {
@@ -154,15 +154,15 @@ describe('LocalBashExecutor.run', () => {
   it('resolve() carries stdin/env/dshEnv onto the spec, and run() threads them to the command', async () => {
     const { bash } = await setup()
     const spec = bash.resolve({
-      command: 'cat; echo "[$SEAM_VAR][$DSH_SEAM_VAR]"',
+      command: 'cat; echo "[$SEAM_VAR][$ORSUS_SEAM_VAR]"',
       stdin: 'piped\n',
       env: { SEAM_VAR: 'env-ok' },
-      dshEnv: { DSH_SEAM_VAR: 'dsh-ok' },
+      dshEnv: { ORSUS_SEAM_VAR: 'dsh-ok' },
     })
     // resolve() keeps the optional input/environment fields verbatim.
     expect(spec.stdin).toBe('piped\n')
     expect(spec.env).toEqual({ SEAM_VAR: 'env-ok' })
-    expect(spec.dshEnv).toEqual({ DSH_SEAM_VAR: 'dsh-ok' })
+    expect(spec.dshEnv).toEqual({ ORSUS_SEAM_VAR: 'dsh-ok' })
     const result = await run(bash, spec)
     expect(result.stdout.text).toBe('piped\n[env-ok][dsh-ok]\n')
   })
@@ -201,10 +201,10 @@ describe('LocalBashExecutor.start (background process handles)', () => {
   it('threads stdin and extra env into a background process', async () => {
     const { bash } = await setup()
     const proc = (await start(bash, bash.resolve({
-      command: 'cat; echo "[$BG_VAR][$DSH_BG_VAR]"',
+      command: 'cat; echo "[$BG_VAR][$ORSUS_BG_VAR]"',
       stdin: 'bg-stdin\n',
       env: { BG_VAR: 'bg-env' },
-      dshEnv: { DSH_BG_VAR: 'bg-dsh-env' },
+      dshEnv: { ORSUS_BG_VAR: 'bg-dsh-env' },
     })))
     const output = await readUntil(proc, '[bg-env][bg-dsh-env]')
     expect(output).toContain('bg-stdin')

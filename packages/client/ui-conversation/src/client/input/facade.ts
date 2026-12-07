@@ -9,10 +9,10 @@
  * listeners onto it.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
-} from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-client-store'
 import type { LexicalEditor } from 'lexical'
 import type {
   CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions, DraftInitializationResult,

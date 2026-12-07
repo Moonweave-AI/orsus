@@ -5,60 +5,60 @@
 /:
   en: fca2b93080507b37
   zh: 0a8c803deedc0731
-/moonweaveai-cantilune-persona:
-  en: f7e9ea0b0dbf4587
-  zh: 979a29f8f2322088
-/moonweaveai-cantilune-persona/summary:
+/moonweaveai-orsus-persona:
+  en: 56063c1c533ed57a
+  zh: 3718d9fe2993213e
+/moonweaveai-orsus-persona/summary:
   en: c05b764e4f370ac6
   zh: 27e6f3bf61fb651a
-/moonweaveai-cantilune-persona/table-of-contents:
+/moonweaveai-orsus-persona/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-persona/use-this-package:
+/moonweaveai-orsus-persona/use-this-package:
   en: 9b74e4172eaf5fdd
   zh: ab94a985d1f96523
-/moonweaveai-cantilune-persona/use-this-package/configuration:
-  en: ea04a22935c2acbd
-  zh: 507825e39b87e28e
-/moonweaveai-cantilune-persona/use-this-package/persona-behavior:
+/moonweaveai-orsus-persona/use-this-package/configuration:
+  en: c4edec25bb1ec4bc
+  zh: aa13206479c0fc38
+/moonweaveai-orsus-persona/use-this-package/persona-behavior:
   en: c2dc9192f0658eeb
   zh: 7ce8414d9e1a5b5a
-/moonweaveai-cantilune-persona/use-this-package/when-to-use-it:
+/moonweaveai-orsus-persona/use-this-package/when-to-use-it:
   en: 4721bb61679c0279
   zh: 51aaa09929dd06d0
-/moonweaveai-cantilune-persona/understand-the-implementation:
+/moonweaveai-orsus-persona/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
-/moonweaveai-cantilune-persona/understand-the-implementation/how-the-row-registers:
+/moonweaveai-orsus-persona/understand-the-implementation/how-the-row-registers:
   en: 72eeb11ca6e5401e
   zh: f8b036d1d0444b56
-/moonweaveai-cantilune-persona/understand-the-implementation/why-the-row-is-scope-only:
+/moonweaveai-orsus-persona/understand-the-implementation/why-the-row-is-scope-only:
   en: bcd57eaefa6d1ff8
   zh: 8d7de63d2bfaa5ef
-/moonweaveai-cantilune-persona/understand-the-implementation/source-map:
+/moonweaveai-orsus-persona/understand-the-implementation/source-map:
   en: 45e09ad507fbe1fb
   zh: 006ec9c79c1771a7
-/moonweaveai-cantilune-persona/further-exploration:
-  en: 974b6b6676d76b61
-  zh: 084f5afa53adeeff
-/moonweaveai-cantilune-persona/model-experience:
+/moonweaveai-orsus-persona/further-exploration:
+  en: 1c408046756c3aa5
+  zh: de5d5f86b84e04d3
+/moonweaveai-orsus-persona/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-persona/model-experience/the-persona-section:
+/moonweaveai-orsus-persona/model-experience/the-persona-section:
   en: 2b53c1d07ef68f24
   zh: 33a3c17ab56adf57
-/moonweaveai-cantilune-persona/model-experience/the-persona-section/what-the-model-sees:
+/moonweaveai-orsus-persona/model-experience/the-persona-section/what-the-model-sees:
   en: 5c276dd49a9c5053
   zh: be5a329928edde7a
-/moonweaveai-cantilune-persona/model-experience/the-persona-section/token-effect:
+/moonweaveai-orsus-persona/model-experience/the-persona-section/token-effect:
   en: 346e80f3b7a8c7fd
   zh: da0e19a955d56c51
-/moonweaveai-cantilune-persona/model-experience/the-persona-section/kv-cache-effect:
+/moonweaveai-orsus-persona/model-experience/the-persona-section/kv-cache-effect:
   en: e9f96cf496c544c7
   zh: b986f1b22d1beb70
-/moonweaveai-cantilune-persona/known-limitations-and-deferred-work:
+/moonweaveai-orsus-persona/known-limitations-and-deferred-work:
   en: 9a7dba778a006276
   zh: 3c2030dfcfe83e34
-/moonweaveai-cantilune-persona/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-persona/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

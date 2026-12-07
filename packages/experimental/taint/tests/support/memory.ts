@@ -1,10 +1,10 @@
 /** Real memory tools over the in-memory memory provider, mounted into a taint test Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { ResidentId, type ResidentId as ResidentIdType } from '@moonweaveai/cantilune-experimental-memory'
-import { ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/cantilune-experimental-resident'
-import * as ToolMemory from '@moonweaveai/cantilune-experimental-tool-memory'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { ResidentId, type ResidentId as ResidentIdType } from '@moonweaveai/orsus-experimental-memory'
+import { ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
+import * as ToolMemory from '@moonweaveai/orsus-experimental-tool-memory'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import { InMemoryMemory } from '../../../memory/tests/in-memory-memory.ts'
 
 /** The resident every memory-owning Session of a test belongs to. */

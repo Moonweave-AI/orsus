@@ -19,16 +19,19 @@ import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
  * @param runtime - Verified resource descriptor.
  * @param environment - Credential-scrubbed build environment and private native cache.
  * @param resourcesRuntime - Bundled interpreters outside the application archive.
+ * @param options - Optional fast-smoke selector that skips secondary CLI and Office-to-PDF smoke rounds.
  * @returns Resolves after checks and teardown; rejects on a check or teardown failure.
  */
 export async function smokeDesktopRuntime(
   root: string, node: string, runtime: DesktopRuntimeDescriptor, environment: NodeJS.ProcessEnv, resourcesRuntime: string,
+  options: { readonly fast?: boolean } = {},
 ): Promise<void> {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
+  const fast = options.fast === true
+  const home = mkdtempSync(join(tmpdir(), 'orsus-desktop-smoke-'))
   const profile = join(home, 'profiles', 'desktop')
   const hostEnvironment = {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(?:npm|pnpm|corepack)_/iu.test(name))),
-    DSH_HOME: home, HOME: home, USERPROFILE: home,
+    ORSUS_HOME: home, HOME: home, USERPROFILE: home,
     XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_STATE_HOME: home,
     APPDATA: home, LOCALAPPDATA: home,
     npm_config_userconfig: join(home, 'npmrc'), npm_config_globalconfig: join(home, 'npmrc'),
@@ -46,44 +49,56 @@ export async function smokeDesktopRuntime(
     mkdirSync(plugin, { recursive: true })
     const installedName = 'desktop-installed-smoke-plugin'
     const installedPlugin = join(home, installedName)
-    mkdirSync(installedPlugin)
-    writeFileSync(join(installedPlugin, 'package.json'), JSON.stringify({
-      name: installedName, version: '1.0.0', type: 'module', exports: './index.js', dsh: { bundle: { patch: './bundle.yml' } },
-    }))
-    writeFileSync(join(installedPlugin, 'index.js'), `
+    let inputs: Array<{ extension: string; bytes: string }> = []
+    if (!fast) {
+      mkdirSync(installedPlugin)
+      writeFileSync(join(installedPlugin, 'package.json'), JSON.stringify({
+        name: installedName, version: '1.0.0', type: 'module', exports: './index.js', orsus: { bundle: { patch: './bundle.yml' } },
+      }))
+      writeFileSync(join(installedPlugin, 'index.js'), `
 export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-installed',
     handler(_request, response) { response.end('installed plugin ready') } }))
 }
 `)
-    writeFileSync(join(installedPlugin, 'bundle.yml'), `- insert:\n    - id: ${installedName}\n      name: ${installedName}\n      inject: [webServer]\n`)
-    appendFileSync(join(profile, 'pnpm-workspace.yaml'), 'offline: true\nupdateNotifier: false\n')
-    const cli = join(root, 'node_modules', '@moonweaveai', 'cantilune-desktop-host', 'lib', 'cli.js')
-    const runCli = (args: string[]) => promisify(execFile)(node,
-      ['--expose-internals', cli, 'plugin', '--profile', 'desktop', ...args],
-      { cwd: home, env: { ...hostEnvironment, ELECTRON_RUN_AS_NODE: '1' }, timeout: 120_000, windowsHide: true })
-    await runCli(['add', `file:${installedPlugin}`, '--offline', '--ignore-scripts'])
-    const installedEntry = join(profile, 'node_modules', installedName, 'index.js')
-    if (readFileSync(installedEntry, 'utf8') !== readFileSync(join(installedPlugin, 'index.js'), 'utf8')) {
-      throw new Error('desktop runtime: CLI did not install the local plugin')
+      writeFileSync(join(installedPlugin, 'bundle.yml'), `- insert:\n    - id: ${installedName}\n      name: ${installedName}\n      inject: [webServer]\n`)
+      appendFileSync(join(profile, 'pnpm-workspace.yaml'), 'offline: true\nupdateNotifier: false\n')
+      const cli = join(root, 'node_modules', '@moonweaveai', 'orsus-desktop-host', 'lib', 'cli.js')
+      const runCli = (args: string[]) => promisify(execFile)(node,
+        ['--expose-internals', cli, 'plugin', '--profile', 'desktop', ...args],
+        { cwd: home, env: { ...hostEnvironment, ELECTRON_RUN_AS_NODE: '1' }, timeout: 120_000, windowsHide: true })
+      await runCli(['add', `file:${installedPlugin}`, '--offline', '--ignore-scripts'])
+      const installedEntry = join(profile, 'node_modules', installedName, 'index.js')
+      if (readFileSync(installedEntry, 'utf8') !== readFileSync(join(installedPlugin, 'index.js'), 'utf8')) {
+        throw new Error('desktop runtime: CLI did not install the local plugin')
+      }
+      await runCli(['remove', installedName])
+      if (existsSync(installedEntry)) throw new Error('desktop runtime: CLI did not remove the local plugin')
+      console.log('desktop runtime: CLI offline plugin installation and removal passed')
+      const primary = join(resourcesRuntime, 'primary-runtime')
+      const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
+      await promisify(execFile)(dependencies.python, ['-I', '-B',
+        fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
+      { env: environment, timeout: 120_000, windowsHide: true })
+      inputs = ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
+        bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
     }
-    await runCli(['remove', installedName])
-    if (existsSync(installedEntry)) throw new Error('desktop runtime: CLI did not remove the local plugin')
-    console.log('desktop runtime: CLI offline plugin installation and removal passed')
-    const primary = join(resourcesRuntime, 'primary-runtime')
-    const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
-    await promisify(execFile)(dependencies.python, ['-I', '-B',
-      fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
-    { env: environment, timeout: 120_000, windowsHide: true })
-    const inputs = ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
-      bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
     const cordis = runtime.sharedPackages.find(entry => entry.name === '@moonweaveai/cordis')
     if (cordis === undefined) throw new Error('desktop runtime: missing shared Cordis package')
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({
       name: pluginName, version: '1.0.0', type: 'module', exports: './index.js',
-      peerDependencies: { '@moonweaveai/cordis': cordis.version }, dsh: { bundle: { patch: './bundle.yml' } },
+      peerDependencies: { '@moonweaveai/cordis': cordis.version }, orsus: { bundle: { patch: './bundle.yml' } },
     }))
-    writeFileSync(join(plugin, 'index.js'), `
+    writeFileSync(join(plugin, 'index.js'), fast
+      ? `
+import { Context } from '@moonweaveai/cordis'
+export function apply(ctx) {
+  if (!(ctx instanceof Context)) throw new Error('desktop runtime: external plugin loaded another Cordis instance')
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke',
+    handler(_request, response) { response.end('plugin route ready') } }))
+}
+`
+      : `
 import { Context } from '@moonweaveai/cordis'
 import { inspect, promisify } from 'node:util'
 import { execFile } from 'node:child_process'
@@ -135,15 +150,17 @@ export function apply(ctx) {
   }
 }
 `)
-    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeToPdf, skills, pluginManager]\n')
+    writeFileSync(join(plugin, 'bundle.yml'), fast
+      ? '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer]\n'
+      : '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeToPdf, skills, pluginManager]\n')
     cpSync(plugin, join(profile, 'node_modules', pluginName), { recursive: true })
     const manifest = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
-      cantilune?: { profile: { bundles: string[] } }
+      orsus?: { profile: { bundles: string[] } }
       dsh?: { profile: { bundles: string[] } }
     }
     manifest.dependencies = { ...manifest.dependencies, [pluginName]: `file:${plugin}` }
-    ;(manifest.cantilune ?? manifest.dsh)!.profile.bundles.push(pluginName)
+    ;(manifest.orsus ?? manifest.dsh)!.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
     writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n')
     const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
@@ -158,6 +175,10 @@ export function apply(ctx) {
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
+    if (fast) {
+      console.log('desktop runtime: fast Host, frontend, and plugin smoke passed')
+      return
+    }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),
     })

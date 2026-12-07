@@ -4,26 +4,26 @@
  * isolation, and prompt failure mapping.
  */
 
-import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import { SessionHistoryController } from '@moonweaveai/cantilune-api-session-controller/src/history.ts'
-import { subagentIdentityProjectionDefinition } from '@moonweaveai/cantilune-subagent/src/projection.ts'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import { createUserMessage, MessageId } from '@moonweaveai/cantilune-llm'
-import { snapshotSubagentDescriptor } from '@moonweaveai/cantilune-subagent'
-import { createInboxStub, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent, Inbox } from '@moonweaveai/cantilune-agent'
-import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import AttachmentStore from '@moonweaveai/cantilune-attachment'
+import SessionStore from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import { SessionHistoryController } from '@moonweaveai/orsus-api-session-controller/src/history.ts'
+import { subagentIdentityProjectionDefinition } from '@moonweaveai/orsus-subagent/src/projection.ts'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import { createUserMessage, MessageId } from '@moonweaveai/orsus-llm'
+import { snapshotSubagentDescriptor } from '@moonweaveai/orsus-subagent'
+import { createInboxStub, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent, Inbox } from '@moonweaveai/orsus-agent'
+import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import AttachmentStore from '@moonweaveai/orsus-attachment'
 import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import {
   SessionPersistenceRevision,
   type SessionPersistenceSnapshot,
   type SessionHandle, SessionAccess,
-} from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-session-persistence'
 import {
   createSessionTestRemote,
   testSessionPersistence,
@@ -418,7 +418,7 @@ describe('Remote Agent and Session lookup policy', () => {
       list: () => Promise.resolve([meta]),
       inspect,
     })
-    const resumedSession = { id: sessionId, header: meta, events: [] } as unknown as import('@moonweaveai/cantilune-session').Session
+    const resumedSession = { id: sessionId, header: meta, events: [] } as unknown as import('@moonweaveai/orsus-session').Session
     const resumedAgent = { id: sessionId, session: resumedSession, status: 'idle', ctx } as Agent
     const release = Promise.withResolvers<undefined>()
     const resume = vi.spyOn(ctx.agents, 'resume').mockImplementation(async () => {

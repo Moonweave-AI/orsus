@@ -1,11 +1,11 @@
 /**
  * Client-safe wire vocabulary of the dynamic Cordis plugin runner.
- * @module @moonweaveai/cantilune-cordis-host-runner/types
+ * @module @moonweaveai/orsus-cordis-host-runner/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Stable identity of one dynamic plugin instance. */
 export type CordisDynamicPluginId = Branded<'CordisDynamicPluginId'>

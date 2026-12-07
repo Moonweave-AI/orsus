@@ -1,6 +1,6 @@
 /** Pure workload model: configuration, capacity ratios, member filter, and ordering. */
 
-import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 
 /** Saved view passed to the renderer. */
 export type WorkloadSourceView = SpaceViewOwnerProps['view']

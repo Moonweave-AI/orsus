@@ -1,5 +1,5 @@
 /** Official travel rankings, publisher newsrooms, and selected Taiwan ticker news. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'

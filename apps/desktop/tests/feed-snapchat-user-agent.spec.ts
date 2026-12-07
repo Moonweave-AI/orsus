@@ -8,7 +8,7 @@ import { snapchatFriendsFeed } from '../src/feed-sources/wave7/snapchat-friends.
 import { mergeFeedSources } from '../src/feed-sources/index.ts'
 
 const state = vi.hoisted(() => ({ sessions: new Map<string, FakeSession>(), windows: [] as FakeWindow[], initialUserAgent: '' }))
-const engine = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Cantilune/0.1.0 Electron/44.7.0 Safari/537.36'
+const engine = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Orsus/0.1.0 Electron/44.7.0 Safari/537.36'
 const compatible = engine.replace(' Electron/44.7.0', '')
 const originalElectron = Object.getOwnPropertyDescriptor(process.versions, 'electron')
 
@@ -120,7 +120,7 @@ it('uses the same engine-derived UA for Snapchat connect, actor probes, and capt
     expect(windows.some(window => window.loads.some(load => load.url === 'about:blank'))).toBe(true)
     expect(windows.filter(window => window.loads.some(load => load.url === 'https://www.snapchat.com/web/')).length).toBeGreaterThanOrEqual(2)
     expect([...state.sessions.values()].every(session => session.setUserAgent.mock.calls.length === 0 && session.ua === engine)).toBe(true)
-    expect({ userAgent: compatible, engine: 'Chrome/152.0.0.0', app: 'Cantilune/0.1.0', login: 'saved-session', read: 'ok' }).toMatchSnapshot()
+    expect({ userAgent: compatible, engine: 'Chrome/152.0.0.0', app: 'Orsus/0.1.0', login: 'saved-session', read: 'ok' }).toMatchSnapshot()
     for (const session of state.sessions.values()) session.ua = `${engine} OtherActiveConsumer/1.0`
   } finally { await browser.dispose() }
   expect([...state.sessions.values()].every(session => session.ua === `${engine} OtherActiveConsumer/1.0`)).toBe(true)

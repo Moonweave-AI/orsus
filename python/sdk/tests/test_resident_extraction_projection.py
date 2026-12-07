@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cantilune import HarnessClient
-from cantilune.api import final_response
+from orsus import HarnessClient
+from orsus.api import final_response
 
 
 def test_resident_extraction_source_survives_sdk_notifications() -> None:

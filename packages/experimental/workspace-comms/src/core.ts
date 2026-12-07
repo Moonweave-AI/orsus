@@ -1,26 +1,26 @@
 /**
  * Shared ports and helpers of the communication kinds: the services they read, the person-id convention, entity
  * construction, paging, and the mapping from owner-service errors to `invalid` results.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/core
+ * @module @moonweaveai/orsus-experimental-workspace-comms/core
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { AutonomyAllowanceService } from '@moonweaveai/cantilune-experimental-autonomy'
-import { AutonomyError } from '@moonweaveai/cantilune-experimental-autonomy'
-import { HumanInboxError, type HumanInboxService, type MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ChannelId, SpaceChatError, type BusEnvelope, type EnvelopeId, type SpaceChatService } from '@moonweaveai/cantilune-experimental-space-chat'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { AskUserQuestionAnswer } from '@moonweaveai/cantilune-user-questions/types'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { AutonomyAllowanceService } from '@moonweaveai/orsus-experimental-autonomy'
+import { AutonomyError } from '@moonweaveai/orsus-experimental-autonomy'
+import { HumanInboxError, type HumanInboxService, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ChannelId, SpaceChatError, type BusEnvelope, type EnvelopeId, type SpaceChatService } from '@moonweaveai/orsus-experimental-space-chat'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution,
   type EntitySummary, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { FloorController } from './floor-controller.ts'
 import type { MissionScheduler } from './mission-scheduler.ts'
 import type { RevisionBook } from './revisions.ts'
@@ -274,13 +274,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const OPAQUE_PREFIX_RE = /^(?:ses|msg|cp|ch|grp|dm|inb|alw|res|usr|spc)[_-][0-9a-z_-]{6,}$/iu
 
 /**
- * Format a canonical `cantilune://<kind>/<id>` entity URI without extra runtime package imports.
+ * Format a canonical `orsus://<kind>/<id>` entity URI without extra runtime package imports.
  * @param kind - entity kind name.
  * @param id - entity identifier.
  * @returns canonical URI string.
  */
 export function entityHref(kind: string, id: string): string {
-  return `cantilune://${kind}/${encodeURIComponent(id)}`
+  return `orsus://${kind}/${encodeURIComponent(id)}`
 }
 
 /**
@@ -308,7 +308,7 @@ export function humanTitle(candidate: unknown, entityId: string, fallback: strin
 }
 
 /**
- * Resolve a reference query against a list of visible entities by exact id, `cantilune://` (or legacy `dsh://`) URI, extra keys, or title match.
+ * Resolve a reference query against a list of visible entities by exact id, `orsus://` (or legacy `orsus://`) URI, extra keys, or title match.
  * @param kind - entity kind name.
  * @param entities - visible entities of that kind.
  * @param summarize - summary projector for matching entities.
@@ -326,7 +326,7 @@ export function resolveFromEntities(
   const trimmed = query.trim()
   if (trimmed === '') return { status: 'none' }
   let normalized = trimmed
-  for (const uriPrefix of [`cantilune://${kind}/`, `dsh://${kind}/`]) {
+  for (const uriPrefix of [`orsus://${kind}/`, `cantilune://${kind}/`, `dsh://${kind}/`]) {
     if (trimmed.startsWith(uriPrefix)) {
       const rawId = trimmed.slice(uriPrefix.length)
       try {

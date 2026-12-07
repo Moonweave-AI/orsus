@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createSettingsShellStore } from '../src/client/shell-store.ts'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SettingsRootComponentProps } from '../src/client/shell-contract.ts'
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
 import { en, zh } from '../src/client/locales.ts'
 import type { DesktopUpdateView } from '../src/types.ts'
-import { Modal } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']

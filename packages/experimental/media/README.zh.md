@@ -3,7 +3,7 @@ description: "基于提供方的图像与语音生成服务 ctx.media，以及 i
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-media
+# @moonweaveai/orsus-experimental-media
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-media'
+- name: '@moonweaveai/orsus-experimental-media'
   config:
     provider: my-provider
     maxJobCostUsd: 0.5
@@ -48,13 +48,13 @@ kind: "package-reference"
 | `maxJobCostUsd` | 1 | 单次调用的预估费用上限（美元）。超出的调用会在提供方运行前被拒绝。 |
 | `refuseNamedPersons` | `[]` | 部署方不允许描绘的私人人物姓名。提示词或朗读文本包含其中任一姓名即被拒绝。 |
 
-插件需要 `storageDomain`、`attachments` 和 `tools`。未知键、未知的 `models` 键、空模型 id 和空的被拒姓名都会在加载时失败。挂载 `@moonweaveai/cantilune-experimental-autonomy` 可按操作类别约束这些工具；挂载 `@moonweaveai/cantilune-experimental-budget` 可向常驻成员的会话计费。
+插件需要 `storageDomain`、`attachments` 和 `tools`。未知键、未知的 `models` 键、空模型 id 和空的被拒姓名都会在加载时失败。挂载 `@moonweaveai/orsus-experimental-autonomy` 可按操作类别约束这些工具；挂载 `@moonweaveai/orsus-experimental-budget` 可向常驻成员的会话计费。
 
 ### 服务
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-experimental-media'
+import '@moonweaveai/orsus-experimental-media'
 
 declare const ctx: Context
 declare const signal: AbortSignal
@@ -81,7 +81,7 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 ### 测试提供方
 
-`@moonweaveai/cantilune-experimental-media/replay` 是一个插件，会注册一个确定性提供方（默认 id 为 `replay`），含一个 PNG 图像模型和一个 WAV 语音模型。`refusePrompts` 使其拒绝匹配的提示词，`c2pa: true` 使每个输出都携带清单。它不发起任何网络或模型调用。仅用于测试和无密钥快照会话。
+`@moonweaveai/orsus-experimental-media/replay` 是一个插件，会注册一个确定性提供方（默认 id 为 `replay`），含一个 PNG 图像模型和一个 WAV 语音模型。`refusePrompts` 使其拒绝匹配的提示词，`c2pa: true` 使每个输出都携带清单。它不发起任何网络或模型调用。仅用于测试和无密钥快照会话。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

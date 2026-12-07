@@ -2,10 +2,10 @@
  * `latex-claim-consistency` verifier: parses a manuscript syntax tree and fails on a literal number in a table or
  * headline claim that does not come from a generated macro, and on a generated macro whose claim is missing,
  * retracted, contradicted, or unverified in the evidence ledger.
- * @module @moonweaveai/cantilune-experimental-verify/builtins/latex-claims
+ * @module @moonweaveai/orsus-experimental-verify/builtins/latex-claims
  */
 
-import { ClaimId, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import { ClaimId, type EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
 import type * as Ast from '@unified-latex/unified-latex-types'
 import { parse } from '@unified-latex/unified-latex-util-parse'
 import { z } from 'zod'

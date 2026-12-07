@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-browser-use-stagehand-native",
+  "name": "@moonweaveai/orsus-experimental-browser-use-stagehand-native",
   "description": "Experimental Stagehand browser tools with separately configured native models",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/browser-use-stagehand-native"
   },
   "type": "module",
@@ -33,36 +33,36 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-browser-use": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "dependencies": {
     "@browserbasehq/stagehand": "4.1.0",
-    "@moonweaveai/cantilune-experimental-browser-use-runtime": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
     "@puppeteer/browsers": "3.2.2"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-attachment": "workspace:*",
-    "@moonweaveai/cantilune-attachment-local": "workspace:*",
-    "@moonweaveai/cantilune-browser-use": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-attachment": "workspace:*",
+    "@moonweaveai/orsus-attachment-local": "workspace:*",
+    "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "tsx": "^4.23.13"
   }
 }

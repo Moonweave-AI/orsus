@@ -5,63 +5,63 @@
 /:
   en: 12a01e9dd3467647
   zh: 9e308cff73960340
-/moonweaveai-cantilune-experimental-render:
-  en: c361d6ce0dd06fa7
-  zh: 01d68cd6713f576c
-/moonweaveai-cantilune-experimental-render/summary:
+/moonweaveai-orsus-experimental-render:
+  en: 318b5177ab4cc36c
+  zh: e280eb5c1949233a
+/moonweaveai-orsus-experimental-render/summary:
   en: 40c22879c65981c1
   zh: 2989047f6bdfc2a5
-/moonweaveai-cantilune-experimental-render/table-of-contents:
+/moonweaveai-orsus-experimental-render/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
-/moonweaveai-cantilune-experimental-render/use-this-package:
+/moonweaveai-orsus-experimental-render/use-this-package:
   en: bbff250eba0f1b89
   zh: b20a47f82d8ab6e0
-/moonweaveai-cantilune-experimental-render/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-render/use-this-package/when-to-choose-it:
   en: 7433d6510e900cea
   zh: b5a06b38fd054679
-/moonweaveai-cantilune-experimental-render/use-this-package/minimal-configuration:
-  en: 5a9401f6ce13cc13
-  zh: 4c438b4ed8849412
-/moonweaveai-cantilune-experimental-render/use-this-package/providing-the-environment:
+/moonweaveai-orsus-experimental-render/use-this-package/minimal-configuration:
+  en: 148d075d94b5833c
+  zh: 3a22768cafd1bed0
+/moonweaveai-orsus-experimental-render/use-this-package/providing-the-environment:
   en: cc33b05ecc21ae90
   zh: 9a95afb328da8f06
-/moonweaveai-cantilune-experimental-render/understand-the-implementation:
+/moonweaveai-orsus-experimental-render/understand-the-implementation:
   en: 9a46020f325dc299
   zh: a084f0435b2e79b3
-/moonweaveai-cantilune-experimental-render/further-exploration:
+/moonweaveai-orsus-experimental-render/further-exploration:
   en: f11701ff770315ac
   zh: 6c540bb7ec62e03e
-/moonweaveai-cantilune-experimental-render/model-experience:
+/moonweaveai-orsus-experimental-render/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-render/model-experience/render-tool:
+/moonweaveai-orsus-experimental-render/model-experience/render-tool:
   en: ce5d59af6ad5a752
   zh: b7ace762c826f844
-/moonweaveai-cantilune-experimental-render/model-experience/render-tool/what-the-model-sees:
-  en: 1b58547742dd9ecb
-  zh: 71c389e1b1e369f9
-/moonweaveai-cantilune-experimental-render/model-experience/render-tool/token-effect:
+/moonweaveai-orsus-experimental-render/model-experience/render-tool/what-the-model-sees:
+  en: d00a8cac9be368cc
+  zh: 2050aefe2288997d
+/moonweaveai-orsus-experimental-render/model-experience/render-tool/token-effect:
   en: 7785c1b16cd9c7b6
   zh: a24aea582e39d049
-/moonweaveai-cantilune-experimental-render/model-experience/render-tool/kv-cache-effect:
+/moonweaveai-orsus-experimental-render/model-experience/render-tool/kv-cache-effect:
   en: 56739721fe755c98
   zh: 076e024dc2ec1d27
-/moonweaveai-cantilune-experimental-render/model-experience/look-tool:
+/moonweaveai-orsus-experimental-render/model-experience/look-tool:
   en: 5c7ad50716fc96f3
   zh: 264e2c130837b6c8
-/moonweaveai-cantilune-experimental-render/model-experience/look-tool/what-the-model-sees:
-  en: 4bd3a82c5ba7037f
-  zh: 44738c2f8ada7547
-/moonweaveai-cantilune-experimental-render/model-experience/look-tool/token-effect:
+/moonweaveai-orsus-experimental-render/model-experience/look-tool/what-the-model-sees:
+  en: 492b60403b70bdc9
+  zh: d09bd064ca7dad61
+/moonweaveai-orsus-experimental-render/model-experience/look-tool/token-effect:
   en: 3f9236e23ecb2e05
   zh: ae7679cdd385b242
-/moonweaveai-cantilune-experimental-render/model-experience/look-tool/kv-cache-effect:
+/moonweaveai-orsus-experimental-render/model-experience/look-tool/kv-cache-effect:
   en: 58277ca51290785a
   zh: 20c373a0fcb83b29
-/moonweaveai-cantilune-experimental-render/known-limitations-and-deferred-work:
-  en: e8d27cf8ac5212eb
-  zh: 4e16aedc766451c8
-/moonweaveai-cantilune-experimental-render/known-limitations-and-deferred-work/dev-note:
-  en: bd843b4faad199f1
-  zh: 32c1133baafd18b5
+/moonweaveai-orsus-experimental-render/known-limitations-and-deferred-work:
+  en: 0b8c8a9a05bcce39
+  zh: 3f9493fe70f835f6
+/moonweaveai-orsus-experimental-render/known-limitations-and-deferred-work/dev-note:
+  en: 9fc6467589913db2
+  zh: f74cf3f773d3e2ce

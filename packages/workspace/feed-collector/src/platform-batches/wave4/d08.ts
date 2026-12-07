@@ -345,7 +345,7 @@ export const wave4D08Details: readonly NativeFeedDetailRoute[] = [
       const url = new URL('https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search')
       url.search = new URLSearchParams({
         q: '', targets: 'title', fields: 'contentId,description', 'filters[contentId][0]': item.id,
-        _sort: '-startTime', _limit: '1', _context: 'cantilune',
+        _sort: '-startTime', _limit: '1', _context: 'orsus',
       }).toString()
       return url
     },

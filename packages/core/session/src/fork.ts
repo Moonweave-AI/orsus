@@ -1,6 +1,6 @@
 /**
  * Fork seed construction over an exact source-event prefix.
- * @module @moonweaveai/cantilune-session/fork
+ * @module @moonweaveai/orsus-session/fork
  */
 
 import { openTurnClosers } from './repair.ts'

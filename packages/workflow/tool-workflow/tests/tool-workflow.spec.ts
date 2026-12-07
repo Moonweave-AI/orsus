@@ -1,29 +1,29 @@
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
-import type { ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { WorkflowRunId, WorkflowEngine } from '@moonweaveai/cantilune-workflow'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
+import type { ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
+import { WorkflowRunId, WorkflowEngine } from '@moonweaveai/orsus-workflow'
 import type {
   WorkflowAgentEndInfo, WorkflowAgentInfo, WorkflowResult, WorkflowRun,
   WorkflowRunId as WorkflowRunIdType, WorkflowStartRequest,
-} from '@moonweaveai/cantilune-workflow'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { JobId } from '@moonweaveai/cantilune-jobs'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolTasks from '@moonweaveai/cantilune-tool-jobs'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import PtcWorkflowEngine from '@moonweaveai/cantilune-workflow-ptc'
+} from '@moonweaveai/orsus-workflow'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { JobId } from '@moonweaveai/orsus-jobs'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolTasks from '@moonweaveai/orsus-tool-jobs'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import PtcWorkflowEngine from '@moonweaveai/orsus-workflow-ptc'
 import { mountWorkflowRuntime } from '../../workflow-ptc/tests/setup.ts'
 import * as toolWorkflow from '../src/index.ts'
 import type {} from '../src/types.ts'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 
 const testToolSignal = new AbortController().signal
 
@@ -600,7 +600,7 @@ describe('dsh-tool-workflow', () => {
       const result = await execute(ctx, { script: SCRIPT, meta: META, run_in_background: true }, { agent: parent })
       expect(result.isError).toBe(true)
       expect((result.content[0] as { text: string }).text)
-        .toContain('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
+        .toContain('background jobs unavailable: load @moonweaveai/orsus-jobs and @moonweaveai/orsus-tool-jobs')
     })
 
     it('a disabled composition hides the parameter and rejects the call', async () => {

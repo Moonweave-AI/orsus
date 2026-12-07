@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/cantilune-experimental-media'
-import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
+import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/orsus-experimental-media'
+import { solidPng } from '@moonweaveai/orsus-experimental-media/replay'
 import {
   Config, OPENAI_CATALOG, OPENAI_IMAGE_MICROS, apply, createOpenAiProvider, inject, name, validateConfig, type ConfigInput,
 } from '../src/openai.ts'

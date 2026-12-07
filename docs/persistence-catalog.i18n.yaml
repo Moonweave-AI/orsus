@@ -231,14 +231,14 @@
   en: 7aa2a1900e17e74a
   zh: 7aa2a1900e17e74a
 /session-persistence-event-catalog/events/session-log-cantilune/session-log-cantilune-delivery-accepted-log-only:
-  en: 13006d9cde950faa
-  zh: 05603a98a990b603
+  en: 44927e740baf752f
+  zh: 1665a692a7f8b75b
 /session-persistence-event-catalog/events/session-log-deepseek:
   en: 7b827672c80aecdd
   zh: 7b827672c80aecdd
 /session-persistence-event-catalog/events/session-log-deepseek/session-log-deepseek-delivery-accepted-log-only:
-  en: 4038e01a94ceef48
-  zh: 9aa725b908354451
+  en: 5c1d7e642546e6a3
+  zh: 881df9eb2b2dafd4
 /session-persistence-event-catalog/events/space:
   en: 03be0dff3d525e5e
   zh: 03be0dff3d525e5e
@@ -357,11 +357,11 @@
   en: 40a3915a77e2d5dc
   zh: 40a3915a77e2d5dc
 /session-persistence-event-catalog/events/web/web-cantilune-search-llm-request-log-only:
-  en: 284f0190d240ef69
-  zh: b7d7f17867026c9f
+  en: 03f0b2bc0e49195e
+  zh: 3678346a21f35326
 /session-persistence-event-catalog/events/web/web-deepseek-search-llm-request-log-only:
-  en: 29dc2500864b148a
-  zh: 2403fc43afeeb7c5
+  en: 86cdaea964bc8dcf
+  zh: fc260f50d5129c07
 /session-persistence-event-catalog/events/working-directory:
   en: e8dd0cebbb930eb7
   zh: e8dd0cebbb930eb7
@@ -1407,11 +1407,8 @@
   en: 5ee38ea2eb6353f5
   zh: 392dec8eacc23a8e
 /session-persistence-event-catalog/resolved-persistence-types/assistantstreamrecord~2:
-  en: 899d23a47c24a3cf
-  zh: bb4d39deddd0f4a1
-/session-persistence-event-catalog/resolved-persistence-types/cantilunesearchllmrequest:
-  en: 60b70a1bdc09cff1
-  zh: 13423843fe723f8f
+  en: 780c06c5b722ccc6
+  zh: 78c5ef4ddbcc3177
 /session-persistence-event-catalog/resolved-persistence-types/capabilityinstalleddata:
   en: 94b852b949c7b191
   zh: 437ee19e198cb563
@@ -1653,8 +1650,11 @@
   en: 9ba0cfd5ee9d6a38
   zh: 1414fd7468c42651
 /session-persistence-event-catalog/resolved-persistence-types/optionalsessionseq:
-  en: 2cf16dacc2e34ffe
-  zh: 15322d62aba88c89
+  en: 3afddb71a0b070f4
+  zh: 29ea39751ffe9654
+/session-persistence-event-catalog/resolved-persistence-types/orsussearchllmrequest:
+  en: 3da4e19204bed1f1
+  zh: 95dd609d571b3702
 /session-persistence-event-catalog/resolved-persistence-types/pageref:
   en: c7110b5ab4969f19
   zh: a1e069468fdd68d5
@@ -1797,8 +1797,8 @@
   en: ff7b515765cc9188
   zh: 9ba2e711bc2df8ec
 /session-persistence-event-catalog/resolved-persistence-types/textblock:
-  en: dcb1a5c619a70dd1
-  zh: 07ae641fe82b517e
+  en: 06426cef000bf938
+  zh: 8d860005d3a34890
 /session-persistence-event-catalog/resolved-persistence-types/tickoutcome:
   en: 8fdbd31d84db0435
   zh: fba8591238d6f185
@@ -2529,8 +2529,8 @@
   en: 1a6c0842d549a5f9
   zh: cde31cc53cbcab66
 /session-persistence-event-catalog/resolved-persistence-types/max-tokens-messages-model-thinking:
-  en: 33d1b43789f54d9d
-  zh: d3501373d83090c8
+  en: c85964d58cac5c91
+  zh: 7e2ddd9fadd9bc1b
 /session-persistence-event-catalog/resolved-persistence-types/member-teamid-version:
   en: 3c9af660a11c8a35
   zh: 498cea9f59951e85
@@ -2559,11 +2559,11 @@
   en: fa4fb38521e33b74
   zh: 4f1fac6b79703557
 /session-persistence-event-catalog/resolved-persistence-types/role-user:
-  en: 21beae0d87ac8ab5
-  zh: 46943d15c8d44912
+  en: 1a48fb063b1aa9fa
+  zh: e5d619fc82de1832
 /session-persistence-event-catalog/resolved-persistence-types/sessionformatversion-sessionid-throughseq:
-  en: 901e113b3fc14782
-  zh: 0f06d2e2912e9e8f
+  en: 3ddae6cdb86d7712
+  zh: dda50d7c15fb8cad
 /session-persistence-event-catalog/resolved-persistence-types/shadowedrange-shadowedseqs-shadowedtokencount:
   en: 3f152a474645aef5
   zh: 170e0986c6e296ee
@@ -2652,8 +2652,8 @@
   en: 35416e1bbef6bf63
   zh: 247844c3200bd18a
 /session-persistence-event-catalog/resolved-persistence-types/type-disabled:
-  en: 4e640e7676cf67a3
-  zh: 95da564b587928c3
+  en: 8b2859d94191b863
+  zh: ba07a7c7c4779fa9
 /session-persistence-event-catalog/resolved-persistence-types/type-environment-bound:
   en: f925ab5fc5b1cee3
   zh: e91583f5a1e34813
@@ -2853,14 +2853,14 @@
   en: 289945f598971397
   zh: 5b65939c34ffaf91
 /session-persistence-event-catalog/resolved-persistence-types/type-web-cantilune-search-llm-request:
-  en: b71ac237dcfa1752
-  zh: cc629088ea3815e3
+  en: 24fd0a656001e37e
+  zh: 55902f3c602ab086
 /session-persistence-event-catalog/resolved-persistence-types/type-web-deepseek-search-llm-request:
-  en: 8f7f537b8e0bfc77
-  zh: ddc25ccec0e2c7e9
+  en: be610fce78d8248b
+  zh: 97efa5e09a32f203
 /session-persistence-event-catalog/resolved-persistence-types/type-web-search-20250305:
-  en: 6f969bbe1d685072
-  zh: 2bb88d64e22babea
+  en: 51265a3081a4f481
+  zh: e43781fd6ee28605
 /session-persistence-event-catalog/resolved-persistence-types/type-working-directory-change:
   en: 2fcb09b83898ee18
   zh: 44c7f987f0bf3588

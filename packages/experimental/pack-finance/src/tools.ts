@@ -1,9 +1,9 @@
 /**
  * In-process read-only market-data tools backed by {@link MarketDataService}.
- * @module @moonweaveai/cantilune-experimental-pack-finance/tools
+ * @module @moonweaveai/orsus-experimental-pack-finance/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { MarketDataService } from './market-data/types.ts'
 
 /** Registered tool name for China A-share and Hong Kong daily OHLCV bars. */

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-deep-research",
+  "name": "@moonweaveai/orsus-experimental-deep-research",
   "description": "Deep research workflow engine and citation verifier: sub-question planning, breadth-first web and scholar search, source reading, evidence-backed claim extraction, multi-source verification, contradiction marking, and cited report generation",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/deep-research"
   },
   "type": "module",
@@ -26,37 +26,37 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-environment-images": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
-    "@moonweaveai/cantilune-experimental-scholar": "workspace:*",
-    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-tool-web": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
-    "@moonweaveai/cantilune-workflow": "workspace:*"
+    "@moonweaveai/orsus-experimental-environment-images": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-scholar": "workspace:*",
+    "@moonweaveai/orsus-experimental-verify": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-tool-web": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/orsus-workflow": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment-images": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
-    "@moonweaveai/cantilune-experimental-scholar": "workspace:*",
-    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-tool-web": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
-    "@moonweaveai/cantilune-workflow": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-images": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-scholar": "workspace:*",
+    "@moonweaveai/orsus-experimental-verify": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-tool-web": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/orsus-workflow": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

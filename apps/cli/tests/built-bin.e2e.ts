@@ -11,8 +11,8 @@ import {
   PROTOCOL_VERSION,
   type SessionNotification,
 } from '@agentclientprotocol/sdk'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
-import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
+import { startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { execa } from 'execa'
 import * as yaml from 'js-yaml'
@@ -101,7 +101,7 @@ function createProfileLifecycleFixture(): ProfileLifecycleFixture {
     '  }, 20)',
     '  // Echo the mounted generation so the hot-reload e2e can assert both an',
     '  // applied override and its removal reverting to this bundle default.',
-    "  writeFileSync(join(process.env.DSH_HOME, 'config-echo'), String(config.generation ?? 'bundle-default'))",
+    "  writeFileSync(join(process.env.ORSUS_HOME, 'config-echo'), String(config.generation ?? 'bundle-default'))",
     "  writeFileSync(process.env.RAW_READY_FILE, 'ready')",
     '  void ctx.loader.await().then(() => {',
     "    if (active) writeFileSync(process.env.RAW_SETTLED_FILE, 'settled')",
@@ -119,7 +119,7 @@ function createProfileLifecycleFixture(): ProfileLifecycleFixture {
     '    - id: hmr-timer',
     "      name: '@moonweaveai/cordis-plugin-timer'",
     '    - id: hmr',
-    "      name: '@moonweaveai/cantilune-hmr'",
+    "      name: '@moonweaveai/orsus-hmr'",
     '      config:',
     '        root: []',
     '    - id: profile-lifecycle-fixture',
@@ -163,7 +163,7 @@ function startProfileLifecycle(fixture: ProfileLifecycleFixture, args: readonly 
     killSignal: 'SIGKILL',
     reject: false,
     env: {
-      DSH_HOME: fixture.home,
+      ORSUS_HOME: fixture.home,
       RAW_READY_FILE: fixture.ready,
       RAW_SETTLED_FILE: fixture.settled,
       RAW_DISPOSED_FILE: fixture.disposed,
@@ -192,8 +192,8 @@ function createEnvironmentProbeProfile(home: string, project: string): void {
     '  void ctx.loader.await().then(async () => {',
     "    let text = ''",
     '    for await (const chunk of ctx.llm.stream({',
-    "      provider: 'cantilune-official',",
-    "      model: 'cantilune-v4-flash',",
+    "      provider: 'orsus-official',",
+    "      model: 'orsus-v4-flash',",
     '      messages: [],',
     '      maxTokens: 32,',
     '    })) {',
@@ -212,7 +212,7 @@ function createEnvironmentProbeProfile(home: string, project: string): void {
     name: 'dsh-profile-environment-probe',
     private: true,
     dependencies: {},
-    dsh: { profile: { bundles: ['@moonweaveai/cantilune-base'] } },
+    dsh: { profile: { bundles: ['@moonweaveai/orsus-base'] } },
   }, undefined, 2))
   writeFileSync(join(profileDir, 'cordis.patch.yml'), [
     '- insert:',
@@ -235,7 +235,7 @@ interface StartupFixture {
  * A custom profile whose ordinary provider plugin injects `cmdlineArgs`, plus
  * a row that reads its app-owned service through a `!!js` config expression.
  * Both plugin modules resolve
- * `@moonweaveai/cantilune-cmdline` and `commander` through the profile module
+ * `@moonweaveai/orsus-cmdline` and `commander` through the profile module
  * fallback, exactly as an installed out-of-tree bundle does.
  */
 function createStartupFixture(): StartupFixture {
@@ -248,7 +248,7 @@ function createStartupFixture(): StartupFixture {
   mkdirSync(bundleDir, { recursive: true })
   writeFileSync(join(bundleDir, 'startup.mjs'), [
     "import { Command } from 'commander'",
-    "import { parseCmdline } from '@moonweaveai/cantilune-cmdline'",
+    "import { parseCmdline } from '@moonweaveai/orsus-cmdline'",
     "export const name = 'fixture-startup'",
     "export const inject = ['cmdlineArgs']",
     'export function apply(ctx) {',
@@ -269,7 +269,7 @@ function createStartupFixture(): StartupFixture {
     '    interrupted = true',
     "    process.emit('SIGTERM')",
     '  }, 20)',
-    "  writeFileSync(join(process.env.DSH_HOME, 'config-echo'), String(config.generation ?? 'bundle-default'))",
+    "  writeFileSync(join(process.env.ORSUS_HOME, 'config-echo'), String(config.generation ?? 'bundle-default'))",
     "  writeFileSync(process.env.RAW_READY_FILE, 'ready')",
     '  ctx.effect(() => () => { clearInterval(heartbeat) })',
     '}',
@@ -280,7 +280,7 @@ function createStartupFixture(): StartupFixture {
     "import { join } from 'node:path'",
     "export const name = 'reload-witness'",
     'export function apply(ctx, config = {}) {',
-    "  writeFileSync(join(process.env.DSH_HOME, 'witness'), String(config.generation ?? 'bundle-default'))",
+    "  writeFileSync(join(process.env.ORSUS_HOME, 'witness'), String(config.generation ?? 'bundle-default'))",
     '}',
     '',
   ].join('\n'))
@@ -289,7 +289,7 @@ function createStartupFixture(): StartupFixture {
     '    - id: hmr-timer',
     "      name: '@moonweaveai/cordis-plugin-timer'",
     '    - id: hmr',
-    "      name: '@moonweaveai/cantilune-hmr'",
+    "      name: '@moonweaveai/orsus-hmr'",
     '      config:',
     '        root: []',
     '    - id: startup-fixture',
@@ -334,7 +334,7 @@ function startStartupProfile(fixture: StartupFixture, args: readonly string[]) {
     timeout: SPAWN_TIMEOUT_MS,
     killSignal: 'SIGKILL',
     env: {
-      DSH_HOME: fixture.home,
+      ORSUS_HOME: fixture.home,
       RAW_READY_FILE: fixture.ready,
       RAW_INTERRUPT_FILE: fixture.interrupt,
     },
@@ -365,8 +365,8 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     const home = mkdtempSync(join(tmpdir(), 'dsh-app-help-'))
     try {
       const web = await runBuiltBin(['--profile', 'web', '--help'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(web.code).toBe(0)
       expect(web.stderr).toBe('')
@@ -376,40 +376,40 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       expect(web.stdout).not.toContain('dsh web: http://')
 
       const wildcardHost = await runBuiltBin(['web', '--host', '0.0.0.0'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(wildcardHost.code).toBe(1)
       expect(wildcardHost.stdout).toBe('')
       expect(wildcardHost.stderr).not.toContain('dsh web: http://')
 
       const headlessHelp = await runBuiltBin(['headless', '--help'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(headlessHelp.code).toBe(0)
       expect(headlessHelp.stderr).toBe('')
       expect(headlessHelp.stdout).toContain('Usage: dsh --profile headless')
 
       const sdkHelp = await runBuiltBin(['sdk', '--help'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(sdkHelp.code).toBe(0)
       expect(sdkHelp.stderr).toBe('')
       expect(sdkHelp.stdout).toContain('Usage: dsh --profile sdk')
 
       const acpHelp = await runBuiltBin(['acp', '--help'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(acpHelp.code).toBe(0)
       expect(acpHelp.stderr).toBe('')
       expect(acpHelp.stdout).toContain('Usage: dsh --profile acp')
 
       const missingTask = await runBuiltBin(['--profile', 'headless'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
       })
       expect(missingTask.code).toBe(1)
       expect(missingTask.stderr).toContain('a task is required')
@@ -424,19 +424,19 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     writeFileSync(patch, [
       '- insert:',
       '    - id: missing-sdk-startup-plugin',
-      '      name: "@moonweaveai/cantilune-missing-sdk-startup-plugin"',
+      '      name: "@moonweaveai/orsus-missing-sdk-startup-plugin"',
       '',
     ].join('\n'))
     try {
       const result = await runBuiltBin(['--profile', 'sdk', '--patch', patch], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: 'built-sdk-startup-failure-no-call',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'built-sdk-startup-failure-no-call',
       }, home)
       expect(result.code).toBe(0)
       expect(result.stdout).toBe('')
       expect(result.stderr).toContain('warning: 1 entry did not activate')
-      expect(result.stderr).toContain('@moonweaveai/cantilune-missing-sdk-startup-plugin')
+      expect(result.stderr).toContain('@moonweaveai/orsus-missing-sdk-startup-plugin')
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -462,9 +462,9 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       killSignal: 'SIGKILL',
       env: {
         ...process.env,
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: 'built-sdk-profile-no-call',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'built-sdk-profile-no-call',
       },
       extendEnv: false,
     })
@@ -489,13 +489,13 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { cwd: home, provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        params: { cwd: home, provider: 'orsus-official', model: 'orsus-v4-flash' },
       })}\n`)
       const initialized = await response(1)
       expect(initialized, `${JSON.stringify(initialized)}\n${stderr}`).toMatchObject({
         jsonrpc: '2.0',
         id: 1,
-        result: { serverInfo: { name: 'cantilune-sdk-runtime' } },
+        result: { serverInfo: { name: 'orsus-sdk-runtime' } },
       })
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'shutdown' })}\n`)
       expect(await response(2)).toEqual({ jsonrpc: '2.0', id: 2, result: {} })
@@ -527,11 +527,11 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       killSignal: 'SIGKILL',
       env: {
         ...process.env,
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: apiKey,
-        CANTILUNE_BASE_URL: server.baseURL,
-        DSH_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: apiKey,
+        ORSUS_BASE_URL: server.baseURL,
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
       },
       extendEnv: false,
     })
@@ -561,7 +561,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         protocolVersion: PROTOCOL_VERSION,
         clientCapabilities: {},
       })
-      expect(initialized.agentInfo).toMatchObject({ name: 'cantilune-acp' })
+      expect(initialized.agentInfo).toMatchObject({ name: 'orsus-acp' })
       expect(initialized.agentCapabilities).toEqual({
         mcpCapabilities: { http: true },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
@@ -607,14 +607,14 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     const home = mkdtempSync(join(tmpdir(), 'dsh-built-headless-'))
     try {
       const result = await runBuiltBin(['--profile', 'headless', 'answer', 'from', 'the', 'published', 'entry'], {
-        DSH_HOME: home,
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: apiKey,
-        CANTILUNE_BASE_URL: server.baseURL,
+        ORSUS_HOME: home,
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: apiKey,
+        ORSUS_BASE_URL: server.baseURL,
       })
       expect(result.code, result.stderr).toBe(0)
       expect(result.stdout).toBe('published headless profile reached the mock')
-      expect(result.stderr).toBe('cantilune: reasoning:\nInspecting the published entry.')
+      expect(result.stderr).toBe('orsus: reasoning:\nInspecting the published entry.')
       expect(server.requests.length).toBeGreaterThan(0)
       expect(server.requests.every(request => request.path === '/v1/messages')).toBe(true)
       expect(JSON.stringify(server.requests.map(request => request.body))).toContain('answer from the published entry')
@@ -625,7 +625,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
   }, SPAWN_TIMEOUT_MS + 30_000)
 
   it('does not load a project environment for --version', async () => {
-    const project = mkdtempSync(join(tmpdir(), 'dsh-version-project-'))
+    const project = mkdtempSync(join(tmpdir(), 'orsus-version-project-'))
     writeFileSync(join(project, '.env'), 'PATH=/project-only-path\n')
     try {
       const result = await runBuiltBin(['--version'], {}, project)
@@ -657,7 +657,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
   it('fails loud on a nonexistent profile with the plugin-command hint', async () => {
     const home = mkdtempSync(join(tmpdir(), 'dsh-missing-profile-'))
     try {
-      const result = await runBuiltBin(['nope'], { DSH_HOME: home })
+      const result = await runBuiltBin(['nope'], { ORSUS_HOME: home })
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('profile "nope" does not exist')
       expect(result.stderr).toContain('dsh plugin --profile nope add')
@@ -671,7 +671,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     try {
       const created = await runBuiltBin(
         ['rescue', '--from-default-profile', 'web', '--help'],
-        { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' },
+        { ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1' },
       )
       expect(created.code).toBe(0)
       expect(created.stderr).toBe('')
@@ -680,12 +680,12 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       const dir = join(home, 'profiles', 'rescue')
       const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
         dependencies: Record<string, string>
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
       expect(manifest.dependencies).toEqual({})
-      expect((manifest.cantilune ?? manifest.dsh)!.profile).toEqual({
-        bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'],
+      expect((manifest.orsus ?? manifest.dsh)!.profile).toEqual({
+        bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'],
       })
       expect(readFileSync(join(dir, 'cordis.patch.yml'), 'utf8')).toContain('[]')
       expect(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8')).toContain('nodeLinker: hoisted')
@@ -693,7 +693,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       writeFileSync(join(dir, 'cordis.patch.yml'), '- id: local-change\n  disabled: true\n')
       const repeated = await runBuiltBin(
         ['rescue', '--from-default-profile', 'web', '--help'],
-        { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' },
+        { ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1' },
       )
       expect(repeated.code).toBe(0)
       expect(repeated.stderr).toBe('')
@@ -701,7 +701,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
 
       const reopened = await runBuiltBin(
         ['rescue', '--help'],
-        { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' },
+        { ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1' },
       )
       expect(reopened.code).toBe(0)
       expect(reopened.stderr).toBe('')
@@ -716,7 +716,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     try {
       const failed = await runBuiltBin(
         ['--profile', 'rescue', '--from-default-profile', 'web', '--port', 'not-a-number'],
-        { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' },
+        { ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1' },
       )
       expect(failed.code).toBe(1)
       expect(failed.stderr).toContain('--port must be a number')
@@ -724,7 +724,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
 
       const retried = await runBuiltBin(
         ['rescue', '--help'],
-        { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' },
+        { ORSUS_HOME: home, ORSUS_TELEMETRY_DISABLED: '1' },
       )
       expect(retried.code).toBe(0)
       expect(retried.stderr).toBe('')
@@ -743,16 +743,16 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     })
     const home = mkdtempSync(join(tmpdir(), 'dsh-home-environment-'))
     const project = mkdtempSync(join(tmpdir(), 'dsh-home-project-'))
-    writeFileSync(join(home, '.credentials.yaml'), `version: 1\nrefs:\n  CANTILUNE_API_KEY: ${apiKey}\n`, { mode: 0o600 })
+    writeFileSync(join(home, '.credentials.yaml'), `version: 1\nrefs:\n  ORSUS_API_KEY: ${apiKey}\n`, { mode: 0o600 })
     createEnvironmentProbeProfile(home, project)
     try {
       const result = await runBuiltBin(
         ['--profile', 'environment-probe'],
         {
-          DSH_HOME: home,
-          DSH_TELEMETRY_DISABLED: '1',
-          CANTILUNE_API_KEY: undefined,
-          CANTILUNE_BASE_URL: server.baseURL,
+          ORSUS_HOME: home,
+          ORSUS_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: undefined,
+          ORSUS_BASE_URL: server.baseURL,
         },
         project,
       )
@@ -778,10 +778,10 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     const home = mkdtempSync(join(tmpdir(), 'dsh-invalid-patch-'))
     try {
       const result = await runBuiltBin(['--profile', 'web', '--patch', invalidProvider, '--port', '0', '--no-open'], {
-        DSH_HOME: home,
-        DSH_BROWSER_OPEN_TEST_EXIT_ON_READY: '1',
-        CANTILUNE_API_KEY: 'keyless-invalid-config',
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_HOME: home,
+        ORSUS_BROWSER_OPEN_TEST_EXIT_ON_READY: '1',
+        ORSUS_API_KEY: 'keyless-invalid-config',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: `--import=${webReadyExitHook}`,
       })
       expect(result.code, result.stderr).toBe(0)
@@ -832,7 +832,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       await waitForFile(fixture.ready)
       expect(existsSync(profilePatch)).toBe(false)
       expect(readFileSync(configFile, 'utf8')).toBe('bundle-default')
-      // The home-level user layer ($DSH_HOME/cordis.patch.yml) is live too
+      // The home-level user layer ($ORSUS_HOME/cordis.patch.yml) is live too
       // and outranks the per-profile layer.
       rmSync(fixture.ready)
       writeFileSync(join(fixture.home, 'cordis.patch.yml'), [
@@ -883,19 +883,19 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       await waitForFile(fixture.settled)
       await withFileLock(manifestPath, async () => {
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-          cantilune?: { profile: { bundles: string[] } }
+          orsus?: { profile: { bundles: string[] } }
           dsh?: { profile: { bundles: string[] } }
         }
-        ;(manifest.cantilune ?? manifest.dsh)!.profile.bundles.push('extra-bundle')
+        ;(manifest.orsus ?? manifest.dsh)!.profile.bundles.push('extra-bundle')
         await writeFileAtomic(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
       })
       await waitForFile(mounted)
       await withFileLock(manifestPath, async () => {
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-          cantilune?: { profile: { bundles: string[] } }
+          orsus?: { profile: { bundles: string[] } }
           dsh?: { profile: { bundles: string[] } }
         }
-        const profile = (manifest.cantilune ?? manifest.dsh)!.profile
+        const profile = (manifest.orsus ?? manifest.dsh)!.profile
         profile.bundles = profile.bundles.filter(name => name !== 'extra-bundle')
         await writeFileAtomic(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
       })
@@ -1055,7 +1055,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         "const fs = require('node:fs'); const input = fs.readFileSync(0, 'utf8'); const auth = ['NPM_TOKEN','NODE_AUTH_TOKEN','GH_TOKEN','GITHUB_TOKEN'].every(name => process.env[name] === 'fixture-auth'); process.stdout.write(JSON.stringify({ input, auth })); process.exit(42)",
       ], {
         input: 'fixture-input', timeout: SPAWN_TIMEOUT_MS, killSignal: 'SIGKILL', reject: false,
-        env: { DSH_HOME: home, NPM_TOKEN: 'fixture-auth', NODE_AUTH_TOKEN: 'fixture-auth', GH_TOKEN: 'fixture-auth', GITHUB_TOKEN: 'fixture-auth' },
+        env: { ORSUS_HOME: home, NPM_TOKEN: 'fixture-auth', NODE_AUTH_TOKEN: 'fixture-auth', GH_TOKEN: 'fixture-auth', GITHUB_TOKEN: 'fixture-auth' },
       })
       expect(child.exitCode).toBe(42)
       expect(child.stdout).toContain('{"input":"fixture-input","auth":true}')
@@ -1081,20 +1081,20 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         timeout: SPAWN_TIMEOUT_MS,
         killSignal: 'SIGKILL',
         reject: false,
-        env: { DSH_HOME: home },
+        env: { ORSUS_HOME: home },
       })
       expect(result.exitCode).toBe(0)
       const manifest = JSON.parse(readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8')) as {
         dependencies: Record<string, string>
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(manifest.dependencies)).toEqual(['anchored-bundle'])
-      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toContain('anchored-bundle')
+      expect((manifest.orsus ?? manifest.dsh)!.profile.bundles).toContain('anchored-bundle')
 
       const removed = await runBuiltBin(
         ['plugin', '--profile', 'anchor', 'remove', 'anchored-bundle'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
         checkout,
       )
       expect(removed.code).toBe(0)
@@ -1102,11 +1102,11 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8'),
       ) as {
         dependencies?: Record<string, string>
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(afterRemove.dependencies ?? {})).toEqual([])
-      expect((afterRemove.cantilune ?? afterRemove.dsh)!.profile.bundles).not.toContain('anchored-bundle')
+      expect((afterRemove.orsus ?? afterRemove.dsh)!.profile.bundles).not.toContain('anchored-bundle')
     } finally {
       rmSync(home, { recursive: true, force: true })
       rmSync(checkout, { recursive: true, force: true })
@@ -1127,37 +1127,37 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       writeFileSync(join(library, 'package.json'), JSON.stringify({ name: 'ordinary-library', version: '1.0.0' }))
       const added = await runBuiltBin([
         'plugin', '--profile', 'alias', 'add', `bundle-alias@file:${bundle}`, `file:${library}`,
-      ], { DSH_HOME: home }, home)
+      ], { ORSUS_HOME: home }, home)
       expect(added.code).toBe(0)
       expect(added.stderr).toContain('ordinary-library declares no dsh.bundle — installed as a plain dependency, not a profile layer')
       const manifestPath = join(home, 'profiles', 'alias', 'package.json')
       const installed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
         dependencies: Record<string, string>
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
-      const installedProfile = (installed.cantilune ?? installed.dsh)!.profile
+      const installedProfile = (installed.orsus ?? installed.dsh)!.profile
       expect(Object.keys(installed.dependencies).sort()).toEqual(['bundle-alias', 'ordinary-library'])
-      expect(installedProfile.bundles).toEqual(['@moonweaveai/cantilune-base', 'bundle-alias'])
-      installedProfile.bundles = ['@moonweaveai/cantilune-base']
+      expect(installedProfile.bundles).toEqual(['@moonweaveai/orsus-base', 'bundle-alias'])
+      installedProfile.bundles = ['@moonweaveai/orsus-base']
       writeFileSync(manifestPath, JSON.stringify(installed))
-      const refreshed = await runBuiltBin(['plugin', '--profile', 'alias', 'root'], { DSH_HOME: home }, home)
+      const refreshed = await runBuiltBin(['plugin', '--profile', 'alias', 'root'], { ORSUS_HOME: home }, home)
       expect(refreshed.code).toBe(0)
       expect(refreshed.stderr).not.toContain('declares no dsh.bundle')
       const active = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
-      expect((active.cantilune ?? active.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
-      const removed = await runBuiltBin(['plugin', '--profile', 'alias', 'remove', 'bundle-alias'], { DSH_HOME: home }, home)
+      expect((active.orsus ?? active.dsh)!.profile.bundles).toEqual(['@moonweaveai/orsus-base'])
+      const removed = await runBuiltBin(['plugin', '--profile', 'alias', 'remove', 'bundle-alias'], { ORSUS_HOME: home }, home)
       expect(removed.code).toBe(0)
       const remaining = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
         dependencies: Record<string, string>
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(remaining.dependencies)).toEqual(['ordinary-library'])
-      expect((remaining.cantilune ?? remaining.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
+      expect((remaining.orsus ?? remaining.dsh)!.profile.bundles).toEqual(['@moonweaveai/orsus-base'])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -1173,30 +1173,30 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         name: 'dsh-profile-up',
         private: true,
         dependencies: { 'late-bundle': 'file:./late-bundle' },
-        dsh: { profile: { bundles: ['@moonweaveai/cantilune-base'] } },
+        dsh: { profile: { bundles: ['@moonweaveai/orsus-base'] } },
       }))
       writeFileSync(join(profileDir, 'cordis.patch.yml'), '[]\n')
       // v1: no dsh manifest — a plain dependency.
       writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'late-bundle', version: '1.0.0' }))
-      const first = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
+      const first = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { ORSUS_HOME: home })
       expect(first.code).toBe(0)
       let manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
-      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
+      expect((manifest.orsus ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/orsus-base'])
       // v2: the installed package now declares dsh.bundle (an update landed).
       writeFileSync(join(installed, 'package.json'), JSON.stringify({
         name: 'late-bundle', version: '2.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
       }))
       writeFileSync(join(installed, 'cordis.patch.yml'), '[]\n')
-      const second = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
+      const second = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { ORSUS_HOME: home })
       expect(second.code).toBe(0)
       manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
-        cantilune?: { profile: { bundles: string[] } }
+        orsus?: { profile: { bundles: string[] } }
         dsh?: { profile: { bundles: string[] } }
       }
-      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
+      expect((manifest.orsus ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/orsus-base'])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -1208,31 +1208,31 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     afterEach(() => { rmSync(home, { recursive: true, force: true }) })
 
     it('prints the web profile bundle layers without a user layer', async () => {
-      const { stdout, code, stderr } = await runBuiltBin(['web', '--dump-default-config'], { DSH_HOME: home })
+      const { stdout, code, stderr } = await runBuiltBin(['web', '--dump-default-config'], { ORSUS_HOME: home })
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain("name: '@moonweaveai/cantilune-agent-loop'")
+      expect(stdout).toContain("name: '@moonweaveai/orsus-agent-loop'")
       expect(stdout).toContain('agents: []')
-      expect(stdout).toContain('# == @moonweaveai/cantilune-base')
-      expect(stdout).toContain("name: '@moonweaveai/cantilune-host-webserver'")
+      expect(stdout).toContain('# == @moonweaveai/orsus-base')
+      expect(stdout).toContain("name: '@moonweaveai/orsus-host-webserver'")
       expect(existsSync(join(home, 'profiles', 'node_modules'))).toBe(false)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
     it('creates a custom profile from a shipped template before printing it', async () => {
       const { stdout, code, stderr } = await runBuiltBin(
         ['--profile', 'rescue', '--from-default-profile', 'web', '--dump-default-config'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
       )
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain('# == @moonweaveai/cantilune-web-app')
+      expect(stdout).toContain('# == @moonweaveai/orsus-web-app')
       expect(existsSync(join(home, 'profiles', 'rescue', 'package.json'))).toBe(true)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
     it('rejects an unknown source before creating the target profile', async () => {
       const { stdout, code, stderr } = await runBuiltBin(
         ['--profile', 'rescue', '--from-default-profile', 'unknown', '--dump-default-config'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
       )
       expect(code).toBe(1)
       expect(stdout).toBe('')
@@ -1244,69 +1244,69 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     it('prints the headless profile without Host or browser layers', async () => {
       const { stdout, code, stderr } = await runBuiltBin(
         ['--profile', 'headless', '--dump-default-config'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
       )
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain("name: '@moonweaveai/cantilune-headless'")
-      expect(stdout).not.toMatch(/name: '@moonweaveai\/cantilune-host-/)
-      expect(stdout).not.toContain("name: '@moonweaveai/cantilune-web-app'")
-      expect(stdout).not.toMatch(/name: '@moonweaveai\/cantilune-client-/)
+      expect(stdout).toContain("name: '@moonweaveai/orsus-headless'")
+      expect(stdout).not.toMatch(/name: '@moonweaveai\/orsus-host-/)
+      expect(stdout).not.toContain("name: '@moonweaveai/orsus-web-app'")
+      expect(stdout).not.toMatch(/name: '@moonweaveai\/orsus-client-/)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
     it('prints the exact standalone sdk-minimal tree without dsh-base', async () => {
       const { stdout, code, stderr } = await runBuiltBin(
         ['--profile', 'sdk-minimal', '--dump-default-config'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
       )
       expect(code).toBe(0)
       expect(stderr).toBe('')
       const rows = yaml.load(stdout, { schema: entryListSchema }) as Array<{ id?: string; name?: string }>
       expect(rows.map(row => [row.id, row.name])).toEqual([
-        ['sdk-app-startup', '@moonweaveai/cantilune-sdk-app'],
-        ['sdk-jsonrpc-server', '@moonweaveai/cantilune-sdk-jsonrpc-server'],
-        ['cantilune-llm-api-extensions', '@moonweaveai/cantilune-cantilune-llm-api-extensions'],
-        ['session-log-cantilune', '@moonweaveai/cantilune-session-log-cantilune'],
-        ['plugin-package-inventory-cantilune', '@moonweaveai/cantilune-plugin-package-inventory-cantilune'],
-        ['llm-cantilune', '@moonweaveai/cantilune-llm-cantilune-api-key'],
-        ['sandbox', '@moonweaveai/cantilune-sandbox-local'],
-        ['filesystem', '@moonweaveai/cantilune-fs-local'],
-        ['attachment-local', '@moonweaveai/cantilune-attachment-local'],
-        ['tool-fs', '@moonweaveai/cantilune-tool-fs'],
-        ['working-directory', '@moonweaveai/cantilune-working-directory'],
-        ['tool-working-directory', '@moonweaveai/cantilune-tool-working-directory'],
-        ['session-projection', '@moonweaveai/cantilune-session-projection'],
-        ['token-meter', '@moonweaveai/cantilune-token-meter'],
-        ['compaction-basic', '@moonweaveai/cantilune-compaction-basic'],
-        ['image-offload', '@moonweaveai/cantilune-compaction-image-offload'],
-        ['sandbox-policy', '@moonweaveai/cantilune-sandbox-policy'],
-        ['subprocess', '@moonweaveai/cantilune-subprocess-local'],
-        ['pty', '@moonweaveai/cantilune-terminal'],
-        ['terminal-bash', '@moonweaveai/cantilune-terminal-bash'],
-        ['terminal-pwsh', '@moonweaveai/cantilune-terminal-bash'],
+        ['sdk-app-startup', '@moonweaveai/orsus-sdk-app'],
+        ['sdk-jsonrpc-server', '@moonweaveai/orsus-sdk-jsonrpc-server'],
+        ['orsus-llm-api-extensions', '@moonweaveai/orsus-llm-api-extensions'],
+        ['session-log-orsus', '@moonweaveai/orsus-session-log-orsus'],
+        ['plugin-package-inventory-orsus', '@moonweaveai/orsus-plugin-package-inventory-orsus'],
+        ['llm-orsus', '@moonweaveai/orsus-llm-orsus-api-key'],
+        ['sandbox', '@moonweaveai/orsus-sandbox-local'],
+        ['filesystem', '@moonweaveai/orsus-fs-local'],
+        ['attachment-local', '@moonweaveai/orsus-attachment-local'],
+        ['tool-fs', '@moonweaveai/orsus-tool-fs'],
+        ['working-directory', '@moonweaveai/orsus-working-directory'],
+        ['tool-working-directory', '@moonweaveai/orsus-tool-working-directory'],
+        ['session-projection', '@moonweaveai/orsus-session-projection'],
+        ['token-meter', '@moonweaveai/orsus-token-meter'],
+        ['compaction-basic', '@moonweaveai/orsus-compaction-basic'],
+        ['image-offload', '@moonweaveai/orsus-compaction-image-offload'],
+        ['sandbox-policy', '@moonweaveai/orsus-sandbox-policy'],
+        ['subprocess', '@moonweaveai/orsus-subprocess-local'],
+        ['pty', '@moonweaveai/orsus-terminal'],
+        ['terminal-bash', '@moonweaveai/orsus-terminal-bash'],
+        ['terminal-pwsh', '@moonweaveai/orsus-terminal-bash'],
         ['timer', '@moonweaveai/cordis-plugin-timer'],
-        ['llm', '@moonweaveai/cantilune-llm'],
-        ['session', '@moonweaveai/cantilune-session'],
-        ['session-title', '@moonweaveai/cantilune-session-title'],
-        ['system-prompt', '@moonweaveai/cantilune-system-prompt'],
-        ['tools', '@moonweaveai/cantilune-tools'],
-        ['mcp-resources', '@moonweaveai/cantilune-mcp-resources'],
-        ['agent', '@moonweaveai/cantilune-agent'],
-        ['llm-retry', '@moonweaveai/cantilune-llm-retry'],
-        ['jobs', '@moonweaveai/cantilune-jobs-local'],
-        ['agent-loop', '@moonweaveai/cantilune-agent-loop'],
-        ['persistent-bash', '@moonweaveai/cantilune-tool-bash-persistent'],
-        ['persistent-pwsh', '@moonweaveai/cantilune-tool-pwsh-persistent'],
-        ['sessions', '@moonweaveai/cantilune-session-persistence-jsonl'],
+        ['llm', '@moonweaveai/orsus-llm'],
+        ['session', '@moonweaveai/orsus-session'],
+        ['session-title', '@moonweaveai/orsus-session-title'],
+        ['system-prompt', '@moonweaveai/orsus-system-prompt'],
+        ['tools', '@moonweaveai/orsus-tools'],
+        ['mcp-resources', '@moonweaveai/orsus-mcp-resources'],
+        ['agent', '@moonweaveai/orsus-agent'],
+        ['llm-retry', '@moonweaveai/orsus-llm-retry'],
+        ['jobs', '@moonweaveai/orsus-jobs-local'],
+        ['agent-loop', '@moonweaveai/orsus-agent-loop'],
+        ['persistent-bash', '@moonweaveai/orsus-tool-bash-persistent'],
+        ['persistent-pwsh', '@moonweaveai/orsus-tool-pwsh-persistent'],
+        ['sessions', '@moonweaveai/orsus-session-persistence-jsonl'],
       ])
-      expect(stdout).toContain('# == @moonweaveai/cantilune-sdk-minimal')
-      expect(stdout).not.toContain('@moonweaveai/cantilune-base')
-      expect(stdout).not.toContain('@moonweaveai/cantilune-web-app')
+      expect(stdout).toContain('# == @moonweaveai/orsus-sdk-minimal')
+      expect(stdout).not.toContain('@moonweaveai/orsus-base')
+      expect(stdout).not.toContain('@moonweaveai/orsus-web-app')
     }, SPAWN_TIMEOUT_MS * 2 + 30_000)
 
     it('composes the profile user layer and a --patch overlay in order', async () => {
       // Auto-init the web profile first, then write its user layer.
-      const init = await runBuiltBin(['web', '--dump-default-config'], { DSH_HOME: home })
+      const init = await runBuiltBin(['web', '--dump-default-config'], { ORSUS_HOME: home })
       expect(init.code).toBe(0)
       const profilePatch = join(home, 'profiles', 'web', 'cordis.patch.yml')
       writeFileSync(profilePatch, [
@@ -1333,7 +1333,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       ].join('\n'))
       const { stdout, code, stderr } = await runBuiltBin(
         ['--profile', 'web', '--patch', overlay, '--dump-config'],
-        { DSH_HOME: home },
+        { ORSUS_HOME: home },
       )
       expect(code).toBe(0)
       expect(stdout).toContain('provider: configured-provider')

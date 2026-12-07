@@ -1,5 +1,5 @@
 /** Publisher catalogs for selected Douban Read serials and authors. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { optionalRecord as record } from '../../value-readers.ts'
@@ -97,7 +97,7 @@ async function readAuthorPublications(url: URL, fetcher: typeof fetch): Promise<
   }
 }
 
-/** Published chapters and works of a serial or author selected within Cantilune. */
+/** Published chapters and works of a serial or author selected within Orsus. */
 export const doubanReadInputs: FeedInputAdapter = {
   input: 'url', flows: ['F2', 'F5'], format: 'json', fixedOrigin: DOUBAN, maxRequests: 2,
   resolve(input, flow) {

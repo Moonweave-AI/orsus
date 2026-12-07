@@ -1,12 +1,12 @@
 /** Session-owned user terminals with the execution environment's system-user permissions. */
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type {} from '@moonweaveai/cantilune-working-directory'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/cantilune-typert-protocol'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type {} from '@moonweaveai/orsus-working-directory'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { discoverShells, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
@@ -322,7 +322,7 @@ export class TerminalController extends TypertRemoteService {
     if (shell === undefined) throw new Error('Selected shell is not available in this execution environment')
     const handle = await subprocess.spawnTerminal({
       argv: [shell.path, ...shell.args], cwd, cols: request.cols, rows: request.rows,
-      terminalType: 'xterm-256color', env: { DSH_SESSION_ID: agent.id },
+      terminalType: 'xterm-256color', env: { ORSUS_SESSION_ID: agent.id },
       shellActivity: true,
       graceMs: this.config.disposeGraceMs, signal,
     })

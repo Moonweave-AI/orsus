@@ -12,17 +12,17 @@
   config:
     watch: false
 - id: media
-  name: '@moonweaveai/cantilune-experimental-media'
+  name: '@moonweaveai/orsus-experimental-media'
 - id: openai
-  name: '@moonweaveai/cantilune-experimental-media-cloud/openai'
+  name: '@moonweaveai/orsus-experimental-media-cloud/openai'
   config:
     apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
 - id: google
-  name: '@moonweaveai/cantilune-experimental-media-cloud/google'
+  name: '@moonweaveai/orsus-experimental-media-cloud/google'
   config:
     apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
 - id: bfl
-  name: '@moonweaveai/cantilune-experimental-media-cloud/bfl'
+  name: '@moonweaveai/orsus-experimental-media-cloud/bfl'
   config:
     apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
     pollIntervalMs: 100

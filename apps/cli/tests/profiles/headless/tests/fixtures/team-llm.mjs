@@ -1,6 +1,6 @@
 /** Deterministic keyless Agent Teams adapter shared by profile snapshot and CLI e2e. */
 
-import { ToolCallId, LlmAdapter } from '@moonweaveai/cantilune-llm'
+import { ToolCallId, LlmAdapter } from '@moonweaveai/orsus-llm'
 
 let nextCall = 0
 
@@ -209,5 +209,5 @@ export const inject = ['llm']
 
 /** Register the keyless adapter on the shipped default provider route. */
 export function apply(ctx) {
-  ctx.llm.registerAdapter(['cantilune-official'], new TeamFixtureAdapter())
+  ctx.llm.registerAdapter(['orsus-official'], new TeamFixtureAdapter())
 }

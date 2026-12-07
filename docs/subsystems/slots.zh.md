@@ -22,9 +22,9 @@ Slots 是 Web Client 的类型化 React 组合系统。[`dsh-client-ui-slots`](.
 
 ```tsx ignore-check
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 
 type HeaderActionProps = PropsRuntime<'conversation.session.header.actions'>
 

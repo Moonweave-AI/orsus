@@ -3,7 +3,7 @@ description: "OpenTelemetry GenAI spans for model calls, tool calls, and agent s
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-otel-genai
+# @moonweaveai/orsus-experimental-otel-genai
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Turns the Session event log into OpenTelemetry GenAI spans (agent turn, agent st
 
 ### When to choose it
 
-Mount this plugin when an operator wants model latency, token use, tool outcomes, and environment resource use in an OpenTelemetry collector. Mount [`@moonweaveai/cantilune-otel`](../../telemetry/otel/README.md) and the Session store first; mount the environment service (and, for egress counts, the egress service) when `metricsUrl` is set.
+Mount this plugin when an operator wants model latency, token use, tool outcomes, and environment resource use in an OpenTelemetry collector. Mount [`@moonweaveai/orsus-otel`](../../telemetry/otel/README.md) and the Session store first; mount the environment service (and, for egress counts, the egress service) when `metricsUrl` is set.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-otel-genai'
+- name: '@moonweaveai/orsus-experimental-otel-genai'
   config:
     enabled: true
     tracesUrl: https://collector.example.com/v1/traces
@@ -95,7 +95,7 @@ With `captureContent: true` the spans gain `gen_ai.input.messages` (the user tex
 ## Further Exploration
 
 - [OTel subsystem](../../../docs/subsystems/otel.md): channel ownership and the span and metric channels.
-- [`@moonweaveai/cantilune-otel`](../../telemetry/otel/README.md): the exporters and reporters this plugin uses.
+- [`@moonweaveai/orsus-otel`](../../telemetry/otel/README.md): the exporters and reporters this plugin uses.
 - [Environment package](../environment/README.md): `ctx.environments.stats()` and the metering interval.
 
 <a id="model-experience"></a>

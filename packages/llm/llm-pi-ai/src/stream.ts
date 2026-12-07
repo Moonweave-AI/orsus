@@ -8,9 +8,9 @@
  * @module dsh-llm-pi-ai/stream
  */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@moonweaveai/cantilune-llm'
-import type { FinishReason, StreamChunk, TokenUsage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@moonweaveai/orsus-llm'
+import type { FinishReason, StreamChunk, TokenUsage, ToolCallId } from '@moonweaveai/orsus-llm'
 import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
 import type { AssistantMessage, AssistantMessageEvent, Usage as PiUsage } from '@earendil-works/pi-ai'
 import { toPiReplayState } from './replay.ts'

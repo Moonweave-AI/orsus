@@ -1,7 +1,7 @@
 /**
  * Read-only point-in-time AKShare and Baostock adapter for China A-shares (`cn-a`) and Hong Kong (`hk`)
  * equities. Filters daily bars by `tradeDate <= asOf` and financial disclosures by `announceDate <= asOf`.
- * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/adapters/akshare-baostock
+ * @module @moonweaveai/orsus-experimental-pack-finance/market-data/adapters/akshare-baostock
  */
 
 import type { FinanceSpec } from '../../config.ts'

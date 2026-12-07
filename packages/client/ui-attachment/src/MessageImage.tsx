@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { IconLoadingOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { ImageLightbox } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { MessageImageLabels } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { IconLoadingOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ImageLightbox } from '@moonweaveai/orsus-client-ui-primitives'
+import type { MessageImageLabels } from '@moonweaveai/orsus-client-ui-conversation/client'
 import css from './MessageImage.module.css'
 
-export type { MessageImageLabels } from '@moonweaveai/cantilune-client-ui-conversation/client'
+export type { MessageImageLabels } from '@moonweaveai/orsus-client-ui-conversation/client'
 
 /** Loads a session-authorized durable image URL and may expose a cached URL synchronously. */
 export type ImageLoader = ((attachment: ImageAttachmentRef) => Promise<string>) & {
@@ -28,7 +28,7 @@ export type MessageImageSpec =
     }
   }
 
-/** Display box for a lone image (Cantilune Chat rule): long edge 240px with
+/** Display box for a lone image (Orsus Chat rule): long edge 240px with
  * the rendered aspect ratio clamped to [0.25, 4] — the overflow is cropped by
  * `object-fit: cover` — and never upscaled past the image's natural size. The
  * crop anchor keeps the top of very tall images and the left of very wide

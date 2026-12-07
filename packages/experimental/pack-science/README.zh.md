@@ -1,9 +1,9 @@
 ---
 description: "科学领域包：基于共享 /cache 的 pixi 科学工具链、带 SHA-256 证据来源描述符的只读科学连接器 MCP 服务器、Lean 4 与 Z3 验证器、技能、角色与职责模板，以及评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-science
+# @moonweaveai/orsus-experimental-pack-science
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于从事计算生物学、结构生物信息学、化学信息学、形式化数学验证或科学文献抽取的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷以在多环境间复用工具链，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-science/suite` 来运行评测。
+适用于从事计算生物学、结构生物信息学、化学信息学、形式化数学验证或科学文献抽取的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷以在多环境间复用工具链，并在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-science/suite` 来运行评测。
 
 ### 能力表
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 | 只读科学连接器与 MCP 服务器 | `src/connectors.ts`、`src/mcp.ts`（`./mcp`、`./mcp-server`） | NCBI Entrez、UniProt、RCSB PDB、AlphaFold DB、ChEMBL、Reactome、ClinicalTrials.gov 与 Galaxy，带 SHA-256 证据描述符与礼貌限速 |
 | 验证器与缓存复用检查 | `src/verifiers.ts` | 在 `ctx.verifiers` 注册 `science-hash`，提供 Lean 4 / Z3 / SymPy 的 `formal` 工件构造器及 `inspectSharedCacheReuse` |
 | 内置 Agent 技能 | `skills/*/SKILL.md` | `bioinformatics-sequence-structure`、`cheminformatics-rdkit`、`formal-proof-lean-z3`、`scientific-literature-extraction` |
-| 角色与职责模板 | `src/templates.ts` | 兼容 `@moonweaveai/cantilune-experimental-resident` 的四个科学角色模板与四个常驻职责模板 |
+| 角色与职责模板 | `src/templates.ts` | 兼容 `@moonweaveai/orsus-experimental-resident` 的四个科学角色模板与四个常驻职责模板 |
 | 评测套件 | `eval/manifest.json`、`eval/tasks.json`、`src/suite.ts` | 覆盖 ScienceAgentBench、SciAgentArena、SCI-AGENT-EXAM、Lean 4 证明与 `/cache` 复用的确定性夹具 |
 
 ### 最新评测结果
@@ -52,7 +52,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`resolveScienceConfig` 校验全部部署参数（联系邮箱、礼貌 `User-Agent`、NCBI `tool`、各连接器基地址与限速间隔、超时、字节上限、重试退避范围、可选 Galaxy API 密钥、`cacheRoot` 及文档解析服务器引用），对未知键或非法范围立即报错。`ScienceHttpClient` 强制仅允许 `GET` 请求、按连接器礼貌限速、流式限制响应字节并在 `429`/`503` 时执行有界重试。各连接器计算规范 SHA-256 摘要（FASTA/UniProt 序列用 `hashSequence`，mmCIF/PDB 坐标与规范 SMILES 用 `hashStructure`，Galaxy 数据集用 `selectContentHash`），并输出已剥离敏感查询参数的 `ScienceEvidenceSource` 描述符，可直接传入 `ctx.evidence.addSource()`。`createScienceMcpServer` 与 `startScienceMcpServer` 通过 MCP stdio 提供全部 19 个只读连接器工具，由 `DSH_SCIENCE_MCP_CONFIG` 配置。`eval/manifest.json` 与 `src/suite.ts` 结合 `loadPackSuite` 和 `gradeScienceTask` 对五类夹具任务执行确定性评分。
+`resolveScienceConfig` 校验全部部署参数（联系邮箱、礼貌 `User-Agent`、NCBI `tool`、各连接器基地址与限速间隔、超时、字节上限、重试退避范围、可选 Galaxy API 密钥、`cacheRoot` 及文档解析服务器引用），对未知键或非法范围立即报错。`ScienceHttpClient` 强制仅允许 `GET` 请求、按连接器礼貌限速、流式限制响应字节并在 `429`/`503` 时执行有界重试。各连接器计算规范 SHA-256 摘要（FASTA/UniProt 序列用 `hashSequence`，mmCIF/PDB 坐标与规范 SMILES 用 `hashStructure`，Galaxy 数据集用 `selectContentHash`），并输出已剥离敏感查询参数的 `ScienceEvidenceSource` 描述符，可直接传入 `ctx.evidence.addSource()`。`createScienceMcpServer` 与 `startScienceMcpServer` 通过 MCP stdio 提供全部 19 个只读连接器工具，由 `ORSUS_SCIENCE_MCP_CONFIG` 配置。`eval/manifest.json` 与 `src/suite.ts` 结合 `loadPackSuite` 和 `gradeScienceTask` 对五类夹具任务执行确定性评分。
 
 </details>
 
@@ -73,7 +73,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-通过 `cordis.patch.yml` 挂载后，模型会获得四项内置 Agent 技能（`bioinformatics-sequence-structure`、`cheminformatics-rdkit`、`formal-proof-lean-z3`、`scientific-literature-extraction`）、`science-hash` 验证器以及 `verify` 内置验证器；在配置 `DSH_SCIENCE_MCP_CONFIG` 后，还会看到 19 个标注为只读且附带不可信第三方文本提示的 `science_*` MCP 工具。
+通过 `cordis.patch.yml` 挂载后，模型会获得四项内置 Agent 技能（`bioinformatics-sequence-structure`、`cheminformatics-rdkit`、`formal-proof-lean-z3`、`scientific-literature-extraction`）、`science-hash` 验证器以及 `verify` 内置验证器；在配置 `ORSUS_SCIENCE_MCP_CONFIG` 后，还会看到 19 个标注为只读且附带不可信第三方文本提示的 `science_*` MCP 工具。
 
 #### Token 影响
 
@@ -87,7 +87,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像固定值是占位。** `eval/manifest.json` 在镜像构建并记录摘要前使用全零摘要引用 `cantilune/pack-science`。
+- **镜像固定值是占位。** `eval/manifest.json` 在镜像构建并记录摘要前使用全零摘要引用 `orsus/pack-science`。
 - **尚未提交 `pixi.lock`。** 在发布固定生产环境前需在目标 Linux 镜像构建器中运行 `pixi lock`。
 - **实验仪器不在范围内。** 所有连接器均为只读公共数据库或 Galaxy 元数据查询，刻意排除物理实验设备控制。
 - **在线模型评测待补录。** 确定性夹具评分器与无密钥连接器/验证器/缓存测试已在本地通过，在线基准活动结果待模型评测阶段补充。

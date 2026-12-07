@@ -12,9 +12,9 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { WorkspaceFiles, type Config, type WorkspaceFileScope } from '../src/index.ts'
 
 /** Build the header-derived scope that direct service calls receive after Typert lookup. */

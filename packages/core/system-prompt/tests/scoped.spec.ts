@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, scopeOf } from '@moonweaveai/cantilune-scope'
-import type { Scope, ScopeKey } from '@moonweaveai/cantilune-scope'
-import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import type { Config, PromptAssembly } from '@moonweaveai/cantilune-system-prompt'
+import { createScope, scopeOf } from '@moonweaveai/orsus-scope'
+import type { Scope, ScopeKey } from '@moonweaveai/orsus-scope'
+import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import type { Config, PromptAssembly } from '@moonweaveai/orsus-system-prompt'
 
 async function mount(config: Config = {}): Promise<Context> {
   const ctx = new Context()

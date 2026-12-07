@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   globSearchMeta,
   grepSearchMeta,

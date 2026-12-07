@@ -17,7 +17,7 @@ const manifest = {
   version: '1',
   image: IMAGE,
   setup: '',
-  preset: { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: 'pack-1', patches: [] },
+  preset: { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: 'pack-1', patches: [] },
   tasks: 'tasks.json',
   thresholds: { minPassRate: 1, maxCostUsd: 1 },
   costPerTaskUsd: 0.1,

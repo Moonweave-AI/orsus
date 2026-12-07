@@ -26,7 +26,7 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
-const ORG_PROFILE_PACKAGE = '@moonweaveai/cantilune-experimental-org-system-profile'
+const ORG_PROFILE_PACKAGE = '@moonweaveai/orsus-experimental-org-system-profile'
 const STAGE2_DOMAIN_PACK_DIRS = [
   'pack-ai-research',
   'pack-algorithms',
@@ -39,8 +39,8 @@ const STAGE2_DOMAIN_PACK_DIRS = [
   'pack-systems',
 ] as const
 const REQUIRED_DEV_BUNDLES = [
-  '@moonweaveai/cantilune-base',
-  '@moonweaveai/cantilune-web-app',
+  '@moonweaveai/orsus-base',
+  '@moonweaveai/orsus-web-app',
   ORG_PROFILE_PACKAGE,
 ] as const
 const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
@@ -93,7 +93,7 @@ function ensureOrgProfileSymlink(orgProfileDir: string, linkPath: string): void 
 /**
  * Wire the workspace's experimental org-system profile into the development desktop profile.
  * Preserves existing user-added bundles, `cordis.patch.yml`, and `pnpm-workspace.yaml`.
- * @param home - Development Harness home (`DSH_HOME`).
+ * @param home - Development Harness home (`ORSUS_HOME`).
  * @param repositoryRoot - Monorepo root holding `packages/experimental/org-system-profile`.
  */
 export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string): void {
@@ -101,7 +101,7 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   if (!existsSync(orgProfileDir)) return
   const profileDir = join(home, 'profiles', 'desktop')
   mkdirSync(join(profileDir, 'node_modules', '@moonweaveai'), { recursive: true })
-  ensureOrgProfileSymlink(orgProfileDir, join(profileDir, 'node_modules', '@moonweaveai', 'cantilune-experimental-org-system-profile'))
+  ensureOrgProfileSymlink(orgProfileDir, join(profileDir, 'node_modules', '@moonweaveai', 'orsus-experimental-org-system-profile'))
 
   const manifestPath = join(profileDir, 'package.json')
   let manifest: Record<string, unknown>
@@ -122,13 +122,13 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   for (const dirName of STAGE2_DOMAIN_PACK_DIRS) {
     const packDir = resolve(repositoryRoot, 'packages', 'experimental', dirName)
     if (!existsSync(packDir)) continue
-    const pkgName = `@moonweaveai/cantilune-experimental-${dirName}`
-    ensureOrgProfileSymlink(packDir, join(profileDir, 'node_modules', '@moonweaveai', `cantilune-experimental-${dirName}`))
+    const pkgName = `@moonweaveai/orsus-experimental-${dirName}`
+    ensureOrgProfileSymlink(packDir, join(profileDir, 'node_modules', '@moonweaveai', `orsus-experimental-${dirName}`))
     linkedDeps[pkgName] = `link:${packDir}`
   }
   manifest.dependencies = linkedDeps
-  const existingCantilune = isRecord(manifest.cantilune) ? manifest.cantilune : isRecord(manifest.dsh) ? manifest.dsh : {}
-  const existingProfile = isRecord(existingCantilune.profile) ? existingCantilune.profile : {}
+  const existingOrsus = isRecord(manifest.orsus) ? manifest.orsus : isRecord(manifest.dsh) ? manifest.dsh : {}
+  const existingProfile = isRecord(existingOrsus.profile) ? existingOrsus.profile : {}
   const existingBundles = Array.isArray(existingProfile.bundles)
     ? existingProfile.bundles.filter((entry): entry is string => typeof entry === 'string')
     : []
@@ -136,8 +136,8 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   for (const required of REQUIRED_DEV_BUNDLES) {
     if (!bundles.includes(required)) bundles.push(required)
   }
-  manifest.cantilune = {
-    ...existingCantilune,
+  manifest.orsus = {
+    ...existingOrsus,
     profile: { ...existingProfile, bundles },
   }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 2)}\n`)
@@ -187,23 +187,23 @@ async function launchElectron(locations: DevelopmentLocations, projectDir: strin
   const require = createRequire(import.meta.url)
   const electron: unknown = require('electron')
   if (typeof electron !== 'string') throw new Error('desktop development: electron executable is unavailable')
-  const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
-  const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
-  const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
+  const mainPort = debugPort('ORSUS_DESKTOP_MAIN_INSPECT_PORT', 9229)
+  const rendererPort = debugPort('ORSUS_DESKTOP_RENDERER_DEBUG_PORT', 9222)
+  const hostPort = debugPort('ORSUS_DESKTOP_HOST_INSPECT_PORT', 9230)
   const { home, userData } = locations
-  const runtimeDir = resolve(process.env.DSH_DESKTOP_DSH_DIR ?? projectDir)
-  const primaryRuntime = resolve(process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory())
-  const openDevtools = process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1'
+  const runtimeDir = resolve(process.env.ORSUS_DESKTOP_ORSUS_DIR ?? projectDir)
+  const primaryRuntime = resolve(process.env.ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory())
+  const openDevtools = process.env.ORSUS_DESKTOP_OPEN_DEVTOOLS ?? '1'
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
-    DSH_HOME: home,
-    DSH_DESKTOP_DSH_DIR: runtimeDir,
-    DSH_DESKTOP_PRIMARY_RUNTIME_DIR: primaryRuntime,
-    DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
-    DSH_DESKTOP_OPEN_DEVTOOLS: openDevtools,
+    ORSUS_HOME: home,
+    ORSUS_DESKTOP_ORSUS_DIR: runtimeDir,
+    ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR: primaryRuntime,
+    ORSUS_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
+    ORSUS_DESKTOP_OPEN_DEVTOOLS: openDevtools,
     ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? '1',
   }
-  console.log(`desktop development: DSH_HOME=${home}`)
+  console.log(`desktop development: ORSUS_HOME=${home}`)
   console.log(`desktop development: userData=${userData}`)
   console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
   if (process.platform === 'darwin') {
@@ -253,7 +253,7 @@ async function main(): Promise<void> {
     target: resolveDesktopBuildTarget(),
   })
   await preparePrimaryRuntime()
-  if (process.env.DSH_DESKTOP_MINIMAL !== '1') {
+  if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
     ensureDevelopmentOrgProfile(locations.home, REPOSITORY_ROOT)
   }
   await launchElectron(locations, projectDir)

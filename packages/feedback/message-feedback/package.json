@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-message-feedback",
+  "name": "@moonweaveai/orsus-message-feedback",
   "description": "Canonical Session-log ratings and notes for finalized assistant messages",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/feedback/message-feedback"
   },
   "type": "module",
@@ -46,13 +46,13 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-command-feedback": "workspace:*"
+    "@moonweaveai/orsus-command-feedback": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
@@ -61,13 +61,13 @@
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence-jsonl": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-command-feedback": "workspace:*"
+    "@moonweaveai/orsus-command-feedback": "workspace:*"
   }
 }

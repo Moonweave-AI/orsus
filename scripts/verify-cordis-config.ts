@@ -24,7 +24,7 @@ export interface PackageManifest {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
-  cantilune?: { bundle?: DshBundleManifest }
+  orsus?: { bundle?: DshBundleManifest }
   dsh?: { bundle?: DshBundleManifest }
 }
 
@@ -42,7 +42,7 @@ const appOverlayFiles = new Set([
 const metadataFields = ['id', 'name', 'group', 'inject', 'intercept', 'isolate'] as const
 
 /** The adaptive directory-picker chooser package (mounts a backend row at boot). */
-const CHOOSER_PACKAGE = '@moonweaveai/cantilune-host-directory-picker-auto'
+const CHOOSER_PACKAGE = '@moonweaveai/orsus-host-directory-picker-auto'
 
 /**
  * The packages the chooser mounts by runtime string (mirror of its exported
@@ -52,10 +52,10 @@ const CHOOSER_PACKAGE = '@moonweaveai/cantilune-host-directory-picker-auto'
  * until a macOS boot.
  */
 const CHOOSER_BACKEND_PACKAGES = [
-  '@moonweaveai/cantilune-host-directory-picker-native',
-  '@moonweaveai/cantilune-host-directory-picker-browse',
-  '@moonweaveai/cantilune-client-ui-directory-picker-browse',
-  '@moonweaveai/cantilune-client-ui-directory-picker-native',
+  '@moonweaveai/orsus-host-directory-picker-native',
+  '@moonweaveai/orsus-host-directory-picker-browse',
+  '@moonweaveai/orsus-client-ui-directory-picker-browse',
+  '@moonweaveai/orsus-client-ui-directory-picker-native',
 ]
 const errors: string[] = []
 const pluginReferences: PluginReference[] = []
@@ -108,11 +108,11 @@ function validateClientHalvesDeclared(): string[] {
   return globSync('packages/client/*/package.json', { cwd: root }).flatMap((manifestPath) => {
     const manifest = readManifest(manifestPath) as PackageManifest & {
       exports?: Record<string, unknown>
-      cantilune?: { client?: unknown }
+      orsus?: { client?: unknown }
       dsh?: { client?: unknown }
     }
     const shipsClient = manifest.exports !== undefined && Object.hasOwn(manifest.exports, './client')
-    const declaresClient = (manifest.cantilune ?? manifest.dsh)?.client !== undefined
+    const declaresClient = (manifest.orsus ?? manifest.dsh)?.client !== undefined
     if (shipsClient === declaresClient) return []
     return [shipsClient
       ? `${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`
@@ -145,11 +145,11 @@ function validatePresetPlaneSeparation(): string[] {
   const hostFile = 'packages/bundle/base/cordis.patch.yml'
   const overlayDir = 'packages/bundle/web-app'
   const overlayManifest = JSON.parse(readFileSync(resolve(root, overlayDir, 'package.json'), 'utf8')) as {
-    cantilune?: { bundle?: DshBundleManifest }
+    orsus?: { bundle?: DshBundleManifest }
     dsh?: { bundle?: DshBundleManifest }
   }
-  const overlayBundle = (overlayManifest.cantilune ?? overlayManifest.dsh)?.bundle
-  if (overlayBundle === undefined) throw new Error(`${overlayDir}/package.json declares no cantilune.bundle`)
+  const overlayBundle = (overlayManifest.orsus ?? overlayManifest.dsh)?.bundle
+  if (overlayBundle === undefined) throw new Error(`${overlayDir}/package.json declares no orsus.bundle`)
   const overlayFiles = bundlePatchFiles(overlayBundle).map(file => `${overlayDir}/${file.replace(/^\.\//, '')}`)
   const disabled = new Set<string>()
   const overlayRows = new Set<string>()
@@ -277,7 +277,7 @@ function validateAppResolution(): string[] {
   for (const manifestPath of bundleManifests) {
     const bundleDir = manifestPath.replace(/\/package\.json$/, '')
     const manifest = readManifest(manifestPath)
-    const bundle = (manifest.cantilune ?? manifest.dsh)?.bundle
+    const bundle = (manifest.orsus ?? manifest.dsh)?.bundle
     if (bundle === undefined) continue
     const patchFiles = new Set(bundlePatchPaths(resolve(root, bundleDir), bundle)
       .map(file => relative(root, file).replaceAll('\\', '/')))
@@ -385,7 +385,7 @@ export function bundleManifestPaths(repoRoot: string = root): string[] {
   return globSync('packages/*/*/package.json', { cwd: repoRoot })
     .filter((path) => {
       const manifest = readManifest(path, repoRoot)
-      return (manifest.cantilune ?? manifest.dsh)?.bundle?.patch !== undefined
+      return (manifest.orsus ?? manifest.dsh)?.bundle?.patch !== undefined
     })
     .map(path => path.replaceAll('\\', '/'))
     .sort()

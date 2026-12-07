@@ -3,7 +3,7 @@
  * states every key point. Reads `memoprobench.jsonl` from the directory `datasets.memoprobench` names, one JSON
  * object per line (`id`, `history`, `query`, `points`). `history` lists the earlier interactions as text.
  * License: not verified here; the owner records it before the first download. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/memoprobench
+ * @module @moonweaveai/orsus-experimental-bench/suites/memoprobench
  */
 
 import { z } from 'zod'

@@ -1,6 +1,6 @@
-/** Attachment identifier brand. @module @moonweaveai/cantilune-attachment/brand */
+/** Attachment identifier brand. @module @moonweaveai/orsus-attachment/brand */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Opaque content-addressed identifier for one immutable attachment object. */
 export type AttachmentId = Branded<'AttachmentId'>

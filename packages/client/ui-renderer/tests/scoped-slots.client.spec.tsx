@@ -12,17 +12,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import {
   SlotOwnershipError, StaleAuthorizationError,
   type ActionsDecl, type SessionProviderComponent, type SlotEntryDef,
   type SlotSpec, type StoreHandle, type StoredEntry,
-} from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-slots'
 import type {
   RenderOpts, ScopedStandardSourceBinding, SlotRendererHost, SlotScopeAdapter,
   StandardSourceBinding, StoreInstanceLike,
-} from '@moonweaveai/cantilune-client-ui-renderer/client'
+} from '@moonweaveai/orsus-client-ui-renderer/client'
 import { createSlotRenderer } from '../src/client/scoped-slots.tsx'
 
 type AnyProps = Record<string, unknown>

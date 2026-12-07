@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IPage } from '@jackwener/opencli/types'
-import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/orsus-feed-collector/types'
 import { feeds } from '../../src/feed-sources/wave2/b04.ts'
 
 function requestUrl(input: Parameters<typeof fetch>[0] | undefined): string {

@@ -6,21 +6,21 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
-import SpaceRegistry, { currentRunArtifacts } from '@moonweaveai/cantilune-space'
-import { structuredPlan } from '@moonweaveai/cantilune-space/types'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import SessionStore, { SessionId, TOOL_OUTCOME_UNKNOWN, type UserMessage } from '@moonweaveai/cantilune-session'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { nativeTaskRevision } from '@moonweaveai/cantilune-cantilune-tools'
-import { createContentCapabilities, type CantiluneCallContext } from '@moonweaveai/cantilune-cantilune-tools'
-import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import SpaceRegistry, { currentRunArtifacts } from '@moonweaveai/orsus-space'
+import { structuredPlan } from '@moonweaveai/orsus-space/types'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import SessionStore, { SessionId, TOOL_OUTCOME_UNKNOWN, type UserMessage } from '@moonweaveai/orsus-session'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { nativeTaskRevision } from '@moonweaveai/orsus-workspace-tools'
+import { createContentCapabilities, type OrsusCallContext } from '@moonweaveai/orsus-workspace-tools'
+import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/orsus-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { type NativeReviewRecord } from '../src/native-review.ts'
 import NativeReviewController from './fixtures/review-runtime.ts'
 import { NativeProjectRuns } from '../src/project-run.ts'
@@ -29,7 +29,7 @@ import type SpaceController from '../src/index.ts'
 import { nativeReadObserver } from '../src/native-read-observation.ts'
 import { coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 
-const laneTestTimeout = coverageTestTimeoutOptions(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0
+const laneTestTimeout = coverageTestTimeoutOptions(process.env.ORSUS_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0
 const verificationTimeout = Math.max(30_000, laneTestTimeout)
 // This full closure includes serial durable stage/review/delivery commits (37s alone, longer under load); preserve larger CI budgets.
 const closureTimeout = Math.max(120_000, laneTestTimeout)
@@ -43,7 +43,7 @@ afterEach(async () => {
 
 async function fixture(accepted = true, automatic = true, retainedPerson = false, partial = false,
   historicalAttempts = 0, includeRawSource = false, maxReviewDecisionContinuations = 0, includeFeedbackReport = false) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-automatic-project-verification-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-automatic-project-verification-'))
   const ctx = new Context(); resources.push({ ctx, root })
   await ctx.plugin(Storage)
   await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
@@ -249,7 +249,7 @@ it('associates actual tool reads with the producer and freezes their immutable i
       if (revision === undefined) throw new Error('The exact producer input is unavailable')
       return revision
     } })
-  const call = { callId: brandString<CantiluneCallContext['callId']>('actual-producer-source-read'), name: 'canti_content_read' }
+  const call = { callId: brandString<OrsusCallContext['callId']>('actual-producer-source-read'), name: 'canti_content_read' }
   const args = { refs: [{ spaceId: space.id, nodeId: output.page.id, revision: output.revision.id, range: { start: 0, end: 10 } }],
     view: 'content' as const, limit: 5 }
   await content.contentRead(args, new AbortController().signal, call)
@@ -264,7 +264,7 @@ it('associates actual tool reads with the producer and freezes their immutable i
   await test.completeVerification(run.taskPageId)
   expect(registry.getTaskEvidenceCandidate(run.taskPageId, 'owner')?.observedReadIds).toEqual(reads.map(read => read.id))
   await expect(content.contentRead(args, new AbortController().signal, { ...call,
-    callId: brandString<CantiluneCallContext['callId']>('ended-producer-cannot-read') })).rejects.toThrow('not running')
+    callId: brandString<OrsusCallContext['callId']>('ended-producer-cannot-read') })).rejects.toThrow('not running')
   expect(registry.getTaskEvidenceReads(run.id, 'owner')).toEqual(reads)
 }, verificationTimeout)
 

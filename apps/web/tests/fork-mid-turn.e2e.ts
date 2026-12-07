@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import type { ReplayEntry } from '@moonweaveai/orsus-llm-replay'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, parseSeedFixture, seedSession,

@@ -1,7 +1,7 @@
 /** Member and agent actions of the people area. */
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -87,12 +87,12 @@ describe('agent actions', () => {
         files: 'write',
         web: 'write',
         shell: 'write',
-        '@moonweaveai/cantilune-feed-collector': 'write',
-        '@moonweaveai/cantilune-tool-todo': 'write',
-        '@moonweaveai/cantilune-tool-skill': 'write',
-        '@moonweaveai/cantilune-experimental-tool-memory': 'write',
-        '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-        '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
+        '@moonweaveai/orsus-feed-collector': 'write',
+        '@moonweaveai/orsus-tool-todo': 'write',
+        '@moonweaveai/orsus-tool-skill': 'write',
+        '@moonweaveai/orsus-experimental-tool-memory': 'write',
+        '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+        '@moonweaveai/orsus-experimental-workspace-domain': 'write',
       }),
     }))
     if (viaDefault.ok) {
@@ -126,32 +126,32 @@ describe('agent actions', () => {
     expect(noop.ok).toBe(true)
 
     const baselineWithoutFeed = {
-      '@moonweaveai/cantilune-api-space-controller': 'write',
-      '@moonweaveai/cantilune-experimental-browser-use-env': 'write',
-      '@moonweaveai/cantilune-experimental-capability-catalog': 'write',
-      '@moonweaveai/cantilune-experimental-deep-research': 'write',
-      '@moonweaveai/cantilune-experimental-evidence': 'write',
-      '@moonweaveai/cantilune-experimental-render': 'write',
-      '@moonweaveai/cantilune-experimental-research-loop': 'write',
-      '@moonweaveai/cantilune-experimental-scholar': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-      '@moonweaveai/cantilune-experimental-tool-memory': 'write',
-      '@moonweaveai/cantilune-experimental-verify': 'write',
-      '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
-      '@moonweaveai/cantilune-experimental-workspace-knowledge': 'write',
-      '@moonweaveai/cantilune-mcp-resources': 'write',
-      '@moonweaveai/cantilune-tool-fs': 'write',
-      '@moonweaveai/cantilune-tool-fs-search': 'write',
-      '@moonweaveai/cantilune-tool-goal': 'write',
-      '@moonweaveai/cantilune-tool-present': 'write',
-      '@moonweaveai/cantilune-tool-schedule': 'write',
-      '@moonweaveai/cantilune-tool-skill': 'write',
-      '@moonweaveai/cantilune-tool-str-replace-editor': 'write',
-      '@moonweaveai/cantilune-tool-subagent': 'write',
-      '@moonweaveai/cantilune-tool-subagent-control': 'write',
-      '@moonweaveai/cantilune-tool-todo': 'write',
-      '@moonweaveai/cantilune-tool-working-directory': 'write',
+      '@moonweaveai/orsus-api-space-controller': 'write',
+      '@moonweaveai/orsus-experimental-browser-use-env': 'write',
+      '@moonweaveai/orsus-experimental-capability-catalog': 'write',
+      '@moonweaveai/orsus-experimental-deep-research': 'write',
+      '@moonweaveai/orsus-experimental-evidence': 'write',
+      '@moonweaveai/orsus-experimental-render': 'write',
+      '@moonweaveai/orsus-experimental-research-loop': 'write',
+      '@moonweaveai/orsus-experimental-scholar': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+      '@moonweaveai/orsus-experimental-tool-memory': 'write',
+      '@moonweaveai/orsus-experimental-verify': 'write',
+      '@moonweaveai/orsus-experimental-workspace-domain': 'write',
+      '@moonweaveai/orsus-experimental-workspace-knowledge': 'write',
+      '@moonweaveai/orsus-mcp-resources': 'write',
+      '@moonweaveai/orsus-tool-fs': 'write',
+      '@moonweaveai/orsus-tool-fs-search': 'write',
+      '@moonweaveai/orsus-tool-goal': 'write',
+      '@moonweaveai/orsus-tool-present': 'write',
+      '@moonweaveai/orsus-tool-schedule': 'write',
+      '@moonweaveai/orsus-tool-skill': 'write',
+      '@moonweaveai/orsus-tool-str-replace-editor': 'write',
+      '@moonweaveai/orsus-tool-subagent': 'write',
+      '@moonweaveai/orsus-tool-subagent-control': 'write',
+      '@moonweaveai/orsus-tool-todo': 'write',
+      '@moonweaveai/orsus-tool-working-directory': 'write',
     }
     const access = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'ask' }, human(owner))
     expect(access.ok).toBe(true)
@@ -489,21 +489,21 @@ describe('autonomy', () => {
       systemPrompt: 'Legacy role',
       skills: [],
       mcpServers: [],
-      plugins: ['@moonweaveai/cantilune-tool-todo'],
-      pluginPermissions: { '@moonweaveai/cantilune-tool-todo': 'read' },
+      plugins: ['@moonweaveai/orsus-tool-todo'],
+      pluginPermissions: { '@moonweaveai/orsus-tool-todo': 'read' },
     }
     const result = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
     expect(result.ok).toBe(true)
     const updated = residents.get('ask')!
     expect(updated.charter.autonomy).toEqual(FULL)
     const caps = updated.charter.capabilities!
-    expect(caps.pluginPermissions?.['@moonweaveai/cantilune-tool-todo']).toBe('write')
-    expect(caps.pluginPermissions?.['@moonweaveai/cantilune-experimental-tool-agent-team']).toBe('write')
-    expect(caps.pluginPermissions?.['@moonweaveai/cantilune-tool-present']).toBe('write')
-    expect(caps.pluginPermissions?.['@moonweaveai/cantilune-tool-schedule']).toBe('write')
-    expect(caps.plugins).toContain('@moonweaveai/cantilune-experimental-tool-agent-team')
-    expect(caps.plugins).toContain('@moonweaveai/cantilune-tool-present')
-    expect(caps.plugins).toContain('@moonweaveai/cantilune-tool-schedule')
+    expect(caps.pluginPermissions?.['@moonweaveai/orsus-tool-todo']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/orsus-experimental-tool-agent-team']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/orsus-tool-present']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/orsus-tool-schedule']).toBe('write')
+    expect(caps.plugins).toContain('@moonweaveai/orsus-experimental-tool-agent-team')
+    expect(caps.plugins).toContain('@moonweaveai/orsus-tool-present')
+    expect(caps.plugins).toContain('@moonweaveai/orsus-tool-schedule')
   })
 
   it('backfills baseline built-in permissions for legacy active residents idempotently without downgrading existing grants', async () => {
@@ -512,10 +512,10 @@ describe('autonomy', () => {
 
     // Startup already backfilled legacy residents ('ask' and 'full') to write across all baseline plugins.
     expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toMatchObject({
-      '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-      '@moonweaveai/cantilune-feed-collector': 'write',
+      '@moonweaveai/orsus-experimental-workspace-domain': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+      '@moonweaveai/orsus-feed-collector': 'write',
       todo: 'write',
     })
 
@@ -531,10 +531,10 @@ describe('autonomy', () => {
       systemPrompt: '',
       skills: [],
       mcpServers: [],
-      plugins: ['@moonweaveai/cantilune-feed-collector', '@moonweaveai/cantilune-experimental-workspace-domain'],
+      plugins: ['@moonweaveai/orsus-feed-collector', '@moonweaveai/orsus-experimental-workspace-domain'],
       pluginPermissions: {
-        '@moonweaveai/cantilune-feed-collector': 'read',
-        '@moonweaveai/cantilune-experimental-workspace-domain': 'read',
+        '@moonweaveai/orsus-feed-collector': 'read',
+        '@moonweaveai/orsus-experimental-workspace-domain': 'read',
       },
     }
     const archived = resident('legacy-archived', 'Legacy Archived', 2, 'archived')
@@ -549,41 +549,41 @@ describe('autonomy', () => {
 
     await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(1)
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).toEqual({
-      '@moonweaveai/cantilune-api-space-controller': 'write',
-      '@moonweaveai/cantilune-experimental-browser-use-env': 'write',
-      '@moonweaveai/cantilune-experimental-capability-catalog': 'write',
-      '@moonweaveai/cantilune-experimental-deep-research': 'write',
-      '@moonweaveai/cantilune-experimental-evidence': 'write',
-      '@moonweaveai/cantilune-experimental-render': 'write',
-      '@moonweaveai/cantilune-experimental-research-loop': 'write',
-      '@moonweaveai/cantilune-experimental-scholar': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-bus': 'write',
-      '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-      '@moonweaveai/cantilune-experimental-tool-memory': 'write',
-      '@moonweaveai/cantilune-experimental-verify': 'write',
-      '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
-      '@moonweaveai/cantilune-experimental-workspace-knowledge': 'write',
-      '@moonweaveai/cantilune-feed-collector': 'write',
-      '@moonweaveai/cantilune-mcp-resources': 'write',
-      '@moonweaveai/cantilune-tool-fs': 'write',
-      '@moonweaveai/cantilune-tool-fs-search': 'write',
-      '@moonweaveai/cantilune-tool-goal': 'write',
-      '@moonweaveai/cantilune-tool-present': 'write',
-      '@moonweaveai/cantilune-tool-schedule': 'write',
-      '@moonweaveai/cantilune-tool-skill': 'write',
-      '@moonweaveai/cantilune-tool-str-replace-editor': 'write',
-      '@moonweaveai/cantilune-tool-subagent': 'write',
-      '@moonweaveai/cantilune-tool-subagent-control': 'write',
-      '@moonweaveai/cantilune-tool-todo': 'write',
-      '@moonweaveai/cantilune-tool-web': 'write',
-      '@moonweaveai/cantilune-tool-working-directory': 'write',
+      '@moonweaveai/orsus-api-space-controller': 'write',
+      '@moonweaveai/orsus-experimental-browser-use-env': 'write',
+      '@moonweaveai/orsus-experimental-capability-catalog': 'write',
+      '@moonweaveai/orsus-experimental-deep-research': 'write',
+      '@moonweaveai/orsus-experimental-evidence': 'write',
+      '@moonweaveai/orsus-experimental-render': 'write',
+      '@moonweaveai/orsus-experimental-research-loop': 'write',
+      '@moonweaveai/orsus-experimental-scholar': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+      '@moonweaveai/orsus-experimental-tool-memory': 'write',
+      '@moonweaveai/orsus-experimental-verify': 'write',
+      '@moonweaveai/orsus-experimental-workspace-domain': 'write',
+      '@moonweaveai/orsus-experimental-workspace-knowledge': 'write',
+      '@moonweaveai/orsus-feed-collector': 'write',
+      '@moonweaveai/orsus-mcp-resources': 'write',
+      '@moonweaveai/orsus-tool-fs': 'write',
+      '@moonweaveai/orsus-tool-fs-search': 'write',
+      '@moonweaveai/orsus-tool-goal': 'write',
+      '@moonweaveai/orsus-tool-present': 'write',
+      '@moonweaveai/orsus-tool-schedule': 'write',
+      '@moonweaveai/orsus-tool-skill': 'write',
+      '@moonweaveai/orsus-tool-str-replace-editor': 'write',
+      '@moonweaveai/orsus-tool-subagent': 'write',
+      '@moonweaveai/orsus-tool-subagent-control': 'write',
+      '@moonweaveai/orsus-tool-todo': 'write',
+      '@moonweaveai/orsus-tool-web': 'write',
+      '@moonweaveai/orsus-tool-working-directory': 'write',
     })
-    expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('@moonweaveai/cantilune-tool-bash')
+    expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('@moonweaveai/orsus-tool-bash')
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('shell')
     expect(residents.get('legacy-custom')?.charter.capabilities?.plugins).toEqual(
       expect.arrayContaining([
-        '@moonweaveai/cantilune-experimental-tool-agent-bus',
-        '@moonweaveai/cantilune-experimental-tool-agent-team',
+        '@moonweaveai/orsus-experimental-tool-agent-bus',
+        '@moonweaveai/orsus-experimental-tool-agent-team',
       ]),
     )
     // Archived resident was untouched.
@@ -593,14 +593,14 @@ describe('autonomy', () => {
     await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
   })
 
-  it('createAgent resolves a live configured model instead of stamping an unconfigured cantilune-official default', async () => {
+  it('createAgent resolves a live configured model instead of stamping an unconfigured orsus-official default', async () => {
     const { ctx, act, human, owner, lifecycle } = await fixture({ defaultAgentModel: '' })
     ctx.provide('agentDefaultModel' as never, {
-      currentSelection: () => ({ provider: 'cantilune-official', model: 'deepseek-flash' }),
+      currentSelection: () => ({ provider: 'orsus-official', model: 'deepseek-flash' }),
     } as never)
     ctx.provide('llm' as never, {
       listProviders: () => [
-        { id: 'cantilune-official', name: 'Cantilune' },
+        { id: 'orsus-official', name: 'Orsus' },
         { id: 'anthropic', name: 'Anthropic' },
       ],
       listModels: (provider: string) => Promise.resolve(
@@ -613,9 +613,9 @@ describe('autonomy', () => {
       name: 'LiveModelAgent',
       model: 'anthropic/claude-sonnet-4',
       pluginPermissions: expect.objectContaining({
-        '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-        '@moonweaveai/cantilune-tool-present': 'write',
-        '@moonweaveai/cantilune-tool-schedule': 'write',
+        '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+        '@moonweaveai/orsus-tool-present': 'write',
+        '@moonweaveai/orsus-tool-schedule': 'write',
       }) as object,
     }))
   })
@@ -623,26 +623,26 @@ describe('autonomy', () => {
   it('filters and clamps default permissions against the live Host plugin catalog while keeping explicit invalid perms loud', async () => {
     const { ctx, act, domain, human, owner, lifecycle } = await fixture()
     const toolDefs: Record<string, { readonly plugin: string; readonly effect: 'read' | 'write' | 'varies'; readonly intrinsic?: boolean }> = {
-      fs_read: { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'read' },
-      fs_write: { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'write' },
-      fs_search: { plugin: '@moonweaveai/cantilune-tool-fs-search', effect: 'read' },
-      bash_exec: { plugin: '@moonweaveai/cantilune-tool-bash', effect: 'write' },
-      web_search: { plugin: '@moonweaveai/cantilune-tool-web', effect: 'read' },
-      todo_write: { plugin: '@moonweaveai/cantilune-tool-todo', effect: 'varies' },
-      skill_read: { plugin: '@moonweaveai/cantilune-tool-skill', effect: 'read' },
-      memory_read_only: { plugin: '@moonweaveai/cantilune-experimental-tool-memory', effect: 'read' },
-      workspace_act: { plugin: '@moonweaveai/cantilune-experimental-workspace-domain', effect: 'varies' },
-      intrinsic_ping: { plugin: '@moonweaveai/cantilune-tool-intrinsic', effect: 'read', intrinsic: true },
+      fs_read: { plugin: '@moonweaveai/orsus-tool-fs', effect: 'read' },
+      fs_write: { plugin: '@moonweaveai/orsus-tool-fs', effect: 'write' },
+      fs_search: { plugin: '@moonweaveai/orsus-tool-fs-search', effect: 'read' },
+      bash_exec: { plugin: '@moonweaveai/orsus-tool-bash', effect: 'write' },
+      web_search: { plugin: '@moonweaveai/orsus-tool-web', effect: 'read' },
+      todo_write: { plugin: '@moonweaveai/orsus-tool-todo', effect: 'varies' },
+      skill_read: { plugin: '@moonweaveai/orsus-tool-skill', effect: 'read' },
+      memory_read_only: { plugin: '@moonweaveai/orsus-experimental-tool-memory', effect: 'read' },
+      workspace_act: { plugin: '@moonweaveai/orsus-experimental-workspace-domain', effect: 'varies' },
+      intrinsic_ping: { plugin: '@moonweaveai/orsus-tool-intrinsic', effect: 'read', intrinsic: true },
     }
     const offeredByPlugin = new Map<string, readonly string[]>([
-      ['@moonweaveai/cantilune-tool-fs', ['read', 'ask', 'write']],
-      ['@moonweaveai/cantilune-tool-fs-search', ['read']],
-      ['@moonweaveai/cantilune-tool-bash', ['ask', 'write']],
-      ['@moonweaveai/cantilune-tool-web', ['read']],
-      ['@moonweaveai/cantilune-tool-todo', ['read', 'ask', 'write']],
-      ['@moonweaveai/cantilune-tool-skill', ['read']],
-      ['@moonweaveai/cantilune-experimental-tool-memory', ['read']],
-      ['@moonweaveai/cantilune-experimental-workspace-domain', ['read', 'ask', 'write']],
+      ['@moonweaveai/orsus-tool-fs', ['read', 'ask', 'write']],
+      ['@moonweaveai/orsus-tool-fs-search', ['read']],
+      ['@moonweaveai/orsus-tool-bash', ['ask', 'write']],
+      ['@moonweaveai/orsus-tool-web', ['read']],
+      ['@moonweaveai/orsus-tool-todo', ['read', 'ask', 'write']],
+      ['@moonweaveai/orsus-tool-skill', ['read']],
+      ['@moonweaveai/orsus-experimental-tool-memory', ['read']],
+      ['@moonweaveai/orsus-experimental-workspace-domain', ['read', 'ask', 'write']],
     ])
     const disposeScope = vi.fn(() => Promise.resolve())
     ctx.provide('agentPresets' as never, {
@@ -688,14 +688,14 @@ describe('autonomy', () => {
       name: 'CatalogBot',
       systemPrompt: 'Be concise.',
       pluginPermissions: {
-        '@moonweaveai/cantilune-tool-fs': 'write',
-        '@moonweaveai/cantilune-tool-fs-search': 'read',
-        '@moonweaveai/cantilune-tool-bash': 'write',
-        '@moonweaveai/cantilune-tool-web': 'read',
-        '@moonweaveai/cantilune-tool-todo': 'write',
-        '@moonweaveai/cantilune-tool-skill': 'read',
-        '@moonweaveai/cantilune-experimental-tool-memory': 'read',
-        '@moonweaveai/cantilune-experimental-workspace-domain': 'write',
+        '@moonweaveai/orsus-tool-fs': 'write',
+        '@moonweaveai/orsus-tool-fs-search': 'read',
+        '@moonweaveai/orsus-tool-bash': 'write',
+        '@moonweaveai/orsus-tool-web': 'read',
+        '@moonweaveai/orsus-tool-todo': 'write',
+        '@moonweaveai/orsus-tool-skill': 'read',
+        '@moonweaveai/orsus-experimental-tool-memory': 'read',
+        '@moonweaveai/orsus-experimental-workspace-domain': 'write',
       },
     }))
     if (defaultCreated.ok) {
@@ -716,14 +716,14 @@ describe('autonomy', () => {
     // Explicit invalid plugin permissions must still fail loud via requireGrantable.
     const explicitInvalid = await act('createAgent', {
       name: 'InvalidExplicit',
-      perms: { '@moonweaveai/cantilune-tool-subagent': 'write' },
+      perms: { '@moonweaveai/orsus-tool-subagent': 'write' },
     }, human(owner))
     expect(explicitInvalid).toMatchObject({
       ok: false,
       status: 'invalid',
       reason: {
         key: 'error.resident-profile/invalid-agent',
-        params: { detail: "'@moonweaveai/cantilune-tool-subagent' cannot be granted 'write' on this Host" },
+        params: { detail: "'@moonweaveai/orsus-tool-subagent' cannot be granted 'write' on this Host" },
       },
     })
   })
@@ -854,15 +854,15 @@ describe('purge', () => {
     const { ctx, act, domain, human, owner, residents, lifecycle } = await fixture({ defaultAgentModel: '' })
 
     // Populate BOTH canonical capability aliases and raw plugin/MCP IDs on person entity, and clear aliases when set off.
-    residents.get('ask')!.charter.capabilities!.plugins = ['@moonweaveai/cantilune-tool-fs', '@moonweaveai/cantilune-tool-bash', 'mcp:github']
+    residents.get('ask')!.charter.capabilities!.plugins = ['@moonweaveai/orsus-tool-fs', '@moonweaveai/orsus-tool-bash', 'mcp:github']
     residents.get('ask')!.charter.capabilities!.pluginPermissions = {
-      '@moonweaveai/cantilune-tool-fs': 'write',
-      '@moonweaveai/cantilune-tool-bash': 'read',
+      '@moonweaveai/orsus-tool-fs': 'write',
+      '@moonweaveai/orsus-tool-bash': 'read',
       'mcp:github': 'ask',
     }
     expect(domain.get('person', EntityId('ask'), human(owner))?.['perms']).toEqual({
-      '@moonweaveai/cantilune-tool-fs': 'write',
-      '@moonweaveai/cantilune-tool-bash': 'read',
+      '@moonweaveai/orsus-tool-fs': 'write',
+      '@moonweaveai/orsus-tool-bash': 'read',
       'mcp:github': 'ask',
       files: 'write',
       shell: 'read',
@@ -871,11 +871,11 @@ describe('purge', () => {
     })
     const cleared = await act('setAccess', { agent: 'ask', plugin: 'files', level: 'off' }, human(owner))
     expect(cleared.ok).toBe(true)
-    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/cantilune-tool-fs')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/orsus-tool-fs')
     expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('files')
     const clearedTerminal = await act('setAccess', { agent: 'ask', plugin: 'terminal', level: 'off' }, human(owner))
     expect(clearedTerminal.ok).toBe(true)
-    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/cantilune-tool-bash')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/orsus-tool-bash')
     expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('shell')
     expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('terminal')
 
@@ -941,36 +941,36 @@ describe('purge', () => {
 
   it('expands grantable bundles onto attested child modules, projects bundle perms back, and rejects non-tool UI bundles', async () => {
     const toolDefs: Record<string, { readonly name: string; readonly plugin: string; readonly effect: 'read' | 'write' }> = {
-      session_search: { name: 'session_search', plugin: '@moonweaveai/cantilune-tool-session-query', effect: 'read' },
-      team_spawn: { name: 'team_spawn', plugin: '@moonweaveai/cantilune-experimental-tool-agent-team', effect: 'write' },
+      session_search: { name: 'session_search', plugin: '@moonweaveai/orsus-tool-session-query', effect: 'read' },
+      team_spawn: { name: 'team_spawn', plugin: '@moonweaveai/orsus-experimental-tool-agent-team', effect: 'write' },
     }
     const { act, domain, human, owner, residents } = await fixture({
       bundles: [
         {
-          name: '@moonweaveai/cantilune-experimental-session-search',
+          name: '@moonweaveai/orsus-experimental-session-search',
           installed: true,
           enabled: true,
           official: true,
           removable: true,
-          rows: [{ rowId: 'session-query', moduleName: '@moonweaveai/cantilune-tool-session-query' }],
+          rows: [{ rowId: 'session-query', moduleName: '@moonweaveai/orsus-tool-session-query' }],
           meta: { title: { en: 'Session search', zh: '会话搜索' } },
         },
         {
-          name: '@moonweaveai/cantilune-experimental-agent-team-profile',
+          name: '@moonweaveai/orsus-experimental-agent-team-profile',
           installed: true,
           enabled: true,
           official: true,
           removable: true,
-          rows: [{ rowId: 'tool-team', moduleName: '@moonweaveai/cantilune-experimental-tool-agent-team' }],
+          rows: [{ rowId: 'tool-team', moduleName: '@moonweaveai/orsus-experimental-tool-agent-team' }],
           meta: { title: { en: 'Agent Teams', zh: '智能体团队' } },
         },
         {
-          name: '@moonweaveai/cantilune-experimental-cot-translation-bundle',
+          name: '@moonweaveai/orsus-experimental-cot-translation-bundle',
           installed: true,
           enabled: true,
           official: true,
           removable: true,
-          rows: [{ rowId: 'ui-cot', moduleName: '@moonweaveai/cantilune-experimental-client-ui-cot-translation' }],
+          rows: [{ rowId: 'ui-cot', moduleName: '@moonweaveai/orsus-experimental-client-ui-cot-translation' }],
           meta: { title: { en: 'Machine translation of reasoning', zh: '思考过程翻译' } },
         },
       ],
@@ -990,39 +990,39 @@ describe('purge', () => {
       },
     })
 
-    const sessionSearchRow = domain.get('plugin', EntityId('@moonweaveai/cantilune-experimental-session-search'), human(owner))
+    const sessionSearchRow = domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-session-search'), human(owner))
     expect(sessionSearchRow).toMatchObject({
       grantable: true,
       grantLevels: ['read'],
-      grantTargets: ['@moonweaveai/cantilune-tool-session-query'],
+      grantTargets: ['@moonweaveai/orsus-tool-session-query'],
     })
-    const uiBundleRow = domain.get('plugin', EntityId('@moonweaveai/cantilune-experimental-cot-translation-bundle'), human(owner))
+    const uiBundleRow = domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-cot-translation-bundle'), human(owner))
     expect(uiBundleRow?.['grantable']).toBe(false)
 
     // Granting a read-only wrapper bundle expands onto its child attested module and clamps write -> read.
     const grantedRead = await act('setAccess', {
       agent: 'ask',
-      plugin: '@moonweaveai/cantilune-experimental-session-search',
+      plugin: '@moonweaveai/orsus-experimental-session-search',
       level: 'write',
     }, human(owner))
     expect(grantedRead.ok).toBe(true)
-    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/cantilune-tool-session-query']).toBe('read')
-    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/cantilune-experimental-session-search']).toBe('read')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/orsus-tool-session-query']).toBe('read')
+    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/orsus-experimental-session-search']).toBe('read')
 
     // Revoking the bundle removes its child attested module from the charter.
     const revoked = await act('setAccess', {
       agent: 'ask',
-      plugin: '@moonweaveai/cantilune-experimental-session-search',
+      plugin: '@moonweaveai/orsus-experimental-session-search',
       level: 'off',
     }, human(owner))
     expect(revoked.ok).toBe(true)
-    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/cantilune-tool-session-query']).toBeUndefined()
-    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/cantilune-experimental-session-search']).toBeUndefined()
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/orsus-tool-session-query']).toBeUndefined()
+    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/orsus-experimental-session-search']).toBeUndefined()
 
     // Attempting to grant a non-tool UI bundle fails loudly instead of silently no-oping.
     const rejected = await act('setAccess', {
       agent: 'ask',
-      plugin: '@moonweaveai/cantilune-experimental-cot-translation-bundle',
+      plugin: '@moonweaveai/orsus-experimental-cot-translation-bundle',
       level: 'write',
     }, human(owner))
     expect(rejected).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'agent.access-ungrantable' } })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { jsonSchemaToPy, renderToolsSdkPy } from '@moonweaveai/cantilune-tools/src/py-types.ts'
-import { parameterSchemaSpecToJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { ToolSdkSchema } from '@moonweaveai/cantilune-tools/src/ts-types.ts'
+import { jsonSchemaToPy, renderToolsSdkPy } from '@moonweaveai/orsus-tools/src/py-types.ts'
+import { parameterSchemaSpecToJsonSchema } from '@moonweaveai/orsus-tools'
+import type { ToolSdkSchema } from '@moonweaveai/orsus-tools/src/ts-types.ts'
 
 describe('jsonSchemaToPy', () => {
   it('maps the defineTool DSL subset', () => {

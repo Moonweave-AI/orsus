@@ -3,7 +3,7 @@ description: "Enable experimental custom plugin markets and the Stage 2 domain p
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-plugin-market-bundle
+# @moonweaveai/orsus-experimental-plugin-market-bundle
 
 English | [中文](README.zh.md)
 

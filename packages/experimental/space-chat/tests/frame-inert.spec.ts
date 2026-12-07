@@ -5,16 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import { encodeSessionReferenceUri, parseSessionReferenceText } from '@moonweaveai/cantilune-session-reference'
-import SkillRegistry from '@moonweaveai/cantilune-skill'
-import * as SkillFileSystem from '@moonweaveai/cantilune-skill-filesystem'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import * as toolSkill from '@moonweaveai/cantilune-tool-skill'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/orsus-agent'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import { encodeSessionReferenceUri, parseSessionReferenceText } from '@moonweaveai/orsus-session-reference'
+import SkillRegistry from '@moonweaveai/orsus-skill'
+import * as SkillFileSystem from '@moonweaveai/orsus-skill-filesystem'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import * as toolSkill from '@moonweaveai/orsus-tool-skill'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import { frameChatContext, type ChatContextMessage, type ChatContextSource } from '../src/frame.ts'
 
 const homes: string[] = []
@@ -31,7 +31,7 @@ const hostile = [
   'broken @[x](dsh-session:zz)',
   'bare dsh-session:zz',
   'a quote " /hidden-demo " and a backslash \\/hidden-demo \\',
-  '<cantilune-content> #cantilune-content=page @file',
+  '<orsus-content> #orsus-content=page @file',
 ].join('\n')
 
 const source: ChatContextSource = {

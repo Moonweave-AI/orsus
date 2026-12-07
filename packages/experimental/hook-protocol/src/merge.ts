@@ -3,7 +3,7 @@
  * is `deny > ask > allow`; the first `continue:false` stop is sticky; reasons
  * for the winning rank are joined; and context and system messages accumulate
  * in hook order.
- * @module @moonweaveai/cantilune-hook-protocol/merge
+ * @module @moonweaveai/orsus-hook-protocol/merge
  */
 
 import type { HookOutput } from './types.ts'

@@ -1,16 +1,16 @@
 /**
  * Media generation service `ctx.media` with the `image_generate`, `image_edit`, and `speech_synthesize` tools.
  * A registered provider serves the calls; this package ships no real provider.
- * @module @moonweaveai/cantilune-experimental-media
+ * @module @moonweaveai/orsus-experimental-media
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-budget'
-import type {} from '@moonweaveai/cantilune-tools'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-budget'
+import type {} from '@moonweaveai/orsus-tools'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, validateConfig } from './config.ts'
 import { mediaJobDomainSpec } from './schema.ts'
 import { MediaService } from './service.ts'
@@ -101,7 +101,7 @@ async function start(ctx: Context, config: Config, options: MediaPluginOptions):
   validateConfig(config)
   const jobs: Domain<typeof mediaJobDomainSpec> = await ctx.storageDomain.open(mediaJobDomainSpec)
   const service = new MediaService(ctx, config, { jobs, clock: options.clock, newId: options.newId })
-  const plugin = '@moonweaveai/cantilune-experimental-media'
+  const plugin = '@moonweaveai/orsus-experimental-media'
   ctx.effect(function* () {
     let drain: Promise<void> | undefined
     yield async () => {

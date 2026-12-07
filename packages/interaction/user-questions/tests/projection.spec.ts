@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '@moonweaveai/cantilune-session'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-tools/types'
+import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '@moonweaveai/orsus-session'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-tools/types'
 import {
   applyUserQuestionEvent, foldUserQuestions, isTimedAskUserQuestionSchema, questionsOf, TIMED_WAIT_PARAMETER,
   userQuestionProjectionDefinition,
@@ -48,7 +48,7 @@ const bashSchema: ToolSchema = { name: 'bash', description: 'Run a command.', pa
 /** The request header the model saw before it asked. */
 function header(seq: number, tools: ToolSchema[] | undefined): SessionEvent {
   return event(seq, 'request/header', {
-    header: { config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' }, ...(tools === undefined ? {} : { tools }) },
+    header: { config: { provider: 'orsus-official', model: 'orsus-v4-flash' }, ...(tools === undefined ? {} : { tools }) },
     reason: 'initial',
   })
 }

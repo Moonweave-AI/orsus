@@ -2,14 +2,14 @@
  * The `file-watch` job producer: watches a path and reports each change in the job's output until it is
  * killed, a change count is reached, or the watcher fails. It is the producer behind the Session page's
  * "watch" background task.
- * @module @moonweaveai/cantilune-jobs-local/file-watch
+ * @module @moonweaveai/orsus-jobs-local/file-watch
  */
 
 import { watch as fsWatch } from 'node:fs'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { JobId, JobOutcome, JobRegistry, JobToolCall } from '@moonweaveai/cantilune-jobs'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { JobId, JobOutcome, JobRegistry, JobToolCall } from '@moonweaveai/orsus-jobs'
 
-declare module '@moonweaveai/cantilune-jobs' {
+declare module '@moonweaveai/orsus-jobs' {
   interface JobKindMap {
     'file-watch': 'file-watch'
   }

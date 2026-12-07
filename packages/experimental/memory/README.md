@@ -3,7 +3,7 @@ description: "The ctx.memory Service Definition for resident memory: valid-time 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-memory
+# @moonweaveai/orsus-experimental-memory
 
 English | [中文](README.zh.md)
 

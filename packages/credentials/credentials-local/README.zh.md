@@ -3,7 +3,7 @@ description: "面向用户与维护者的文件型凭据提供方：选择、配
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-credentials-local
+# @moonweaveai/orsus-credentials-local
 
 [English](README.md) | 中文
 
@@ -34,7 +34,7 @@ kind: "package-reference"
 ### 设置
 
 ```yaml
-- name: '@moonweaveai/cantilune-credentials-local'
+- name: '@moonweaveai/orsus-credentials-local'
   config:
     path: /absolute/path/to/.credentials.yaml
 ```
@@ -42,14 +42,14 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `path` | `<harness home>/.credentials.yaml` | 凭据文件所在位置 |
-| `dshHome` | `$DSH_HOME` 或 `~/.dsh` | `path` 缺省时使用的 harness home |
+| `dshHome` | `$ORSUS_HOME` 或 `~/.dsh` | `path` 缺省时使用的 harness home |
 | `watch` | `true` | 文件在磁盘上变化时自动重载 |
 | `debounceMs` | `100` | 变化后等待这么久再重载，单位为毫秒 |
 | `storage` | `file` | `file` 把新的机密保存在私有文件中；`keychain` 保存在 OS 钥匙串中（没有可用钥匙串时带警告回退到文件） |
 | `keychainService` | `moonweaveai-dsh` | 为本存储的钥匙串条目分组的服务名 |
 | `migrate` | `false` | 钥匙串生效后，在启动时把仍在文件中的机密迁入钥匙串 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-credentials-local)完整列出了所有受支持字段及其 JSDoc，是这些信息的真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-credentials-local)完整列出了所有受支持字段及其 JSDoc，是这些信息的真源。
 
 ### 把机密保存在 OS 钥匙串中
 
@@ -65,11 +65,11 @@ macOS、Windows 和 Linux 的路径通过注入的命令执行器测试；原生
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
 
 declare const ctx: Context
 
-const ref = credentialRef('CANTILUNE_API_KEY')
+const ref = credentialRef('ORSUS_API_KEY')
 await ctx.credentials.set(ref, 'sk-…')          // save
 await ctx.credentials.describe(ref)             // { configured, source?, writable } — never the value
 await ctx.credentials.unset(ref)                // remove
@@ -84,11 +84,11 @@ await ctx.credentials.unset(ref)                // remove
 | 位置 | 可写？ | 优先于 |
 |---|---|---|
 | 存储文件 | 是（`set`/`unset`） | 一切 |
-| 你启动时的环境（`CANTILUNE_API_KEY=… dsh`） | 不在此处 | 两个 `.env` 文件 |
+| 你启动时的环境（`ORSUS_API_KEY=… dsh`） | 不在此处 | 两个 `.env` 文件 |
 | 项目的 `.env`（`<invocation cwd>/.env`） | 不在此处 | 主目录 `.env` |
-| 主目录的 `.env`（`$DSH_HOME/.env`） | 不在此处 | 无 |
+| 主目录的 `.env`（`$ORSUS_HOME/.env`） | 不在此处 | 无 |
 
-存储文件优先，因为通过产品明确保存的凭据必须对每个提供方一致生效（[决策](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.zh.md)）。启动环境——`CANTILUNE_API_KEY=… dsh`、CI 机密、容器 `-e`——在没有存储值时作为后备；随后是项目 `.env`，最后是 harness home 的 `.env`。保存总是写入胜出的那一层，因此 `describe` 对每个引用都报告 `writable: true`，其 `source` 指明当前提供该值的位置。环境层是启动时拍摄的启动器[环境快照](../../util/launch-environment/README.zh.md)，因此启动之后才导出的变量不会被看到。
+存储文件优先，因为通过产品明确保存的凭据必须对每个提供方一致生效（[决策](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.zh.md)）。启动环境——`ORSUS_API_KEY=… dsh`、CI 机密、容器 `-e`——在没有存储值时作为后备；随后是项目 `.env`，最后是 harness home 的 `.env`。保存总是写入胜出的那一层，因此 `describe` 对每个引用都报告 `writable: true`，其 `source` 指明当前提供该值的位置。环境层是启动时拍摄的启动器[环境快照](../../util/launch-environment/README.zh.md)，因此启动之后才导出的变量不会被看到。
 
 ### 凭据文件本身
 
@@ -98,7 +98,7 @@ await ctx.credentials.unset(ref)                // remove
 version: 1
 
 refs:
-  CANTILUNE_API_KEY: sk-…
+  ORSUS_API_KEY: sk-…
   OPENAI_API_KEY: sk-…
 
 records:

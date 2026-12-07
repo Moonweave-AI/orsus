@@ -1,8 +1,8 @@
 /** Saved calendar view: dated rows in a month or week grid, with an agenda list in narrow containers. */
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { formatDay } from '../gantt/model.ts'
 import { CALENDAR_NS } from './locales.ts'
 import {

@@ -3,7 +3,7 @@
  * `MEMORY_TOOL_CONFIRMATION_FAILED`, which leaves the newly stored unconfirmed fact in place.
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable failure taxonomy of the memory tools.

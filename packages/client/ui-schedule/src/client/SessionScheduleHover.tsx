@@ -8,9 +8,9 @@
  */
 
 import { useState } from 'react'
-import { IconClockOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import { IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import { formatScheduleFrequency, nextRunParts, orderScheduleRecords, taskName } from './schedule-format.ts'
 import {
   useSessionScheduleFacts, type SessionScheduleCatalogObservable,

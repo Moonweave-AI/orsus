@@ -2,12 +2,12 @@
  * Public type vocabulary of the workspace entity: the `WorkspaceId` brand and
  * the `Workspace` consumer interface. Types only — the `WorkspaceId` factory
  * lives in `index.ts` (this file carries no runtime code).
- * @module @moonweaveai/cantilune-workspace/src/types
+ * @module @moonweaveai/orsus-workspace/src/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TypertResource } from '@moonweaveai/cantilune-typert-protocol'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TypertResource } from '@moonweaveai/orsus-typert-protocol'
 
 /**
  * Identifies one workspace record. A generated uuid, never the path: path
@@ -15,7 +15,7 @@ import type { TypertResource } from '@moonweaveai/cantilune-typert-protocol'
  */
 export type WorkspaceId = Branded<'WorkspaceId'>
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertResourceMap {
     /** One Workspace; the Workspace Controller registers its default `workspaceId` wire field. */
     workspace: TypertResource<WorkspaceId>

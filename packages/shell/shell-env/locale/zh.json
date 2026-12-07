@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "命令环境变量",
-    "description": "为命令执行工具统一提供 Cantilune 环境变量。"
+    "description": "为命令执行工具统一提供 Orsus 环境变量。"
   }
 }

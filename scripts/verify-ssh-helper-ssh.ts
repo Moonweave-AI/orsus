@@ -73,7 +73,7 @@ export async function verifySshTransport(argv: string[]): Promise<void> {
     await chmod(join(bin, 'ssh'), 0o755)
     const workspace = '/home/dsh/workspace'
     const config = join(temporary, 'cordis.yml')
-    await writeFile(config, artifactComposition({ id: 'ssh', name: '@moonweaveai/cantilune-ssh', config: {
+    await writeFile(config, artifactComposition({ id: 'ssh', name: '@moonweaveai/orsus-ssh', config: {
       host: 'artifact', launch: { kind: 'executable' }, helper: '/opt/dsh-helper/dsh-ssh-helper',
       helperHash: await fileDigest(join(installed, 'dsh-ssh-helper')), workspace,
     } }, workspace))
@@ -81,8 +81,8 @@ export async function verifySshTransport(argv: string[]): Promise<void> {
     await mkdir(home)
     const report = join(temporary, 'report.json')
     await runArtifactDriver(config, report, 'portable', {
-      HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, DSH_HOME: join(home, 'dsh'),
-      TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), DSH_TELEMETRY_DISABLED: '1', DSH_VERIFY_NO_NODE: '1',
+      HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, ORSUS_HOME: join(home, 'dsh'),
+      TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), ORSUS_TELEMETRY_DISABLED: '1', ORSUS_VERIFY_NO_NODE: '1',
     })
     const evidence = { manifest, runtime: runtimeReportSchema.parse(JSON.parse(await readFile(report, 'utf8'))), glibc: await docker('exec', container, 'getconf', 'GNU_LIBC_VERSION') }
     assert.equal(evidence.glibc, 'glibc 2.28')

@@ -3,7 +3,7 @@ description: "工作区域的浏览器实体缓存：用 query 加载实体类�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-workspace-store
+# @moonweaveai/orsus-experimental-client-workspace-store
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 产品领域把自己的实体类合并进 `WorkspaceKinds`，这样存储的每个方法都有对应类型。
 
 ```ts ignore-check
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds { goal: GoalEntity }
 }
 ```

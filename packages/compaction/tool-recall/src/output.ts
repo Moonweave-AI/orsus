@@ -1,6 +1,6 @@
-import type { InferValue } from '@moonweaveai/cantilune-tools'
+import type { InferValue } from '@moonweaveai/orsus-tools'
 
-/** Canonical `history_recall` result schema and its model-facing text rendering. @module @moonweaveai/cantilune-tool-recall/output */
+/** Canonical `history_recall` result schema and its model-facing text rendering. @module @moonweaveai/orsus-tool-recall/output */
 
 /** Result schema: a segment listing or one page of a recalled segment. */
 export const HISTORY_RECALL_OUTPUT = {

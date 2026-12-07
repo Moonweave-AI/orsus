@@ -1,11 +1,11 @@
 /**
  * Full-text extraction: tries the configured routes in order and returns the first that yields structured text.
  * The arXiv source archive comes before every PDF route because TeX source holds exact equations.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/extract
+ * @module @moonweaveai/orsus-experimental-scholar/literature/extract
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import type { WebFetchResult } from '@moonweaveai/cantilune-web'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { WebFetchResult } from '@moonweaveai/orsus-web'
 import type { LiteratureSpec } from './config.ts'
 import { LiteratureError, failureCode } from './errors.ts'
 import { parseJats } from './jats.ts'

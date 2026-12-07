@@ -5,7 +5,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   classifyFileType, FileTypeIcon, type CodeFileType, type FileTypeProjectContext,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { CODE_FILE_ARTWORK, CODE_FILE_ICON_ID_TOKEN } from '../src/code-file-icon-artwork.ts'
 import { CODE_FILE_TYPES } from '../src/code-file-types.ts'
 
@@ -125,7 +125,7 @@ describe('full-color code-file artwork', () => {
       sources: Array<{ kind: string; sha256: string; icons: string[] }>
       excluded: string[]
     }
-    expect(manifest.owner).toBe('Cantilune product design')
+    expect(manifest.owner).toBe('Orsus product design')
     expect(manifest.sources.every(source => source.kind === 'internal-design-export')).toBe(true)
     expect(manifest.sources.every(source => /^[0-9a-f]{64}$/u.test(source.sha256))).toBe(true)
     expect(manifest.sources.flatMap(source => source.icons).sort()).toEqual([...CODE_FILE_TYPES].sort())

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { Context } from '@moonweaveai/cordis'
-import type { AutonomyService, ToolClassifier } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { Verifier, VerifierService } from '@moonweaveai/cantilune-experimental-verify'
-import type { SkillRegistration, SkillRegistry } from '@moonweaveai/cantilune-skill'
+import type { AutonomyService, ToolClassifier } from '@moonweaveai/orsus-experimental-autonomy'
+import type { Verifier, VerifierService } from '@moonweaveai/orsus-experimental-verify'
+import type { SkillRegistration, SkillRegistry } from '@moonweaveai/orsus-skill'
 import { describe, expect, it } from 'vitest'
 import {
   createScienceDutyTemplates,
@@ -107,7 +107,7 @@ describe('science pack plugin, skills, templates, and declarative files', () => 
     expect(dockerfile).toContain('PIXI_CACHE_DIR=/cache/pixi')
     expect(dockerfile).toContain('MATHLIB_CACHE_DIR=/cache/mathlib')
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-    expect(patch).toContain('@moonweaveai/cantilune-experimental-pack-science')
-    expect(patch).toContain('@moonweaveai/cantilune-mcp-client')
+    expect(patch).toContain('@moonweaveai/orsus-experimental-pack-science')
+    expect(patch).toContain('@moonweaveai/orsus-mcp-client')
   })
 })

@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SubagentService from '@moonweaveai/cantilune-subagent'
-import * as SubagentFork from '@moonweaveai/cantilune-subagent-fork-in-process'
-import * as SubagentSpawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SubagentService from '@moonweaveai/orsus-subagent'
+import * as SubagentFork from '@moonweaveai/orsus-subagent-fork-in-process'
+import * as SubagentSpawn from '@moonweaveai/orsus-subagent-spawn-in-process'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
 import TeamService from '../src/index.ts'
@@ -659,8 +659,8 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
               web: 'read',
               shell: 'write',
               agents: 'write',
-              '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-              '@moonweaveai/cantilune-tool-present': 'read',
+              '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+              '@moonweaveai/orsus-tool-present': 'read',
             },
           },
         },
@@ -741,8 +741,8 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
       files: 'read',
       web: 'read',
       shell: 'ask',
-      '@moonweaveai/cantilune-experimental-tool-agent-team': 'write',
-      '@moonweaveai/cantilune-tool-present': 'read',
+      '@moonweaveai/orsus-experimental-tool-agent-team': 'write',
+      '@moonweaveai/orsus-tool-present': 'read',
     })
     expect(createdInput.charter.capabilities.pluginPermissions['agents']).toBeUndefined()
 

@@ -2,12 +2,12 @@
  * Versioned skill and charter publisher: publishes human-approved prompt changes as new immutable versions with
  * SHA-256 content digests, refuses silent overwrites of existing versions, and optionally updates the runtime
  * `ctx.skills` view while retaining full version history.
- * @module @moonweaveai/cantilune-experimental-harness-learning/publisher
+ * @module @moonweaveai/orsus-experimental-harness-learning/publisher
  */
 
 import { createHash } from 'node:crypto'
-import type { SkillRegistry } from '@moonweaveai/cantilune-skill'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type { SkillRegistry } from '@moonweaveai/orsus-skill'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { HarnessLearningError } from './errors.ts'
 import { assertProposalEditAllowed } from './guard.ts'
 import { PublishedVersionId } from './ids.ts'

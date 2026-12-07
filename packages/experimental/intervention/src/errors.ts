@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the intervention plugin.
- * @module @moonweaveai/cantilune-experimental-intervention/errors
+ * @module @moonweaveai/orsus-experimental-intervention/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable failure taxonomy of the intervention plugin.

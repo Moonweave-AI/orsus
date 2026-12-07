@@ -1,7 +1,7 @@
 /** Browser-safe request and receipt types for staged file uploads. */
 
-import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment/types'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { FileAttachmentRef } from '@moonweaveai/orsus-attachment/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Canonical encoded upload accepted by the Remote fallback. */
 export interface EncodedFileUploadRequest {

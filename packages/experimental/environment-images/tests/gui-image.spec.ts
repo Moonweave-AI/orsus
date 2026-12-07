@@ -13,7 +13,7 @@ describe('env-gui image', () => {
 
   it('installs the policy root-owned and read-only and never hands the policy directory to the agent user', () => {
     expect(dockerfile).toMatch(
-      /^COPY --chown=root:root --chmod=0444 chromium-policy\.json \/etc\/chromium\/policies\/managed\/cantilune-profile\.json$/m,
+      /^COPY --chown=root:root --chmod=0444 chromium-policy\.json \/etc\/chromium\/policies\/managed\/orsus-profile\.json$/m,
     )
     expect(dockerfile).not.toMatch(/chown[^\n]*agent[^\n]*policies/)
     const check = recipe.tools.find(tool => tool.name === 'chromium-policy')
@@ -34,12 +34,12 @@ describe('env-core image', () => {
 
   it('smoke-checks that the helper opens a pseudo-terminal', () => {
     expect(recipe.contextFiles).toContain('helper-terminal-smoke.mjs')
-    expect(dockerfile).toMatch(/^COPY --chmod=0555 helper-terminal-smoke\.mjs \/opt\/cantilune\/helper-terminal-smoke\.mjs$/m)
-    expect(recipe.tools.find(tool => tool.name === 'helper-terminal')?.argv).toEqual(['node', '/opt/cantilune/helper-terminal-smoke.mjs', '/opt/cantilune/helper'])
+    expect(dockerfile).toMatch(/^COPY --chmod=0555 helper-terminal-smoke\.mjs \/opt\/orsus\/helper-terminal-smoke\.mjs$/m)
+    expect(recipe.tools.find(tool => tool.name === 'helper-terminal')?.argv).toEqual(['node', '/opt/orsus/helper-terminal-smoke.mjs', '/opt/orsus/helper'])
   })
 
   it('copies the helper payload that carries the unpacked node-pty addon', () => {
-    expect(dockerfile).toContain('COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/cantilune/native')
+    expect(dockerfile).toContain('COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/orsus/native')
   })
 })
 
@@ -48,8 +48,8 @@ describe('env-core scholar MCP bundle', () => {
 
   it('ships the bundle like the egress relay and parse-checks it in the image', () => {
     expect(recipe.contextFiles).toContain('scholar-mcp-server.mjs')
-    expect(dockerfile).toMatch(/^COPY --chmod=0555 scholar-mcp-server\.mjs \/opt\/cantilune\/scholar-mcp-server\.mjs$/m)
-    expect(recipe.tools.find(tool => tool.name === 'scholar-mcp-server')?.argv).toEqual(['node', '--check', '/opt/cantilune/scholar-mcp-server.mjs'])
+    expect(dockerfile).toMatch(/^COPY --chmod=0555 scholar-mcp-server\.mjs \/opt\/orsus\/scholar-mcp-server\.mjs$/m)
+    expect(recipe.tools.find(tool => tool.name === 'scholar-mcp-server')?.argv).toEqual(['node', '--check', '/opt/orsus/scholar-mcp-server.mjs'])
   })
 })
 

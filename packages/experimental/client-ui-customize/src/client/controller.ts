@@ -1,13 +1,13 @@
 /**
  * State and commands of the Customize page over one workspace store. Components read {@link CustomizeModel} and call
  * the commands; nothing here touches React.
- * @module @moonweaveai/cantilune-experimental-client-ui-customize/controller
+ * @module @moonweaveai/orsus-experimental-client-ui-customize/controller
  */
 
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
-import type { I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { CustomizeKey } from './locales.ts'
 import type { AutomationEntity, PluginEntity, ProjectEntity, ScheduleEntity, SkillEntity } from './types.ts'
 

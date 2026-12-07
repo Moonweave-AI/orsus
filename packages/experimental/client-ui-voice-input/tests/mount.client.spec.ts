@@ -2,19 +2,19 @@
 import assert from 'node:assert/strict'
 import { Recording } from '../src/client/audio.ts'
 import { Context, Service } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SpeechProviderId } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
-import { RemoteError, type TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SpeechProviderId } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import { RemoteError, type TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { mountVoiceInput, inject } from '../src/client/mount.ts'
 import { apply as hostApply } from '../src/index.ts'
 import { VoiceInput, type VoiceInputInjected } from '../src/client/VoiceInput.tsx'
 import { captureFixture } from './audio-fixture.client.ts'
 
 const REMOTE: TypertRemoteContribution = {
-  package: '@moonweaveai/cantilune-experimental-api-speech-to-text',
+  package: '@moonweaveai/orsus-experimental-api-speech-to-text',
   descriptors: [],
 }
 
@@ -74,7 +74,7 @@ it('withdraws its Remote, localized slot and microphone captures on disposal', a
     const actions = entry!.inject!()
     assertVoiceActions(actions)
     actions.openSettings()
-    expect(b.openBundle).toHaveBeenCalledWith('@moonweaveai/cantilune-experimental-voice-input-bundle')
+    expect(b.openBundle).toHaveBeenCalledWith('@moonweaveai/orsus-experimental-voice-input-bundle')
     const finished = actions.createRecording()
     assert(finished instanceof Recording)
     await finished.dispose()

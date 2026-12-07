@@ -1,6 +1,6 @@
 /** Official Pocket Casts MCP response validation and Host transport. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { Peer } from '@moonweaveai/orsus-client-connection'
 import { describe, expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { pocketCastsDetail, pocketCastsEpisodes, pocketCastsSearch } from '../../src/platform-batches/wave4/d12-pocket-casts.ts'

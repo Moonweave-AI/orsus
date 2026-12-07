@@ -3,7 +3,7 @@ description: "Expose bounded transient transcription through the authenticated W
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-api-speech-to-text
+# @moonweaveai/orsus-experimental-api-speech-to-text
 
 English | [中文](README.zh.md)
 

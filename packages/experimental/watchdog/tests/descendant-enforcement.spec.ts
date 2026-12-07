@@ -1,9 +1,9 @@
 /** Child turn breaches must cap the resident's bound ancestor and every descendant tool invocation. */
 
 import { expect, it, vi } from 'vitest'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ResidentMemoryLink } from '@moonweaveai/cantilune-experimental-resident'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ResidentMemoryLink } from '@moonweaveai/orsus-experimental-resident'
 import { boot, agentOf, charter, ResidentId, turnToken } from '../../autonomy/tests/harness.ts'
 import { WatchdogFixtureSessionQuery } from './harness.ts'
 import { WatchdogHostServiceImpl } from '../src/service.ts'

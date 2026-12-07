@@ -6,14 +6,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmCallConfig, StreamChunk } from '@moonweaveai/cantilune-llm'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import type { Session, SessionSeq } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import * as providerPlugin from '@moonweaveai/cantilune-session-title-first-prompt-llm'
+import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmCallConfig, StreamChunk } from '@moonweaveai/orsus-llm'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import type { Session, SessionSeq } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import * as providerPlugin from '@moonweaveai/orsus-session-title-first-prompt-llm'
 import { anthropicTextEvents, closeMockServers, mockServer } from '../../../llm/llm-pi-ai/tests/mock-server.ts'
 
 let root: string | undefined
@@ -53,15 +53,15 @@ async function loadComposition(
   root = await mkdtemp(join(tmpdir(), 'dsh-title-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/cantilune-llm'",
-    "- name: '@moonweaveai/cantilune-session'",
-    "- name: '@moonweaveai/cantilune-session-projection'",
-    "- name: '@moonweaveai/cantilune-session-title'",
+    "- name: '@moonweaveai/orsus-llm'",
+    "- name: '@moonweaveai/orsus-session'",
+    "- name: '@moonweaveai/orsus-session-projection'",
+    "- name: '@moonweaveai/orsus-session-title'",
     '  config:',
     '    fallbackMaxWords: 5',
     '    fallbackMaxBytes: 40',
     '    maxTitleBytes: 80',
-    "- name: '@moonweaveai/cantilune-session-title-first-prompt-llm'",
+    "- name: '@moonweaveai/orsus-session-title-first-prompt-llm'",
     '  config:',
     '    targetWords: 5',
     '    targetCjkCharacters: 10',
@@ -75,11 +75,11 @@ async function loadComposition(
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-llm', LlmRuntime],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-session-title', SessionTitleService],
-    ['@moonweaveai/cantilune-session-title-first-prompt-llm', providerPlugin],
+    ['@moonweaveai/orsus-llm', LlmRuntime],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-session-title', SessionTitleService],
+    ['@moonweaveai/orsus-session-title-first-prompt-llm', providerPlugin],
     ...entryModules,
   ])
   context.loader.internal = {
@@ -167,7 +167,7 @@ describe('session-title Loader composition', () => {
       'maxOutputTokens: 64',
       'timeoutMs: 60000',
     ], [
-      "- name: '@moonweaveai/cantilune-llm-pi-ai'",
+      "- name: '@moonweaveai/orsus-llm-pi-ai'",
       '  config:',
       '    providers:',
       '      gateway:',
@@ -180,7 +180,7 @@ describe('session-title Loader composition', () => {
       '            reasoningEfforts: { low: low, high: high, max: max }',
       '            compat:',
       '              forceAdaptiveThinking: true',
-    ], new Map([['@moonweaveai/cantilune-llm-pi-ai', LlmPiAi]]))
+    ], new Map([['@moonweaveai/orsus-llm-pi-ai', LlmPiAi]]))
 
     const { session, messageSeq } = await promptThenRequest(ctx, 'pi-ai-title', {
       provider: 'gateway',

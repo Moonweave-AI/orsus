@@ -2,9 +2,9 @@
 # live root Session UI that receives the delegated child's question.
 - insert:
     - id: tool-ask-user
-      name: '@moonweaveai/cantilune-tool-ask-user'
+      name: '@moonweaveai/orsus-tool-ask-user'
     - id: child-question-answerer
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/child-question-answerer.ts'
 
 - id: user-questions
-  name: '@moonweaveai/cantilune-user-questions'
+  name: '@moonweaveai/orsus-user-questions'

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CircleId, RoleId, type OrgService } from '@moonweaveai/cantilune-experimental-org'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { CircleId, RoleId, type OrgService } from '@moonweaveai/orsus-experimental-org'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { orgBusDirectory } from '../src/org-directory.ts'
 import { setup } from './harness.ts'
 

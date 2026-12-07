@@ -19,5 +19,6 @@
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
     "lib/typert.remote-client.d.ts"
-  ]
+  ],
+  "version": "0.1.0-beta.1"
 }

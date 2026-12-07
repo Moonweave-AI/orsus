@@ -1,6 +1,6 @@
 /** Client owner for the Gateway multiplexed Remote stream socket. */
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { ConnectionWebSocket } from '@moonweaveai/cantilune-client-connection/client'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { ConnectionWebSocket } from '@moonweaveai/orsus-client-connection/client'
 
 import {
   parseRemoteStreamServerMessage,
@@ -8,8 +8,8 @@ import {
   type RemoteStreamClientMessage,
   type RemoteStreamServerMessage,
 } from '../stream-protocol.ts'
-import { Deque } from '@moonweaveai/cantilune-deque'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { Deque } from '@moonweaveai/orsus-deque'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 
 /** Physical Remote stream socket failure that may be retried by a domain transport. */
 export class RemoteStreamCarrierError extends Error {
@@ -503,8 +503,8 @@ function remoteStreamUrl(): string {
   // The mux route is registered absolute; a page resolves its document-relative
   // form against its own document base. A shell-owned Host on another origin
   // supplies that base through the transport.
-  const globals = globalThis as { __DSH_TRANSPORT__?: { streamBaseUrl?: string } }
-  const url = new URL(REMOTE_STREAM_MUX_PATH.slice(1), globals.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI)
+  const globals = globalThis as { __ORSUS_TRANSPORT__?: { streamBaseUrl?: string } }
+  const url = new URL(REMOTE_STREAM_MUX_PATH.slice(1), globals.__ORSUS_TRANSPORT__?.streamBaseUrl ?? document.baseURI)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }

@@ -2,9 +2,9 @@
 
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
-import { defineContentToolFixture, type PreToolDecision, type ToolExecution } from '@moonweaveai/cantilune-tools'
+import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/orsus-experimental-environment'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
+import { defineContentToolFixture, type PreToolDecision, type ToolExecution } from '@moonweaveai/orsus-tools'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { mountFileTools } from './support/files.ts'
 import { bootHost, observations, prompt, recordingTool, type HostOptions } from './support/harness.ts'

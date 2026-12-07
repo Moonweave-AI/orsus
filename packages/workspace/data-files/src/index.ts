@@ -1,12 +1,12 @@
 /** Registers live mounted projects as a versioned Data Tree source.
- * @module @moonweaveai/cantilune-data-files
+ * @module @moonweaveai/orsus-data-files
  */
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-space'
-import type {} from '@moonweaveai/cantilune-workspace'
-import type {} from '@moonweaveai/cantilune-data-tree'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/orsus-space'
+import type {} from '@moonweaveai/orsus-workspace'
+import type {} from '@moonweaveai/orsus-data-tree'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import { FilesAdapter } from './adapter.ts'
 import { fileDomainSpec } from './spec.ts'
 

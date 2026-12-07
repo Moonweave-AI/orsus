@@ -1,7 +1,7 @@
 /**
- * Pure-JavaScript wire-protocol transports for `@moonweaveai/cantilune-experimental-connectors/imap-caldav`,
+ * Pure-JavaScript wire-protocol transports for `@moonweaveai/orsus-experimental-connectors/imap-caldav`,
  * provided as `ctx.imapCaldavTransports` over `imapflow`, `nodemailer`, and `tsdav`.
- * @module @moonweaveai/cantilune-experimental-connectors/imap-caldav-provider
+ * @module @moonweaveai/orsus-experimental-connectors/imap-caldav-provider
  */
 
 import { randomUUID } from 'node:crypto'
@@ -798,7 +798,7 @@ export function buildIcsEvent(uid: string, event: EventInput, organizer: string,
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Moonweave//Cantilune Connectors//EN',
+    'PRODID:-//Moonweave//Orsus Connectors//EN',
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${formatIcsUtc(nowIso)}`,

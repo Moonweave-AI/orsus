@@ -6,20 +6,20 @@
  * React over jsdom per the client testing discipline; the machine is real.
  */
 import './control-row-dom.ts'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, sessionSnapshot,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SubmitAttachment, SubmitOutcome } from '../src/client/contract/input.ts'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'

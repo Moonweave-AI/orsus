@@ -1,14 +1,14 @@
 /**
  * Pure reconstruction of recallable compacted segments from a Session log: the
  * segment index, the exact transcript of one segment, and character paging.
- * @module @moonweaveai/cantilune-tool-recall/segments
+ * @module @moonweaveai/orsus-tool-recall/segments
  */
 
-import { isCompactCheckpointSource } from '@moonweaveai/cantilune-compaction'
-import type { CompactionId } from '@moonweaveai/cantilune-compaction'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import { deriveEventMessage } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+import { isCompactCheckpointSource } from '@moonweaveai/orsus-compaction'
+import type { CompactionId } from '@moonweaveai/orsus-compaction'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import { deriveEventMessage } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionSeq } from '@moonweaveai/orsus-session'
 
 /** One committed compaction: the summary that replaced a span and the span's original events. */
 export interface RecallSegment {

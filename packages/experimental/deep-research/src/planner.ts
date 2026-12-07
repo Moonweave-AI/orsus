@@ -1,10 +1,10 @@
 /**
  * Default deterministic sub-question planner, breadth-first query expander, locator normalizer,
  * and canonical source-independence origin derivation.
- * @module @moonweaveai/cantilune-experimental-deep-research/planner
+ * @module @moonweaveai/orsus-experimental-deep-research/planner
  */
 
-import type { SourceKind } from '@moonweaveai/cantilune-experimental-evidence'
+import type { SourceKind } from '@moonweaveai/orsus-experimental-evidence'
 import { unwrapArchiveUrl } from './cutoff.ts'
 import { SourceOriginKey } from './ids.ts'
 import type { QueryPlannerPort } from './ports.ts'

@@ -9,35 +9,35 @@
 # defaulted to the D1 benchmark cap (80 USD per 720-hour window) and 0.03
 # regression tolerance.
 #
-# Set `DSH_BENCH_ARTIFACT_DIR` to an absolute Host directory for the default
-# `bound-session` runner, or set `DSH_BENCH_RUNNER=external` when a Host
-# composition registers its own task runner. Set `DSH_BENCH_DISABLE_DOCKER=1`
+# Set `ORSUS_BENCH_ARTIFACT_DIR` to an absolute Host directory for the default
+# `bound-session` runner, or set `ORSUS_BENCH_RUNNER=external` when a Host
+# composition registers its own task runner. Set `ORSUS_BENCH_DISABLE_DOCKER=1`
 # when another isolated provider supplies environments.
 - insert:
     - id: bench-environment
-      name: '@moonweaveai/cantilune-experimental-environment'
+      name: '@moonweaveai/orsus-experimental-environment'
       config:
-        providers: !!js "process.env.DSH_BENCH_PROVIDERS ? JSON.parse(process.env.DSH_BENCH_PROVIDERS) : ['docker']"
+        providers: !!js "process.env.ORSUS_BENCH_PROVIDERS ? JSON.parse(process.env.ORSUS_BENCH_PROVIDERS) : ['docker']"
 
     - id: bench-environment-binding
-      name: '@moonweaveai/cantilune-experimental-environment/binding'
+      name: '@moonweaveai/orsus-experimental-environment/binding'
       config:
         mode: host
 
     - id: bench-environment-docker
-      name: '@moonweaveai/cantilune-experimental-environment-docker'
-      disabled: !!js "process.env.DSH_BENCH_DISABLE_DOCKER === '1'"
+      name: '@moonweaveai/orsus-experimental-environment-docker'
+      disabled: !!js "process.env.ORSUS_BENCH_DISABLE_DOCKER === '1'"
 
     - id: bench
-      name: '@moonweaveai/cantilune-experimental-bench'
+      name: '@moonweaveai/orsus-experimental-bench'
       config:
-        costCapUsd: !!js "Number(process.env.DSH_BENCH_COST_CAP_USD ?? 80)"
-        capWindowHours: !!js "Number(process.env.DSH_BENCH_CAP_WINDOW_HOURS ?? 720)"
-        regressionTolerance: !!js "Number(process.env.DSH_BENCH_REGRESSION_TOLERANCE ?? 0.03)"
-        providers: !!js "process.env.DSH_BENCH_PROVIDERS ? JSON.parse(process.env.DSH_BENCH_PROVIDERS) : ['docker']"
-        network: !!js "process.env.DSH_BENCH_NETWORK ?? 'disabled'"
-        runner: !!js "process.env.DSH_BENCH_RUNNER ?? 'bound-session'"
-        artifactDirectory: !!js "process.env.DSH_BENCH_ARTIFACT_DIR"
-        suites: !!js "process.env.DSH_BENCH_SUITES ? JSON.parse(process.env.DSH_BENCH_SUITES) : []"
-        datasets: !!js "process.env.DSH_BENCH_DATASETS ? JSON.parse(process.env.DSH_BENCH_DATASETS) : {}"
-        suiteOptions: !!js "process.env.DSH_BENCH_SUITE_OPTIONS ? JSON.parse(process.env.DSH_BENCH_SUITE_OPTIONS) : {}"
+        costCapUsd: !!js "Number(process.env.ORSUS_BENCH_COST_CAP_USD ?? 80)"
+        capWindowHours: !!js "Number(process.env.ORSUS_BENCH_CAP_WINDOW_HOURS ?? 720)"
+        regressionTolerance: !!js "Number(process.env.ORSUS_BENCH_REGRESSION_TOLERANCE ?? 0.03)"
+        providers: !!js "process.env.ORSUS_BENCH_PROVIDERS ? JSON.parse(process.env.ORSUS_BENCH_PROVIDERS) : ['docker']"
+        network: !!js "process.env.ORSUS_BENCH_NETWORK ?? 'disabled'"
+        runner: !!js "process.env.ORSUS_BENCH_RUNNER ?? 'bound-session'"
+        artifactDirectory: !!js "process.env.ORSUS_BENCH_ARTIFACT_DIR"
+        suites: !!js "process.env.ORSUS_BENCH_SUITES ? JSON.parse(process.env.ORSUS_BENCH_SUITES) : []"
+        datasets: !!js "process.env.ORSUS_BENCH_DATASETS ? JSON.parse(process.env.ORSUS_BENCH_DATASETS) : {}"
+        suiteOptions: !!js "process.env.ORSUS_BENCH_SUITE_OPTIONS ? JSON.parse(process.env.ORSUS_BENCH_SUITE_OPTIONS) : {}"

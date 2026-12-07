@@ -70,7 +70,7 @@ flowchart LR
   pkg_attachment_local["attachment-local"]
   pkg_api_session_controller["api-session-controller"]
   pkg_llm_pi_ai["llm-pi-ai"]
-  pkg_llm_cantilune["llm-cantilune"]
+  pkg_llm_orsus["llm-orsus"]
   pkg_client_file_upload["client-file-upload"]
   svc_fileUploads["ctx.fileUploads<br/>Agent-scoped staged file uploads"]
   pkg_llm["llm"]
@@ -78,10 +78,10 @@ flowchart LR
   pkg_llm_replay["llm-replay"]
   pkg_agent_loop["agent-loop"]
   pkg_compaction_basic["compaction-basic"]
-  pkg_cantilune_llm_api_extensions["cantilune-llm-api-extensions"]
-  svc_cantiluneLlmApiExtensions["ctx.cantiluneLlmApiExtensions<br/>Official Cantilune request extensions"]
-  pkg_session_log_cantilune["session-log-cantilune"]
-  pkg_plugin_package_inventory_cantilune["plugin-package-inventory-cantilune"]
+  pkg_orsus_llm_api_extensions["orsus-llm-api-extensions"]
+  svc_orsusLlmApiExtensions["ctx.orsusLlmApiExtensions<br/>Official Orsus request extensions"]
+  pkg_session_log_orsus["session-log-orsus"]
+  pkg_plugin_package_inventory_orsus["plugin-package-inventory-orsus"]
   pkg_token_meter["token-meter"]
   svc_tokenMeter["ctx.tokenMeter<br/>Replay token measurement"]
   pkg_compaction_tool_result_pruner["compaction-tool-result-pruner"]
@@ -152,9 +152,9 @@ flowchart LR
   svc_credentials["ctx.credentials<br/>Credential seam"]
   pkg_credentials_local["credentials-local"]
   pkg_experimental_environment_egress["experimental-environment-egress"]
-  pkg_cantilune_account["cantilune-account"]
-  svc_cantiluneAccount["ctx.cantiluneAccount<br/>Cantilune account"]
-  pkg_cantilune_account_platform["cantilune-account-platform"]
+  pkg_orsus_account["orsus-account"]
+  svc_orsusAccount["ctx.orsusAccount<br/>Orsus account"]
+  pkg_orsus_account_platform["orsus-account-platform"]
   pkg_api_account_controller["api-account-controller"]
   pkg_authorization["authorization"]
   svc_authorization["ctx.authorization<br/>Authorization flow registry"]
@@ -184,10 +184,10 @@ flowchart LR
   svc_dataTree["ctx.dataTree<br/>Authorized versioned source data"]
   pkg_data_sources["data-sources"]
   pkg_data_files["data-files"]
-  pkg_cantilune_tools["cantilune-tools"]
+  pkg_orsus_tools["workspace-tools"]
   pkg_project_graph["project-graph"]
   svc_projectGraph["ctx.projectGraph<br/>Authorized project navigation"]
-  svc_cantiluneTools["ctx.cantiluneTools<br/>Scoped native capability providers"]
+  svc_orsusTools["ctx.orsusTools<br/>Scoped native capability providers"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
   pkg_tool_session_query["tool-session-query"]
@@ -365,7 +365,7 @@ flowchart LR
   svc_subagents["ctx.subagents<br/>Subagent provider and continuation service"]
   pkg_subagent_spawn_in_process["subagent-spawn-in-process"]
   pkg_subagent_fork_in_process["subagent-fork-in-process"]
-  pkg_subagent_dsh_sdk["subagent-dsh-sdk"]
+  pkg_subagent_dsh_sdk["subagent-orsus-sdk"]
   pkg_tool_subagent_control["tool-subagent-control"]
   pkg_tool_ralph["tool-ralph"]
   pkg_experimental_speech_to_text["experimental-speech-to-text"]
@@ -392,9 +392,9 @@ flowchart LR
   svc_web["ctx.web<br/>Web access provider registry"]
   pkg_web_search_exa["web-search-exa"]
   pkg_web_search_perplexity["web-search-perplexity"]
-  pkg_web_search_cantilune["web-search-cantilune"]
+  pkg_web_search_orsus["web-search-orsus"]
   pkg_web_search_searxng["web-search-searxng"]
-  pkg_web_cantilune_api["web-cantilune-api"]
+  pkg_web_orsus_api["web-orsus-api"]
   pkg_web_fetch_http["web-fetch-http"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
@@ -506,10 +506,10 @@ flowchart LR
   pkg_bash_sandbox --> svc_shell
   pkg_bench --> svc_bench
   pkg_browser_use --> svc_browserUse
-  pkg_cantilune_account --> svc_cantiluneAccount
-  pkg_cantilune_account_platform --> svc_cantiluneAccount
-  pkg_cantilune_llm_api_extensions --> svc_cantiluneLlmApiExtensions
-  pkg_cantilune_tools --> svc_cantiluneTools
+  pkg_orsus_account --> svc_orsusAccount
+  pkg_orsus_account_platform --> svc_orsusAccount
+  pkg_orsus_llm_api_extensions --> svc_orsusLlmApiExtensions
+  pkg_orsus_tools --> svc_orsusTools
   pkg_capability_catalog --> svc_capabilities
   pkg_capability_catalog --> svc_capabilityInstalls
   pkg_channels --> svc_channels
@@ -633,7 +633,7 @@ flowchart LR
   pkg_jobs --> svc_jobs
   pkg_jobs_local --> svc_jobs
   pkg_llm --> svc_llm
-  pkg_llm_cantilune --> svc_llm
+  pkg_llm_orsus --> svc_llm
   pkg_llm_pi_ai --> svc_llm
   pkg_llm_replay --> svc_llm
   pkg_lsp --> svc_lsp
@@ -663,7 +663,7 @@ flowchart LR
   pkg_plan_mode --> svc_planMode
   pkg_plugin_manager --> svc_pluginManager
   pkg_plugin_market --> svc_pluginMarket
-  pkg_plugin_package_inventory_cantilune --> svc_cantiluneLlmApiExtensions
+  pkg_plugin_package_inventory_orsus --> svc_orsusLlmApiExtensions
   pkg_project_graph --> svc_projectGraph
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
@@ -681,7 +681,7 @@ flowchart LR
   pkg_scholar --> svc_literature
   pkg_scholar --> svc_scholar
   pkg_session --> svc_sessions
-  pkg_session_log_cantilune --> svc_cantiluneLlmApiExtensions
+  pkg_session_log_orsus --> svc_orsusLlmApiExtensions
   pkg_session_persistence --> svc_sessionPersistence
   pkg_session_persistence_jsonl --> svc_sessionPersistence
   pkg_session_projection --> svc_sessionProjections
@@ -734,9 +734,9 @@ flowchart LR
   pkg_verify --> svc_verifiers
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
-  pkg_web_cantilune_api --> svc_web
+  pkg_web_orsus_api --> svc_web
   pkg_web_fetch_http --> svc_web
-  pkg_web_search_cantilune --> svc_web
+  pkg_web_search_orsus --> svc_web
   pkg_web_search_exa --> svc_web
   pkg_web_search_perplexity --> svc_web
   pkg_web_search_searxng --> svc_web
@@ -759,7 +759,7 @@ flowchart LR
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
   svc_attachments --> pkg_api_session_controller
-  svc_attachments --> pkg_llm_cantilune
+  svc_attachments --> pkg_llm_orsus
   svc_attachments --> pkg_llm_pi_ai
   svc_attachments --> pkg_tool_fs
   svc_authorization --> pkg_llm_pi_ai
@@ -767,10 +767,10 @@ flowchart LR
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
   svc_browserUse --> pkg_experimental_browser_use_playwright_mcp
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
-  svc_cantiluneAccount --> pkg_api_account_controller
-  svc_cantiluneAccount --> pkg_llm_cantilune
-  svc_cantiluneLlmApiExtensions --> pkg_llm_cantilune
-  svc_cantiluneTools --> pkg_api_space_controller
+  svc_orsusAccount --> pkg_api_account_controller
+  svc_orsusAccount --> pkg_llm_orsus
+  svc_orsusLlmApiExtensions --> pkg_llm_orsus
+  svc_orsusTools --> pkg_api_space_controller
   svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
   svc_compaction --> pkg_compaction_basic
@@ -784,10 +784,10 @@ flowchart LR
   svc_cordisInspect --> pkg_tool_cordis
   svc_credentials --> pkg_api_settings_controller
   svc_credentials --> pkg_experimental_environment_egress
-  svc_credentials --> pkg_llm_cantilune
+  svc_credentials --> pkg_llm_orsus
   svc_credentials --> pkg_llm_pi_ai
   svc_dataTree --> pkg_api_space_controller
-  svc_dataTree --> pkg_cantilune_tools
+  svc_dataTree --> pkg_orsus_tools
   svc_desktopFeedProvider --> pkg_feed_collector
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
@@ -825,7 +825,7 @@ flowchart LR
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
   svc_profileContext --> pkg_plugin_manager
   svc_projectGraph --> pkg_api_space_controller
-  svc_projectGraph --> pkg_cantilune_tools
+  svc_projectGraph --> pkg_orsus_tools
   svc_ptcRuntime --> pkg_tools
   svc_ptcRuntime --> pkg_workflow_ptc
   svc_remoteAccess --> pkg_api_gateway
@@ -971,10 +971,10 @@ flowchart LR
 | `ctx.browserEnvironment` | `service` | [`experimental-browser-use-env`](../packages/experimental/browser-use-env) | - | - | - | Starts Chromium inside the bound environment and serves each Agent a context-confined loopback DevTools endpoint for the browser-use providers. |
 | `ctx.computerUse` | `seam` | [`computer-use`](../packages/computer-use/computer-use) | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp), [`experimental-computer-use-cua-driver-native`](../packages/experimental/computer-use-cua-driver-native), [`experimental-computer-use-env`](../packages/experimental/computer-use-env) | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp), [`experimental-computer-use-cua-driver-native`](../packages/experimental/computer-use-cua-driver-native), [`experimental-computer-use-env`](../packages/experimental/computer-use-env) | - | One provider-owned name per service instance. Each provider also owns its model tools; the service has no common action API, runtime selection, or Session workflow lock. |
 | `ctx.officeToPdf` | `core` | [`office-to-pdf`](../packages/document/office-to-pdf) | - | [`client-ui-sidebar-documentpreview`](../packages/client/ui-sidebar-documentpreview) | - | Authorized Office bytes are converted on the Host using the declared native target engine, or Node WASM when no native target is declared. |
-| `ctx.attachments` | `seam` | [`attachment`](../packages/attachment/attachment) | [`attachment-local`](../packages/attachment/attachment-local) | [`api-session-controller`](../packages/api/session-controller), [`tool-fs`](../packages/fs/tool-fs), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-cantilune`](../packages/llm/llm-cantilune) | - | The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content. |
+| `ctx.attachments` | `seam` | [`attachment`](../packages/attachment/attachment) | [`attachment-local`](../packages/attachment/attachment-local) | [`api-session-controller`](../packages/api/session-controller), [`tool-fs`](../packages/fs/tool-fs), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-orsus`](../packages/llm/llm-orsus) | - | The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content. |
 | `ctx.fileUploads` | `core` | [`client-file-upload`](../packages/client/file-upload) | - | [`api-session-controller`](../packages/api/session-controller) | - | Owns streaming intake, durable storage, and staged receipt lifetime; the Session controller binds receipts to accepted submissions. |
-| `ctx.llm` | `seam` | [`llm`](../packages/llm/llm) | [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-replay`](../packages/test-support/llm-replay) | [`agent-loop`](../packages/core/agent-loop), [`compaction-basic`](../packages/compaction/compaction-basic) | - | Adapters register provider implementations; the loop and compaction call the provider-neutral stream service. |
-| `ctx.cantiluneLlmApiExtensions` | `seam` | [`cantilune-llm-api-extensions`](../packages/llm/cantilune-llm-api-extensions) | [`session-log-cantilune`](../packages/session/session-log-cantilune), [`plugin-package-inventory-cantilune`](../packages/llm/plugin-package-inventory-cantilune) | [`llm-cantilune`](../packages/llm/llm-cantilune) | - | Plugins prepare independent top-level fields; the official adapter merges them and commits their delivery state after HTTP acceptance. |
+| `ctx.llm` | `seam` | [`llm`](../packages/llm/llm) | [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-replay`](../packages/test-support/llm-replay) | [`agent-loop`](../packages/core/agent-loop), [`compaction-basic`](../packages/compaction/compaction-basic) | - | Adapters register provider implementations; the loop and compaction call the provider-neutral stream service. |
+| `ctx.orsusLlmApiExtensions` | `seam` | [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions) | [`session-log-orsus`](../packages/session/session-log-orsus), [`plugin-package-inventory-orsus`](../packages/llm/plugin-package-inventory-orsus) | [`llm-orsus`](../packages/llm/llm-orsus) | - | Plugins prepare independent top-level fields; the official adapter merges them and commits their delivery state after HTTP acceptance. |
 | `ctx.tokenMeter` | `core` | [`token-meter`](../packages/llm/token-meter) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Owns isolated per-session replay folds; pressure consumers share immutable revisioned measurements. |
 | `ctx.toolResultPruner` | `core` | [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Rewrites oversized current tool results through replayable single-node surface replacements before summary compaction. |
 | `ctx.sessions` | `core` | [`session`](../packages/core/session) | - | [`agent-loop`](../packages/core/agent-loop), [`agent`](../packages/core/agent), [`session-persistence`](../packages/session/session-persistence), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`subagent`](../packages/subagent/subagent), [`message-feedback`](../packages/feedback/message-feedback) | - | Owns append-only Session instances and emits the durable session event feed. |
@@ -1010,8 +1010,8 @@ flowchart LR
 | `ctx.configEditor` | `core` | [`config-editor`](../packages/boot/config-editor) | - | [`settings`](../packages/settings/settings), [`agent-default-model`](../packages/core/agent-default-model) | - | Persists profile config patches under the application file lock and HMR queue, then reconciles Loader entries. |
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | Owns the default-off settings namespace that Agent-scoped delegation tools sample when composing a new top-level Session. |
-| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`experimental-environment-egress`](../packages/experimental/environment-egress) | - | Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage. |
-| `ctx.cantiluneAccount` | `seam` | [`cantilune-account`](../packages/credentials/cantilune-account) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) | [`api-account-controller`](../packages/api/account-controller), [`llm-cantilune`](../packages/llm/llm-cantilune) | - | The Host owns browser authorization and local credentials; UI consumers receive state without tokens. |
+| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`experimental-environment-egress`](../packages/experimental/environment-egress) | - | Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage. |
+| `ctx.orsusAccount` | `seam` | [`orsus-account`](../packages/credentials/orsus-account) | [`orsus-account-platform`](../packages/credentials/orsus-account-platform) | [`api-account-controller`](../packages/api/account-controller), [`llm-orsus`](../packages/llm/llm-orsus) | - | The Host owns browser authorization and local credentials; UI consumers receive state without tokens. |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | Flows are registered by the plugin that knows how to obtain one credential and keyed by the record they write; the seam owns the conversation and the one-attempt-per-key lifecycle, never the protocol. |
 | `ctx.productAnalytics` | `service` | [`client-product-analytics`](../packages/client/product-analytics) | - | - | - | Accepts selected Desktop events, enriches available login identity, and observes live compaction under the live Host collection policy. |
 | `ctx.otel` | `service` | [`otel`](../packages/telemetry/otel) | - | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel), [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | Product analytics and Session feedback adapters create independent reporting channels through one injected service. |
@@ -1023,9 +1023,9 @@ flowchart LR
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.spaceRegistry` | `core` | [`space`](../packages/workspace/space) | - | [`api-space-controller`](../packages/api/space-controller) | - | Stores page revisions, typed properties, access grants, comments, agent identities, session bindings, and task execution records through the domain store. |
-| `ctx.dataTree` | `seam` | [`data-tree`](../packages/workspace/data-tree) | [`data-sources`](../packages/workspace/data-sources), [`data-files`](../packages/workspace/data-files) | [`api-space-controller`](../packages/api/space-controller), [`cantilune-tools`](../packages/workspace/cantilune-tools) | - | Source adapters preserve current permissions, stable identities, exact versions and explicit retained-content availability. |
-| `ctx.projectGraph` | `core` | [`project-graph`](../packages/workspace/project-graph) | - | [`api-space-controller`](../packages/api/space-controller), [`cantilune-tools`](../packages/workspace/cantilune-tools) | - | Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger. |
-| `ctx.cantiluneTools` | `seam` | [`cantilune-tools`](../packages/workspace/cantilune-tools) | [`cantilune-tools`](../packages/workspace/cantilune-tools) | [`api-space-controller`](../packages/api/space-controller) | - | The registry defines Agent-scoped installation and provider withdrawal. Its space, content, work, and agency plugin subpaths provide the groups; the Space Controller supplies authenticated application callbacks without registering global tools. |
+| `ctx.dataTree` | `seam` | [`data-tree`](../packages/workspace/data-tree) | [`data-sources`](../packages/workspace/data-sources), [`data-files`](../packages/workspace/data-files) | [`api-space-controller`](../packages/api/space-controller), [`workspace-tools`](../packages/workspace/workspace-tools) | - | Source adapters preserve current permissions, stable identities, exact versions and explicit retained-content availability. |
+| `ctx.projectGraph` | `core` | [`project-graph`](../packages/workspace/project-graph) | - | [`api-space-controller`](../packages/api/space-controller), [`workspace-tools`](../packages/workspace/workspace-tools) | - | Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger. |
+| `ctx.orsusTools` | `seam` | [`workspace-tools`](../packages/workspace/workspace-tools) | [`workspace-tools`](../packages/workspace/workspace-tools) | [`api-space-controller`](../packages/api/space-controller) | - | The registry defines Agent-scoped installation and provider withdrawal. Its space, content, work, and agency plugin subpaths provide the groups; the Space Controller supplies authenticated application callbacks without registering global tools. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/experimental/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
 | `ctx.fileReferences` | `seam` | [`file-reference`](../packages/context/file-reference) | [`file-reference-local`](../packages/context/file-reference-local) | [`api-session-controller`](../packages/api/session-controller) | - | The interface returns path-only completion candidates within an Agent cwd; providers own namespace access and ranking without reading file contents. |
 | `ctx.sessionReferenceResolver` | `core` | [`session-reference`](../packages/context/session-reference) | - | - | - | Projects bounded current-surface conversation snapshots into durable untrusted message context; host adapters own mention syntax. |
@@ -1090,7 +1090,7 @@ flowchart LR
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns one authenticated OpenSSH connection over HelperTransport, installed helper identity, independent program streams and disconnect cleanup for the paired remote providers. |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | The bash executors, the PTY shell backend, the LSP host, and the out-of-process ACP, Codex, and Claude Code subagent backends spawn through ctx.subprocess; the service owns process coordinates, tree/session lifetime, stdio dispositions, terminal mechanics, and kill escalation. |
 | `ctx.shell` | `seam` | [`shell`](../packages/shell/shell) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`pwsh-local`](../packages/shell/pwsh-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex) | - | The model-facing shell tools and hook bridges consume this seam; sandboxed, remote, or PowerShell executors replace bash-local without touching them. |
-| `ctx.shellEnv` | `core` | [`shell-env`](../packages/shell/shell-env) | - | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh) | - | Plugins declare effect-scoped DSH_* facts; each shell tool collects one trusted snapshot per execution and its executor rebuilds the namespace. |
+| `ctx.shellEnv` | `core` | [`shell-env`](../packages/shell/shell-env) | - | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh) | - | Plugins declare effect-scoped ORSUS_* facts; each shell tool collects one trusted snapshot per execution and its executor rebuilds the namespace. |
 | `ctx.terminals` | `seam` | [`terminal`](../packages/terminal/terminal) | [`terminal-bash`](../packages/terminal/terminal-bash) | [`tool-terminal`](../packages/experimental/tool-terminal) | - | The registry owns exact-Agent session identity and cleanup; backends own terminal mechanics, while tool-terminal exposes the owner-scoped model tools. |
 | `ctx.sandbox` | `seam` | [`sandbox`](../packages/sandbox/sandbox) | [`sandbox-local`](../packages/sandbox/sandbox-local), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash) | - | Consumers hand over the exact argv they are about to spawn; same-world backends wrap it under a per-call policy and report enforcement. |
 | `ctx.sandboxPolicy` | `core` | [`sandbox-policy`](../packages/sandbox/sandbox-policy) | - | [`bash-sandbox`](../packages/shell/bash-sandbox), [`fs-sandbox`](../packages/fs/fs-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash) | - | The one home for the deployment default mode + workspace root; only the sandboxed executor and provider read the service (the tool layers use the pure `sandbox/mode` fold it also exports). Both enforcing families read it so bash and fs cannot confine to different roots. |
@@ -1099,7 +1099,7 @@ flowchart LR
 | `ctx.ptcRuntime` | `seam` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node), [`experimental-ptc-runtime-python`](../packages/experimental/ptc-runtime-python) | [`tools`](../packages/core/tools), [`workflow-ptc`](../packages/workflow/workflow-ptc) | - | Runs programs against host-provided async bindings; tools owns PTC presentation and workflow-ptc owns workflow orchestration. |
 | `ctx.fs` | `seam` | [`fs`](../packages/fs/fs) | [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`fs-remote-helper`](../packages/ssh/fs-remote-helper) | [`tool-fs`](../packages/fs/tool-fs) | [`fs-observation-policy`](../packages/fs/fs-observation-policy) | tool-fs executes read/write/edit through ctx.fs; fs-sandbox fences mutations by the shared sandbox mode; fs-observation-policy contributes observed-state checks through the fs/* event gate. |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | The basic backend consumes post-step pressure and request-error recovery events; there is no model-facing compact tool. |
-| `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results. |
+| `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-orsus-sdk`](../packages/subagent/subagent-orsus-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results. |
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission. |
 | `ctx.agentTeams` | `core` | [`experimental-agent-team`](../packages/experimental/agent-team) | - | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | - | Owns the implicit-root roster, direct peer inbox delivery, shared task DAG, and continuable-child lifecycle; tool-agent-team contributes model controls. |
 | `ctx.memory` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service. |
@@ -1107,12 +1107,12 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-cantilune`](../packages/web/web-search-cantilune), [`web-search-searxng`](../packages/web/web-search-searxng), [`web-cantilune-api`](../packages/web/web-cantilune-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-orsus`](../packages/web/web-search-orsus), [`web-search-searxng`](../packages/web/web-search-searxng), [`web-orsus-api`](../packages/web/web-orsus-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |
-| `ctx.webApp` | `core` | [`web-app`](../packages/bundle/web-app) | - | [`harness-dev-context`](../packages/context/harness-dev-context) | - | The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; DSH_WEB_URL, the startup URL, and harness-dev-context read the same value. |
-| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | Composes the __DSH_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
+| `ctx.webApp` | `core` | [`web-app`](../packages/bundle/web-app) | - | [`harness-dev-context`](../packages/context/harness-dev-context) | - | The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; ORSUS_WEB_URL, the startup URL, and harness-dev-context read the same value. |
+| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | Composes the __ORSUS_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents. |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state. |
 | `ctx.residentCharters` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-resident`](../packages/experimental/tool-resident) | - | Reads the applied charter of the resident bound to the calling Session and records proposed revisions for human review. |
@@ -1148,7 +1148,7 @@ flowchart LR
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 | `ctx.spaceRoot` | `core` | [`space`](../packages/workspace/space) | - | [`experimental-workspace-knowledge`](../packages/experimental/workspace-knowledge), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Serializes lazy provisioning and mounting of a Space root directory, watches filesystem edits with debounce, and emits space-fs/touched events. |
-| `ctx.entityRefs` | `core` | [`entity-ref`](../packages/context/entity-ref) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | Parses, formats, scans, and resolves canonical dsh://<kind>/<id> entity links across markdown, backlinks, and tool outputs. |
+| `ctx.entityRefs` | `core` | [`entity-ref`](../packages/context/entity-ref) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | Parses, formats, scans, and resolves canonical orsus://<kind>/<id> entity links across markdown, backlinks, and tool outputs. |
 | `ctx.executionEnvelope` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Propagates Space, actor, root, and authority context from parent sessions to delegated subagents and normalizes local Space scope. |
 
 Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.

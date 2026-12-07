@@ -1,16 +1,16 @@
 /**
  * Safe HTTP(S) retrieval for `ctx.web`: validates and pins public IP destinations, follows
  * only same-origin redirects, enforces time and size limits, classifies and decodes text,
- * and leaves presentation to `@moonweaveai/cantilune-tool-web`. Requests carry no browser cookies
+ * and leaves presentation to `@moonweaveai/orsus-tool-web`. Requests carry no browser cookies
  * or ambient credentials.
- * @module @moonweaveai/cantilune-web-fetch-http/provider
+ * @module @moonweaveai/orsus-web-fetch-http/provider
  */
 
-import { WebError } from '@moonweaveai/cantilune-web'
-import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/cantilune-web'
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { WebError } from '@moonweaveai/orsus-web'
+import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/orsus-web'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
 import type { Response } from 'undici'
-import { proxyRouteFor } from '@moonweaveai/cantilune-http-proxy'
+import { proxyRouteFor } from '@moonweaveai/orsus-http-proxy'
 import { isNonPublicIpLiteral, publicHttpNetwork } from './network.ts'
 import type { PublicAddress } from './network.ts'
 import {

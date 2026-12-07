@@ -5,8 +5,8 @@ import {
   IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconEditOutlineRegular, IconGlobeOutlineRegular,
   IconPlanOutlineRegular, IconQuestionOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
   IconThinkOutlineRegular, TextShimmer,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { GroupKey, NodeReference } from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { GroupKey, NodeReference } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ProcessActivity } from '../contract/process-groups.ts'
 import type { ChatStoreState } from '../contract/store.ts'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'

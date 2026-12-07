@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity } from './entities.ts'

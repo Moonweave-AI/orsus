@@ -8,7 +8,7 @@ import { managedProcesses } from './processes.ts'
 import { NativeMessageService } from '../src/native-service.ts'
 import type { WeChatSourceConfig } from '../src/capture-types.ts'
 
-const enabled = process.env.CANTILUNE_MESSAGE_LIVE_TEST === '1'
+const enabled = process.env.ORSUS_MESSAGE_LIVE_TEST === '1'
 const required = (key: string) => {
   const value = process.env[key]
   if (value === undefined || value === '') throw new Error(`live acquisition configuration missing: ${key}`)
@@ -53,10 +53,10 @@ function contextContains(value: unknown, id: string): boolean {
 
 it.skipIf(!enabled)('automatically acquires a real new WeChat message, exposes it to queries, and resumes without duplication', async () => {
   const wechatBefore = await wechatProcessIdentity()
-  const executable = required('CANTILUNE_MESSAGE_SERVICE_TEST_BINARY')
-  const reader = required('CANTILUNE_MESSAGE_LIVE_READER')
-  const root = required('CANTILUNE_MESSAGE_LIVE_ROOT')
-  const home = required('CANTILUNE_MESSAGE_LIVE_HOME')
+  const executable = required('ORSUS_MESSAGE_SERVICE_TEST_BINARY')
+  const reader = required('ORSUS_MESSAGE_LIVE_READER')
+  const root = required('ORSUS_MESSAGE_LIVE_ROOT')
+  const home = required('ORSUS_MESSAGE_LIVE_HOME')
   const account = basename(dirname(root))
   const options = { executable, sha256: createHash('sha256').update(await readFile(executable)).digest('hex'), home, accounts: [account], timeoutMs: 30000, maxInflight: 4, stopTimeoutMs: 10000 }
   const source: WeChatSourceConfig = { id: 'live-wechat', enabled: true, root, accountId: account, readerExecutable: reader, readerSha256: createHash('sha256').update(await readFile(reader)).digest('hex'), intervalMs: 5000, timeoutMs: 180000, checkIntervalMs: 100, maxTextBytes: 65536, batchRows: 100, batchBytes: 131072 }

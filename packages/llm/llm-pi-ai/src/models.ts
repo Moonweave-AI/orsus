@@ -11,7 +11,7 @@ import type {
   ProviderAuth,
   ProviderStreams,
 } from '@earendil-works/pi-ai'
-import type { LlmResolvedModelInfo } from '@moonweaveai/cantilune-llm'
+import type { LlmResolvedModelInfo } from '@moonweaveai/orsus-llm'
 import { THINKING_LEVELS } from './catalog.ts'
 
 /** Input accepted by the static, single-protocol providers this package builds. */

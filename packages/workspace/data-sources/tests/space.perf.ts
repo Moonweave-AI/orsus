@@ -21,12 +21,12 @@ import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { SqliteStorageBackend } from '@moonweaveai/cantilune-storage-sqlite'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import type { DataAccess, DataReference, DataResult, DataTarget } from '@moonweaveai/cantilune-data-tree'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { SqliteStorageBackend } from '@moonweaveai/orsus-storage-sqlite'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import type { DataAccess, DataReference, DataResult, DataTarget } from '@moonweaveai/orsus-data-tree'
+import SpaceRegistry from '@moonweaveai/orsus-space'
 import { spaceAdapter } from '../lib/types/space.js'
 
 const PAGE_BYTES = 1024 * 1024
@@ -67,7 +67,7 @@ function summary(samples: readonly number[]): { mean: number; minimum: number; m
 }
 
 async function measure(): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-space-data-perf-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-space-data-perf-'))
   const ctx = new Context()
   const phases: Phase[] = []
   const failures: { phase: string; reason: string }[] = []
@@ -196,11 +196,11 @@ async function main(): Promise<void> {
   } }).outputText
   const packageRoots = {
     '@moonweaveai/cordis': '../../../../vendor/cordis',
-    '@moonweaveai/cantilune-storage': '../../../storage/storage',
-    '@moonweaveai/cantilune-storage-domain': '../../../storage/storage-domain',
-    '@moonweaveai/cantilune-storage-sqlite': '../../../storage/storage-sqlite',
-    '@moonweaveai/cantilune-data-tree': '../../data-tree',
-    '@moonweaveai/cantilune-space': '../../space',
+    '@moonweaveai/orsus-storage': '../../../storage/storage',
+    '@moonweaveai/orsus-storage-domain': '../../../storage/storage-domain',
+    '@moonweaveai/orsus-storage-sqlite': '../../../storage/storage-sqlite',
+    '@moonweaveai/orsus-data-tree': '../../data-tree',
+    '@moonweaveai/orsus-space': '../../space',
   }
   for (const [specifier, location] of Object.entries(packageRoots)) {
     const require = createRequire(join(resolve(dirname(import.meta.filename), location), 'package.json'))

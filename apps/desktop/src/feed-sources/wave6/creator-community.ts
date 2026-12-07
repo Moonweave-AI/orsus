@@ -1,5 +1,5 @@
 /** Fanbox's browser-local visited-creator history and identity-checked creator summaries. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { fanboxCreatorSummary, fanboxCreatorRequest } from './fanbox-creator-summary.ts'
 

@@ -2,9 +2,9 @@
 /** Verification history is grouped, bounded, exact-version navigation rather than ordinary document clutter. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { VerificationTargetId, VerificationCaseId, VerificationTargetView, VerificationHistory as HistoryPage } from '@moonweaveai/cantilune-space/types'
-import { parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { VerificationTargetId, VerificationCaseId, VerificationTargetView, VerificationHistory as HistoryPage } from '@moonweaveai/orsus-space/types'
+import { parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { VerificationHistory } from '../src/client/VerificationHistory.tsx'
 import { en, zh, type SpaceKey } from '../src/client/locales.ts'
 

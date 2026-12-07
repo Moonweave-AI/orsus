@@ -6,14 +6,14 @@
   en: acbf72f6a3c5bea9
   zh: 4d655027ac2b78db
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/problem:
-  en: 74c5011aba60bf73
-  zh: a14f3ef2ce82ef52
+  en: 1430a6b58e314501
+  zh: 6962ca8c4f1630ca
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision:
-  en: 8482652c6c12273b
-  zh: f06fbf186b593c18
+  en: 5354b3ec60b95a70
+  zh: a812eac702170a0d
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/scaffold-apps-web-tests-scaffold-ts:
-  en: 0b923728480b9b04
-  zh: 9b44dd4879262458
+  en: c465be99bdc8c28b
+  zh: 33ba580329f12458
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/determinism-rules:
   en: 41790d8d79b7ada3
   zh: 1fc7e85a1accd806
@@ -21,26 +21,26 @@
   en: ca1ae9ccbeab8c01
   zh: 662cd5d98ee20ccc
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/modes-and-fixtures:
-  en: 54f10befeaaade72
-  zh: 3a7726c1f4be51cc
+  en: efd5dbb14b0a0128
+  zh: ce7af0c41d4ca72b
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/coverage-contract:
   en: c529437d4fbaeeb3
   zh: fe13551e56cba7df
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/ci-stance:
-  en: a4ed258cd19db1c0
-  zh: 913e079a6250d7d7
+  en: 1b1c8080430b58cd
+  zh: 6287690b80cb6644
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/prior-art:
   en: 7472e212043721dd
   zh: 61dd9f5a8e12730b
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/alternatives-considered:
-  en: baf69cd843c9abd8
-  zh: 938b5abe0b0417cc
+  en: 12800b96cdbe88d8
+  zh: b536313d52f873e0
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/testing:
-  en: f4459a24f56c9cfe
-  zh: a15bdc45785ed7e8
+  en: e54090b93d089ede
+  zh: 6ccecdd3d9baacac
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/deferred:
   en: aef84d3933bb72a1
   zh: 1cc5e2f1c9bcccf9
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/consequences:
-  en: 30928e1b547ddc34
-  zh: 068bd12b2ac119dc
+  en: 4032c2e020a81472
+  zh: 506d6a02dc894dd4

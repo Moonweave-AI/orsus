@@ -1,7 +1,7 @@
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - id: session-title-llm
@@ -9,8 +9,8 @@
 
 - id: agent-default-model
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: orsus-official
+    model: orsus-v4-flash
 
 - id: session-persistence-jsonl
   config:
@@ -24,17 +24,17 @@
 - insert:
     # Headless has no preset registry; resident threads bind the charter's preset through it.
     - id: agent-preset-registry
-      name: '@moonweaveai/cantilune-agent-preset-registry'
+      name: '@moonweaveai/orsus-agent-preset-registry'
       config:
         default: default
     - id: preset-default
-      name: '@moonweaveai/cantilune-agent-preset'
+      name: '@moonweaveai/orsus-agent-preset'
       config:
         id: default
         order: 1
         plugins:
           - id: persona
-            name: '@moonweaveai/cantilune-persona'
+            name: '@moonweaveai/orsus-persona'
             config:
               prefix: You are a resident analyst.
               complete: true

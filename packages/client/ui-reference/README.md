@@ -3,7 +3,7 @@ description: "Web @file and @session reference source for the composer: candidat
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-reference
+# @moonweaveai/orsus-client-ui-reference
 
 English | [中文](README.zh.md)
 

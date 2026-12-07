@@ -3,7 +3,7 @@ description: "在“文档”主面板中打开、编辑、评论、分享、移
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-docs
+# @moonweaveai/orsus-experimental-client-ui-docs
 
 [English](README.md) | 中文
 

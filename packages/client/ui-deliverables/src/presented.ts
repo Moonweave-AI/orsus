@@ -1,7 +1,7 @@
 /** Validate declared workspace paths and address their native-open actions. */
-import type { PresentedFile } from '@moonweaveai/cantilune-tool-present/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { PresentedFile } from '@moonweaveai/orsus-tool-present/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 
 /** Authenticated POST route for opening a workspace file on the Host desktop. */
 export const PRESENT_OPEN_PATH = '/api/present.open'

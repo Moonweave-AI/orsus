@@ -1,4 +1,4 @@
-import type { ConversationNodeContext } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ConversationNodeContext } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   TrajectoryContribution, TrajectoryConversationViewNode,
 } from './trajectory-contract.ts'

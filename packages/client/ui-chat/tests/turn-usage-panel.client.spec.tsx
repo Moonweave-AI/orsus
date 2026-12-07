@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { TurnUsagePanel } from '../src/client/chat/TurnUsagePanel.tsx'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
 import { en } from '../src/client/locale.ts'
@@ -21,7 +21,7 @@ describe('TurnUsagePanel', () => {
       outputTokens: 5_800,
       reasoningTokens: 42,
       totalTokens: 15_800,
-      routes: [{ provider: 'cantilune', model: 'deepseek-chat' }],
+      routes: [{ provider: 'orsus', model: 'deepseek-chat' }],
     }
     const view = render(<TurnUsagePanel usage={usage} t={t} />)
 
@@ -41,7 +41,7 @@ describe('TurnUsagePanel', () => {
     expect(dialog.firstChild?.textContent).toBe('Turn usage15,800 tok')
     const details = dialog.querySelector('[data-turn-usage-details]') as HTMLElement
     expect(details).toBeTruthy()
-    expect(details.textContent).toContain('Provider / modelcantilune/deepseek-chat')
+    expect(details.textContent).toContain('Provider / modelorsus/deepseek-chat')
     expect(details.textContent).toContain('Cache hit49.4%')
     expect(details.textContent).toContain('Uncached input5,060 tok')
     expect(details.textContent).toContain('Cached input4,940 tok')

@@ -10,12 +10,12 @@ import {
 } from '../scripts/macos-app-update-config.mjs'
 
 const roots: string[] = []
-const update = { publicUrl: 'https://desktop-updates.example.com/dsh-desk/feeds/mac-arm64/' }
+const update = { publicUrl: 'https://desktop-updates.example.com/orsus-desk/feeds/mac-arm64/' }
 
 async function fixture(): Promise<{ appPath: string; resourcesDir: string }> {
   const root = await mkdtemp(join(tmpdir(), 'desktop-macos-update-config-'))
   roots.push(root)
-  const appPath = join(root, 'Cantilune.app')
+  const appPath = join(root, 'Orsus.app')
   const resourcesDir = join(appPath, 'Contents', 'Resources')
   await mkdir(resourcesDir, { recursive: true })
   return { appPath, resourcesDir }
@@ -37,14 +37,14 @@ describe('macOS packaged updater configuration', () => {
 
   it('writes and verifies the fixed release feed before signing', async () => {
     const paths = await fixture()
-    expect(createMacOSAppUpdateConfig(update, 'cantilune-updater')).toEqual({
+    expect(createMacOSAppUpdateConfig(update, 'orsus-updater')).toEqual({
       provider: 'generic',
       url: update.publicUrl,
       channel: 'nightly',
-      updaterCacheDirName: 'cantilune-updater',
+      updaterCacheDirName: 'orsus-updater',
     })
-    await writeMacOSAppUpdateConfig(paths.resourcesDir, update, 'cantilune-updater')
-    await expect(verifyMacOSAppUpdateConfig(paths.appPath, update, 'cantilune-updater')).resolves.toBeUndefined()
+    await writeMacOSAppUpdateConfig(paths.resourcesDir, update, 'orsus-updater')
+    await expect(verifyMacOSAppUpdateConfig(paths.appPath, update, 'orsus-updater')).resolves.toBeUndefined()
   })
 
   it.each([
@@ -60,8 +60,8 @@ describe('macOS packaged updater configuration', () => {
   it('rejects another updater cache directory when the signed value is known', async () => {
     const paths = await fixture()
     await writeMacOSAppUpdateConfig(paths.resourcesDir, update, 'wrong-updater')
-    await expect(verifyMacOSAppUpdateConfig(paths.appPath, update, 'cantilune-updater'))
-      .rejects.toThrow(/expected cantilune-updater/u)
+    await expect(verifyMacOSAppUpdateConfig(paths.appPath, update, 'orsus-updater'))
+      .rejects.toThrow(/expected orsus-updater/u)
   })
 })
 

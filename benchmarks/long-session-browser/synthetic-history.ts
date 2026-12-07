@@ -1,9 +1,9 @@
 /** Synthetic current-generation history and paced reply for browser measurements. */
-import { createAssistantMessage, createSystemMessage, createUserMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-title'
+import { createAssistantMessage, createSystemMessage, createUserMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm/assistant-stream'
+import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-title'
 
 /** Closed turns in the browser history workload. */
 export const HISTORY_TURNS = 240
@@ -65,7 +65,7 @@ export function syntheticHistory(): string {
     session.append('assistant/message', {
       turn, step: 1, stream: [...stream.snapshot()],
       message: createAssistantMessage({
-        source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
         content: [
           { type: 'reasoning', text: reasoning },
           { type: 'text', text },

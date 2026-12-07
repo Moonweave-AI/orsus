@@ -1,6 +1,6 @@
 /**
  * Failures of the container Engine API client.
- * @module @moonweaveai/cantilune-experimental-environment-docker/errors
+ * @module @moonweaveai/orsus-experimental-environment-docker/errors
  */
 
 /** Failure classes of one Engine API request. */

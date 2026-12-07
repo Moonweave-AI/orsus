@@ -1,10 +1,10 @@
 /**
  * Session and Cordis event declarations of human takeover of an Agent's environment.
- * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/session-events
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/session-events
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import type { TakeoverId, ViewSurface } from './types.ts'
 
 /** Why a takeover returned control to the Agent. */
@@ -43,7 +43,7 @@ export interface EnvironmentTakeoverReturnedData {
 /** Payload of the `environment/takeover` Session event. */
 export type EnvironmentTakeoverData = EnvironmentTakeoverStartedData | EnvironmentTakeoverReturnedData
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * A human took over the Agent's environment, or control returned to the Agent. A `started` record without a

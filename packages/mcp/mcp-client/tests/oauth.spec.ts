@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
   type McpOAuthOptions, type McpOAuthRecord, type McpOAuthStore,
-} from '@moonweaveai/cantilune-mcp-client'
+} from '@moonweaveai/orsus-mcp-client'
 
 const servers: Server[] = []
 afterEach(async () => { await Promise.all(servers.splice(0).map(server => new Promise(resolve => server.close(resolve)))) })
@@ -80,7 +80,7 @@ describe('PKCE sign-in', () => {
   it('registers a client, returns the authorization URL, and exchanges the code with the stored verifier', async () => {
     const { origin, seen } = await authorizationServer()
     const store = memoryStore()
-    const begun = await beginMcpOAuth(options(origin, store, { scope: 'read write', clientName: 'Cantilune test' }))
+    const begun = await beginMcpOAuth(options(origin, store, { scope: 'read write', clientName: 'Orsus test' }))
     if (begun.status !== 'redirect') throw new Error('expected a redirect')
     const url = new URL(begun.authorizationUrl)
     expect(url.origin + url.pathname).toBe(`${origin}/authorize`)
@@ -102,7 +102,7 @@ describe('PKCE sign-in', () => {
   it('identifies the client by its metadata document URL without registering', async () => {
     const { origin, seen } = await authorizationServer(true, true)
     const store = memoryStore()
-    const clientMetadataUrl = 'https://client.example/cantilune/client.json'
+    const clientMetadataUrl = 'https://client.example/orsus/client.json'
     const begun = await beginMcpOAuth(options(origin, store, { clientMetadataUrl }))
     if (begun.status !== 'redirect') throw new Error('expected a redirect')
     expect(new URL(begun.authorizationUrl).searchParams.get('client_id')).toBe(clientMetadataUrl)
@@ -111,7 +111,7 @@ describe('PKCE sign-in', () => {
 
   it('registers dynamically when the authorization server lacks metadata document support', async () => {
     const { origin, seen } = await authorizationServer()
-    const begun = await beginMcpOAuth(options(origin, memoryStore(), { clientMetadataUrl: 'https://client.example/cantilune/client.json' }))
+    const begun = await beginMcpOAuth(options(origin, memoryStore(), { clientMetadataUrl: 'https://client.example/orsus/client.json' }))
     if (begun.status !== 'redirect') throw new Error('expected a redirect')
     expect(new URL(begun.authorizationUrl).searchParams.get('client_id')).toBe('client-1')
     expect(seen.registrations).toBe(1)

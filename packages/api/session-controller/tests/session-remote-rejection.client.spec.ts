@@ -6,7 +6,7 @@
  * covered by session.client.spec.ts.
  */
 import { describe, expect, it } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
 import { Session } from '../src/client/sessions/session.ts'
 import type { SessionRemotes } from '../src/client/sessions/remotes.ts'
 

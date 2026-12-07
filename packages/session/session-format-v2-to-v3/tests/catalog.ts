@@ -1,9 +1,9 @@
 /** Fixed V0–V3 composition for released-edge tests, independent of the current writer. */
 
-import { KNOWN_SESSION_EVENT_TYPES } from '@moonweaveai/cantilune-session'
-import { createSessionFormatCatalog } from '@moonweaveai/cantilune-session-format'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '@moonweaveai/cantilune-session-format-v0-to-v1'
-import { releasedV2SessionFormatCodec, sessionFormatV1ToV2 } from '@moonweaveai/cantilune-session-format-v1-to-v2'
+import { KNOWN_SESSION_EVENT_TYPES } from '@moonweaveai/orsus-session'
+import { createSessionFormatCatalog } from '@moonweaveai/orsus-session-format'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '@moonweaveai/orsus-session-format-v0-to-v1'
+import { releasedV2SessionFormatCodec, sessionFormatV1ToV2 } from '@moonweaveai/orsus-session-format-v1-to-v2'
 import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
 
 /** Restore the released V3 result through its complete predecessor chain. */

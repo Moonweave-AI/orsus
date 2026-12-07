@@ -1,11 +1,11 @@
 /**
- * Shared wire protocol for the Cantilune SDK runtime: the
+ * Shared wire protocol for the Orsus SDK runtime: the
  * newline-delimited JSON-RPC stdio transport plus the named request, result,
  * and notification types both wire ends speak. The runtime server plugin
- * (`@moonweaveai/cantilune-sdk-jsonrpc-server`) serves this protocol; SDK clients
- * (`@moonweaveai/cantilune-sdk-client`, the Python SDK) drive it.
+ * (`@moonweaveai/orsus-sdk-jsonrpc-server`) serves this protocol; SDK clients
+ * (`@moonweaveai/orsus-sdk-client`, the Python SDK) drive it.
  *
- * @module @moonweaveai/cantilune-sdk-protocol
+ * @module @moonweaveai/orsus-sdk-protocol
  */
 
 export { JsonRpcLineTransport, JsonRpcResponseError } from './transport.ts'

@@ -1,7 +1,7 @@
 /**
  * `latex-compile-log` verifier: reads a TeX `.log` and an optional BibTeX `.blg` and reports undefined references and
  * citations, missing glyphs, overfull boxes above a bound, errors, page count, and loaded style files.
- * @module @moonweaveai/cantilune-experimental-verify/builtins/latex-log
+ * @module @moonweaveai/orsus-experimental-verify/builtins/latex-log
  */
 
 import { z } from 'zod'

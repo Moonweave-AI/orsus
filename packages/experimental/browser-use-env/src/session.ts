@@ -1,7 +1,7 @@
 /** One Agent's browser context and Host loopback endpoint. @module */
 
 import { randomBytes } from 'node:crypto'
-import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
 import { browserScopeKey, type BrowserHandle, type BrowserPool } from './browsers.ts'
 import type { EnvironmentBrowser } from './chromium.ts'
 import type { Config } from './config.ts'

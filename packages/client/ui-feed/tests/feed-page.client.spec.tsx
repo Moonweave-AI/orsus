@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/cantilune-feed-collector/desktop-types'
-import type { FeedItemRef, FeedItemResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/orsus-feed-collector/desktop-types'
+import type { FeedItemRef, FeedItemResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedItem } from '../src/client/FeedItems.tsx'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { feedRoute } from '../src/client/feed-route.ts'
@@ -545,7 +545,7 @@ it('reads a fixed default or an entered repository for a mixed flow', async () =
 
 it('accepts a code for a legacy Mastodon attempt and disconnects the saved account', async () => {
   const id = 'mastodon' as FeedSourceId
-  const attempt = 'attempt' as import('@moonweaveai/cantilune-feed-collector/types').MastodonAttemptId
+  const attempt = 'attempt' as import('@moonweaveai/orsus-feed-collector/types').MastodonAttemptId
   const beginMastodon = vi.fn(async () => ({ id: attempt, url: 'https://social.example/authorize', expiresAt: '2026-12-01' }))
   const finishMastodon = vi.fn(async () => ({ origin: 'https://social.example', accountId: 'alice' }))
   const disconnectMastodon = vi.fn(async () => true)
@@ -906,7 +906,7 @@ it('saves a Desktop background subscription through the Host', async () => {
 
 it('completes Mastodon authorization automatically after the official page opens', async () => {
   const id = 'mastodon' as FeedSourceId
-  const attempt = 'auto-attempt' as import('@moonweaveai/cantilune-feed-collector/types').MastodonAttemptId
+  const attempt = 'auto-attempt' as import('@moonweaveai/orsus-feed-collector/types').MastodonAttemptId
   const read = vi.fn(async () => ({ status: 'ok' as const, items: [], fetchedAt: '2026-01-01' }))
   const beginMastodon = vi.fn(async () => ({
     id: attempt, url: 'https://social.example/oauth/authorize',

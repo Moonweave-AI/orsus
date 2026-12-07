@@ -20,7 +20,7 @@ import {
 } from './channel.ts'
 
 /** Guest directory where the provider bind-mounts the host socket directory. */
-export const EXEC_STDIO_GUEST_SOCKET_DIRECTORY = '/run/cantilune-helper'
+export const EXEC_STDIO_GUEST_SOCKET_DIRECTORY = '/run/orsus-helper'
 
 /** One exec session a provider opened inside the environment, running the helper with its stdio attached. */
 export interface ExecSession {

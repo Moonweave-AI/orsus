@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceBacklinks } from '../src/client/SpaceBacklinks.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
-import { parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { relationTargetLink } from '../src/client/relation-navigation.ts'
 
 afterEach(cleanup)

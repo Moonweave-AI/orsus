@@ -6,14 +6,14 @@ import { zstdCompressSync } from 'node:zlib'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
-import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/cantilune-llm-replay'
+import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/orsus-llm-replay'
 import {
   SESSION_FORMAT_VERSION, SessionId as sessionId, SessionLogOffset, SessionSeq,
   type SessionEvent, type SessionHeader, type SessionId,
-} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-agent'
-import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
-import { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
+} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-agent'
+import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/orsus-subagent'
+import { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/orsus-session-projection-cache'
 import {
   acknowledgeReloadConnectionLoss, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden,

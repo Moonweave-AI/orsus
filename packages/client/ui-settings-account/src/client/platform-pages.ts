@@ -5,7 +5,7 @@
  * Desktop host owns a single WebContentsView and its `open` destroys whatever
  * was showing before.
  */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 
 /** Platform destinations the shared native host can show. */
 export type PlatformPage = 'usage' | 'top-up'

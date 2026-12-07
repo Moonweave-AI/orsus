@@ -1,17 +1,17 @@
 /**
  * OpenTelemetry GenAI spans and environment metrics, exported through `ctx.otel` channels.
  * Off by default; spans carry no prompt, completion, or tool content unless `captureContent` is set.
- * @module @moonweaveai/cantilune-experimental-otel-genai
+ * @module @moonweaveai/orsus-experimental-otel-genai
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
-import { APP_IDENTITY } from '@moonweaveai/cantilune-llm'
-import type { MetricReporter, TraceReporter } from '@moonweaveai/cantilune-otel'
-import type {} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-environment-egress'
+import { APP_IDENTITY } from '@moonweaveai/orsus-llm'
+import type { MetricReporter, TraceReporter } from '@moonweaveai/orsus-otel'
+import type {} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-tools'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import { createEgressDecisionCounter, observeEnvironments } from './environment-metrics.ts'
 import { GenAiSpanRecorder } from './spans.ts'
 
@@ -25,7 +25,7 @@ export const name = 'otel-genai'
 /** Services required before the plugin starts; the environment service is joined when it mounts. */
 export const inject: string[] = ['otel', 'sessions']
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-otel-genai`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-otel-genai`. */
 export interface Config {
   /** Export spans and metrics. When `false` the plugin allocates no reporter, timer, or listener. */
   enabled: boolean
@@ -119,7 +119,7 @@ export interface OtelGenAiPluginOptions {
   readonly clock: Clock
 }
 
-/** Cordis plugin object for `@moonweaveai/cantilune-experimental-otel-genai`. */
+/** Cordis plugin object for `@moonweaveai/orsus-experimental-otel-genai`. */
 export interface OtelGenAiPlugin {
   /** Cordis plugin name. */
   readonly name: typeof name
@@ -157,7 +157,7 @@ function start(ctx: Context, config: Config, options: OtelGenAiPluginOptions): v
   if (!config.enabled) return
   const { clock } = options
   const resourceAttributes = { 'service.name': APP_IDENTITY.product, 'service.version': APP_IDENTITY.version }
-  const scope = { name: '@moonweaveai/cantilune-experimental-otel-genai', version: APP_IDENTITY.version }
+  const scope = { name: '@moonweaveai/orsus-experimental-otel-genai', version: APP_IDENTITY.version }
   const exporter = { headers: config.headers, timeoutMillis: config.timeoutMillis }
   const warn = (message: string, error?: unknown): void => { ctx.logger.warn(message, error) }
 

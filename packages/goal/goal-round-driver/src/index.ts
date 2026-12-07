@@ -1,17 +1,17 @@
 /**
  * Same-session goal-round driver over public agent, session, and goal services.
- * @module @moonweaveai/cantilune-goal-round-driver
+ * @module @moonweaveai/orsus-goal-round-driver
  */
 
 import { isDeepStrictEqual } from 'node:util'
 import { FiberState } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import type { GoalMessageSource, GoalRef, GoalView } from '@moonweaveai/cantilune-goal'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionEvent, UserMessage } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-subagent'
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import type { GoalMessageSource, GoalRef, GoalView } from '@moonweaveai/orsus-goal'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent, UserMessage } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-subagent'
 import { renderGoalRoundPrompt } from './prompt.ts'
 
 export { renderGoalRoundPrompt } from './prompt.ts'

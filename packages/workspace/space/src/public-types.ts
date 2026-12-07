@@ -1,7 +1,7 @@
 /**
  * Public types and browser-safe prose validation for the space ledger.
  * Remote signatures import this subpath rather than the service module.
- * @module @moonweaveai/cantilune-space/types
+ * @module @moonweaveai/orsus-space/types
  */
 
 import { z } from 'zod'

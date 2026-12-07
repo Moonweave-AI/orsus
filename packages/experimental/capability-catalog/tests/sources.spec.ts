@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CatalogEntry } from '@moonweaveai/cantilune-experimental-environment-images'
-import { BenchRunId, type BenchRunRecord } from '@moonweaveai/cantilune-experimental-bench'
-import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/cantilune-plugin-market'
-import type { SkillSummary } from '@moonweaveai/cantilune-skill'
+import type { CatalogEntry } from '@moonweaveai/orsus-experimental-environment-images'
+import { BenchRunId, type BenchRunRecord } from '@moonweaveai/orsus-experimental-bench'
+import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/orsus-plugin-market'
+import type { SkillSummary } from '@moonweaveai/orsus-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   benchEvaluator,
@@ -111,7 +111,7 @@ describe('marketSource', () => {
 
   it('takes the publisher of an entry on trust only from a verified signature, whatever the author field claims', async () => {
     const claim = (trust: MarketListingVersion['trust']) => plugin(`claimed-${trust}`, {
-      author: 'cantilune',
+      author: 'orsus',
       versions: [version({ trust, permissions: { effect: 'read', domains: [], dataDestinations: [], secrets: false },
         permissionsSignature: { publisher: 'acme', algorithm: 'ed25519', value: 'AAAA' } })],
     })
@@ -119,9 +119,9 @@ describe('marketSource', () => {
       () => page(['unsigned', 'unknown-publisher', 'invalid', 'verified'].map(trust => claim(trust as MarketListingVersion['trust'])), null))
     const { entries } = await marketSource(port).read(signal)
     expect(entries.map(entry => [entry.name, entry.publisher, entry.publisherEvidence])).toEqual([
-      ['claimed-unsigned', 'cantilune', 'none'],
-      ['claimed-unknown-publisher', 'cantilune', 'none'],
-      ['claimed-invalid', 'cantilune', 'none'],
+      ['claimed-unsigned', 'orsus', 'none'],
+      ['claimed-unknown-publisher', 'orsus', 'none'],
+      ['claimed-invalid', 'orsus', 'none'],
       ['claimed-verified', 'acme', 'signature'],
     ])
   })
@@ -200,7 +200,7 @@ describe('imagesSource', () => {
   it('lists the digest-pinned images with their index digest', async () => {
     const image: CatalogEntry = {
       name: 'env-core',
-      ref: `cantilune/env-core@sha256:${'d'.repeat(64)}`,
+      ref: `orsus/env-core@sha256:${'d'.repeat(64)}`,
       version: '0.1.0',
       platforms: {
         'linux/arm64': { digest: `sha256:${'e'.repeat(64)}`, sbom: { path: 'a.json', sha256: 'f'.repeat(64) } },
@@ -213,7 +213,7 @@ describe('imagesSource', () => {
     const reading = await imagesSource({ list: () => [image] }).read(signal)
     expect(reading.entries).toEqual([{
       id: 'environment-image:env-core@0.1.0', kind: 'environment-image', name: 'env-core',
-      description: 'Environment image env-core for linux/amd64, linux/arm64', publisher: 'cantilune', publisherEvidence: 'catalog', version: '0.1.0',
+      description: 'Environment image env-core for linux/amd64, linux/arm64', publisher: 'orsus', publisherEvidence: 'catalog', version: '0.1.0',
       digest: `sha256:${'d'.repeat(64)}`, permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: '',
     }])
   })
@@ -233,7 +233,7 @@ async function packDirectory(name: string, files: Record<string, string>): Promi
   return directory
 }
 
-const PACKAGE = JSON.stringify({ name: '@moonweaveai/cantilune-experimental-pack-finance', version: '0.3.0', description: 'Finance research pack' })
+const PACKAGE = JSON.stringify({ name: '@moonweaveai/orsus-experimental-pack-finance', version: '0.3.0', description: 'Finance research pack' })
 const MANIFEST = (image: string, suite = 'pack-finance'): string => JSON.stringify({
   suite, version: '1', image, setup: '', tasks: 'tasks.json', costPerTaskUsd: 0.25,
   thresholds: { minPassRate: 0.8, maxCostUsd: 5 },
@@ -243,11 +243,11 @@ describe('packsSource', () => {
   it('reads package and evaluation manifests, pins the image digest, and attaches the verdict', async () => {
     const pinned = await packDirectory('pack-finance', {
       'package.json': PACKAGE,
-      'eval/manifest.json': MANIFEST(`cantilune/pack-finance@sha256:${'9'.repeat(64)}`),
+      'eval/manifest.json': MANIFEST(`orsus/pack-finance@sha256:${'9'.repeat(64)}`),
     })
     const scaffold = await packDirectory('pack-law', {
       'package.json': JSON.stringify({ name: 'pack-law', version: '0.0.1' }),
-      'eval/manifest.json': MANIFEST(`cantilune/pack-law@sha256:${'0'.repeat(64)}`, 'pack-law'),
+      'eval/manifest.json': MANIFEST(`orsus/pack-law@sha256:${'0'.repeat(64)}`, 'pack-law'),
     })
     const verdict: CapabilityEvaluator = { suite: 'pack-finance', runId: 'run-1', packVersion: '0.3.0', passed: true, passRate: 0.9, failures: [] }
     const asked: unknown[] = []
@@ -258,7 +258,7 @@ describe('packsSource', () => {
     ])
     expect(reading.entries).toEqual([
       {
-        id: 'pack:@moonweaveai/cantilune-experimental-pack-finance@0.3.0', kind: 'pack', name: '@moonweaveai/cantilune-experimental-pack-finance',
+        id: 'pack:@moonweaveai/orsus-experimental-pack-finance@0.3.0', kind: 'pack', name: '@moonweaveai/orsus-experimental-pack-finance',
         description: 'Finance research pack', publisher: 'moonweaveai', publisherEvidence: 'none', version: '0.3.0', digest: `sha256:${'9'.repeat(64)}`,
         permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: 'Evaluation costs up to 0.25 USD per task.', evaluator: verdict,
       },

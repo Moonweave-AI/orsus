@@ -1,8 +1,8 @@
 /** Scenario provider: an in-memory `ctx.memory` and a `ctx.residentMemory` that makes every Session one resident's. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { MemoryError, ResidentId, type FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/cantilune-experimental-resident'
+import { MemoryError, ResidentId, type FactId } from '@moonweaveai/orsus-experimental-memory'
+import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
 import { InMemoryMemory } from '../../../packages/experimental/memory/tests/in-memory-memory.ts'
 
 export const name = 'memory-tools-fixture'

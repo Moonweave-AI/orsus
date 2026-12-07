@@ -1,4 +1,4 @@
-use cantilune_message_store::{read_frame, write_frame, Error, Message, Store};
+use orsus_message_store::{read_frame, write_frame, Error, Message, Store};
 use std::io::{Cursor, ErrorKind};
 
 fn message(account: &str, id: &str) -> Message {
@@ -117,7 +117,7 @@ fn future_schema_is_refused() {
     db.pragma_update(
         None,
         "user_version",
-        cantilune_message_store::SCHEMA_VERSION + 1,
+        orsus_message_store::SCHEMA_VERSION + 1,
     )
     .unwrap();
     drop(db);

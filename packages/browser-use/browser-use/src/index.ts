@@ -1,6 +1,6 @@
 /**
  * Exclusive named registration for the browser-use capability.
- * @module @moonweaveai/cantilune-browser-use
+ * @module @moonweaveai/orsus-browser-use
  */
 
 import { Context, Service } from '@moonweaveai/cordis'

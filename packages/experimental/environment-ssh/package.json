@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-environment-ssh",
+  "name": "@moonweaveai/orsus-experimental-environment-ssh",
   "description": "SSH environment provider binding configured SSH aliases as persistent environments",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/environment-ssh"
   },
   "type": "module",
@@ -32,19 +32,19 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-ssh": "workspace:*"
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-ssh": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-jobs-local": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-ssh": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-jobs-local": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-ssh": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

@@ -103,7 +103,7 @@ pub fn decode(data: &[u8], max_pixels: usize, max_bytes: usize) -> Result<Vec<u8
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
-            fn cantilune_hevc_png(
+            fn orsus_hevc_png(
                 vps: *const u8,
                 vl: usize,
                 sps: *const u8,
@@ -117,13 +117,13 @@ pub fn decode(data: &[u8], max_pixels: usize, max_bytes: usize) -> Result<Vec<u8
                 output: *mut *mut u8,
                 output_length: *mut usize,
             ) -> i32;
-            fn cantilune_media_free(buffer: *mut std::ffi::c_void);
+            fn orsus_media_free(buffer: *mut std::ffi::c_void);
         }
         let mut pointer = std::ptr::null_mut();
         let mut length = 0;
         // The native call borrows live slices synchronously and returns a malloc-owned buffer only on success.
         let status = unsafe {
-            cantilune_hevc_png(
+            orsus_hevc_png(
                 vps.as_ptr(),
                 vps.len(),
                 sps.as_ptr(),
@@ -142,7 +142,7 @@ pub fn decode(data: &[u8], max_pixels: usize, max_bytes: usize) -> Result<Vec<u8
             return Err(Error::Record);
         }
         let bytes = unsafe { std::slice::from_raw_parts(pointer, length) }.to_vec();
-        unsafe { cantilune_media_free(pointer.cast()) };
+        unsafe { orsus_media_free(pointer.cast()) };
         Ok(bytes)
     }
     #[cfg(not(target_os = "macos"))]

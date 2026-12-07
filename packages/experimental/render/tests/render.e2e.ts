@@ -1,6 +1,6 @@
 /**
  * Real-renderer run. It needs a container runtime and an image that provides the renderers; without both, the suite skips.
- * Set `DSH_RENDER_E2E_IMAGE` to an image with `dot` and `python3` (for example an environment image that ships the renderer set).
+ * Set `ORSUS_RENDER_E2E_IMAGE` to an image with `dot` and `python3` (for example an environment image that ships the renderer set).
  * The renderer processes run in `docker run --rm --network none` containers over the temporary workspace, never on the Host.
  */
 
@@ -8,21 +8,21 @@ import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { bootComposition } from './composition.ts'
 import type { Composition } from './composition.ts'
 
-const IMAGE = process.env.DSH_RENDER_E2E_IMAGE
+const IMAGE = process.env.ORSUS_RENDER_E2E_IMAGE
 
 function engineAnswers(): boolean {
   if (process.platform === 'win32') return false
   return spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 5000, stdio: 'ignore' }).status === 0
 }
 
-const skipReason = IMAGE === undefined || IMAGE === '' ? 'DSH_RENDER_E2E_IMAGE names no renderer image' : engineAnswers() ? undefined : 'no container engine answers'
+const skipReason = IMAGE === undefined || IMAGE === '' ? 'ORSUS_RENDER_E2E_IMAGE names no renderer image' : engineAnswers() ? undefined : 'no container engine answers'
 
 /** The test environment: every renderer process runs inside a container over the workspace. */
 class ContainerProcesses extends LocalSubprocessRuntime {
@@ -56,8 +56,8 @@ describe.skipIf(skipReason !== undefined)(`real renderers in a container (${skip
   it('renders a graph to a PNG in the workspace', async () => {
     const result = await render({ kind: 'graphviz', source: 'digraph { a -> b }', options: { name: 'real' } })
     expect(result.isError).toBeFalsy()
-    expect(result.text).toContain('graphviz -> .cantilune/render/real.png')
-    const png = await readFile(join((booted as Composition).workspace, '.cantilune/render/real.png'))
+    expect(result.text).toContain('graphviz -> .orsus/render/real.png')
+    const png = await readFile(join((booted as Composition).workspace, '.orsus/render/real.png'))
     expect(png.subarray(1, 4).toString('latin1')).toBe('PNG')
   })
 

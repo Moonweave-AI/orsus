@@ -5,18 +5,18 @@
     - id: acp-diagnostic-settlement-order
       name: './settlement-order.mjs'
     - id: subagent-acp-diagnostic
-      name: '@moonweaveai/cantilune-subagent-acp'
+      name: '@moonweaveai/orsus-subagent-acp'
       config:
         providerName: acp-diagnostic
         command: !!js process.execPath
         args:
-          - !!js "decodeURIComponent(new URL('../../../packages/subagent/subagent-acp/tests/mock-acp-server.ts', 'file://' + process.env.DSH_SNAPSHOT_FILE).pathname)"
+          - !!js "decodeURIComponent(new URL('../../../packages/subagent/subagent-acp/tests/mock-acp-server.ts', 'file://' + process.env.ORSUS_SNAPSHOT_FILE).pathname)"
         permission: reject
         env:
           MOCK_PERMISSION: '1'
           MOCK_TOOL_KIND: execute
     - id: tool-subagent-acp-diagnostic
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: acp-diagnostic
         toolName: subagent_acp

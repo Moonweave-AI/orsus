@@ -10,7 +10,7 @@ describe('ActivityPub actor outbox', () => {
   it('reads public posts from same-origin followed actors', async () => {
     const followed = new URL('https://example.org/users/friend')
     const endpoint = activityPubInput.resolve('@example@example.org', 'F2')!
-    expect(endpoint.searchParams.get('cantilune-flow')).toBe('following')
+    expect(endpoint.searchParams.get('orsus-flow')).toBe('following')
     const get = vi.fn<(url: URL) => Promise<string>>()
       .mockResolvedValueOnce(JSON.stringify({
         subject: 'acct:example@example.org',

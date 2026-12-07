@@ -68,7 +68,7 @@
               "9": {
                 "images": [
                   {
-                    "filename": "cantilune_00005_.png",
+                    "filename": "orsus_00005_.png",
                     "subfolder": "",
                     "type": "output"
                   }
@@ -107,7 +107,7 @@
     {
       "request": {
         "method": "GET",
-        "path": "/view?filename=cantilune_00005_.png&subfolder=&type=output"
+        "path": "/view?filename=orsus_00005_.png&subfolder=&type=output"
       },
       "response": {
         "status": 200,

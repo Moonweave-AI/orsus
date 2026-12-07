@@ -153,7 +153,7 @@ export class InspectorEndpoint {
       },
       close: () => { socket.close(1008, 'invalid CDP request') },
     }
-    const target = { targetId: this.config.targetId, title: 'Cantilune Host' }
+    const target = { targetId: this.config.targetId, title: 'Orsus Host' }
     const session = new CdpSession(
       transport,
       target,
@@ -236,9 +236,9 @@ export class InspectorEndpoint {
     return {
       id: this.config.targetId,
       type: 'page',
-      title: 'Cantilune Host',
+      title: 'Orsus Host',
       description: 'Experimental cross-realm Inspector target',
-      url: 'cantilune://host',
+      url: 'orsus://host',
       webSocketDebuggerUrl: this.cdpUrl(),
       devtoolsFrontendUrl: `devtools://devtools/bundled/devtools_app.html?ws=${this.config.host}:${this.boundPort()}/devtools/page/${this.config.targetId}&panel=elements&noJavaScriptCompletion=true`,
     }

@@ -1,7 +1,7 @@
 /** Account choice inside the model credential onboarding step. */
 import { useEffect } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-settings-models/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-settings-models/client'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import { pickAccountOAuthProps, SignInDialog } from './SignInDialog.tsx'
 

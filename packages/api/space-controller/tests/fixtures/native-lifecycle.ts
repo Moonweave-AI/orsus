@@ -2,13 +2,13 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { LlmAdapter, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { structuredPlan } from '@moonweaveai/cantilune-space/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { structuredPlan } from '@moonweaveai/orsus-space/types'
 import type {} from '../../src/index.ts'
 import type {} from '../../src/native-review.ts'
 import type {} from '../../src/project-run.ts'
@@ -52,7 +52,7 @@ async function retainedEvents(ctx: Context, sessionId: string) {
 
 type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning' | 'task-planning'
 function fixtureMode(): Scenario {
-  const mode = process.env['CANTILUNE_NATIVE_LIFECYCLE_CASE'] ?? 'explicit'
+  const mode = process.env['ORSUS_NATIVE_LIFECYCLE_CASE'] ?? 'explicit'
   switch (mode) {
     case 'explicit': case 'automatic': case 'malformed-review': case 'no-decision-review': case 'blocked-review': case 'partial-stage': case 'changed-input': case 'fresh-start': case 'producer-max-tokens': case 'unchanged-plan': case 'scoped-planning': case 'task-planning': return mode
     default: throw new Error(`Unknown native lifecycle fixture: ${mode}`)
@@ -123,7 +123,7 @@ class LifecycleAdapter extends LlmAdapter {
             return
           }
           if (!this.producerContinuationSeen) {
-            const marker = `cantilune:producer-continuation:${producer.id}:1`
+            const marker = `orsus:producer-continuation:${producer.id}:1`
             check(this.truncatedProducer.runId === producer.id && this.truncatedProducer.sessionId === sessionId
               && words(options).includes('same Session and attempt (1/1 continuations)')
               && this.ctx.agents.list().find(agent => String(agent.id) === sessionId)?.session.snapshotEvents().some(event =>
@@ -556,7 +556,7 @@ export async function apply(ctx: Context): Promise<void> {
       return
     }
     if (mode === 'unchanged-plan') {
-      const workspace = process.env['CANTILUNE_NATIVE_LIFECYCLE_WORKSPACE']
+      const workspace = process.env['ORSUS_NATIVE_LIFECYCLE_WORKSPACE']
       check(workspace !== undefined, 'the formal plan fixture needs its isolated chat directory')
       const parent = await ctx.sessionController.create({ cwd: workspace })
       adapter.parentId = parent.sessionId
@@ -634,7 +634,7 @@ export async function apply(ctx: Context): Promise<void> {
       }) })
     await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', action: 'activate',
       expectedRevision: linked.revision, requestId: 'fixture-linked-plan-active' })
-    const workspace = process.env['CANTILUNE_NATIVE_LIFECYCLE_WORKSPACE']
+    const workspace = process.env['ORSUS_NATIVE_LIFECYCLE_WORKSPACE']
     check(workspace !== undefined && process.cwd() !== workspace, 'fixture needs separate isolated Host and chat directories')
     const parent = await ctx.sessionController.create({ cwd: workspace })
     adapter.parentId = parent.sessionId
@@ -848,7 +848,7 @@ export async function apply(ctx: Context): Promise<void> {
     check(coordinator !== undefined, 'the initiating coordinator disappeared')
     const notices = coordinator.session.snapshotEvents().filter(event => event.type === 'user/message'
       && event.data.source.kind === 'native-context'
-      && event.data.source.sections.some(section => section.name === 'cantilune:project-execution'))
+      && event.data.source.sections.some(section => section.name === 'orsus:project-execution'))
     check(notices.length === 1, `terminal project notification count ${notices.length}: ${JSON.stringify(notices.map(event =>
       event.type === 'user/message' ? event.data.content : null))}`)
     const scope = ctx.get('sessionProjections')?.stateOf(coordinator.session, 'nativeConversationAuthorization')
@@ -865,13 +865,13 @@ export async function apply(ctx: Context): Promise<void> {
         && original.endedAt !== null && stageIds.includes(interrupted.taskId)
         && state.runs.filter(item => item.taskPageId === interrupted.taskId).length === 1,
       'truncated verification did not retain one exact accepted producer Session and attempt')
-      const events = await retainedEvents(ctx, interrupted.sessionId), marker = `cantilune:producer-continuation:${original.id}:1`
+      const events = await retainedEvents(ctx, interrupted.sessionId), marker = `orsus:producer-continuation:${original.id}:1`
       const endings = events.filter(event => event.type === 'turn/end')
       const continuations = events.filter(event => event.type === 'user/message' && event.data.source.kind === 'native-context'
         && event.data.source.sections.some(section => section.name === marker))
       check(endings.length === 2 && endings[0]?.data.reason.kind === 'max-tokens' && endings[1]?.data.reason.kind === 'completed'
         && continuations.length === 1, 'producer continuation was absent, duplicated, or left the worker truncated')
-      const home = process.env['DSH_HOME']
+      const home = process.env['ORSUS_HOME']
       check(home !== undefined, 'producer continuation fixture has no isolated durable home')
       const durable = object(JSON.parse(await readFile(join(home, 'storages', 'native_producer_continuations.json'), 'utf8')))
       const receipts = object(object(durable['tables'])['attempts']), receipt = object(receipts[original.id])

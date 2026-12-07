@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { SpaceStateError } from '../src/index.ts'
 import { contentReferenceLink } from '../src/references.ts'
@@ -120,7 +120,7 @@ describe('Registry page lifecycle scenarios', () => {
     if (second.database === null) throw new Error('column unexpectedly requires confirmation')
     const [status, notes] = second.database.properties
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default',
+      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default',
       toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     await space.addTrigger(spaceId, database.id, status!.id, agent.id)
@@ -171,7 +171,7 @@ describe('Registry page lifecycle scenarios', () => {
   it('hides an AI member conversation binding while its space is archived and restores it on reopen', async () => {
     const { space, spaceId } = await bootSpace()
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default',
+      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default',
       toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' },
     })
     await space.attachAgentSession(agent.id, 'session-archive')
@@ -402,7 +402,7 @@ describe('Registry page lifecycle scenarios', () => {
   it('refuses to reuse a conversation that belongs to someone else or still has an active task', async () => {
     const { space, spaceId } = await bootSpace()
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default',
+      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default',
       toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' },
     })
     expect(() => { space.assertTaskSession('session-x', agent.id, 'owner') })
@@ -462,7 +462,7 @@ describe('Registry page lifecycle scenarios', () => {
   it('clears an AI member instructions when its definition page is purged', async () => {
     const { space, spaceId } = await bootSpace()
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: 'Write carefully', modelId: 'cantilune/default',
+      spaceId, name: 'Scribe', duty: '', instructions: 'Write carefully', modelId: 'orsus/default',
       toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' },
     })
     expect(space.getAgent(agent.id)?.instructions).toBe('Write carefully')

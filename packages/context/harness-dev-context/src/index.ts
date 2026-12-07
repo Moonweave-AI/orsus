@@ -1,22 +1,22 @@
 /**
- * @moonweaveai/cantilune-harness-dev-context — model context for an agent that can
- * inspect and extend the Cantilune serving its Web GUI. It registers
+ * @moonweaveai/orsus-harness-dev-context — model context for an agent that can
+ * inspect and extend the Orsus serving its Web GUI. It registers
  * path- and URL-free prompt sections and states the current implementation
  * checkout and Web GUI URL as runtime context, so a process started from
  * another checkout, port, or installation leaves the system prompt unchanged.
  * A Session whose admitted prompt holds the paragraphs that embedded those
  * values keeps them verbatim, so resuming it never rewrites its logged prompt.
- * @module @moonweaveai/cantilune-harness-dev-context
+ * @module @moonweaveai/orsus-harness-dev-context
  */
 
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-web-app'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { AssembleContext } from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-web-app'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { AssembleContext } from '@moonweaveai/orsus-system-prompt'
 
 /** Stable Cordis plugin name. */
 export const name = 'harness-dev-context'
@@ -37,7 +37,7 @@ const HARNESS_SOURCE_GUIDANCE = 'The checkout location and current working direc
   + 'never infer the working directory from the checkout path. Use pwd to determine the current working directory. '
   + 'Use this checkout only to inspect or extend DSH itself.'
 
-const HARNESS_SOURCE_PROMPT = `The runtime context names the Cantilune implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
+const HARNESS_SOURCE_PROMPT = `The runtime context names the Orsus implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
 
 const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
@@ -45,10 +45,10 @@ const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", o
   + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
   + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
   + 'Starting another server does not update this GUI. '
-  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__ORSUS_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 
-const WEB_SURFACE_PROMPT = `You are interacting with the user through the Cantilune Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
+const WEB_SURFACE_PROMPT = `You are interacting with the user through the Orsus Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
 
 /**
  * Fixed text around the value in each paragraph that embedded it, frozen as
@@ -57,7 +57,7 @@ const WEB_SURFACE_PROMPT = `You are interacting with the user through the Cantil
  * rewrite their logged prompt.
  */
 const LEGACY_SOURCE = {
-  prefix: 'The Cantilune implementation checkout is at ',
+  prefix: 'The Orsus implementation checkout is at ',
   suffix: '. The checkout location and current working directory are separate values and may differ; '
     + 'never infer the working directory from this path. Use pwd to determine the current working directory. '
     + 'Use this checkout only to inspect or extend DSH itself.',
@@ -65,14 +65,14 @@ const LEGACY_SOURCE = {
 // The frozen copy repeats today's guidance on purpose; the two may diverge.
 /* jscpd:ignore-start */
 const LEGACY_WEB_SURFACE = {
-  prefix: 'You are interacting with the user through the Cantilune Web GUI at ',
+  prefix: 'You are interacting with the user through the Orsus Web GUI at ',
   suffix: '. When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
     + 'The browser provides no implicit DOM, route, or screenshot context. '
     + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
     + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
     + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
     + 'Starting another server does not update this GUI. '
-    + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+    + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__ORSUS_BOOT__. '
     + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.',
 }
 /* jscpd:ignore-end */
@@ -85,7 +85,7 @@ const legacyPromptSchema = zod.object({ source: zod.string().nullable(), web: zo
 /** Value-bearing paragraphs of the latest nonempty system prompt a Session committed; `null` where it has none. */
 type LegacyPrompt = zod.infer<typeof legacyPromptSchema>
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Value-bearing harness-source and Web-surface paragraphs of the latest nonempty admitted system prompt. */
     harnessDevLegacyPrompt: LegacyPrompt
@@ -148,7 +148,7 @@ export function apply(ctx: Context): void {
     name: HARNESS_SOURCE,
     order: ctx.systemPrompt.getContextOrder('HARNESS_SOURCE'),
     interpolate: false,
-    text: `Current Cantilune implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
+    text: `Current Orsus implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
   })
   ctx.systemPrompt.section({
     name: WEB_SURFACE,
@@ -160,6 +160,6 @@ export function apply(ctx: Context): void {
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getContextOrder('WEB_SURFACE'),
     interpolate: false,
-    text: () => `Current Cantilune Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
+    text: () => `Current Orsus Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
   })
 }

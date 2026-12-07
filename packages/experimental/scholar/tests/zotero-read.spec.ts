@@ -126,7 +126,7 @@ describe('items', () => {
 
     const { request, url } = script.seen[0]!
     expect(request.headers).toMatchObject({ 'zotero-api-key': SECRET, 'zotero-api-version': '3', accept: 'application/json' })
-    expect(request.headers['user-agent']).toContain('cantilune-zotero')
+    expect(request.headers['user-agent']).toContain('orsus-zotero')
     expect(request.origin).toBe('https://api.zotero.org')
     expect(url.href).not.toContain(SECRET)
     expect(request.body).toBeUndefined()

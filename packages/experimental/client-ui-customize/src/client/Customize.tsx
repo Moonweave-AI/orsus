@@ -8,9 +8,9 @@ import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
   IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
   IconWarningTriangleOutlineRegular, Toast, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeController, CustomizeModel, InstallPluginOptions, Outcome, PluginAccessLevel } from './controller.ts'
 import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'

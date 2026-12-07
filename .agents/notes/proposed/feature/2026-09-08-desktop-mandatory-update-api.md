@@ -33,7 +33,7 @@ x-client-locale: zh_CN
 x-client-timezone-offset: 28800
 x-client-arch: x64
 x-client-update-channel: nightly
-x-client-bundled-dsh-version: 0.1.3-rc.2
+x-client-bundled-orsus-version: 0.1.3-rc.2
 ```
 
 All listed headers are required on every Desktop request; a required header may still carry an empty value, as `x-client-bundle-id` does. The values describing installed software come from the application and its release metadata, not editable UI fields.
@@ -41,13 +41,13 @@ All listed headers are required on every Desktop request; a required header may 
 | Header | Meaning and allowed values |
 |---|---|
 | `x-client-platform` | `desktop-win` or `desktop-mac` |
-| `x-client-version` | Shared client build version, inlined as `DSH_CLIENT_VERSION` at packaging; full SemVer retaining prerelease identifiers, initially equal to the bundled dsh version |
+| `x-client-version` | Shared client build version, inlined as `ORSUS_CLIENT_VERSION` at packaging; full SemVer retaining prerelease identifiers, initially equal to the bundled dsh version |
 | `x-client-bundle-id` | Platform uses this field to identify the Chat application; the field does not apply to Harness, so Desktop sends it empty |
 | `x-client-locale` | `zh_CN` or `en_US`, taken from the active UI language's primary subtag; selects localized content, not region |
 | `x-client-timezone-offset` | Whole-second offset from UTC, positive east of Greenwich, sampled from the shell for every request |
 | `x-client-arch` | Windows `x64`; macOS `x64` or `arm64` |
 | `x-client-update-channel` | Initially always `nightly`, independent of version suffix |
-| `x-client-bundled-dsh-version` | Full bundled dsh version from release metadata |
+| `x-client-bundled-orsus-version` | Full bundled dsh version from release metadata |
 
 | Query | Client behavior | Initial backend behavior |
 |---|---|---|
@@ -80,7 +80,7 @@ This means the current client does not require a mandatory update, not that its 
   "msg": "Client version too low",
   "data": {
     "show_content": {
-      "title": "请更新 Cantilune",
+      "title": "请更新 Orsus",
       "detail": "当前版本已停止支持，请下载并安装新版本。"
     },
     "desktop_app_link": "https://example.com/harness/download"

@@ -3,20 +3,20 @@
  * attested capability plugin, a runtime Cordis loader entry, or an MCP server (kind `connector`, id `mcp:<server>`).
  * Catalog rows come from a snapshot that start-up and every plugin action refresh, because the plugin manager and
  * inventory list asynchronously while a kind adapter reads synchronously.
- * @module @moonweaveai/cantilune-experimental-workspace-people/plugins
+ * @module @moonweaveai/orsus-experimental-workspace-people/plugins
  */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/cantilune-plugin-manager'
-import type {} from '@moonweaveai/cantilune-mcp-resources'
-import { resolvePluginPermissions } from '@moonweaveai/cantilune-experimental-resident'
-import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/cantilune-experimental-resident-profile-controller'
-import type { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/orsus-plugin-manager'
+import type {} from '@moonweaveai/orsus-mcp-resources'
+import { resolvePluginPermissions } from '@moonweaveai/orsus-experimental-resident'
+import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
   type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { lifecycleFor, personEntity } from './people.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, pageOf, putPatch,
@@ -24,15 +24,15 @@ import {
 } from './support.ts'
 
 const CONNECTOR_PREFIX = 'mcp:'
-const MCP_CLIENT_PLUGIN = '@moonweaveai/cantilune-mcp-client'
+const MCP_CLIENT_PLUGIN = '@moonweaveai/orsus-mcp-client'
 const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 const BUILTIN_PROFILE_BUNDLES: ReadonlySet<string> = new Set([
   'dsh-base', 'dsh-web-app', 'org-system-profile',
   'dsh-acp-app', 'dsh-headless', 'dsh-sdk-app', 'dsh-sdk-minimal',
-  '@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', '@moonweaveai/org-system-profile',
-  '@moonweaveai/cantilune-experimental-org-system-profile',
-  '@moonweaveai/cantilune-acp-app', '@moonweaveai/cantilune-headless', '@moonweaveai/cantilune-sdk-app', '@moonweaveai/cantilune-sdk-minimal',
+  '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/org-system-profile',
+  '@moonweaveai/orsus-experimental-org-system-profile',
+  '@moonweaveai/orsus-acp-app', '@moonweaveai/orsus-headless', '@moonweaveai/orsus-sdk-app', '@moonweaveai/orsus-sdk-minimal',
 ])
 
 const isInternalLayer = (name: string): boolean =>
@@ -127,7 +127,7 @@ interface LiveStage2Capability {
 const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   {
     services: ['environments', 'environmentImages'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-environment', '@moonweaveai/cantilune-experimental-tool-environment', '@moonweaveai/cantilune-experimental-environment-images'],
+    pluginNames: ['@moonweaveai/orsus-experimental-environment', '@moonweaveai/orsus-experimental-tool-environment', '@moonweaveai/orsus-experimental-environment-images'],
     row: {
       id: EntityId('environments'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
       name: 'Isolated environments', titleLocalized: { en: 'Isolated environments', zh: '隔离环境' }, desc: 'Docker and OCI agent environments, digest-pinned image recipes, and human takeover view.',
@@ -137,11 +137,11 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   {
     services: ['computerUse', 'browserEnvironment'],
     pluginNames: [
-      '@moonweaveai/cantilune-cua',
-      '@moonweaveai/cantilune-experimental-computer-use-env',
-      '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
-      '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
-      '@moonweaveai/cantilune-experimental-browser-use-env',
+      '@moonweaveai/orsus-cua',
+      '@moonweaveai/orsus-experimental-computer-use-env',
+      '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
+      '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
+      '@moonweaveai/orsus-experimental-browser-use-env',
     ],
     row: {
       id: EntityId('cua-browser'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
@@ -151,7 +151,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['environmentImages'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-environment-images'],
+    pluginNames: ['@moonweaveai/orsus-experimental-environment-images'],
     row: {
       id: EntityId('docparse'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
       name: 'PDF to Markdown (Docparse)', titleLocalized: { en: 'PDF to Markdown (Docparse)', zh: 'PDF 转 Markdown' }, desc: 'Containerized PDF-to-Markdown engines (Docling, MinerU, GROBID, olmOCR) with math, tables, figures, and evidence tracking.',
@@ -160,7 +160,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['deepResearch', 'scholar'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-deep-research', '@moonweaveai/cantilune-experimental-scholar'],
+    pluginNames: ['@moonweaveai/orsus-experimental-deep-research', '@moonweaveai/orsus-experimental-scholar'],
     row: {
       id: EntityId('deep-research'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
       name: 'Deep research & scholar', titleLocalized: { en: 'Deep research & scholar', zh: '深度研究与学术检索' }, desc: 'Multi-phase deep research workflows and academic literature search across OpenAlex, arXiv, Crossref, and PubMed.',
@@ -169,7 +169,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['researchLoop', 'evolve'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-research-loop', '@moonweaveai/cantilune-experimental-evolve'],
+    pluginNames: ['@moonweaveai/orsus-experimental-research-loop', '@moonweaveai/orsus-experimental-evolve'],
     row: {
       id: EntityId('research-loop'), kind: 'plugin', group: 'capability', category: 'coding', tier: 'core', installed: true, on: true, access: true,
       name: 'Research loop & evolution', titleLocalized: { en: 'Research loop & evolution', zh: '研究循环与程序演化' }, desc: 'Hypothesis-experiment-manuscript research campaigns and evaluator-guided program evolution.',
@@ -178,7 +178,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['verifiers', 'render', 'evidence'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-verify', '@moonweaveai/cantilune-experimental-render', '@moonweaveai/cantilune-experimental-evidence'],
+    pluginNames: ['@moonweaveai/orsus-experimental-verify', '@moonweaveai/orsus-experimental-render', '@moonweaveai/orsus-experimental-evidence'],
     row: {
       id: EntityId('verify-render'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
       name: 'Visual render & verification', titleLocalized: { en: 'Visual render & verification', zh: '视觉渲染与验证' }, desc: 'Deterministic visual rendering feedback loops, claim evidence ledgers, and executable verifiers.',
@@ -187,7 +187,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['heartbeat', 'harnessLearning'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-heartbeat', '@moonweaveai/cantilune-experimental-harness-learning'],
+    pluginNames: ['@moonweaveai/orsus-experimental-heartbeat', '@moonweaveai/orsus-experimental-harness-learning'],
     row: {
       id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
       name: 'Heartbeat & harness learning', titleLocalized: { en: 'Heartbeat & harness learning', zh: '心跳巡检与自学习' }, desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
@@ -196,7 +196,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
   },
   {
     services: ['capabilities', 'intervention'],
-    pluginNames: ['@moonweaveai/cantilune-experimental-capability-catalog', '@moonweaveai/cantilune-experimental-taint', '@moonweaveai/cantilune-experimental-intervention'],
+    pluginNames: ['@moonweaveai/orsus-experimental-capability-catalog', '@moonweaveai/orsus-experimental-taint', '@moonweaveai/orsus-experimental-intervention'],
     row: {
       id: EntityId('capability-catalog'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
       name: 'Capability catalog & safety', titleLocalized: { en: 'Capability catalog & safety', zh: '能力目录与安全协同' }, desc: 'Ranked capability search and requests, data taint gates, and structured human escalation.',
@@ -210,16 +210,16 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
  * Domain packs that declare these as conditional dependencies do not hijack their grant targets.
  */
 const SHARED_STAGE2_INFRA_MODULES: ReadonlySet<string> = new Set([
-  '@moonweaveai/cantilune-experimental-evidence',
-  '@moonweaveai/cantilune-experimental-render',
-  '@moonweaveai/cantilune-experimental-research-loop',
-  '@moonweaveai/cantilune-experimental-scholar',
-  '@moonweaveai/cantilune-experimental-tool-environment',
-  '@moonweaveai/cantilune-experimental-capability-catalog',
-  '@moonweaveai/cantilune-experimental-intervention',
+  '@moonweaveai/orsus-experimental-evidence',
+  '@moonweaveai/orsus-experimental-render',
+  '@moonweaveai/orsus-experimental-research-loop',
+  '@moonweaveai/orsus-experimental-scholar',
+  '@moonweaveai/orsus-experimental-tool-environment',
+  '@moonweaveai/orsus-experimental-capability-catalog',
+  '@moonweaveai/orsus-experimental-intervention',
 ])
 
-const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/cantilune-experimental-pack-'
+const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/orsus-experimental-pack-'
 
 function connectorSchemaFields(sk: SchemaKit) {
   const headersField: SemanticField<Record<string, string>> = {
@@ -323,14 +323,14 @@ const ACRONYMS: Readonly<Record<string, string>> = {
 }
 
 /**
- * Convert an internal `@moonweaveai/cantilune-*` package identifier into a readable display label.
+ * Convert an internal `@moonweaveai/orsus-*` package identifier into a readable display label.
  * @param raw - package name or module identifier.
- * @returns humanized title for internal Cantilune packages, or `raw` unchanged.
+ * @returns humanized title for internal Orsus packages, or `raw` unchanged.
  */
 export function humanizePackageName(raw: string): string {
-  if (!raw.startsWith('@moonweaveai/cantilune-')) return raw
+  if (!raw.startsWith('@moonweaveai/orsus-')) return raw
   const stripped = raw
-    .slice('@moonweaveai/cantilune-'.length)
+    .slice('@moonweaveai/orsus-'.length)
     .replace(/^experimental-/, '')
     .replace(/-profile$/, '')
   const words = stripped.split('-').filter(Boolean)
@@ -487,7 +487,7 @@ interface ToolScan {
   readonly attested: readonly PluginToolInfo[]
 }
 
-const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/cantilune-experimental-resident-profile-controller'
+const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/orsus-experimental-resident-profile-controller'
 const DEFAULT_RESIDENT_PRESET_ID = 'resident'
 
 function configuredPresetId(ctx: PeopleEnv['ctx']): string {

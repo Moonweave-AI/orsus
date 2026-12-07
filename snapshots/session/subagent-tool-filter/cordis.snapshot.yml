@@ -1,24 +1,24 @@
 # Replay patch shared by the ordinary headless snapshot composition. The model
 # script comes from the scenario's committed session JSONL.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - id: session-title-llm
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@moonweaveai/cantilune-sandbox-local'
+  name: '@moonweaveai/orsus-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -30,13 +30,13 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -56,24 +56,24 @@
 
 - insert:
     - id: agent-preset-registry
-      name: '@moonweaveai/cantilune-agent-preset-registry'
+      name: '@moonweaveai/orsus-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@moonweaveai/cantilune-agent-preset'
+      name: '@moonweaveai/orsus-agent-preset'
       config:
         id: parent
         plugins:
-          - name: '@moonweaveai/cantilune-tool-fs'
-          - name: '@moonweaveai/cantilune-tool-fs-search'
+          - name: '@moonweaveai/orsus-tool-fs'
+          - name: '@moonweaveai/orsus-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - name: '@moonweaveai/cantilune-tool-web'
+          - name: '@moonweaveai/orsus-tool-web'
             config:
               fetch: true
               searchTimeoutMs: 60000
     - id: preset-child
-      name: '@moonweaveai/cantilune-agent-preset'
+      name: '@moonweaveai/orsus-agent-preset'
       config:
         id: child
         plugins: []
@@ -81,7 +81,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

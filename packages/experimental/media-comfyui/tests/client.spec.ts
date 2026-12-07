@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MediaError } from '@moonweaveai/cantilune-experimental-media'
+import { MediaError } from '@moonweaveai/orsus-experimental-media'
 import { ComfyClient, type ComfyClientOptions } from '../src/client.ts'
 import type { ComfyTransport } from '../src/transport.ts'
 import { bodyJson, recorded, replay, type Exchange } from './support/replay.ts'
@@ -65,13 +65,13 @@ describe('upload', () => {
     const name = await client.upload({ name: 'in.png', bytes: Buffer.from('PIXELS'), mediaType: 'image/png' }, signal())
     expect(name).toBe('input-image.png')
     const request = recording.requests[0]
-    expect(request?.headers?.['content-type']).toBe('multipart/form-data; boundary=cantilune-id2')
+    expect(request?.headers?.['content-type']).toBe('multipart/form-data; boundary=orsus-id2')
     const text = Buffer.from(request?.body as Uint8Array).toString('latin1')
     expect(text).toContain('name="image"; filename="in.png"')
     expect(text).toContain('Content-Type: image/png\r\n\r\nPIXELS\r\n')
     expect(text).toContain('name="type"\r\n\r\ninput')
     expect(text).toContain('name="overwrite"\r\n\r\ntrue')
-    expect(text.endsWith('--cantilune-id2--\r\n')).toBe(true)
+    expect(text.endsWith('--orsus-id2--\r\n')).toBe(true)
   })
 
   it('prefixes a subfolder', async () => {

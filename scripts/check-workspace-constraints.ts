@@ -54,7 +54,7 @@ const publicationSourceAllowlist: Readonly<Record<string, readonly string[]>> = 
   '@moonweaveai/node-addon-system': ['src/main.c', 'src/flock.c'],
 }
 /** Public source home recorded in maintained package manifests. */
-const publishedRepositoryUrl = 'git+https://github.com/Moonweave-AI/cantilune.git'
+const publishedRepositoryUrl = 'git+https://github.com/Moonweave-AI/orsus.git'
 /** Packages that participate in the experimental policy. */
 const experimentalPackageDirectory = /^packages\/experimental\/[^/]+$/
 /** Private reference tool run from the repository; it publishes no files. */
@@ -71,14 +71,14 @@ const standardReleaseMemberDirectory = new RegExp(
 const desktopApplicationDirectory = 'apps/desktop'
 const localArtifactDirs = new Set(['node_modules'])
 const appPackageFiles: Readonly<Record<string, readonly string[]>> = {
-  '@moonweaveai/cantilune': ['lib/*.js', 'lib/types/*.d.ts'],
-  '@moonweaveai/cantilune-desktop-host': [
+  '@moonweaveai/orsus': ['lib/*.js', 'lib/types/*.d.ts'],
+  '@moonweaveai/orsus-desktop-host': [
     'lib/index.js', 'lib/cli.js',
   ],
   // Sourcemaps stay out by payload policy; the worker-preview surface
   // (dist/preview.html and dist/preview/) backs opt-in experimental
   // packages and is not published.
-  '@moonweaveai/cantilune-web-frontend': ['dist', '!dist/**/*.map', '!dist/preview.html', '!dist/preview'],
+  '@moonweaveai/orsus-web-frontend': ['dist', '!dist/**/*.map', '!dist/preview.html', '!dist/preview'],
 }
 
 /** The subset of package.json fields this constraint check cares about. */
@@ -99,7 +99,7 @@ export interface PackageManifest {
   devDependencies?: Record<string, string>
   dependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
-  cantilune?: {
+  orsus?: {
     bundle?: DshBundleManifest
   }
   dsh?: {
@@ -182,79 +182,79 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 
 const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // CUA publishes its client API and attributed native source for local macOS builds.
-  '@moonweaveai/cantilune-cua': ['lib/api.js', 'lib/bridge.js', 'lib/native-client.js', 'lib/protocol.js'],
-  '@moonweaveai/cantilune-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
+  '@moonweaveai/orsus-cua': ['lib/api.js', 'lib/bridge.js', 'lib/native-client.js', 'lib/protocol.js'],
+  '@moonweaveai/orsus-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.
-  '@moonweaveai/cantilune-experimental-scholar': ['lib/mcp-server.js'],
+  '@moonweaveai/orsus-experimental-scholar': ['lib/mcp-server.js'],
   // The bench proactive suites read the labelled scenario files committed beside the emitted suite modules,
   // and cordis.bench.yml is the declarative dsh overlay patch for benchmark campaigns.
-  '@moonweaveai/cantilune-experimental-bench': ['data', 'cordis.bench.yml'],
+  '@moonweaveai/orsus-experimental-bench': ['data', 'cordis.bench.yml'],
   // The ComfyUI provider loads its workflow templates from the package directory at run time.
-  '@moonweaveai/cantilune-experimental-media-comfyui': ['templates/*.json'],
+  '@moonweaveai/orsus-experimental-media-comfyui': ['templates/*.json'],
   // The Stage 2 market catalog JSON is loaded synchronously from the package directory at run time.
-  '@moonweaveai/cantilune-experimental-plugin-market-bundle': ['market/*.json'],
-  '@moonweaveai/cantilune-webhook-github': ['examples/github-review/cordis.yml', 'examples/github-review/github-ready-review-rule.mjs'],
+  '@moonweaveai/orsus-experimental-plugin-market-bundle': ['market/*.json'],
+  '@moonweaveai/orsus-webhook-github': ['examples/github-review/cordis.yml', 'examples/github-review/github-ready-review-rule.mjs'],
   // Owned Worker bundles import this public bootstrap before their business entry.
-  '@moonweaveai/cantilune-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
+  '@moonweaveai/orsus-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
   // Statically linked client libraries keep their stylesheets next to the emitted
   // JavaScript, which imports them by relative path: the compile shell runs
   // them through its own CSS pipeline, so the sheets are published artifacts.
   // The glob covers whichever sheets a package emits; sourcemaps stay
   // unpublished, as everywhere else in the repository.
-  '@moonweaveai/cantilune-client-ui-primitives': ['lib/**/*.css'],
-  '@moonweaveai/cantilune-client-ui-dockkit': ['lib/**/*.css'],
-  '@moonweaveai/cantilune-client-ui-sidebar-documentpreview': ['lib/client.*.js'],
-  '@moonweaveai/cantilune-client-ui-sidebar-terminal': ['lib/client.*.js'],
+  '@moonweaveai/orsus-client-ui-primitives': ['lib/**/*.css'],
+  '@moonweaveai/orsus-client-ui-dockkit': ['lib/**/*.css'],
+  '@moonweaveai/orsus-client-ui-sidebar-documentpreview': ['lib/client.*.js'],
+  '@moonweaveai/orsus-client-ui-sidebar-terminal': ['lib/client.*.js'],
   // clientBundle records these package-local dependencies in its loader imports;
   // client.*.js is the preset's validated chunk namespace.
-  '@moonweaveai/cantilune-client-ui-space': ['lib/client.*.js'],
-  '@moonweaveai/cantilune-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
-  '@moonweaveai/cantilune-client-ui-theme': ['lib/styles'],
+  '@moonweaveai/orsus-client-ui-space': ['lib/client.*.js'],
+  '@moonweaveai/orsus-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
+  '@moonweaveai/orsus-client-ui-theme': ['lib/styles'],
   // The physical-key protocol is a public entry usable without the browser service.
-  '@moonweaveai/cantilune-client-shortcuts': ['lib/protocol.js'],
+  '@moonweaveai/orsus-client-shortcuts': ['lib/protocol.js'],
   // The CPython side ships as source .py files, published as-is rather than built.
-  '@moonweaveai/cantilune-experimental-ptc-runtime-python': ['py/**/*.py'],
-  '@moonweaveai/cantilune-experimental-pack-ai-research': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-finance': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-science': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-systems': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-hardware': ['lib/suite.js', 'lib/mcp-server.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-design': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-build': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-algorithms': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/cantilune-experimental-pack-life': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-ptc-runtime-python': ['py/**/*.py'],
+  '@moonweaveai/orsus-experimental-pack-ai-research': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-finance': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-science': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-systems': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-hardware': ['lib/suite.js', 'lib/mcp-server.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-design': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-build': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-algorithms': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-life': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   // Existing QQ preparation consumes its sibling probe and the hosted WeChat reader is distributed as source.
-  '@moonweaveai/cantilune-experimental-messages': ['native/qq/entry.cjs', 'native/qq/prepare_macos.py', 'native/macos/prepare_hosted_wechat_reader.py'],
-  '@moonweaveai/cantilune-experimental-speech-to-text-sensevoice': ['runtime/assets.json'],
+  '@moonweaveai/orsus-experimental-messages': ['native/qq/entry.cjs', 'native/qq/prepare_macos.py', 'native/macos/prepare_hosted_wechat_reader.py'],
+  '@moonweaveai/orsus-experimental-speech-to-text-sensevoice': ['runtime/assets.json'],
   // Node execution modes each launch a separately bundled bootstrap.
-  '@moonweaveai/cantilune-ptc-runtime-node': ['lib/process.js', 'lib/persistent-process.js'],
+  '@moonweaveai/orsus-ptc-runtime-node': ['lib/process.js', 'lib/persistent-process.js'],
   // The Inspector owns a Worker and a mirrored frontend outside package export paths.
-  '@moonweaveai/cantilune-experimental-inspector': ['lib/client.*.js', 'lib/worker.js', 'lib/devtools/**'],
+  '@moonweaveai/orsus-experimental-inspector': ['lib/client.*.js', 'lib/worker.js', 'lib/devtools/**'],
   // Creator's composition guidance travels with the declaration package.
-  '@moonweaveai/cantilune-agent-preset': ['skills'],
+  '@moonweaveai/orsus-agent-preset': ['skills'],
   // Venue style skills ship alongside the research-loop plugin.
-  '@moonweaveai/cantilune-experimental-research-loop': ['skills'],
+  '@moonweaveai/orsus-experimental-research-loop': ['skills'],
   // The Web Host mounts the default-off settings owner independently of each
   // Agent-scoped delegation-tool instance.
-  '@moonweaveai/cantilune-tool-subagent': ['lib/model-selection-settings.js'],
+  '@moonweaveai/orsus-tool-subagent': ['lib/model-selection-settings.js'],
   // The JSONL backend resolves its private verification Worker relative to
   // import.meta.url; it is shipped without a public package subpath.
-  '@moonweaveai/cantilune-session-persistence-jsonl': ['lib/worker.cjs'],
+  '@moonweaveai/orsus-session-persistence-jsonl': ['lib/worker.cjs'],
   // The plugin market parses fetched indexes in a private Worker resolved
   // relative to import.meta.url; it is shipped without a public package subpath.
-  '@moonweaveai/cantilune-plugin-market': ['lib/worker.cjs'],
+  '@moonweaveai/orsus-plugin-market': ['lib/worker.cjs'],
   // The argv-prefix runner entry ships beside the lib as its own bundle;
   // sandbox-local resolves it through the package's ./runner export. tsdown
   // also shares its generated FFI code through a hashed runtime chunk.
-  '@moonweaveai/cantilune-sandbox-windows-acl': ['lib/runner.js', 'lib/types-*.js', 'assets'],
-  '@moonweaveai/cantilune-skill-badge': ['assets'],
-  '@moonweaveai/cantilune-skill-office': ['assets'],
-  '@moonweaveai/cantilune-subprocess': ['lib/control.js'],
+  '@moonweaveai/orsus-sandbox-windows-acl': ['lib/runner.js', 'lib/types-*.js', 'assets'],
+  '@moonweaveai/orsus-skill-badge': ['assets'],
+  '@moonweaveai/orsus-skill-office': ['assets'],
+  '@moonweaveai/orsus-subprocess': ['lib/control.js'],
   // SSH launches a private helper entry alongside its OpenSSH connection service.
-  '@moonweaveai/cantilune-ssh': ['lib/helper.js'],
+  '@moonweaveai/orsus-ssh': ['lib/helper.js'],
   // Ordinary native containment ships a path-loaded runner and its shared
   // runner chunk beside the existing node-pty permission repair.
-  '@moonweaveai/cantilune-subprocess-local': [
+  '@moonweaveai/orsus-subprocess-local': [
     'lib/runner.js',
     'lib/runner-*.js',
     'lib/output.js',
@@ -263,12 +263,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // tsdown shares the repository/pack code between the lib entry and the bin
   // through a hashed chunk. The committed bin.js is the link target pnpm can
   // resolve at install time, before the build produces lib/bin.js.
-  '@moonweaveai/cantilune-experimental-webworker-packer': ['bin.js', 'lib/repository-*.js'],
+  '@moonweaveai/orsus-experimental-webworker-packer': ['bin.js', 'lib/repository-*.js'],
   // Startup and runtime share the advertised URL parser.
-  '@moonweaveai/cantilune-web-app': ['lib/public-url-*.js'],
+  '@moonweaveai/orsus-web-app': ['lib/public-url-*.js'],
   // The headless entry and its startup row share the JSON projection code
   // through a hashed tsdown chunk; both import it by relative path.
-  '@moonweaveai/cantilune-headless': ['lib/json-stream-*.js'],
+  '@moonweaveai/orsus-headless': ['lib/json-stream-*.js'],
 }
 
 function sameStringList(actual: readonly string[] | undefined, expected: readonly string[]): boolean {
@@ -288,7 +288,7 @@ export function expectedDshPackageFiles(manifest: PackageManifest): readonly str
     if (target?.startsWith('./') && target.endsWith('.json')) localeFiles.add(target.slice(2))
   }
   const browserClient = exportDefault(manifest, './client')
-  const bundle = (manifest.cantilune ?? manifest.dsh)?.bundle
+  const bundle = (manifest.orsus ?? manifest.dsh)?.bundle
   const bundleFiles = bundle === undefined ? [] : bundlePatchFiles(bundle).map(file => file.replace(/^\.\//, ''))
   const extras = [
     ...bundleFiles,
@@ -443,7 +443,7 @@ function isReleaseMemberDirectory(dir: string): boolean {
  */
 export function checkDshFamilyVersion(manifest: PackageManifest, expected: string | undefined): string | undefined {
   const name = manifest.name
-  if (name !== '@moonweaveai/cantilune' && name?.startsWith('@moonweaveai/cantilune-') !== true) return undefined
+  if (name !== '@moonweaveai/orsus' && name?.startsWith('@moonweaveai/orsus-') !== true) return undefined
   if (manifest.version !== expected) {
     return `${name}: package.json version must match root version ${expected ?? '(missing)'}`
   }
@@ -494,8 +494,10 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     if (manifest.publishConfig?.access !== 'public') {
       errors.push(`${label}: release member must set publishConfig.access to "public"`)
     }
+    const validVendorUrl = manifest.name !== undefined && vendoredPackages.has(manifest.name)
+      && manifest.repository?.url === 'git+https://github.com/Moonweave-AI/cantilune.git'
     if (manifest.repository?.type !== 'git'
-      || manifest.repository.url !== publishedRepositoryUrl
+      || (manifest.repository.url !== publishedRepositoryUrl && !validVendorUrl)
       || manifest.repository.directory !== dir) {
       errors.push(`${label}: release member repository must use ${publishedRepositoryUrl} with directory ${dir}`)
     }
@@ -534,7 +536,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     }
   }
 
-  if (dir.startsWith('packages/') && manifest.name?.startsWith('@moonweaveai/cantilune-')) {
+  if (dir.startsWith('packages/') && manifest.name?.startsWith('@moonweaveai/orsus-')) {
     const peer = manifest.peerDependencies?.['@moonweaveai/cordis']
     const dev = manifest.devDependencies?.['@moonweaveai/cordis']
 
@@ -624,7 +626,7 @@ export function checkExperimentalDependencyIsolation(
   const errors: string[] = []
   for (const { dir, manifest } of manifests) {
     if (!standardReleaseMemberDirectory.test(dir) && dir !== 'python/sdk-runtime') continue
-    const offered = manifest.name === '@moonweaveai/cantilune' ? new Set(optionalBundles) : new Set<string>()
+    const offered = manifest.name === '@moonweaveai/orsus' ? new Set(optionalBundles) : new Set<string>()
     for (const section of runtimeDependencySections) {
       for (const [name, range] of Object.entries(manifest[section] ?? {})) {
         const experimental = experimentalNames.has(name) || isExperimentalPackageName(name)
@@ -658,7 +660,7 @@ export function checkWorkspaceProtocol(manifests: readonly WorkspaceManifest[]):
     for (const section of dependencySections) {
       for (const [name, range] of Object.entries(manifest[section] ?? {})) {
         if (!members.has(name)) continue
-        const expected = name === '@moonweaveai/cantilune' || name.startsWith('@moonweaveai/cantilune-')
+        const expected = name === '@moonweaveai/orsus' || name.startsWith('@moonweaveai/orsus-')
           ? 'workspace:*'
           : vendors.has(name) ? 'workspace:~' : undefined
         if (expected !== undefined ? range === expected : range.startsWith('workspace:')) continue

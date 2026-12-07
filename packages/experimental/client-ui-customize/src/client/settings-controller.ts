@@ -1,11 +1,11 @@
 /**
  * State and commands of the Settings page over one workspace store: Space membership, per-agent autonomy,
  * allowances, and credential references. Components read {@link SettingsModel} and call the commands; nothing here touches React.
- * @module @moonweaveai/cantilune-experimental-client-ui-customize/settings-controller
+ * @module @moonweaveai/orsus-experimental-client-ui-customize/settings-controller
  */
 
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { EntityOf, KindView, Source, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { EntityOf, KindView, Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { outcomeOf, type AgentRef, type Outcome } from './controller.ts'
 import type { AllowanceEntity, CredentialEntity, EnvironmentSection, SpaceEntity } from './types.ts'
 

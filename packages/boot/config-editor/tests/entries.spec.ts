@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
 import ConfigEditor from '../src/index.ts'
 
 const hooks = vi.hoisted(() => ({ afterReconcile: undefined as (() => void) | undefined }))
-vi.mock('@moonweaveai/cantilune-app-boot', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonweaveai/cantilune-app-boot')>()
+vi.mock('@moonweaveai/orsus-app-boot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/orsus-app-boot')>()
   return { ...actual, reconcileProfilePatches: async (...args: Parameters<typeof actual.reconcileProfilePatches>) => {
     const result = await actual.reconcileProfilePatches(...args)
     hooks.afterReconcile?.()

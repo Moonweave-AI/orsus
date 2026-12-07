@@ -22,14 +22,14 @@ import {
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, IconProjectAddOutlineRegular,
   IconPinOutlineRegular, IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Modal, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   SessionListState, SessionSearchResultItem,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@moonweaveai/cantilune-api-workspace-controller/default-workspace'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
@@ -289,7 +289,7 @@ type SessionTreeProps = Pick<
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 > & {
-  shortcuts: readonly import('@moonweaveai/cantilune-client-shortcuts/client').ShortcutCatalogEntry[]
+  shortcuts: readonly import('@moonweaveai/orsus-client-shortcuts/client').ShortcutCatalogEntry[]
   /** Always-mounted Session list snapshot. */
   list: SessionListState
   /** Host account home for POSIX hover-path abbreviation. */

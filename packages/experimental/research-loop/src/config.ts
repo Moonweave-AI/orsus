@@ -1,8 +1,8 @@
 /**
- * Validated loader configuration schema and explicit settings resolution for `@moonweaveai/cantilune-experimental-research-loop`.
+ * Validated loader configuration schema and explicit settings resolution for `@moonweaveai/orsus-experimental-research-loop`.
  * Every deployment-varying limit, timeout, prefix list, inbox parameter, compiler command, and reviewer route is configured
  * here rather than hardcoded.
- * @module @moonweaveai/cantilune-experimental-research-loop/config
+ * @module @moonweaveai/orsus-experimental-research-loop/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -60,7 +60,7 @@ export interface VenueConfigEntry {
   notes: string
 }
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-research-loop`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-research-loop`. */
 export interface Config {
   /** Maximum number of nodes stored in one campaign graph. */
   maxNodesPerCampaign: number

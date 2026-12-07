@@ -1,9 +1,9 @@
 ---
 description: "硬件领域包：含 VCD、SPICE raw 与 FST 波形解析及 MCP stdio 服务器、KiCad ERC/DRC 与 Gerber/BOM 校验器、带证据页码的数据手册提取与 C 寄存器头文件生成器、虚拟仿真与物理烧录安全分类器、技能、角色/职责模板与评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-hardware
+# @moonweaveai/orsus-experimental-pack-hardware
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于需要仿真 RTL 或模拟电路、排查波形、审查 KiCad 原理图与 PCB 布局、提取器件数据手册寄存器，或构建与测试嵌入式固件的智能体。把 `@moonweaveai/cantilune-experimental-pack-hardware/cordis.patch.yml` 加入智能体配置；挂载 `autonomy`、`skills` 与 `evidence` 时会自动集成。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-hardware/suite` 即可运行本包评测。
+适用于需要仿真 RTL 或模拟电路、排查波形、审查 KiCad 原理图与 PCB 布局、提取器件数据手册寄存器，或构建与测试嵌入式固件的智能体。把 `@moonweaveai/orsus-experimental-pack-hardware/cordis.patch.yml` 加入智能体配置；挂载 `autonomy`、`skills` 与 `evidence` 时会自动集成。在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-hardware/suite` 即可运行本包评测。
 
 ### 能力表
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 | 角色与职责模板 | `src/templates.ts` | `hardware-verification-engineer` 章程（`merge-deploy: 0`）、`hardware-regression-patrol` 与 `hardware-pcb-release-check` 职责 |
 | 内置智能体技能 | `skills/` | `waveform-triage`、`kicad-review`、`datasheet-extract`、`embedded-sim-and-flash` |
 | 环境镜像与工具链 | `image/Dockerfile`、`pixi.toml` | Zephyr SDK、PlatformIO、Renode、QEMU、Yosys、Verilator、Icarus Verilog、KiCad CLI、ngspice、Xyce；通过 `pixi` 提供 Python EDA 工具 |
-| 配置补丁 | `cordis.patch.yml` | 插入 `@moonweaveai/cantilune-experimental-pack-hardware` |
+| 配置补丁 | `cordis.patch.yml` | 插入 `@moonweaveai/orsus-experimental-pack-hardware` |
 | 评测套件 | `eval/`、`src/suite.ts` | 5 个确定性无密钥任务：VerilogEval RTL、EmbedGym 固件、KiCad ERC/DRC、植入建立时间违例检测与数据手册 C 寄存器头文件 |
 
 ### 配置
@@ -108,7 +108,7 @@ MCP 工具定义在服务器启动时一次性加入工具块；查询结果追�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **二进制 FST 解码需要适配器端口。** 内置解析器覆盖 IEEE 1364 VCD 与 SPICE ASCII/二进制 `.raw`；FST 文件需要注册 `FstAdapterPort` 或先用 `fst2vcd` 转换。
-- **镜像摘要为占位值。** 在容器镜像构建并发布前，`eval/manifest.json` 以全零摘要引用 `cantilune/pack-hardware`。
+- **镜像摘要为占位值。** 在容器镜像构建并发布前，`eval/manifest.json` 以全零摘要引用 `orsus/pack-hardware`。
 - **尚未提交 `pixi.lock`。** 构建生产镜像前请在安装有 `pixi` 的 Linux 环境中运行 `pixi lock`。
 - **仅完成无密钥评测。** 尚未记录针对真实容器的模型参与 `bench` 得分。
 

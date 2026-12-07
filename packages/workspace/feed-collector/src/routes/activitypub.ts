@@ -88,8 +88,8 @@ function items(page: Record<string, unknown>, actor: URL, retainBody = false): r
 }
 
 function selectedFlow(url: URL): FeedFlow {
-  const flow = url.searchParams.get('cantilune-flow') === 'following' ? 'F2' : 'F5'
-  url.searchParams.delete('cantilune-flow')
+  const flow = url.searchParams.get('orsus-flow') === 'following' ? 'F2' : 'F5'
+  url.searchParams.delete('orsus-flow')
   return flow
 }
 
@@ -158,7 +158,7 @@ export const activityPubInput: FeedInputAdapter = {
   resolve(input, flow) {
     const url = actorInput(input)
     if (!url || (flow !== 'F2' && flow !== 'F5')) return undefined
-    if (flow === 'F2') url.searchParams.set('cantilune-flow', 'following')
+    if (flow === 'F2') url.searchParams.set('orsus-flow', 'following')
     return url
   },
   async read(url, get) {

@@ -1,6 +1,6 @@
 /** Durable links and transient, scope-owned project editor state. */
-import type { SpaceBodyValue } from '@moonweaveai/cantilune-api-space-controller/types'
-import type { DataObject, DataVersion } from '@moonweaveai/cantilune-data-tree/types'
+import type { SpaceBodyValue } from '@moonweaveai/orsus-api-space-controller/types'
+import type { DataObject, DataVersion } from '@moonweaveai/orsus-data-tree/types'
 
 /** A direct child returned by the authorized directory reader. */
 export interface ProjectEntry {
@@ -129,7 +129,7 @@ export function projectTabKey(mountId: string | null, path: string): string { re
  * @returns portable internal reference.
  */
 export function projectLink(spaceId: string, mountId: string | null, path = '', kind?: 'file' | 'directory'): string {
-  return `#cantilune-project=${new URLSearchParams({ space: spaceId, mount: mountId ?? '', path, ...(kind === undefined ? {} : { kind }) })}`
+  return `#orsus-project=${new URLSearchParams({ space: spaceId, mount: mountId ?? '', path, ...(kind === undefined ? {} : { kind }) })}`
 }
 /**
  * Read a project reference from a relative or resolved document link.
@@ -137,7 +137,7 @@ export function projectLink(spaceId: string, mountId: string | null, path = '', 
  * @returns a decoded reference, or null for a different/invalid address.
  */
 export function parseProjectLink(value: string): { spaceId: string; mountId: string | null; path: string; kind?: 'file' | 'directory' } | null {
-  const prefix = '#cantilune-project='
+  const prefix = '#orsus-project='
   const hash = value.startsWith('#') ? value : (() => {
     try { return new URL(value).hash } catch (error) { void error; return '' }
   })()

@@ -5,66 +5,66 @@
 /:
   en: 822ef8977098c703
   zh: c0673e854310840f
-/moonweaveai-cantilune-app-boot:
-  en: 453fc0f5607b2c7f
-  zh: ce5c70405a490d7e
-/moonweaveai-cantilune-app-boot/summary:
+/moonweaveai-orsus-app-boot:
+  en: 34bfcf3756c57edc
+  zh: c3b482231c6294d8
+/moonweaveai-orsus-app-boot/summary:
   en: e5db70f7cdcdbe9c
   zh: 6852efb61109a349
-/moonweaveai-cantilune-app-boot/table-of-contents:
+/moonweaveai-orsus-app-boot/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-app-boot/use-this-package:
+/moonweaveai-orsus-app-boot/use-this-package:
   en: f6fa378225009c8f
   zh: 324c0e4640bb1358
-/moonweaveai-cantilune-app-boot/use-this-package/when-to-use-it:
+/moonweaveai-orsus-app-boot/use-this-package/when-to-use-it:
   en: 2fdfe02f2ed4a258
   zh: d748228ece579c4a
-/moonweaveai-cantilune-app-boot/use-this-package/starting-the-app:
+/moonweaveai-orsus-app-boot/use-this-package/starting-the-app:
   en: 8bd81b5eaabb2f3c
   zh: a6e71e1585c8d081
-/moonweaveai-cantilune-app-boot/use-this-package/profiles:
-  en: b03095e98f269218
-  zh: b9ddb36506859518
-/moonweaveai-cantilune-app-boot/use-this-package/previewing-the-effective-configuration:
+/moonweaveai-orsus-app-boot/use-this-package/profiles:
+  en: 6dfe2eae7577157a
+  zh: fff3096bb40c04c0
+/moonweaveai-orsus-app-boot/use-this-package/previewing-the-effective-configuration:
   en: 646a0ccdd7881ad1
   zh: e3696acb1573dd7b
-/moonweaveai-cantilune-app-boot/use-this-package/inspecting-plugin-configuration-schemas:
+/moonweaveai-orsus-app-boot/use-this-package/inspecting-plugin-configuration-schemas:
   en: c4a301652b851ce9
   zh: 784871e19cd9db0a
-/moonweaveai-cantilune-app-boot/use-this-package/reading-plugin-display-metadata:
+/moonweaveai-orsus-app-boot/use-this-package/reading-plugin-display-metadata:
   en: a9afb263b03d112c
   zh: 31f5e797cd953c15
-/moonweaveai-cantilune-app-boot/use-this-package/startup-and-reload-failures:
+/moonweaveai-orsus-app-boot/use-this-package/startup-and-reload-failures:
   en: dc13dfa1f79292e4
   zh: d51682ced7a18ac2
-/moonweaveai-cantilune-app-boot/understand-the-implementation:
+/moonweaveai-orsus-app-boot/understand-the-implementation:
   en: f4a2695cb4c8a570
   zh: 89837235d2f376cf
-/moonweaveai-cantilune-app-boot/understand-the-implementation/design-notes:
-  en: 49c49f5f9572c286
-  zh: 5b3669d7e47993eb
-/moonweaveai-cantilune-app-boot/understand-the-implementation/helper-behavior:
+/moonweaveai-orsus-app-boot/understand-the-implementation/design-notes:
+  en: 929ebac012c87085
+  zh: 2b715ed93e97c52c
+/moonweaveai-orsus-app-boot/understand-the-implementation/helper-behavior:
   en: 6fa850d1bb000d0e
   zh: aa83a40a9d3db295
-/moonweaveai-cantilune-app-boot/understand-the-implementation/source-map:
+/moonweaveai-orsus-app-boot/understand-the-implementation/source-map:
   en: 541700d5c39e0ab4
   zh: 7522dbd9cd68c930
-/moonweaveai-cantilune-app-boot/further-exploration:
+/moonweaveai-orsus-app-boot/further-exploration:
   en: 401269cc5ea8593e
   zh: cd337c356b320565
-/moonweaveai-cantilune-app-boot/model-experience:
+/moonweaveai-orsus-app-boot/model-experience:
   en: d2d0a21502d88c50
   zh: 82a60c7a490a6834
-/moonweaveai-cantilune-app-boot/model-experience/kv-cache-effect:
+/moonweaveai-orsus-app-boot/model-experience/kv-cache-effect:
   en: 5a1d9344c8fdc790
   zh: 0b32579f658b2ca1
-/moonweaveai-cantilune-app-boot/known-limitations-and-deferred-work:
+/moonweaveai-orsus-app-boot/known-limitations-and-deferred-work:
   en: 1400c4f22a79b59a
   zh: 269f6c91584aec3e
-/moonweaveai-cantilune-app-boot/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-app-boot/known-limitations-and-deferred-work/dev-note:
   en: d2f0d68fe29fb750
   zh: 323d21ee73a9e3f6
-/moonweaveai-cantilune-app-boot/known-limitations-and-deferred-work/dev-note/open-yaml-config-dump-stability:
+/moonweaveai-orsus-app-boot/known-limitations-and-deferred-work/dev-note/open-yaml-config-dump-stability:
   en: 032f14ed5cd78efa
   zh: ecc81f819f0bc39b

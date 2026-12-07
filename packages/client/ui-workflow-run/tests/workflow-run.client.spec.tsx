@@ -1,28 +1,28 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { Context } from '@moonweaveai/cordis'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConversationNodeAssembler, UiConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ConversationMatch, ConversationNodeDefinition, ConversationStartMatch,
   ConversationViewDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {
   SessionListState, SessionLiveEventEntry,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import { apply as applyLocale, inject as localeInject } from '@moonweaveai/cantilune-client-locale/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import { apply as applyLocale, inject as localeInject } from '@moonweaveai/orsus-client-locale/client'
 import {
   allowAllAccess, chatSnapshot as emptyChatSnapshot, conversationSnapshot, makeTranslate, sessionSnapshot,
   stubConfigForm, TestSessions, workspaceSnapshot,
-} from '@moonweaveai/cantilune-client-test-runtime'
+} from '@moonweaveai/orsus-client-test-runtime'
 import {
   WorkflowRunPanel, type WorkflowRunInjected, type WorkflowRunPanelProps,
 } from '../src/client/WorkflowRunPanel.tsx'

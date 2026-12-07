@@ -33,7 +33,7 @@ x-client-locale: zh_CN
 x-client-timezone-offset: 28800
 x-client-arch: x64
 x-client-update-channel: nightly
-x-client-bundled-dsh-version: 0.1.3-rc.2
+x-client-bundled-orsus-version: 0.1.3-rc.2
 ```
 
 以上 header 在每次 Desktop 请求中均为必填；必填 header 的取值可以为空，`x-client-bundle-id` 即如此。描述已安装软件的值来自应用与发布元数据，不来自可编辑 UI 字段。
@@ -41,13 +41,13 @@ x-client-bundled-dsh-version: 0.1.3-rc.2
 | Header | 含义与取值 |
 |---|---|
 | `x-client-platform` | `desktop-win` 或 `desktop-mac` |
-| `x-client-version` | 共享的客户端构建版本，在打包时内联为 `DSH_CLIENT_VERSION`；完整 SemVer，保留预发布标识，一期等于内置 dsh 版本 |
+| `x-client-version` | 共享的客户端构建版本，在打包时内联为 `ORSUS_CLIENT_VERSION`；完整 SemVer，保留预发布标识，一期等于内置 dsh 版本 |
 | `x-client-bundle-id` | Platform 用该字段标识 Chat 应用；该字段对 Harness 不适用，因此 Desktop 发送空值 |
 | `x-client-locale` | `zh_CN` 或 `en_US`，取自当前 UI 语言的主语言子标签；选择本地化内容，不代表区域 |
 | `x-client-timezone-offset` | 与 UTC 的整秒偏移，东为正，每次请求时从壳采样 |
 | `x-client-arch` | Windows 为 `x64`；macOS 为 `x64` 或 `arm64` |
 | `x-client-update-channel` | 一期固定 `nightly`，独立于版本后缀 |
-| `x-client-bundled-dsh-version` | 发布元数据中的完整内置 dsh 版本 |
+| `x-client-bundled-orsus-version` | 发布元数据中的完整内置 dsh 版本 |
 
 | Query | 客户端行为 | 后端一期行为 |
 |---|---|---|
@@ -80,7 +80,7 @@ x-client-bundled-dsh-version: 0.1.3-rc.2
   "msg": "Client version too low",
   "data": {
     "show_content": {
-      "title": "请更新 Cantilune",
+      "title": "请更新 Orsus",
       "detail": "当前版本已停止支持，请下载并安装新版本。"
     },
     "desktop_app_link": "https://example.com/harness/download"

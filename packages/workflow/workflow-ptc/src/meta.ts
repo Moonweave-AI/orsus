@@ -3,11 +3,11 @@
  * contract and rejects every violation by name. Meta arrives as schema-checked
  * JSON data, never evaluated script text. Model-written JavaScript executes
  * inside the confined PTC process.
- * @module @moonweaveai/cantilune-workflow-ptc/meta
+ * @module @moonweaveai/orsus-workflow-ptc/meta
  */
 
-import { WorkflowError } from '@moonweaveai/cantilune-workflow'
-import type { WorkflowMeta, WorkflowPhase } from '@moonweaveai/cantilune-workflow'
+import { WorkflowError } from '@moonweaveai/orsus-workflow'
+import type { WorkflowMeta, WorkflowPhase } from '@moonweaveai/orsus-workflow'
 
 /** Collect shape violations for a meta value (plain JSON data by the seam contract). */
 function validateMetaShape(meta: unknown): { meta?: WorkflowMeta; violations: string[] } {

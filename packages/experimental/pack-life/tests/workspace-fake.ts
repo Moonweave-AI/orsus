@@ -2,8 +2,8 @@
 
 import {
   ActivityId, ApprovalItemId, EntityId, WorkspaceKindUnknown, type ActResult, type EntityPage, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { LedgerWorkspace } from '../src/ledger/store.ts'
 
 type Json = { [key: string]: JsonValue }

@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { DutyId, ResidentId, type TriggerSpec } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/cantilune-schedule'
+import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { DutyId, ResidentId, type TriggerSpec } from '@moonweaveai/orsus-experimental-resident/types'
+import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/orsus-schedule'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerDutySchedules, TriggerEventId, type AdmissionDecision, type DutyScheduleEntry, type TriggerEvent } from '../src/index.ts'
 

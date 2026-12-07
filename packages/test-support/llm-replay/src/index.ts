@@ -4,21 +4,21 @@
  * compaction calls, then binds fresh live sessions to parent/child scripts by
  * first-call order. Throw and hang cases require an explicit override because
  * a session log cannot reconstruct them alone.
- * @module @moonweaveai/cantilune-llm-replay
+ * @module @moonweaveai/orsus-llm-replay
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter as pathDelimiter } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-compaction'
-import type {} from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionEvent } from '@moonweaveai/cantilune-session'
-import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-compaction'
+import type {} from '@moonweaveai/orsus-llm-api-extensions'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionEvent } from '@moonweaveai/orsus-session'
+import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/orsus-session'
 import {
   createSessionFormatCatalogWithChildren,
   SessionFormatUnsupportedMigrationError,
   sessionFormatCatalog,
-} from '@moonweaveai/cantilune-session-format-catalog'
+} from '@moonweaveai/orsus-session-format-catalog'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -33,15 +33,15 @@ import type {
   SystemPromptUpdate,
   TokenUsage,
   ToolUpdate,
-} from '@moonweaveai/cantilune-llm'
-import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@moonweaveai/cantilune-llm'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-llm'
+import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@moonweaveai/orsus-llm'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 
 /**
- * Provider ids whose replayed responses settle the official Cantilune request extensions.
- * `deepseek-official` is the route id that Sessions recorded before the Cantilune rename carry.
+ * Provider ids whose replayed responses settle the official Orsus request extensions.
+ * `deepseek-official` is the route id that Sessions recorded before the Orsus rename carry.
  */
-const CANTILUNE_API_PROVIDERS: ReadonlySet<string> = new Set(['cantilune-official', 'deepseek-official'])
+const ORSUS_API_PROVIDERS: ReadonlySet<string> = new Set(['orsus-official', 'deepseek-official'])
 
 const PACKED_CHUNK_ROW_TYPES = new Set(['text-chunks', 'reasoning-chunks', 'tool-call-chunks'])
 
@@ -1087,8 +1087,8 @@ export function installLlmReplay(ctx: Context, config: ReplayConfig): ReplayHand
       }
       inferStartedSubagents(options.messages, liveSessionIds)
       const resolved = resolveScriptedEntry(materializeSessionTokens(entry, liveSessionIds), options.messages)
-      if (CANTILUNE_API_PROVIDERS.has(options.provider) && providerAccepted(resolved)) {
-        const extensions = ctx.get('cantiluneLlmApiExtensions')
+      if (ORSUS_API_PROVIDERS.has(options.provider) && providerAccepted(resolved)) {
+        const extensions = ctx.get('orsusLlmApiExtensions')
         if (extensions !== undefined) {
           const signal = options.signal ?? new AbortController().signal
           const prepared = await extensions.prepare({
@@ -1131,14 +1131,14 @@ export function installLlmReplay(ctx: Context, config: ReplayConfig): ReplayHand
 export const name = 'llm-replay'
 export const inject = ['llm']
 
-/** Plugin config: the {@link ReplayConfig} inputs, each defaulting to its `DSH_SNAPSHOT_*` env var in `apply`. */
+/** Plugin config: the {@link ReplayConfig} inputs, each defaulting to its `ORSUS_SNAPSHOT_*` env var in `apply`. */
 export interface Config {
-  /** Override the fixture path; defaults to `$DSH_SNAPSHOT_FILE`. */
+  /** Override the fixture path; defaults to `$ORSUS_SNAPSHOT_FILE`. */
   file?: string
-  /** Override the sidecar path; defaults to `$DSH_SNAPSHOT_OVERRIDE`. */
+  /** Override the sidecar path; defaults to `$ORSUS_SNAPSHOT_OVERRIDE`. */
   overrideFile?: string
   /**
-   * Override the child-log paths; defaults to `$DSH_SNAPSHOT_CHILD_FILES` (a
+   * Override the child-log paths; defaults to `$ORSUS_SNAPSHOT_CHILD_FILES` (a
    * path-separator-delimited list). Each is a recorded subagent session log for
    * a nested-agent scenario; absent/empty for a single-session scenario.
    */
@@ -1196,13 +1196,13 @@ function validateConfiguredModels(providers: ReplayProviderConfig[] | undefined)
 }
 
 export function apply(ctx: Context, config: Config = {}): void {
-  const file = config.file ?? process.env.DSH_SNAPSHOT_FILE
+  const file = config.file ?? process.env.ORSUS_SNAPSHOT_FILE
   if (file === undefined || file.length === 0) {
-    throw new Error('llm-replay: a fixture path is required (Config.file or $DSH_SNAPSHOT_FILE)')
+    throw new Error('llm-replay: a fixture path is required (Config.file or $ORSUS_SNAPSHOT_FILE)')
   }
   validateConfiguredModels(config.providers)
-  const overrideFile = config.overrideFile ?? process.env.DSH_SNAPSHOT_OVERRIDE
-  const childEnv = process.env.DSH_SNAPSHOT_CHILD_FILES
+  const overrideFile = config.overrideFile ?? process.env.ORSUS_SNAPSHOT_OVERRIDE
+  const childEnv = process.env.ORSUS_SNAPSHOT_CHILD_FILES
   const childFiles = config.childFiles
     ?? (childEnv !== undefined && childEnv.length > 0 ? childEnv.split(pathDelimiter) : [])
   installLlmReplay(ctx, {

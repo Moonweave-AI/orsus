@@ -7,15 +7,15 @@
  * install an allow-all service and `useRemoteAccess` Hook instead, and
  * hand-built component props spread {@link allowAllAccess}; a spec of a
  * refused path overrides one Hook.
- * @module @moonweaveai/cantilune-client-test-runtime/src/access
+ * @module @moonweaveai/orsus-client-test-runtime/src/access
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ClientRemoteAccess } from '@moonweaveai/cantilune-api-remote-access/client'
-import type { GlobalStandardProps, HostObservable, SessionStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { ClientRemoteAccess } from '@moonweaveai/orsus-api-remote-access/client'
+import type { GlobalStandardProps, HostObservable, SessionStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 
 /** The access Hooks every Slot component receives. */
 export type AccessStandardProps =

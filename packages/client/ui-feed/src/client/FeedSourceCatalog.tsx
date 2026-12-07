@@ -1,8 +1,8 @@
 /** Searchable source catalog with connection evidence kept separate from public access, aligned with Customize. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Input, LinkIconMedium, IconSearchOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { FeedSource, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, Input, LinkIconMedium, IconSearchOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { FeedSource, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
 import css from './FeedPage.module.css'
 

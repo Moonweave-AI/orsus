@@ -3,23 +3,23 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
-import type { CantiluneArguments, CantiluneCallContext, NativeReadObservation } from '@moonweaveai/cantilune-cantilune-tools'
-import { nativeTaskRevision, ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
-import { AcceptanceConsumerId, TaskEvidenceCandidateId, TaskEvidenceReadId, taskEvidenceReadRecord, taskEvidenceReadDurable, makeTaskEvidenceCandidate, acceptanceRequirementDigest, currentRunArtifacts, runArtifactRecord, SpaceStateError , VerificationCaseId } from '@moonweaveai/cantilune-space'
-import { structuredPlan } from '@moonweaveai/cantilune-space/types'
-import type { RevisionRecord, StructuredPlan, SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
-import type { AcceptanceEvent, TaskAcceptanceBaselineResolver, TaskEvidenceCandidate, TaskEvidenceRead } from '@moonweaveai/cantilune-space'
-import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
-import { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import type { TurnEndReason } from '@moonweaveai/cantilune-session'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import type { OrsusArguments, OrsusCallContext, NativeReadObservation } from '@moonweaveai/orsus-workspace-tools'
+import { nativeTaskRevision, ProjectRunId } from '@moonweaveai/orsus-workspace-tools'
+import { AcceptanceConsumerId, TaskEvidenceCandidateId, TaskEvidenceReadId, taskEvidenceReadRecord, taskEvidenceReadDurable, makeTaskEvidenceCandidate, acceptanceRequirementDigest, currentRunArtifacts, runArtifactRecord, SpaceStateError , VerificationCaseId } from '@moonweaveai/orsus-space'
+import { structuredPlan } from '@moonweaveai/orsus-space/types'
+import type { RevisionRecord, StructuredPlan, SpaceSnapshot } from '@moonweaveai/orsus-space/types'
+import type { AcceptanceEvent, TaskAcceptanceBaselineResolver, TaskEvidenceCandidate, TaskEvidenceRead } from '@moonweaveai/orsus-space'
+import { setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import type { TurnEndReason } from '@moonweaveai/orsus-session'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
 import type { ReplyRuntime } from './reply.ts'
 import type { ExecutionSessions } from './execution-sessions.ts'
 import { intersectPreset } from './gates.ts'
@@ -46,7 +46,7 @@ const recoveryProjection = z.object({ marker: z.string().nullable(), consumed: z
   readTurn: z.number().int().nullable(), unresolvedCalls: z.array(z.object({ callId: z.string(), name: z.string() })),
   end: z.object({ turn: z.number().int(), kind: z.string(),
     error: z.object({ code: z.string(), message: z.string() }).nullable(), cancelCause: cancelCause.nullable() }).nullable() })
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap { nativeReviewRecovery: z.infer<typeof recoveryProjection> }
   interface SessionProjectionStateMap {
     /** Independent review continuation, actual turn ending and unresolved started tool calls. */
@@ -187,12 +187,12 @@ export class NativeReviewController extends Service {
           : event.type === 'agent/inbox/spliced' ? event.data.inserted : []
         for (const message of messages) {
           if (message.source.kind !== 'native-context') continue
-          const marker = message.source.sections.find(section => section.name.startsWith('cantilune:review-recovery:'))?.name
+          const marker = message.source.sections.find(section => section.name.startsWith('orsus:review-recovery:'))?.name
           if (marker !== undefined) state = { ...state, marker, consumed: event.type === 'user/message' }
         }
         return state
       } }))
-    const restrict = (agent: import('@moonweaveai/cantilune-agent').Agent | undefined): void => {
+    const restrict = (agent: import('@moonweaveai/orsus-agent').Agent | undefined): void => {
       if (agent === undefined || this.records === undefined) return
       const record = this.forSession(String(agent.id))
       if (record === undefined) return
@@ -581,7 +581,7 @@ export class NativeReviewController extends Service {
         }
         const count = next.continuationCount + 1
         const reserved: NativeReviewRecord = { ...next, continuationCount: count,
-          pendingRecovery: { turn, marker: `cantilune:review-recovery:${id}:${count}` } }
+          pendingRecovery: { turn, marker: `orsus:review-recovery:${id}:${count}` } }
         await this.table().put(id, reserved)
         try { await this.scheduleRecovery(reserved) } catch (error) {
           const failed: NativeReviewRecord = { ...reserved, phase: 'failed', failureCode: 'interrupted', pendingRecovery: null,
@@ -1360,7 +1360,7 @@ export class NativeReviewController extends Service {
       const count = record.continuationCount + 1
       const reserved: NativeReviewRecord = { ...proposed, recoveryRequestIds: [...record.recoveryRequestIds, requestId],
         continuationCount: count, continuationAllowance: record.continuationCount + this.options.maxReviewDecisionContinuations,
-        pendingRecovery: { turn: record.lastSettledTurn, marker: `cantilune:review-recovery:${record.id}:${count}` },
+        pendingRecovery: { turn: record.lastSettledTurn, marker: `orsus:review-recovery:${record.id}:${count}` },
         updatedAt: new Date().toISOString() }
       await this.table().put(record.id, reserved)
       try { await this.scheduleRecovery(reserved) } catch (error) {
@@ -1398,7 +1398,7 @@ export class NativeReviewController extends Service {
    * @returns stable read identity; replay requires identical observed facts and never changes the candidate.
    */
   async recordEvidenceRead(sessionId: string, observation: NativeReadObservation,
-    call: CantiluneCallContext, readIndex: number): Promise<NativeReviewReadId> {
+    call: OrsusCallContext, readIndex: number): Promise<NativeReviewReadId> {
     const initial = this.forSession(sessionId)
     if (initial === undefined) throw new SpaceStateError('page/forbidden', 'This Session has no independent review read authority.')
     return this.serial(initial.taskId, async () => {
@@ -1527,7 +1527,7 @@ export class NativeReviewController extends Service {
    * @param signal - Calling tool cancellation.
    * @returns Decision and retained review identity.
    */
-  async decideForSession(sessionId: string, args: CantiluneArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue> {
+  async decideForSession(sessionId: string, args: OrsusArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue> {
     try { return await this.decide(sessionId, args, signal) } catch (error) {
       const current = this.forSession(sessionId)
       if (current?.phase === 'reviewing') {
@@ -1545,7 +1545,7 @@ export class NativeReviewController extends Service {
     }
   }
 
-  private async decide(sessionId: string, args: CantiluneArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue> {
+  private async decide(sessionId: string, args: OrsusArguments<'reviewDecide'>, signal: AbortSignal): Promise<JsonValue> {
     const initial = this.forSession(sessionId)
     if (initial === undefined || initial.phase !== 'reviewing' || args.reviewId !== initial.id) throw new SpaceStateError('page/forbidden', 'this reviewer cannot decide another submission')
     return this.serial(initial.taskId, async () => {

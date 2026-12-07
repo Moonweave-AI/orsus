@@ -15,11 +15,11 @@
   en: f85ebe23d677ae93
   zh: a829e0692e711660
 /agent-note-prompt-to-reload-when-the-host-release-changes-instead-of-hot-replacing-across-releases/decision/release-identity:
-  en: e7cae8876e688f92
-  zh: 1d326330c34d128d
+  en: 01ab514d5822e66b
+  zh: ab92ad1ce504112b
 /agent-note-prompt-to-reload-when-the-host-release-changes-instead-of-hot-replacing-across-releases/decision/wire:
-  en: f15c4106f228f5f6
-  zh: ab80cf4ce62ae84c
+  en: 9f1e7f02203bd540
+  zh: 556b4e70a8de7ecf
 /agent-note-prompt-to-reload-when-the-host-release-changes-instead-of-hot-replacing-across-releases/decision/page-side:
   en: c0610c8f5a0882f3
   zh: d309cbc53183ec6e
@@ -27,8 +27,8 @@
   en: 41b5a3346a7edffa
   zh: a05ed84017556760
 /agent-note-prompt-to-reload-when-the-host-release-changes-instead-of-hot-replacing-across-releases/alternatives-considered:
-  en: abb9d7ab9ef1df15
-  zh: 1704732daf5f2886
+  en: c28d119c75693f88
+  zh: 4a816fb9cfefc748
 /agent-note-prompt-to-reload-when-the-host-release-changes-instead-of-hot-replacing-across-releases/consequences:
   en: 815b41dc4f9ffcee
   zh: b57388264cc459c7

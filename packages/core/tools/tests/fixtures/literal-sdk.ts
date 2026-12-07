@@ -1,7 +1,7 @@
 /** Tool documentation containing literal template syntax for recorded PTC replay. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 export const name = 'literal-sdk'
 export const inject = ['tools']

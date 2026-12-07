@@ -1,0 +1,66 @@
+{
+  "name": "@moonweaveai/orsus-client-ui-orsus-model-label-1017",
+  "description": "Temporary 1017 release badge for official Orsus Flash model labels",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/client/ui-orsus-model-label-1017"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "orsus": {
+    "client": {
+      "inject": [
+        "@moonweaveai/orsus-client-ui-model-selection",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-model-selection": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

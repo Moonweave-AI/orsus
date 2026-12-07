@@ -2,7 +2,7 @@
  * Environment service vocabulary: durable records, requests, specs, and provider data.
  * Contains only types so Client programs can import it; branded identifiers live in `./ids.ts`
  * and the Host-facing provider and service interfaces in `./host-types.ts`.
- * @module @moonweaveai/cantilune-experimental-environment/types
+ * @module @moonweaveai/orsus-experimental-environment/types
  */
 
 import type {

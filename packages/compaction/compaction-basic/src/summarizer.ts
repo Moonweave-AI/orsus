@@ -1,16 +1,16 @@
 /**
  * Default one-shot summarization and durable checkpoint framing.
  *
- * @module @moonweaveai/cantilune-compaction-basic/summarizer
+ * @module @moonweaveai/orsus-compaction-basic/summarizer
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { contentHasImage, BlockAssembler, LlmError } from '@moonweaveai/cantilune-llm'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { contentHasImage, BlockAssembler, LlmError } from '@moonweaveai/orsus-llm'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
 import type {
   ContentBlock, FinishReason, GenerateOptions, Message, RequestMessage, TokenUsage, ToolSchema,
-} from '@moonweaveai/cantilune-llm'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
 interface SummaryConfig {
   readonly summarizationProvider: string

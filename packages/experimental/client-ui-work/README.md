@@ -3,7 +3,7 @@ description: "Web Projects and Calendar pages on the workspace store: task list 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-work
+# @moonweaveai/orsus-experimental-client-ui-work
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ The Projects page lists tasks by status and shows project cards. The Calendar pa
 Mount the package in the Web profile after the workspace store. The organization profile mounts it. It has no configuration fields.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-work'
+- name: '@moonweaveai/orsus-experimental-client-ui-work'
 ```
 
 It adds the main panels `work-projects` and `work-calendar` with sidebar entries. The Planner calendar and the Space project pages keep their own panels until the migration replaces them.

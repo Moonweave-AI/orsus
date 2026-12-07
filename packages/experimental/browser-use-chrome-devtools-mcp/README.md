@@ -3,7 +3,7 @@ description: "Operate Chromium through Chrome DevTools MCP with separate browser
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp
+# @moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp
 
 English | [中文](README.zh.md)
 
@@ -28,8 +28,8 @@ Use Chrome DevTools MCP to inspect pages and operate Chromium through its upstre
 Mount both entries before creating or resuming a Session, in a profile composition that supplies Agents, tools, system prompts, and the working-directory service. Loading or reloading this provider does not adopt Sessions that are already active. Browser installation follows the upstream runtime; select an existing Chromium installation with `executablePath`.
 
 ```yaml
-- name: '@moonweaveai/cantilune-browser-use'
-- name: '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp'
+- name: '@moonweaveai/orsus-browser-use'
+- name: '@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp'
   config:
     mode: launch
     headless: true
@@ -45,7 +45,7 @@ Use `mode: attach` and set `endpoint` to an HTTP(S) debugging URL or WS(S) brows
 | `endpoint` | required for attach | Existing browser debugging endpoint |
 | `toolCallTimeoutMs` | MCP client default | Per-call timeout in milliseconds |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp) lists accepted fields. The profile or preset selects the browser mode.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-browser-use-chrome-devtools-mcp) lists accepted fields. The profile or preset selects the browser mode.
 
 When configuring the system prompt's `toolOrder` for the whole process, leave browser tools under `<unlisted-tools>`. Explicitly listing browser tool names can make prompt assembly fail for Sessions without a browser connection.
 

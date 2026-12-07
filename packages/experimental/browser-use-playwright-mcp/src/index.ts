@@ -3,8 +3,8 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '@moonweaveai/cantilune-experimental-browser-use-runtime/mcp'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '@moonweaveai/orsus-experimental-browser-use-runtime/mcp'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 /** Cordis identity for the Playwright MCP browser provider. */
 export const name = 'experimental-browser-use-playwright-mcp'

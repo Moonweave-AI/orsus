@@ -1,10 +1,10 @@
 /**
  * Internal cited-report rubric evaluator scoring claim coverage, citation support,
  * independent-source verification, contradiction disclosure, and structural completeness.
- * @module @moonweaveai/cantilune-experimental-deep-research/rubric
+ * @module @moonweaveai/orsus-experimental-deep-research/rubric
  */
 
-import type { Finding } from '@moonweaveai/cantilune-experimental-verify'
+import type { Finding } from '@moonweaveai/orsus-experimental-verify'
 import type {
   CitedReportRubricCriterion,
   CitedReportRubricResult,

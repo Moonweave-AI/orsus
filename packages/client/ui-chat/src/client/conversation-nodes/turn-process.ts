@@ -1,10 +1,10 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationLocation, ConversationNodeContext, ConversationNodeDefinition, TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-llm-retry/types'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-tools/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-llm-retry/types'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-tools/types'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { AssistantChatData, ChatNode, FinalAssistantChatData } from '../contract/chat-nodes.ts'
 import {
@@ -20,7 +20,7 @@ declare module '../contract/chat-nodes.ts' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
     /** Process range and finalized answer boundary for this Turn. */
     'turn-process': TurnProcessSpec

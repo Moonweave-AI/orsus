@@ -1,10 +1,10 @@
 /** Restore points and the artifact index of one Session: the log's announcements joined with the Host's live snapshots. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-tool-present/types'
-import type {} from '@moonweaveai/cantilune-workspace-changes/types'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import { SessionQueryError } from '@moonweaveai/orsus-session-query'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-tool-present/types'
+import type {} from '@moonweaveai/orsus-workspace-changes/types'
 import { apiSessionUseError } from './agent.ts'
 import type {
   SessionArtifact,

@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-orsus-api/README.md
+/:
+  en: 0a3acdea72306f61
+  zh: 74093876fa7a4a46
+/moonweaveai-orsus-web-orsus-api:
+  en: 5acb6320042135f5
+  zh: 791b58a2a362a76f
+/moonweaveai-orsus-web-orsus-api/summary:
+  en: b54e67cc4bf7a367
+  zh: 6783e93b7a230232
+/moonweaveai-orsus-web-orsus-api/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 1e8f931a56b7d34d
+/moonweaveai-orsus-web-orsus-api/use-this-package:
+  en: ccd7abbb3e30655f
+  zh: 58f568bba8f96764
+/moonweaveai-orsus-web-orsus-api/use-this-package/authentication:
+  en: 0e38886a58d258b6
+  zh: 2eda5babb3f38ee8
+/moonweaveai-orsus-web-orsus-api/use-this-package/results-and-failures:
+  en: 15ba684c827de3ec
+  zh: be1ff317f698cf11
+/moonweaveai-orsus-web-orsus-api/understand-the-implementation:
+  en: 0372c46bac133870
+  zh: 0c803f4fb04a7ee4
+/moonweaveai-orsus-web-orsus-api/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-web-orsus-api/model-experience/conversation-tool-results:
+  en: dfd3b61aff4a8aa8
+  zh: 06e2b6cc71f461e2
+/moonweaveai-orsus-web-orsus-api/model-experience/conversation-tool-results/what-the-model-sees:
+  en: a9fbb78ffe886f0b
+  zh: 813dc7ee283018d2
+/moonweaveai-orsus-web-orsus-api/model-experience/conversation-tool-results/token-effect:
+  en: d82cd03f38fb4b38
+  zh: 7049a13d2373a7b9
+/moonweaveai-orsus-web-orsus-api/model-experience/conversation-tool-results/kv-cache-effect:
+  en: 54ed534b58469807
+  zh: c3f8f178abb86ccb
+/moonweaveai-orsus-web-orsus-api/known-limitations-and-deferred-work:
+  en: d4877c8f4e158a5d
+  zh: 45177b6d6c3ecc40
+/moonweaveai-orsus-web-orsus-api/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

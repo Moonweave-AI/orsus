@@ -1,14 +1,14 @@
 /** Model tool for reading the calling resident's applied charter. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-resident-profile-controller'
-import { defineTool, type ToolRunContext } from '@moonweaveai/cantilune-tools'
-import { classifyCantiluneCall } from '@moonweaveai/cantilune-cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { defineTool, type ToolRunContext } from '@moonweaveai/orsus-tools'
+import { classifyOrsusCall } from '@moonweaveai/orsus-workspace-tools'
 import { createLifecycleTools } from './lifecycle-tools.ts'
 import { READ_OUTPUT } from './schemas.ts'
 
-const PLUGIN = '@moonweaveai/cantilune-experimental-tool-resident'
+const PLUGIN = '@moonweaveai/orsus-experimental-tool-resident'
 
 /** Cordis plugin name. */
 export const name = 'tool-resident'
@@ -46,7 +46,7 @@ export function apply(ctx: Context): void {
   ctx.tools.register(readCharter)
   ctx.tools.attestEffect(readCharter, { plugin: PLUGIN, intrinsic: true, effect: 'read' })
   ctx.inject(['autonomy'], (scope) => {
-    scope.effect(() => scope.autonomy.registerClassifier(classifyCantiluneCall), 'tool-resident.cantilune-classifier')
+    scope.effect(() => scope.autonomy.registerClassifier(classifyOrsusCall), 'tool-resident.orsus-classifier')
   })
   ctx.inject(['autonomy', 'agentLifecycle'], (scope) => {
     for (const tool of createLifecycleTools(scope)) {

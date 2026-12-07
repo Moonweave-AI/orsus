@@ -1,7 +1,7 @@
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { SessionProjectionStateMap } from '@moonweaveai/cantilune-session-projection/types'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { SessionProjectionStateMap } from '@moonweaveai/orsus-session-projection/types'
 import { expect } from 'vitest'
 import type { z } from 'zod'
 import {
@@ -33,11 +33,11 @@ export function createFakeHelperConnection(): FakeHelperConnection {
       kind: 'executable',
       platform: 'linux',
       nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper',
-      root: '/run/cantilune-helper',
+      executable: '/opt/orsus/helper',
+      root: '/run/orsus-helper',
       workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: <T>(method: string, params: unknown, result: z.ZodType<T>): Promise<T> => {
       fake.requests.push(method)
       return Promise.resolve(result.parse({ method, params }))

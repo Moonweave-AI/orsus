@@ -5,57 +5,57 @@
 /:
   en: 4055a3bc920e4ac2
   zh: 3bc99f3b5bc2fd71
-/moonweaveai-cantilune-jobs:
-  en: edecf19df4bffddc
-  zh: bedf4fe83b3c3374
-/moonweaveai-cantilune-jobs/summary:
+/moonweaveai-orsus-jobs:
+  en: fd09ffe3af04a85d
+  zh: 58c6ae365315a715
+/moonweaveai-orsus-jobs/summary:
   en: eea29995f4b49a6d
   zh: acdded5ddee3a974
-/moonweaveai-cantilune-jobs/table-of-contents:
+/moonweaveai-orsus-jobs/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-jobs/use-this-package:
+/moonweaveai-orsus-jobs/use-this-package:
   en: 1246c880d1c61927
   zh: 157c703fd2da6b9c
-/moonweaveai-cantilune-jobs/use-this-package/what-a-background-job-gives-you:
+/moonweaveai-orsus-jobs/use-this-package/what-a-background-job-gives-you:
   en: 3df0e02f9928afb2
   zh: 63cae8da533ec266
-/moonweaveai-cantilune-jobs/use-this-package/the-ownership-boundary:
+/moonweaveai-orsus-jobs/use-this-package/the-ownership-boundary:
   en: 167ab1eab8fad704
   zh: 7da554826fb483c1
-/moonweaveai-cantilune-jobs/use-this-package/starting-background-work-needs-a-controller:
+/moonweaveai-orsus-jobs/use-this-package/starting-background-work-needs-a-controller:
   en: 68075d00cde8763d
   zh: 4bc42c01d9e4dc8d
-/moonweaveai-cantilune-jobs/use-this-package/smallest-working-composition:
+/moonweaveai-orsus-jobs/use-this-package/smallest-working-composition:
   en: cce846c7e3b0c33e
   zh: 17f353d970b4216d
-/moonweaveai-cantilune-jobs/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-jobs/use-this-package/what-can-go-wrong:
   en: fcfee3f72ea703ac
   zh: 80299901bd44783b
-/moonweaveai-cantilune-jobs/understand-the-implementation:
+/moonweaveai-orsus-jobs/understand-the-implementation:
   en: 7e13d669ecc96d59
   zh: b5fe7ae65812d926
-/moonweaveai-cantilune-jobs/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-jobs/understand-the-implementation/design-philosophy:
   en: 2a42e1e06dfc469e
   zh: 5c2c77eca52846f0
-/moonweaveai-cantilune-jobs/understand-the-implementation/source-map:
+/moonweaveai-orsus-jobs/understand-the-implementation/source-map:
   en: 2c8e7c2b91d28b0b
   zh: 39ab43da6133e9e4
-/moonweaveai-cantilune-jobs/understand-the-implementation/service-operations:
+/moonweaveai-orsus-jobs/understand-the-implementation/service-operations:
   en: b2e4ef34ccf1e749
   zh: 128b57b57ed09316
-/moonweaveai-cantilune-jobs/further-exploration:
+/moonweaveai-orsus-jobs/further-exploration:
   en: e8ef9de5f929d7e8
   zh: 850c4aefbdd40c44
-/moonweaveai-cantilune-jobs/model-experience:
+/moonweaveai-orsus-jobs/model-experience:
   en: efb58cac0fc08163
   zh: 838791f77fd79917
-/moonweaveai-cantilune-jobs/model-experience/kv-cache-effect:
+/moonweaveai-orsus-jobs/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: d75d48f485447a74
-/moonweaveai-cantilune-jobs/known-limitations-and-deferred-work:
+/moonweaveai-orsus-jobs/known-limitations-and-deferred-work:
   en: bf4e5e0bd25d579e
   zh: ed995c02012f0c72
-/moonweaveai-cantilune-jobs/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-jobs/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

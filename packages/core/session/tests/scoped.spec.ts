@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, scopeOf } from '@moonweaveai/cantilune-scope'
-import type { Scope, ScopeKey } from '@moonweaveai/cantilune-scope'
-import SessionStore from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
+import { createScope, scopeOf } from '@moonweaveai/orsus-scope'
+import type { Scope, ScopeKey } from '@moonweaveai/orsus-scope'
+import SessionStore from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
 
 async function mount(): Promise<Context> {
   const ctx = new Context()

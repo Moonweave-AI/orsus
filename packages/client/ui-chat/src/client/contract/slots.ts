@@ -1,25 +1,25 @@
 import type { ChatMessageDestination } from '../navigation.ts'
 /** Chat-owned Slot declarations and composed component props. */
 import type { RefObject } from 'react'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { PendingSubmission } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { PendingSubmission } from '@moonweaveai/orsus-api-session-controller/client'
+import type { FileAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
 import type {
   CommandNode, CompactionSummaryNode, ConversationLocationDataStore, ConversationTurnDataMap,
   ConversationGroupData, GroupSnapshot,
   MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderEntry, TurnLocation, UserTextFacts, UserTextInput,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   HostObservable, InjectFace, KeyedSnapshotSelectorHook, PropsLocale, PropsRenderSlots, PropsRuntime,
   PropsRenderFactories, PropsStore, SlotHookFactory, SnapshotSelectorHook,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { MarkdownFileMentions, MarkdownLabels } from '@moonweaveai/cantilune-client-ui-primitives'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { MarkdownFileMentions, MarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: the Session-scope access Hook (`useAccess`) the Chat entries read.
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type { createChatStore } from '../stores.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import type { FlowMotionRows } from '../chat/flow-motion.ts'
@@ -387,7 +387,7 @@ export type ChatViewSlotProps =
 export type MessageImagesProps =
   PropsRuntime<'conversation.chat.user.images' | 'conversation.chat.message.images'> & PropsRenderFactories
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SessionStandardProps {
     /** Selector hook over the current Conversation binding's Chat target. */
     useChat: UseChat

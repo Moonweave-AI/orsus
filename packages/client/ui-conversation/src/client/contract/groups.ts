@@ -1,6 +1,6 @@
 /** Definition-owned grouping over a target's already materialized Nodes. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { ConversationTimelineSnapshot, ConversationViewNode } from './conversation.ts'
 
 /** Existing Node identity, without allocating another execution Node. */

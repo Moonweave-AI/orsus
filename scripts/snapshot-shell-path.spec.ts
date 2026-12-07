@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

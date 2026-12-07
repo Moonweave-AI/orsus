@@ -1,5 +1,5 @@
 /** Expedia Group press releases distributed through its PR Newswire channel. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'

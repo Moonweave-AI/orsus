@@ -1,8 +1,8 @@
 /** Composer model selection injection and inline label extension. */
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import type { ModelSelection } from '@moonweaveai/cantilune-api-remotes/client'
-import type { ModelCatalogModel, ModelProviderGroup } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import type { ModelSelection } from '@moonweaveai/orsus-api-remotes/client'
+import type { ModelCatalogModel, ModelProviderGroup } from '@moonweaveai/orsus-api-session-controller/types'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ModelDirectoryState } from './directory.ts'
 
 /** Catalog data for a model name inside the composer's existing controls. */
@@ -17,7 +17,7 @@ export interface ModelLabelOwner {
   selected: boolean
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /**
      * Non-interactive inline model label; selection controls remain owner-managed.

@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { EntityId, schemaKit } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { EntityId, schemaKit } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
 import { workDomainSpec } from '../src/schema.ts'
@@ -312,7 +312,7 @@ describe('runs, schedules, and automations', () => {
         string,
         { id: string; followup: (msg: { content: readonly { text: string }[]; source: Record<string, unknown> }) => void }
       >()
-      h.ctx.provide('workspaceRegistry' as never, { list: () => [{ cwd: '/tmp/cantilune-test-space' }] } as never)
+      h.ctx.provide('workspaceRegistry' as never, { list: () => [{ cwd: '/tmp/orsus-test-space' }] } as never)
       h.ctx.provide('residentBindings' as never, {
         boundResidentId: (sid: string) => boundPairs.find(([s]) => s === sid)?.[1],
         registerSessionBinding: (sid: string, rid: string) => {
@@ -352,7 +352,7 @@ describe('runs, schedules, and automations', () => {
       expect(started.ok).toBe(true)
       const launchedSession = started.ok ? (started.value as { session?: string }).session : undefined
       expect(typeof launchedSession).toBe('string')
-      expect(createdSessions).toEqual([{ sessionId: launchedSession!, cwd: '/tmp/cantilune-test-space' }])
+      expect(createdSessions).toEqual([{ sessionId: launchedSession!, cwd: '/tmp/orsus-test-space' }])
       expect(boundPairs).toContainEqual([launchedSession!, 'full'])
       expect(h.domain.get('run', EntityId('run-live-1'), agentActor)?.['session']).toBe(launchedSession)
       expect(h.domain.get('task', EntityId(taskId), agentActor)?.['sessionId']).toBe(launchedSession)

@@ -6,9 +6,9 @@ import { Context, FiberState, Service, resolveConfig } from '@moonweaveai/cordis
 import { entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import yaml from 'js-yaml'
 import type { Entry, EntryOptions } from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-hmr'
-import { composeEntries, loadProfileDirectory, readProfilePatches, reconcileProfilePatches } from '@moonweaveai/cantilune-app-boot'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import type {} from '@moonweaveai/orsus-hmr'
+import { composeEntries, loadProfileDirectory, readProfilePatches, reconcileProfilePatches } from '@moonweaveai/orsus-app-boot'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import { isMap, isSeq, parseDocument, Scalar, visit, type YAMLSeq } from 'yaml'
 
 declare module '@moonweaveai/cordis' {

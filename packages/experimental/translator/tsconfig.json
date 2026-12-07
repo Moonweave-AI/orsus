@@ -33,13 +33,13 @@
       "path": "../../llm/llm"
     },
     {
-      "path": "../../llm/llm-cantilune"
+      "path": "../../llm/llm-orsus"
     },
     {
-      "path": "../../llm/llm-cantilune-api-key"
+      "path": "../../llm/llm-orsus-api-key"
     },
     {
-      "path": "../../llm/llm-cantilune-account"
+      "path": "../../llm/llm-orsus-account"
     },
     {
       "path": "../../credentials/credentials"

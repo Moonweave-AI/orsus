@@ -1,8 +1,8 @@
-import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import { HeartbeatTickId } from '@moonweaveai/cantilune-experimental-heartbeat'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
-import { ApprovalRequestId } from '@moonweaveai/cantilune-user-approval'
+import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import { HeartbeatTickId } from '@moonweaveai/orsus-experimental-heartbeat'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
+import { ApprovalRequestId } from '@moonweaveai/orsus-user-approval'
 import { TraceConfig, resolveTraceSettings, type SessionTrace } from '../src/index.ts'
 
 /** Builds a test double that implements only the members a test reads. */

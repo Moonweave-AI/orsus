@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+} from '@moonweaveai/orsus-api-workspace-controller/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
 import { zh } from '../src/client/locales.ts'

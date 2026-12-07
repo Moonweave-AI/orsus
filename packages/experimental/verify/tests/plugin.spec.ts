@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/orsus-experimental-evidence'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as verifyPlugin from '../src/index.ts'
 import { Config, resolveSettings, type SettingsInput } from '../src/index.ts'

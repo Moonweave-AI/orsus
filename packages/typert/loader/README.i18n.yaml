@@ -5,54 +5,54 @@
 /:
   en: 3fa30a143acc79d7
   zh: 0c6fe79fba20f26f
-/moonweaveai-cantilune-typert-loader:
-  en: f8a05d00ef86a6a4
-  zh: ab1e5e40c9d92926
-/moonweaveai-cantilune-typert-loader/summary:
+/moonweaveai-orsus-typert-loader:
+  en: cfcbd1934c6faa8a
+  zh: 164201184b40124f
+/moonweaveai-orsus-typert-loader/summary:
   en: be19cf069f29d225
   zh: d2e50148ebe20bcc
-/moonweaveai-cantilune-typert-loader/table-of-contents:
+/moonweaveai-orsus-typert-loader/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-typert-loader/use-this-package:
+/moonweaveai-orsus-typert-loader/use-this-package:
   en: a755161460d28bd2
   zh: 15db6beb30e87926
-/moonweaveai-cantilune-typert-loader/use-this-package/minimal-configuration:
-  en: bead4e7e44b7108d
-  zh: 973996221d1a6209
-/moonweaveai-cantilune-typert-loader/use-this-package/what-gets-registered:
+/moonweaveai-orsus-typert-loader/use-this-package/minimal-configuration:
+  en: a35c9a1eda600944
+  zh: a3bab18abb661944
+/moonweaveai-orsus-typert-loader/use-this-package/what-gets-registered:
   en: 73660724a51afcea
   zh: 448a32bb29614c7a
-/moonweaveai-cantilune-typert-loader/use-this-package/observable-behavior-and-failures:
+/moonweaveai-orsus-typert-loader/use-this-package/observable-behavior-and-failures:
   en: 01494e9fbd469ec8
   zh: 3025d870c0f36e2b
-/moonweaveai-cantilune-typert-loader/understand-the-implementation:
+/moonweaveai-orsus-typert-loader/understand-the-implementation:
   en: 519c0242ef4d9e21
   zh: a72967feb0ea1b41
-/moonweaveai-cantilune-typert-loader/understand-the-implementation/design-concept:
+/moonweaveai-orsus-typert-loader/understand-the-implementation/design-concept:
   en: 03fc077e58271e18
   zh: 20f8fc02008cee5e
-/moonweaveai-cantilune-typert-loader/understand-the-implementation/manifest-validation:
+/moonweaveai-orsus-typert-loader/understand-the-implementation/manifest-validation:
   en: c7d93c72a224e8fb
   zh: 51f0e4b8a043c238
-/moonweaveai-cantilune-typert-loader/understand-the-implementation/caching-and-ownership:
+/moonweaveai-orsus-typert-loader/understand-the-implementation/caching-and-ownership:
   en: 38e781e052fdf44e
   zh: d8f6b4d119bf9856
-/moonweaveai-cantilune-typert-loader/understand-the-implementation/source-map:
+/moonweaveai-orsus-typert-loader/understand-the-implementation/source-map:
   en: 92aa195f1408a900
   zh: 1841e39a53de7873
-/moonweaveai-cantilune-typert-loader/further-exploration:
-  en: 99fbf9b262189696
-  zh: 12e0eae17c498ddf
-/moonweaveai-cantilune-typert-loader/model-experience:
+/moonweaveai-orsus-typert-loader/further-exploration:
+  en: 85db53fa7a660d42
+  zh: 6670ac29c8d48372
+/moonweaveai-orsus-typert-loader/model-experience:
   en: d3555a846d0b19a6
   zh: eb4815fbd81a3561
-/moonweaveai-cantilune-typert-loader/model-experience/kv-cache-effect:
+/moonweaveai-orsus-typert-loader/model-experience/kv-cache-effect:
   en: f8a0ad3d0fc0eb32
   zh: 7649a694b279f5f3
-/moonweaveai-cantilune-typert-loader/known-limitations-and-deferred-work:
+/moonweaveai-orsus-typert-loader/known-limitations-and-deferred-work:
   en: 9bc795b850f7ab8a
   zh: f3aea571a70bf327
-/moonweaveai-cantilune-typert-loader/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-typert-loader/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

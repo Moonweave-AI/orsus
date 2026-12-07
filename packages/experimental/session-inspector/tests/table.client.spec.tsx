@@ -2,9 +2,9 @@
 /** Virtual Inspector rows expose raw data and flash on updates. */
 
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { bindSnapshotSelector, makeTranslate, RemoteError, sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { bindSnapshotSelector, makeTranslate, RemoteError, sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { InspectorTable, type InspectorTableProps } from '../src/client/views/InspectorTable.tsx'
 import type { InspectorRecord, InspectorRow } from '../src/client/views/table-model.ts'

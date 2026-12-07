@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-pack-life",
+  "name": "@moonweaveai/orsus-experimental-pack-life",
   "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/pack-life"
   },
   "type": "module",
@@ -39,60 +39,60 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-experimental-bench": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "papaparse": "5.5.3",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-browser-use-env": "workspace:*",
-    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
-    "@moonweaveai/cantilune-experimental-heartbeat": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-knowledge": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-env": "workspace:*",
+    "@moonweaveai/orsus-experimental-duty": "workspace:*",
+    "@moonweaveai/orsus-experimental-heartbeat": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-knowledge": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-browser-use-env": "workspace:*",
-    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
-    "@moonweaveai/cantilune-experimental-heartbeat": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-knowledge": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-approval": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-env": "workspace:*",
+    "@moonweaveai/orsus-experimental-duty": "workspace:*",
+    "@moonweaveai/orsus-experimental-heartbeat": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-knowledge": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
     "@types/papaparse": "^5.5.2",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-experimental-autonomy": {
+    "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-heartbeat": {
+    "@moonweaveai/orsus-experimental-heartbeat": {
       "optional": true
     },
-    "@moonweaveai/cantilune-skill": {
+    "@moonweaveai/orsus-skill": {
       "optional": true
     }
   },
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

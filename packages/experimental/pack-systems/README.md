@@ -1,9 +1,9 @@
 ---
 description: "Domain pack systems (software and distributed systems): OpenTofu/Terraform JSON plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and a deterministic evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-systems
+# @moonweaveai/orsus-experimental-pack-systems
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack systems equips software and distributed-systems agents with an OpenT
 
 ### When to choose it
 
-Choose this pack for software and distributed-systems engineering agents. Apply `cordis.patch.yml` (or mount `@moonweaveai/cantilune-experimental-pack-systems` directly) in an agent profile; `ctx.systemsPack` mounts unconditionally and automatically wires `ctx.tools`, `ctx.autonomy`, `ctx.skills`, and `ctx.evidence` whenever those services are present. List `@moonweaveai/cantilune-experimental-pack-systems/suite` in the `suites` configuration of `@moonweaveai/cantilune-experimental-bench` to run the evaluation suite.
+Choose this pack for software and distributed-systems engineering agents. Apply `cordis.patch.yml` (or mount `@moonweaveai/orsus-experimental-pack-systems` directly) in an agent profile; `ctx.systemsPack` mounts unconditionally and automatically wires `ctx.tools`, `ctx.autonomy`, `ctx.skills`, and `ctx.evidence` whenever those services are present. List `@moonweaveai/orsus-experimental-pack-systems/suite` in the `suites` configuration of `@moonweaveai/orsus-experimental-bench` to run the evaluation suite.
 
 ### Capability table
 
@@ -40,7 +40,7 @@ Choose this pack for software and distributed-systems engineering agents. Apply 
 | Model tools | `src/tools.ts` | `systems_review_iac_plan`, `systems_analyze_traces` |
 | Bundled skills | `skills/` | `architecture-design-doc`, `iac-plan-review`, `kind-cluster-bringup`, `trace-incident-analysis` |
 | Role and duty templates | `src/templates/roles.ts` | `systems-architect`, `site-reliability-engineer`; four charter-ready duty templates |
-| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/cantilune-experimental-pack-systems` |
+| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/orsus-experimental-pack-systems` |
 | System tools image | `image/Dockerfile` | `FROM ${PARENT_IMAGE}` with OpenTofu (`tofu`/`terraform`), `kubectl`, `kind`, `Helm`, `otelcol-contrib`, and `Grafana` |
 | Language toolchain | `pixi.toml` | Python 3.12, PyYAML, JSON Schema, pytest, OpenTelemetry Python SDK, Prometheus client |
 | Evaluation suite | `eval/`, `src/suite.ts` | six deterministic keyless fixture tasks covering SWE-bench Verified style unified-diff patches, IaC plan correctness, and OTel trace incident triage |
@@ -112,7 +112,7 @@ The skill index changes once at plugin load. Loaded skill bodies append as ordin
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-systems` with an all-zero digest until `images/build.sh` builds and publishes the pack image digest.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-systems` with an all-zero digest until `images/build.sh` builds and publishes the pack image digest.
 - **No `pixi.lock`.** Run `pixi lock` against the target Linux platforms and commit `pixi.lock` once the image build pipeline resolves the lockfile over `/cache`.
 - **Static IaC and trace scope.** `reviewIacPlan` analyzes materialized JSON plans (`tofu show -json` / `terraform show -json`), not raw HCL modules or unresolved provider-side defaults; `analyzeTraces` analyzes OTLP/JSON exports rather than binary OTLP/protobuf streams.
 - **Keyless fixture evaluation only.** The built-in evaluation suite verifies deterministic fixture grading locally; live-model SWE-bench Verified and IaC baselines remain to be recorded through `ctx.bench`.

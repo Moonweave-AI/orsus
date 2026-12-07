@@ -1,7 +1,7 @@
 /** The approval gate: which calls ask, and what the prompt shows. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
 import { approvalPrompt, readArguments } from '../src/tool.ts'
 import { boot, fakeAgent, fakeOf, IMAGE, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'
 

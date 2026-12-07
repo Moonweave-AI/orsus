@@ -16,13 +16,13 @@
  * identity, so the identity-gated change feed pushes at most three times per
  * turn (boundary, prompt, response).
  *
- * @module @moonweaveai/cantilune-session-turn-outline/projection
+ * @module @moonweaveai/orsus-session-turn-outline/projection
  */
 
 import { z } from 'zod'
 import type { ZodType } from 'zod'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import type { TurnOutlineEntry, TurnOutlineState } from './types.ts'
 
 /** Prompt budget: one rail-card line (13px over ~276px), ASCII worst case included. */

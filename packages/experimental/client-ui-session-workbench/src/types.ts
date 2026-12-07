@@ -1,6 +1,6 @@
 /**
  * Browser-safe wire payloads shared by the Session workbench Host routes and Client views.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/types
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/types
  */
 
 /** Supported filesystem mutation operations confined to the Session workspace. */

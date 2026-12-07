@@ -5,20 +5,20 @@
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId, StreamChunk  } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionEvent, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import ToolRuntime, { defineContentToolFixture, TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type PostToolDecision, type PreToolDecision } from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { createUserMessage, ToolCallId, StreamChunk  } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionEvent, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import ToolRuntime, { defineContentToolFixture, TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type PostToolDecision, type PreToolDecision } from '@moonweaveai/orsus-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/orsus-ptc-runtime'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'p': { kind: 'p' } & ContextFormed
   }
@@ -882,7 +882,7 @@ describe('tool-call scheduler: failure quiescence', () => {
 describe('PTC mode native-tool denial through the agent loop', () => {
   /** A minimal in-process PTC runtime for test purposes — never actually runs. */
   class FakePtcRuntime extends PtcRuntime {
-    resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+    resolve(request: import('@moonweaveai/orsus-ptc-runtime').PtcRunRequest): import('@moonweaveai/orsus-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
     readonly language = 'typescript'
     readonly isolation = 'fake' as const

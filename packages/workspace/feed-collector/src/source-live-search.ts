@@ -1,5 +1,5 @@
 /** Keyless per-source live search adapters and universal site-scoped live search fallback for catalog sources. */
-import type { WebRuntime } from '@moonweaveai/cantilune-web'
+import type { WebRuntime } from '@moonweaveai/orsus-web'
 import { resolveCatalogSearchSpecByName, type CatalogSourceSearchSpec } from './catalog-search-registry.ts'
 import { buildExcerpt, decodeHtmlEntities, enrichFeedItem, formatDuration, looksLikeHtml, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import { parseFeed } from './parse.ts'
@@ -12,7 +12,7 @@ import {
 import type { FeedSourceId, ParsedFeedItem } from './types.ts'
 
 const BROWSER_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-const COLLECTOR_USER_AGENT = 'Cantilune-Feed-Collector/1.0'
+const COLLECTOR_USER_AGENT = 'Orsus-Feed-Collector/1.0'
 const SEARCH_360_COOKIE_TTL_MS = 60 * 60 * 1000
 const YAHOO_MAX_REDIRECTS = 5
 const YAHOO_INITIAL_COOKIE = 'sB=v%3D1%26vm%3Dp%26fl%3D1%26vl%3Dlang_zh_chs%26pn%3D10%26rw%3Dnew%26userset%3D1'

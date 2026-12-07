@@ -1,0 +1,60 @@
+{
+  "name": "@moonweaveai/orsus-session-log-orsus",
+  "description": "Incremental lossless session-log request extension for the official Orsus LLM API",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/session/session-log-orsus"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-llm-api-extensions": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/orsus-command-feedback": "workspace:*",
+    "@moonweaveai/orsus-llm-api-extensions": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-llm-orsus": "workspace:*",
+    "@moonweaveai/orsus-llm-orsus-api-key": "workspace:*",
+    "@moonweaveai/orsus-llm-mock-server": "workspace:*",
+    "@moonweaveai/orsus-message-feedback": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence-jsonl": "workspace:*"
+  }
+}

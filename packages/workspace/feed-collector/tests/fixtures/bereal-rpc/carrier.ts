@@ -1,5 +1,5 @@
 /** Isolated TLS trust and global proxy installation for the BeReal unary transport fixture. */
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { FeedAccountError } from '../../../src/account-errors.ts'
 import { requestBeRealNativeRpc } from '../../../src/platform-batches/wave7/bereal-native-rpc.ts'
 

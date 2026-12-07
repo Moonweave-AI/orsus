@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId, type SessionSeq } from '@moonweaveai/cantilune-session'
+import { FactId } from '@moonweaveai/orsus-experimental-memory'
+import { createToolResultMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId, type SessionSeq } from '@moonweaveai/orsus-session'
 import { alice, call, commitEvent, NOW, recordingClock, setup, teardown, textOf, toolCallSeqs, recallValue, rememberValue } from './harness.ts'
 
 afterEach(teardown)
@@ -180,7 +180,7 @@ describe('memory_recall', () => {
     const fixture = await setup()
     const capabilities = permission === undefined
       ? undefined
-      : { pluginPermissions: { '@moonweaveai/cantilune-experimental-tool-memory': permission } }
+      : { pluginPermissions: { '@moonweaveai/orsus-experimental-tool-memory': permission } }
     fixture.ctx.provide('residents', { get: () => ({ charter: { capabilities } }) } as never)
     const compile = vi.spyOn(fixture.memory, 'compile')
     await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })

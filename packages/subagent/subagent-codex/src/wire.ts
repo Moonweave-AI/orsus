@@ -4,13 +4,13 @@
  * product methods, current thread/turn association, unattended approval
  * responses, and terminal-answer selection.
  *
- * @module @moonweaveai/cantilune-subagent-codex/wire
+ * @module @moonweaveai/orsus-subagent-codex/wire
  */
 
 import type { Readable, Writable } from 'node:stream'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { SubagentResult } from '@moonweaveai/cantilune-subagent'
-import { JsonRpcLineTransport } from '@moonweaveai/cantilune-sdk-protocol'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { SubagentResult } from '@moonweaveai/orsus-subagent'
+import { JsonRpcLineTransport } from '@moonweaveai/orsus-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>
@@ -268,8 +268,8 @@ export class CodexAppServerWire {
   async initialize(signal: AbortSignal): Promise<void> {
     object(await this.guarded(this.transport.request('initialize', {
       clientInfo: {
-        name: 'cantilune',
-        title: 'Cantilune',
+        name: 'orsus',
+        title: 'Orsus',
         version: '0.0.1',
       },
       capabilities: {

@@ -3,7 +3,7 @@ description: "Declare accessible files as deliverables with present; configurati
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-present
+# @moonweaveai/orsus-tool-present
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ The `standard`, `ptc`, and `cordis` agent presets mount this plugin. Call `prese
 Mount it in an agent's Cordis composition with `tools`, `fs`, and the `turnBoundary` Session projection available:
 
 ```yaml
-- name: '@moonweaveai/cantilune-tool-present'
+- name: '@moonweaveai/orsus-tool-present'
   config:
     maxFiles: 8
 ```
@@ -44,7 +44,7 @@ Mount it in an agent's Cordis composition with `tools`, `fs`, and the `turnBound
 
 Both limits are validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
 
-The optional `claims` parameter lists ids of evidence-ledger claims that the files report. The call then returns each claim's text, status, and sources with their locators, page, section, and figure beside the delivery, so a report and the evidence behind it appear together. It reads them through `ctx.claimReports`, which `@moonweaveai/cantilune-experimental-evidence` provides; a call that names claims fails when no ledger is mounted, when an id is unknown, or when the list exceeds `maxClaims`.
+The optional `claims` parameter lists ids of evidence-ledger claims that the files report. The call then returns each claim's text, status, and sources with their locators, page, section, and figure beside the delivery, so a report and the evidence behind it appear together. It reads them through `ctx.claimReports`, which `@moonweaveai/orsus-experimental-evidence` provides; a call that names claims fails when no ledger is mounted, when an id is unknown, or when the list exceeds `maxClaims`.
 
 -----
 

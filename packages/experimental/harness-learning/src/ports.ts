@@ -1,7 +1,7 @@
 /**
  * Production ports adapting Cordis services (`ctx.sessionQuery`, `ctx.intervention`, `ctx.watchdog`,
  * `ctx.subagents`, `ctx.bench`, `ctx.humanInbox`, `ctx.skills`) to harness learning.
- * @module @moonweaveai/cantilune-experimental-harness-learning/ports
+ * @module @moonweaveai/orsus-experimental-harness-learning/ports
  */
 
 import {
@@ -10,15 +10,15 @@ import {
   type BenchService,
   type TraceGradeSources,
   type TraceSessionSource,
-} from '@moonweaveai/cantilune-experimental-bench'
-import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type { FeedbackVerdict, InterventionService } from '@moonweaveai/cantilune-experimental-intervention/types'
-import type { WatchdogHostService } from '@moonweaveai/cantilune-experimental-watchdog/types'
-import type { SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
-import type { SkillRegistry } from '@moonweaveai/cantilune-skill'
-import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/cantilune-subagent'
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+} from '@moonweaveai/orsus-experimental-bench'
+import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { FeedbackVerdict, InterventionService } from '@moonweaveai/orsus-experimental-intervention/types'
+import type { WatchdogHostService } from '@moonweaveai/orsus-experimental-watchdog/types'
+import type { SessionQueryEngine } from '@moonweaveai/orsus-session-query'
+import type { SkillRegistry } from '@moonweaveai/orsus-skill'
+import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/orsus-subagent'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { HarnessLearningError } from './errors.ts'
 import { aggregateEvaluationOutcomes } from './gate.ts'
 import { ApprovalDecisionId } from './ids.ts'
@@ -99,7 +99,7 @@ export function buildLearnerPrompt(request: LearnerRequest): string {
     currentTargets: request.currentTargets,
   }, null, 2)
   return [
-    'You are the Cantilune harness learner.',
+    'You are the Orsus harness learner.',
     'Propose minimal, evidence-backed edits to skill or charter prompt Markdown files ONLY.',
     `Allowed relative target prefixes: ${request.allowedTargetPrefixes.join(', ')}.`,
     'NEVER propose edits to the agent loop, Cordis plugins, packages/, source code, or configuration files.',

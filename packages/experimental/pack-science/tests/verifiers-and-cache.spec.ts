@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { EvidenceActorId, hashContent } from '@moonweaveai/cantilune-experimental-evidence'
-import { Config as VerifyConfig, formalVerifier, resolveSettings, type ProcessPort, type VerifierRuntime, type VerifyOptions } from '@moonweaveai/cantilune-experimental-verify'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { EvidenceActorId, hashContent } from '@moonweaveai/orsus-experimental-evidence'
+import { Config as VerifyConfig, formalVerifier, resolveSettings, type ProcessPort, type VerifierRuntime, type VerifyOptions } from '@moonweaveai/orsus-experimental-verify'
 import {
   inspectSharedCacheReuse,
   leanProofArtifact,

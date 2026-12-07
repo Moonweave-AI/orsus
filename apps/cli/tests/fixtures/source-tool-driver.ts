@@ -3,10 +3,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-cmdline'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-cmdline'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
 
 /** Observations from one isolated Agent's run through the shipped headless profile. */
 export interface SourceToolEvidence {
@@ -55,7 +55,7 @@ export function apply(ctx: Context, config: { cwd: string }): void {
         errors,
         events,
       }
-      process.stdout.write(`DSH_SOURCE_TOOL_RESULT ${JSON.stringify(evidence)}\n`)
+      process.stdout.write(`ORSUS_SOURCE_TOOL_RESULT ${JSON.stringify(evidence)}\n`)
     } finally {
       await handle.dispose()
     }

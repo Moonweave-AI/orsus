@@ -5,8 +5,8 @@ import {
   NO_START_CAPABILITIES,
   type SubagentStartRequest,
   type SubagentProvider,
-} from '@moonweaveai/cantilune-subagent'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-subagent'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 export const name = 'subagent-result-diagnostic'
 export const inject = ['subagents']

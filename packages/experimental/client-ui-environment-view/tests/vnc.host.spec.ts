@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { relayVncOpener } from '../src/vnc.ts'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { eid, fakeOf } from './support/helpers.ts'
 import { relayWorld, type RelayWorld } from './support/relay-world.ts'
 

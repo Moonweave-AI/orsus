@@ -1,5 +1,5 @@
 import { Socket } from 'node:net'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { z } from 'zod'
 
 const PROCESS_ID = 'a7b17d9c-5ebf-40d8-9e82-3d1ddae8517b'
@@ -46,12 +46,12 @@ export function fakeHelper(script: HelperScript, files: Readonly<Record<string, 
     prepared,
     ready: Promise.resolve({
       protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+      executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: <T>(method: string, params: unknown, schema: z.ZodType<T>): Promise<T> => {
       calls.push(method)
-      const endpoint = { path: '/run/cantilune-helper/s', capability: '0'.repeat(64) }
+      const endpoint = { path: '/run/orsus-helper/s', capability: '0'.repeat(64) }
       switch (method) {
         case 'process.prepare':
           prepared.push(params)

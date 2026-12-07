@@ -1,7 +1,7 @@
 /** Provider activation remains lazy and rejects relative deployment paths. */
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocess from '@moonweaveai/cantilune-subprocess-local'
-import SpeechToText from '@moonweaveai/cantilune-experimental-speech-to-text'
+import LocalSubprocess from '@moonweaveai/orsus-subprocess-local'
+import SpeechToText from '@moonweaveai/orsus-experimental-speech-to-text'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as Provider from '../src/index.ts'
 import { SenseVoiceWorker } from '../src/recognizer.ts'

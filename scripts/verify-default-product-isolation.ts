@@ -35,7 +35,7 @@ interface Manifest {
   optionalDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   devDependencies?: Record<string, string>
-  cantilune?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
+  orsus?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
   dsh?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
 }
 
@@ -79,8 +79,8 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     if (!existsSync(resolve(root, path))) failures.push(`missing default product root ${path}`)
   }
   const cli = directories.get(resolve(root, 'apps/cli'))
-  if (cli?.manifest.name !== '@moonweaveai/cantilune') {
-    failures.push('apps/cli/package.json must identify @moonweaveai/cantilune')
+  if (cli?.manifest.name !== '@moonweaveai/orsus') {
+    failures.push('apps/cli/package.json must identify @moonweaveai/orsus')
   }
   // The bundles the launcher ships switched off: each a runtime dependency of the installation that is a bundle
   // with an icon and locale display metadata for the plugin manager's Official group, none a default.
@@ -92,8 +92,8 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must be a runtime dependency of apps/cli`)
     }
     const manifest = packages.get(name)?.manifest
-    if ((manifest?.cantilune ?? manifest?.dsh)?.bundle?.patch === undefined) {
-      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare cantilune.bundle.patch`)
+    if ((manifest?.orsus ?? manifest?.dsh)?.bundle?.patch === undefined) {
+      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare orsus.bundle.patch`)
     }
     if (typeof manifest?.icon !== 'string' && manifest?.exports?.['./icon'] == null) {
       failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare icon or export ./icon`)
@@ -249,14 +249,14 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     for (const name of selection.packages) {
       reference(name, PROFILE_SOURCE)
       const pkgManifest = packages.get(name)?.manifest
-      if ((pkgManifest?.cantilune ?? pkgManifest?.dsh)?.bundle?.patch === undefined) {
-        failures.push(`${PROFILE_SOURCE}: default bundle ${name} must declare cantilune.bundle.patch`)
+      if ((pkgManifest?.orsus ?? pkgManifest?.dsh)?.bundle?.patch === undefined) {
+        failures.push(`${PROFILE_SOURCE}: default bundle ${name} must declare orsus.bundle.patch`)
       }
       if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must not be a default bundle`)
     }
     const webLayers = selection.webBundles.flatMap((name) => {
       const pkg = packages.get(name)
-      const bundle = (pkg?.manifest.cantilune ?? pkg?.manifest.dsh)?.bundle
+      const bundle = (pkg?.manifest.orsus ?? pkg?.manifest.dsh)?.bundle
       if (pkg === undefined || bundle === undefined) return []
       return [bundlePatchPaths(pkg.directory, bundle).flatMap(file => loadOverlayPatches('verify-default-product-isolation', file))]
     })
@@ -304,7 +304,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
         dependency(name, range, pkg, `${manifest.name} ${section}`)
       }
     }
-    const meta = manifest.cantilune ?? manifest.dsh
+    const meta = manifest.orsus ?? manifest.dsh
     for (const file of meta?.bundle === undefined ? [] : bundlePatchPaths(pkg.directory, meta.bundle)) scanConfig(file)
     for (const tree of meta?.configTrees ?? []) {
       const treePath = resolve(pkg.directory, tree.path)

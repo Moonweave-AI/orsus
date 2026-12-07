@@ -1,12 +1,12 @@
 /**
  * MCP stdio server over a {@link ScholarService}: the read operations `search`, `lookup`, `openAccess`, `dailyPapers`, `venuePapers`,
  * `authorPapers`, and `citations`, for environments that hold no Host services. `arxivSource` is not served.
- * @module @moonweaveai/cantilune-experimental-scholar/mcp-server
+ * @module @moonweaveai/orsus-experimental-scholar/mcp-server
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { createMemoryCacheStore } from './cache.ts'
@@ -18,7 +18,7 @@ import { createFetchTransport } from './transport.ts'
 import type { ScholarService, ScholarTransport } from './types.ts'
 
 /** Name of the environment variable that carries the server's configuration as one JSON object validated by {@link Config}. */
-export const MCP_CONFIG_ENV = 'DSH_SCHOLAR_MCP_CONFIG'
+export const MCP_CONFIG_ENV = 'ORSUS_SCHOLAR_MCP_CONFIG'
 
 const sourceSchema = z.enum(SCHOLAR_SOURCES)
 const cutoffSchema = z.string().describe('Drop records published after this day (YYYY-MM-DD) and records with no date.').optional()

@@ -1,9 +1,9 @@
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import type {} from '@moonweaveai/cantilune-settings'
-import type { LlmModelInfo } from '@moonweaveai/cantilune-llm'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import type {} from '@moonweaveai/orsus-settings'
+import type { LlmModelInfo } from '@moonweaveai/orsus-llm'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ModelCatalog,
@@ -102,7 +102,7 @@ export async function hasProviderApiKey(ctx: Context): Promise<boolean> {
   }
   const namespaces = settings.describe({ redactSecrets: true })
   for (const provider of ctx.llm.listConfigurableProviders()) {
-    if (provider.provider === 'cantilune-account') continue
+    if (provider.provider === 'orsus-account') continue
     let profile = namespaces.find(namespace => namespace.ns === provider.settingsNs)?.value
     for (const key of provider.settingsPath) {
       profile = typeof profile === 'object' && profile !== null ? Reflect.get(profile, key) : undefined

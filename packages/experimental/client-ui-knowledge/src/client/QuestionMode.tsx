@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import {
   Avatar, Button, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, writeClipboard,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
 import type { KnowledgeKey, NS } from './locales.ts'
 import type { QuestionThread } from './question-thread.ts'

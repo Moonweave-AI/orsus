@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { credentialKey } from '@moonweaveai/cantilune-credentials'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
 import { chromium, type Browser } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
@@ -72,7 +72,7 @@ async function mockPlatform() {
         .end('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="blue"/></svg>')
       return
     }
-    if (req.headers['x-dsh-auth-token'] !== TOKEN) { res.writeHead(401).end(); return }
+    if (req.headers['x-orsus-auth-token'] !== TOKEN) { res.writeHead(401).end(); return }
     if (url.pathname === '/auth-api/v0/users/current') {
       // `email` is required by the provider's profile schema even when the account has none.
       reply({ id: 'web-user', email: '', id_profile: { name: 'Web User', picture: `${origin}/avatar.svg` } })
@@ -95,7 +95,7 @@ async function mockPlatform() {
   }
 }
 
-describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plain browser', () => {
+describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain browser', () => {
   let root: string | undefined
   let scaffold: WebScaffold
   let browser: Browser
@@ -119,7 +119,7 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
   })
 
   it('signs in through a themed tab using local provider fallback and retries both avatars from Settings', async () => {
-    const service = scaffold.ctx.cantiluneAccount
+    const service = scaffold.ctx.orsusAccount
     const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
     const pageOrigin = new URL(scaffold.authenticatedUrl).origin
     const email = 'web-user@example.test'
@@ -235,12 +235,12 @@ it.skipIf(MODE === 'record')('keeps the draft visible through grant expiry, defe
   await writeFile(overlay, (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin))
   const scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
   onTestFinished(() => scaffold.close())
-  const account = scaffold.ctx.cantiluneAccount
+  const account = scaffold.ctx.orsusAccount
   const email = 'draft-owner@example.test'
   const password = 'isolated-draft-recovery'
   const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
   await account.register(client, new URL(scaffold.authenticatedUrl).origin, 'web', email, password)
-  await scaffold.ctx.credentials.modifyRecord(credentialKey('cantilune-account-platform', 'default'), () => Promise.resolve({
+  await scaffold.ctx.credentials.modifyRecord(credentialKey('orsus-account-platform', 'default'), () => Promise.resolve({
     kind: 'grant', payload: { version: 1, token: TOKEN, issuer: platform.origin, kind: 'platform' },
   }))
   const browser = await chromium.launch()
@@ -258,7 +258,7 @@ it.skipIf(MODE === 'record')('keeps the draft visible through grant expiry, defe
   expect(await page.getByRole('dialog').count()).toBe(0)
   await expect.poll(() => editor.getAttribute('contenteditable')).toBe('false')
   expect(await editor.innerText()).toBe(draft)
-  const shots = process.env['DSH_ALIGNMENT_SCREENSHOTS']
+  const shots = process.env['ORSUS_ALIGNMENT_SCREENSHOTS']
   if (shots) await page.screenshot({ path: join(shots, 'A5-01-draft-expired.png') })
   const reopen = notice.getByRole('button', { name: 'Sign in again' })
   await reopen.click()

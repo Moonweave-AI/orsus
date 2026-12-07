@@ -4,14 +4,14 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createMessage, type TokenUsage } from '@moonweaveai/cantilune-llm'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import SessionStore, { type Session, type SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createMessage, type TokenUsage } from '@moonweaveai/orsus-llm'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import SessionStore, { type Session, type SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import {
   Config, createBudgetPlugin, BudgetServiceImpl, budgetAccountDomainSpec, budgetEntryDomainSpec,
 } from '../src/index.ts'

@@ -2,7 +2,7 @@
  * Profile discovery, initialization, and patch-layer composition for the
  * `dsh --profile` launcher family.
  *
- * A profile is a directory under `$DSH_HOME/profiles/<name>` holding a
+ * A profile is a directory under `$ORSUS_HOME/profiles/<name>` holding a
  * `package.json` (out-of-tree plugin dependencies plus the profile manifest
  * `dsh.profile` with its ordered `bundles` list) and a `cordis.patch.yml`
  * (the user's own patch layer, applied after every bundle layer). Bundles are
@@ -18,7 +18,7 @@
  * profile directory. Pnpm-managed entries in the profile's `node_modules`
  * resolve first. The runtime resolution supplies packages carried by the
  * installation and selected bundles to Node's ESM and CommonJS resolvers.
- * @module @moonweaveai/cantilune-app-boot/profile
+ * @module @moonweaveai/orsus-app-boot/profile
  */
 
 import { createRequire } from 'node:module'
@@ -27,8 +27,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { load as parseYaml } from 'js-yaml'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
-import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
-import type { DshBundleManifest, DshPackageManifest } from '@moonweaveai/cantilune-package-manifest'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import type { DshBundleManifest, DshPackageManifest } from '@moonweaveai/orsus-package-manifest'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
@@ -179,25 +179,25 @@ export function resolveProfileDir(name: string, home: string = resolveDshHome())
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
   acp: {
-    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-acp-app'],
+    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-acp-app'],
   },
   web: {
-    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'],
+    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'],
   },
   headless: {
-    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-headless'],
+    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-headless'],
   },
   sdk: {
-    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-sdk-app'],
+    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-sdk-app'],
   },
   'sdk-minimal': {
-    bundles: ['@moonweaveai/cantilune-sdk-minimal'],
+    bundles: ['@moonweaveai/orsus-sdk-minimal'],
   },
 }
 
 /** Installation-owned bundle tuples normalized to the shipped template. */
 const INSTALLATION_OWNED_PROFILE_TUPLES: Record<string, readonly string[]> = {
-  headless: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', '@moonweaveai/cantilune-headless'],
+  headless: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/orsus-headless'],
 }
 
 /**
@@ -207,11 +207,11 @@ const INSTALLATION_OWNED_PROFILE_TUPLES: Record<string, readonly string[]> = {
 const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts Schedule itself
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md)).
-  '@moonweaveai/cantilune-experimental-schedule-bundle',
+  '@moonweaveai/orsus-experimental-schedule-bundle',
 ])
 
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
-export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/cantilune-base']
+export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/orsus-base']
 
 /**
  * The bundles the dsh installation ships for a person to switch on: each a
@@ -222,19 +222,19 @@ export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/cantilu
  * [admission](../../../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md)).
  */
 export const OPTIONAL_BUNDLES: readonly string[] = [
-  '@moonweaveai/cantilune-experimental-session-search',
-  '@moonweaveai/cantilune-experimental-ralph-bundle',
-  '@moonweaveai/cantilune-experimental-terminal-bundle',
-  '@moonweaveai/cantilune-experimental-badge-skill-bundle',
-  '@moonweaveai/cantilune-experimental-session-titles-bundle',
-  '@moonweaveai/cantilune-experimental-agent-team-profile',
-  '@moonweaveai/cantilune-experimental-voice-input-bundle',
-  '@moonweaveai/cantilune-experimental-cot-translation-bundle',
-  '@moonweaveai/cantilune-experimental-auto-review',
-  '@moonweaveai/cantilune-experimental-inspector-profile',
-  '@moonweaveai/cantilune-experimental-messages-profile',
-  '@moonweaveai/cantilune-experimental-plugin-market-bundle',
-  '@moonweaveai/cantilune-experimental-tool-worktree',
+  '@moonweaveai/orsus-experimental-session-search',
+  '@moonweaveai/orsus-experimental-ralph-bundle',
+  '@moonweaveai/orsus-experimental-terminal-bundle',
+  '@moonweaveai/orsus-experimental-badge-skill-bundle',
+  '@moonweaveai/orsus-experimental-session-titles-bundle',
+  '@moonweaveai/orsus-experimental-agent-team-profile',
+  '@moonweaveai/orsus-experimental-voice-input-bundle',
+  '@moonweaveai/orsus-experimental-cot-translation-bundle',
+  '@moonweaveai/orsus-experimental-auto-review',
+  '@moonweaveai/orsus-experimental-inspector-profile',
+  '@moonweaveai/orsus-experimental-messages-profile',
+  '@moonweaveai/orsus-experimental-plugin-market-bundle',
+  '@moonweaveai/orsus-experimental-tool-worktree',
 ]
 
 const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
@@ -272,7 +272,7 @@ export function initProfile(
       name: `dsh-profile-${basename(dir)}`,
       private: true,
       dependencies: {},
-      cantilune: { profile: { bundles: [...bundles] } },
+      orsus: { profile: { bundles: [...bundles] } },
     }
     writeFileSync(manifestPath, JSON.stringify(manifest, undefined, 2) + '\n')
   }
@@ -636,16 +636,16 @@ export function writeProfileManifest(dir: string, manifest: ProfileManifest): vo
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, undefined, 2) + '\n')
 }
 
-/** Normalize legacy `@moonweaveai/dsh` / `@moonweaveai/dsh-*` bundle names to `@moonweaveai/cantilune*`. */
+/** Normalize legacy `@moonweaveai/dsh` / `@moonweaveai/dsh-*` bundle names to `@moonweaveai/orsus*`. */
 function normalizeLegacyBundleName(name: string): string {
-  if (name === '@moonweaveai/dsh') return '@moonweaveai/cantilune'
-  if (name.startsWith('@moonweaveai/dsh-')) return `@moonweaveai/cantilune-${name.slice('@moonweaveai/dsh-'.length)}`
+  if (name === '@moonweaveai/dsh') return '@moonweaveai/orsus'
+  if (name.startsWith('@moonweaveai/dsh-')) return `@moonweaveai/orsus-${name.slice('@moonweaveai/dsh-'.length)}`
   return name
 }
 
-/** Read persisted profile bundles from `cantilune.profile.bundles` or legacy `dsh.profile.bundles`, normalizing legacy names. */
+/** Read persisted profile bundles from `orsus.profile.bundles` or legacy `dsh.profile.bundles`, normalizing legacy names. */
 function readProfileBundles(manifest: ProfileManifest): string[] | undefined {
-  const bundles = (manifest.cantilune ?? manifest.dsh)?.profile?.bundles
+  const bundles = (manifest.orsus ?? manifest.dsh)?.profile?.bundles
   return bundles?.map(normalizeLegacyBundleName)
 }
 
@@ -654,13 +654,13 @@ function sameBundles(left: readonly string[], right: readonly string[]): boolean
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-/** Return `manifest` with `cantilune.profile.bundles` replaced, preserving all other fields. */
+/** Return `manifest` with `orsus.profile.bundles` replaced, preserving all other fields. */
 function withBundles(manifest: ProfileManifest, bundles: readonly string[]): ProfileManifest {
-  const current = manifest.cantilune ?? manifest.dsh
+  const current = manifest.orsus ?? manifest.dsh
   const { dsh: _legacyDsh, ...rest } = manifest
   return {
     ...rest,
-    cantilune: {
+    orsus: {
       ...current,
       profile: {
         ...current?.profile,
@@ -784,7 +784,7 @@ function pinnedProfilePackageDir(profileDir: string, packageName: string): strin
 /**
  * Resolve one bundle package's directory: a commit-pinned copy installed directly in the profile first, then the
  * installation anchor, then the profile directory. Keeping installation ahead of unpinned profile copies ensures
- * `@moonweaveai/cantilune-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
+ * `@moonweaveai/orsus-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
  * same-name, same-version application copy from shadowing a pinned profile copy.
  * Resolution does not require the package to export `./package.json`.
  * @param binName - the diagnostic prefix on the thrown error.
@@ -836,9 +836,9 @@ export function loadProfileDirectory(
     try {
       const packageDir = resolveBundleDir(binName, packageName, installAnchor, dir)
       const bundleManifest = readProfileManifest(binName, packageDir)
-      const bundle = (bundleManifest.cantilune ?? bundleManifest.dsh)?.bundle
+      const bundle = (bundleManifest.orsus ?? bundleManifest.dsh)?.bundle
       if (bundle === undefined) {
-        throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no cantilune.bundle in its package.json`)
+        throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no orsus.bundle in its package.json`)
       }
       // A bundle is not a plugin row, so row admission never reads its own dsh requirements.
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)

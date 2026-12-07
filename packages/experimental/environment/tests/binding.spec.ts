@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config,
   createEnvironmentPlugin,
@@ -19,7 +19,7 @@ import {
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, type FakeProviderHarness } from './support.ts'
 
-const IMAGE = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
+const IMAGE = `orsus/env-gui@sha256:${'b'.repeat(64)}`
 
 /** Builds a test double that implements only the members a test reads. */
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {

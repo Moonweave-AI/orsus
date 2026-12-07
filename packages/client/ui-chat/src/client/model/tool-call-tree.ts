@@ -1,9 +1,9 @@
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-tools/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-tools/types'
 import type {
   ConversationNode, RunningToolCall, ToolCallBlock, ToolResultNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 interface ProjectedBlock {
   source: ToolCallBlock

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Command-line entry for dsh.
- * @module @moonweaveai/cantilune/bin
+ * @module @moonweaveai/orsus/bin
  */
 
 /* v8 ignore file -- built-bin acceptance exercises this self-executing dispatch. */
 
-import { getDshRuntimeVersion, StartupError } from '@moonweaveai/cantilune-app-boot'
-import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { getDshRuntimeVersion, StartupError } from '@moonweaveai/orsus-app-boot'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import { parseDshArgs } from './args.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
 import type { RunProfileOptions } from './profile-boot.ts'
@@ -33,7 +33,7 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
       const { loadProfileEnvironment, runProfile } = await import('./profile-boot.ts')
       try {
         await runProfile({
-          environment: await loadProfileEnvironment('cantilune'),
+          environment: await loadProfileEnvironment('orsus'),
           profile: invocation.profile,
           fromDefaultProfile: invocation.fromDefaultProfile,
           patchFiles: invocation.patches,
@@ -69,7 +69,7 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
     }
     default:
       invocation satisfies never
-      throw new Error(`cantilune: unhandled invocation mode ${JSON.stringify(invocation)}`)
+      throw new Error(`orsus: unhandled invocation mode ${JSON.stringify(invocation)}`)
   }
 }
 

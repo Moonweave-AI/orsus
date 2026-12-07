@@ -2,21 +2,21 @@
 
 /** Existing npm names retained by capabilities now housed under experimental/. */
 export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'packages/experimental/cua': '@moonweaveai/cantilune-cua',
-  'packages/experimental/tool-session-query': '@moonweaveai/cantilune-tool-session-query',
-  'packages/experimental/session-title-all-prompts-llm': '@moonweaveai/cantilune-session-title-all-prompts-llm',
-  'packages/experimental/tool-terminal': '@moonweaveai/cantilune-tool-terminal',
-  'packages/experimental/tool-ralph': '@moonweaveai/cantilune-tool-ralph',
-  'packages/experimental/skill-badge': '@moonweaveai/cantilune-skill-badge',
-  'packages/experimental/hook-protocol': '@moonweaveai/cantilune-hook-protocol',
-  'packages/experimental/hooks-claude-code': '@moonweaveai/cantilune-hooks-claude-code',
-  'packages/experimental/hooks-codex': '@moonweaveai/cantilune-hooks-codex',
-  'packages/experimental/webhook': '@moonweaveai/cantilune-webhook',
-  'packages/experimental/webhook-github': '@moonweaveai/cantilune-webhook-github',
-} satisfies Record<`packages/experimental/${string}`, `@moonweaveai/cantilune-${string}`>
+  'packages/experimental/cua': '@moonweaveai/orsus-cua',
+  'packages/experimental/tool-session-query': '@moonweaveai/orsus-tool-session-query',
+  'packages/experimental/session-title-all-prompts-llm': '@moonweaveai/orsus-session-title-all-prompts-llm',
+  'packages/experimental/tool-terminal': '@moonweaveai/orsus-tool-terminal',
+  'packages/experimental/tool-ralph': '@moonweaveai/orsus-tool-ralph',
+  'packages/experimental/skill-badge': '@moonweaveai/orsus-skill-badge',
+  'packages/experimental/hook-protocol': '@moonweaveai/orsus-hook-protocol',
+  'packages/experimental/hooks-claude-code': '@moonweaveai/orsus-hooks-claude-code',
+  'packages/experimental/hooks-codex': '@moonweaveai/orsus-hooks-codex',
+  'packages/experimental/webhook': '@moonweaveai/orsus-webhook',
+  'packages/experimental/webhook-github': '@moonweaveai/orsus-webhook-github',
+} satisfies Record<`packages/experimental/${string}`, `@moonweaveai/orsus-${string}`>
 
 /** npm namespace for experimental packages without retained-name exceptions. */
-export const EXPERIMENTAL_PACKAGE_NAME_PREFIX = '@moonweaveai/cantilune-experimental-'
+export const EXPERIMENTAL_PACKAGE_NAME_PREFIX = '@moonweaveai/orsus-experimental-'
 const retainedNames = new Set(Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS))
 
 /**
@@ -46,7 +46,7 @@ export function hasExperimentalPackageReference(reference: string): boolean {
  */
 export function experimentalPackageRecordNamespace(name: string): string | undefined {
   if (!isExperimentalPackageName(name)) return undefined
-  return name.slice(name.startsWith(EXPERIMENTAL_PACKAGE_NAME_PREFIX) ? EXPERIMENTAL_PACKAGE_NAME_PREFIX.length : '@moonweaveai/cantilune-'.length)
+  return name.slice(name.startsWith(EXPERIMENTAL_PACKAGE_NAME_PREFIX) ? EXPERIMENTAL_PACKAGE_NAME_PREFIX.length : '@moonweaveai/orsus-'.length)
 }
 
 /** Experimental packages excluded from public releases and npm baselines. */

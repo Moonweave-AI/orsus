@@ -2,20 +2,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   ChatSnapshot, StartedToolCall, ToolCallBlock, ToolResultNode,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { SlotTestRuntime, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { SlotTestRuntime, stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
   ConversationEventRegistry, ConversationViewRegistry, EMPTY_CONVERSATION_SNAPSHOT, type ConvViewOwnerProps,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { en as conversationEn, NS as CONVERSATION_NS, zh as conversationZh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { apply as applyChat, inject as injectChat } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { en as conversationEn, NS as CONVERSATION_NS, zh as conversationZh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { apply as applyChat, inject as injectChat } from '@moonweaveai/orsus-client-ui-chat/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { apply as applyTool, inject as injectTool } from '../src/client/apply.ts'
 import { toolChatSnapshot } from './tool-fixtures.client.ts'
 

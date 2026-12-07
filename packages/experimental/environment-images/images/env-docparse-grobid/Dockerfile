@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-docparse-grobid: env-gui plus GROBID 0.9.1 (CRF models only) with its JDK and the docparse MCP server.
+# orsus/env-docparse-grobid: env-gui plus GROBID 0.9.1 (CRF models only) with its JDK and the docparse MCP server.
 # GROBID's pdfalto needs glibc 2.38 and env-gui is Debian bookworm (glibc 2.36), so the layer copies the Ubuntu 24.04 loader and
 # the libraries pdfalto links beside GROBID and starts pdfalto through them. GROBID, its models, the JDK, and those libraries come
 # from the digest-pinned upstream image; the layer runs no package manager and nothing is fetched when the image runs.
@@ -31,6 +31,6 @@ RUN --mount=type=bind,from=grobid,source=/,target=/grobid set -eu; \
     rm -rf /opt/grobid/grobid-home/tmp; \
     ln -s /tmp/grobid /opt/grobid/grobid-home/tmp
 
-COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs grobid-adapter.mjs /opt/cantilune/docparse/
-COPY --chmod=0444 docparse.json /opt/cantilune/docparse/docparse.json
+COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs grobid-adapter.mjs /opt/orsus/docparse/
+COPY --chmod=0444 docparse.json /opt/orsus/docparse/docparse.json
 USER agent

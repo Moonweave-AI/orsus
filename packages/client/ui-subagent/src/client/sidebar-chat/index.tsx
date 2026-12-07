@@ -2,20 +2,20 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ISessions, SessionReference,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import type { ConversationViewsProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import type { ConversationViewsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {
   PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type { NS } from '../locales.ts'
 import css from './SidebarChat.module.css'
 
 /** Stable implementation identity for the Sidebar tab body. */
-export const SUBAGENT_CHAT_ID = '@moonweaveai/cantilune-client-ui-subagent'
+export const SUBAGENT_CHAT_ID = '@moonweaveai/orsus-client-ui-subagent'
 
 /** Resource-address prefix for an embedded Session chat. */
 export const SUBAGENT_CHAT_ADDRESS = 'dsh-resource://subagentchat/session/'
@@ -26,13 +26,13 @@ export interface SubagentChatResource {
   readonly reference: SessionReference
 }
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     sidebarChat: unknown
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface ResourceProtocolMap {
     subagentchat: SubagentChatResource
   }

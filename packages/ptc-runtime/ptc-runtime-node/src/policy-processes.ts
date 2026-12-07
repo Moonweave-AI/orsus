@@ -1,8 +1,8 @@
 /** Node PTC process invalidation after a committed Session file-policy change. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 
 interface Process {
   sessionId: SessionId

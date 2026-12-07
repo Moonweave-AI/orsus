@@ -1,16 +1,16 @@
 /**
  * Heartbeat v2 (`ctx.heartbeat`): per-resident ticks with light context, silent acknowledgement, busy deferral,
  * five agenda classes, and an idle budget, driven through the duty heartbeat source.
- * @module @moonweaveai/cantilune-experimental-heartbeat
+ * @module @moonweaveai/orsus-experimental-heartbeat
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createDutyHeartbeatSource, type TriggerSource } from '@moonweaveai/cantilune-experimental-duty'
-import type {} from '@moonweaveai/cantilune-experimental-memory'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import { createDutyHeartbeatSource, type TriggerSource } from '@moonweaveai/orsus-experimental-duty'
+import type {} from '@moonweaveai/orsus-experimental-memory'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { HeartbeatError } from './errors.ts'
 import { DEFAULT_AGENDA_CLASSES, isValidAgendaClass } from './ids.ts'
 import { heartbeatDomainSpec } from './schema.ts'

@@ -1,13 +1,13 @@
 /** Unified Org & Swarm Observatory registered as a first-class primary sidebar destination. */
 
 import { useEffect, useMemo, useState } from 'react'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { TeamProjection } from '@moonweaveai/cantilune-experimental-agent-team/client'
-import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { TeamProjection } from '@moonweaveai/orsus-experimental-agent-team/client'
+import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type { NS } from './locales.ts'
 import {
   DEFAULT_OBSERVATORY_SCOPE,

@@ -1,6 +1,6 @@
 /** Browser-safe translation preferences and Remote metadata. */
-import type {} from '@moonweaveai/cantilune-typert-protocol'
-import type { TranslationProvider } from '@moonweaveai/cantilune-experimental-translator/types'
+import type {} from '@moonweaveai/orsus-typert-protocol'
+import type { TranslationProvider } from '@moonweaveai/orsus-experimental-translator/types'
 
 /** Translation choices; auto targets the active browser UI language. */
 export interface CotTranslationPreferences {
@@ -20,7 +20,7 @@ export interface CotTranslationSnapshot {
   availableProviders: readonly TranslationProvider[]
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** Provider or input failure, without original text or response details. */
     'cotTranslation/failed': Record<string, never>

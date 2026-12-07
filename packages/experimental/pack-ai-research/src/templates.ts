@@ -1,10 +1,10 @@
 /**
  * Reusable AI research resident role and standing duty templates compatible with
- * `@moonweaveai/cantilune-experimental-resident`.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/templates
+ * `@moonweaveai/orsus-experimental-resident`.
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/templates
  */
 
-import { DutyId, type DutySpec, type RoleRef, type SkillRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { DutyId, type DutySpec, type RoleRef, type SkillRef } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Role template descriptor shipped by the AI research pack. */
 export interface AiResearchRoleTemplate {
@@ -30,7 +30,7 @@ export interface AiResearchDutyTemplate {
   readonly id: string
   /** Matching {@link AiResearchRoleTemplate.id}. */
   readonly roleTemplateId: string
-  /** Standing duty definition compatible with `@moonweaveai/cantilune-experimental-resident`. */
+  /** Standing duty definition compatible with `@moonweaveai/orsus-experimental-resident`. */
   readonly duty: DutySpec
 }
 

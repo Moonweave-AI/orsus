@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { BenchError, BenchRunId, type BenchRunRecord } from '../src/index.ts'
 import { disposeHosts, host, twoTaskSuite, type Host } from './support.ts'
 

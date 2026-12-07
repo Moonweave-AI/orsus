@@ -1,15 +1,15 @@
 /** Host timer over stored tasks; Session activation is a delivery operation. */
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'schedule': { kind: 'schedule' } & ContextFormed
   }
 }
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-api-session-controller'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-api-session-controller'
 
 interface ResidentThreadOpenerFace {
   list(): readonly { readonly id: string; readonly state?: string }[]

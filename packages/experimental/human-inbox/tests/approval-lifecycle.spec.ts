@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import { Config, createHumanInboxPlugin, type HumanInboxService, type HumanInboxItem } from '../src/index.ts'
@@ -148,7 +148,7 @@ it('falls back to Space owners/admins and organization approvers when escalation
 })
 
 it('preserves ACP machine policy origin without attributing a resident approval to a human principal', async () => {
-  const acpOrigin = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
+  const acpOrigin = Symbol.for('@moonweaveai/orsus-acp/approval-origin')
   const { ctx, clock } = await bootHost(await makeDisk())
   await ctx.plugin(ApprovalService)
   ctx.on('approval/request', (request) => {

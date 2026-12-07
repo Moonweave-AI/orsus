@@ -1,37 +1,37 @@
 # Keyless replay combines PTC mode with the durable image store and an exact
 # image-capable replay route. The scenario generates its tiny PNG inside the
 # run_code program, then exercises read_image as a nested dispatch.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash-vision-exp
+    provider: orsus-official
+    model: orsus-v4-flash-vision-exp
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: tools
-  name: '@moonweaveai/cantilune-tools'
+  name: '@moonweaveai/orsus-tools'
   config:
     mode: ptc
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.
@@ -40,17 +40,17 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 inputModalities: [text]
               - id: deepseek-v4-pro
                 inputModalities: [text]
-              - id: cantilune-v4-flash-vision-exp
+              - id: orsus-v4-flash-vision-exp
                 inputModalities: [text, image]
           - id: deepseek-official
             name: DeepSeek
@@ -63,4 +63,4 @@
                 inputModalities: [text, image]
 
 - id: attachment-local
-  name: '@moonweaveai/cantilune-attachment-local'
+  name: '@moonweaveai/orsus-attachment-local'

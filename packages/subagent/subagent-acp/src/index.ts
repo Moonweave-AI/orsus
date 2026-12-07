@@ -4,7 +4,7 @@
  * the subagent service supplies the captured child working directory. This plugin uses
  * named exports only; a default would hide its
  * loader metadata (see `docs/postmortem/0001-acp-default-export-drops-inject.md`).
- * @module @moonweaveai/cantilune-subagent-acp
+ * @module @moonweaveai/orsus-subagent-acp
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -13,9 +13,9 @@ import type {
   ResolvedSubagentStartRequest,
   SubagentCapabilities,
   SubagentProvider,
-} from '@moonweaveai/cantilune-subagent'
-import { assertUsableCwd } from '@moonweaveai/cantilune-subagent'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+} from '@moonweaveai/orsus-subagent'
+import { assertUsableCwd } from '@moonweaveai/orsus-subagent'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { acpConfigurationFailure, type AcpRunSpec, DEFAULT_DISPOSE_EOF_GRACE_MS, DEFAULT_DISPOSE_GRACE_MS, type PermissionPolicy, startAcpRun } from './run.ts'
 
 export const name = 'subagent-acp'
@@ -37,7 +37,7 @@ export interface Config {
   permission: PermissionPolicy
   /**
    * Extra environment variables for the child process — e.g. the child
-   * harness's own `CANTILUNE_API_KEY`. Forwarded on top of a credential-scrubbed
+   * harness's own `ORSUS_API_KEY`. Forwarded on top of a credential-scrubbed
    * copy of the parent env, so an explicit key here reaches the child while
    * ambient secrets do not leak implicitly.
    */

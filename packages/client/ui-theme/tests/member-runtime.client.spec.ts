@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { ThemeRuntime, type ThemeSettings } from '@moonweaveai/cantilune-client-ui-theme/client'
+import { stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { ThemeRuntime, type ThemeSettings } from '@moonweaveai/orsus-client-ui-theme/client'
 import { normalizeAppearance } from '../src/member-appearance.ts'
 import { DEFAULT_THEME_SPEC } from '../src/theme-spec.ts'
 

@@ -113,7 +113,7 @@ export async function exchangeEbayConsent(code, env, upstream) {
 }
 
 async function ebayActor(token, upstream) {
-  const user = (await graphql(token, 'query CantiluneUser { user { userId } }', undefined, upstream)).user
+  const user = (await graphql(token, 'query OrsusUser { user { userId } }', undefined, upstream)).user
   const id = identifier(user?.userId)
   if (!id) reject(502)
   return accountDigest(id)
@@ -266,20 +266,20 @@ export async function readEbayFeed(flow, token, upstream) {
   let items
   if (flow === 'F2') {
     const searches = await pages(token, upstream, 'userSavedSearches', 'savedSearches',
-      `query CantiluneSavedSearches($pagination: PageInfoInput!) { userSavedSearches(input: { pagination: $pagination }) { ${PAGINATION} savedSearches { savedSearchId savedSearchName savedSearchUrl savedAt } } }`)
+      `query OrsusSavedSearches($pagination: PageInfoInput!) { userSavedSearches(input: { pagination: $pagination }) { ${PAGINATION} savedSearches { savedSearchId savedSearchName savedSearchUrl savedAt } } }`)
     const sellers = await pages(token, upstream, 'userSavedSellers', 'savedSellers',
-      `query CantiluneSavedSellers($pagination: PageInfoInput!) { userSavedSellers(input: { pagination: $pagination, sort: DATE_ADDED_DESC }) { ${PAGINATION} savedSellers { seller { userId username } savedAt } } }`)
+      `query OrsusSavedSellers($pagination: PageInfoInput!) { userSavedSellers(input: { pagination: $pagination, sort: DATE_ADDED_DESC }) { ${PAGINATION} savedSellers { seller { userId username } savedAt } } }`)
     items = [...searches.map(savedSearch), ...await Promise.all(sellers.map(savedSeller))]
   } else if (flow === 'F6') {
     const defaults = await pages(token, upstream, 'userWatchList', 'items',
-      `query CantiluneWatchList($pagination: PageInfoInput!) { userWatchList(input: { pagination: $pagination }) { ${PAGINATION} items { ${ITEM} startedWatchingAt } } }`)
+      `query OrsusWatchList($pagination: PageInfoInput!) { userWatchList(input: { pagination: $pagination }) { ${PAGINATION} items { ${ITEM} startedWatchingAt } } }`)
     const lists = customLists(await graphql(token,
-      'query CantiluneCustomLists { userCustomLists { __typename ... on UserCustomListsSuccess { customLists { customListId name } } } }', undefined, upstream))
+      'query OrsusCustomLists { userCustomLists { __typename ... on UserCustomListsSuccess { customLists { customListId name } } } }', undefined, upstream))
     const selected = lists.slice(0, MAX_CUSTOM_LISTS)
     const names = new Map(selected.map(row => [identifier(row?.customListId), label(row?.name)]))
     if (names.size !== selected.length || names.has(undefined) || [...names.values()].some(name => !name)) reject(502)
     const grouped = names.size ? customLists(await graphql(token,
-      `query CantiluneCustomItems($ids: [ID!]!) { userCustomLists(input: { filter: { customListIds: $ids } }) { __typename ... on UserCustomListsSuccess { customLists { customListId items(input: { pagination: { maxPageSize: ${CUSTOM_PAGE_SIZE} } }) { results { ${ITEM} addedAt } } } } } }`,
+      `query OrsusCustomItems($ids: [ID!]!) { userCustomLists(input: { filter: { customListIds: $ids } }) { __typename ... on UserCustomListsSuccess { customLists { customListId items(input: { pagination: { maxPageSize: ${CUSTOM_PAGE_SIZE} } }) { results { ${ITEM} addedAt } } } } } }`,
       { ids: [...names.keys()] }, upstream)) : []
     if (grouped.length !== names.size || new Set(grouped.map(list => list?.customListId)).size !== names.size) reject(502)
     items = [...defaults.map(row => watched(row, 'watch', 'eBay · Default watch list', 'startedWatchingAt'))]

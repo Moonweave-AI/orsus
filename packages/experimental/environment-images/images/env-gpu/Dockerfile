@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-gpu: env-core plus the CUDA runtime libraries; the host driver libraries are injected by the container runtime.
+# orsus/env-gpu: env-core plus the CUDA runtime libraries; the host driver libraries are injected by the container runtime.
 ARG PARENT_IMAGE
 ARG CUDA_IMAGE
 FROM ${CUDA_IMAGE} AS cuda

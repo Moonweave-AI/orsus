@@ -7,12 +7,12 @@
  * the process machinery itself (spawn, env scrub, managed-range teardown)
  * belongs to the `dsh-subprocess` seam.
  *
- * @module @moonweaveai/cantilune-subagent/out-of-process
+ * @module @moonweaveai/orsus-subagent/out-of-process
  */
 
 import { accessSync, constants, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SubagentCapabilities, SubagentResult, SubagentRun, SubagentStopReason } from './types.ts'
 
 /** Maximum UTF-8 size of {@link SubagentResult.diagnostic}. */

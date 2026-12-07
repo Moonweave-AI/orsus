@@ -1,6 +1,6 @@
 /** Memoized derived sources over an observable snapshot. */
 
-import { shallowEqual } from '@moonweaveai/cantilune-client-store'
+import { shallowEqual } from '@moonweaveai/orsus-client-store'
 import type { Source } from './types.ts'
 
 /**

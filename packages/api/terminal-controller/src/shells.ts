@@ -1,5 +1,5 @@
 /** Shell selection and executable verification use the target execution provider. */
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { TerminalShell } from './types.ts'
 
 /**

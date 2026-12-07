@@ -12,11 +12,11 @@
  * (a localized title), then the description right-aligned. A source publishing crumbs gets a breadcrumb
  * header pinned above the scrolling list.
  */
-import { MenuSurface } from '@moonweaveai/cantilune-client-ui-primitives'
+import { MenuSurface } from '@moonweaveai/orsus-client-ui-primitives'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconChevronRightOutlineRegular, ReferenceIconRegular, useAnchoredMaxHeight } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconChevronRightOutlineRegular, ReferenceIconRegular, useAnchoredMaxHeight } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './MenuView.module.css'
 import type { MenuViewInjected } from './slots.ts'
 import type { MenuKey } from './locales.ts'

@@ -4,149 +4,149 @@
 
 - insert:
     - id: tool-str-replace-editor
-      name: '@moonweaveai/cantilune-tool-str-replace-editor'
+      name: '@moonweaveai/orsus-tool-str-replace-editor'
       config:
         maxOutputChars: 16000
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   config:
-    apiKeyEnv: CANTILUNE_API_KEY
+    apiKeyEnv: ORSUS_API_KEY
     streamIdleTimeoutMs: 172800000
     models:
-      - id: !!js process.env.DSH_MODEL ?? 'cantilune-v4-flash'
-        contextWindow: !!js Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)
+      - id: !!js process.env.ORSUS_MODEL ?? 'orsus-v4-flash'
+        contextWindow: !!js Number(process.env.ORSUS_CONTEXT_WINDOW ?? 1000000)
 
 - id: sandbox-policy
-  name: '@moonweaveai/cantilune-sandbox-policy'
+  name: '@moonweaveai/orsus-sandbox-policy'
   config:
     mode: danger-full-access
     workspaceRoot: !!js process.cwd()
 
 - id: approval
-  name: '@moonweaveai/cantilune-user-approval'
+  name: '@moonweaveai/orsus-user-approval'
   config:
     policy: never
 
 - id: permission
-  name: '@moonweaveai/cantilune-permission-presets'
+  name: '@moonweaveai/orsus-permission-presets'
   disabled: true
 
 - id: bash-sandbox
-  name: '@moonweaveai/cantilune-bash-sandbox'
+  name: '@moonweaveai/orsus-bash-sandbox'
   disabled: true
 
 - id: pwsh-sandbox
-  name: '@moonweaveai/cantilune-pwsh-sandbox'
+  name: '@moonweaveai/orsus-pwsh-sandbox'
   disabled: true
 
 - id: fs-sandbox
-  name: '@moonweaveai/cantilune-fs-sandbox'
+  name: '@moonweaveai/orsus-fs-sandbox'
   disabled: true
 
 - id: tool-bash
-  name: '@moonweaveai/cantilune-tool-bash'
+  name: '@moonweaveai/orsus-tool-bash'
   disabled: true
 
 - id: tool-pwsh
-  name: '@moonweaveai/cantilune-tool-pwsh'
+  name: '@moonweaveai/orsus-tool-pwsh'
   disabled: true
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   disabled: true
 
 - id: skill
-  name: '@moonweaveai/cantilune-skill'
+  name: '@moonweaveai/orsus-skill'
   disabled: true
 
 - id: skill-filesystem
-  name: '@moonweaveai/cantilune-skill-filesystem'
+  name: '@moonweaveai/orsus-skill-filesystem'
   disabled: true
 
 - id: tool-skill
-  name: '@moonweaveai/cantilune-tool-skill'
+  name: '@moonweaveai/orsus-tool-skill'
   disabled: true
 
 - id: tool-jobs
-  name: '@moonweaveai/cantilune-tool-jobs'
+  name: '@moonweaveai/orsus-tool-jobs'
   disabled: true
 
 - id: tool-fs
-  name: '@moonweaveai/cantilune-tool-fs'
+  name: '@moonweaveai/orsus-tool-fs'
   disabled: true
 
 - id: tool-fs-search
-  name: '@moonweaveai/cantilune-tool-fs-search'
+  name: '@moonweaveai/orsus-tool-fs-search'
   disabled: true
 
 - id: tool-subagent-control
-  name: '@moonweaveai/cantilune-tool-subagent-control'
+  name: '@moonweaveai/orsus-tool-subagent-control'
   disabled: true
 
 - id: tool-subagent-list-agents
-  name: '@moonweaveai/cantilune-tool-subagent-control/list-agents'
+  name: '@moonweaveai/orsus-tool-subagent-control/list-agents'
   disabled: true
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   disabled: true
 
 - id: tool-subagent-fork
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   disabled: true
 
 - id: tool-workflow
-  name: '@moonweaveai/cantilune-tool-workflow'
+  name: '@moonweaveai/orsus-tool-workflow'
   disabled: true
 
 - id: tool-todo
-  name: '@moonweaveai/cantilune-tool-todo'
+  name: '@moonweaveai/orsus-tool-todo'
   disabled: true
 
 - id: tool-goal
-  name: '@moonweaveai/cantilune-tool-goal'
+  name: '@moonweaveai/orsus-tool-goal'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/cantilune-tool-web'
+  name: '@moonweaveai/orsus-tool-web'
   disabled: true
 
 - id: plan-mode
-  name: '@moonweaveai/cantilune-plan-mode'
+  name: '@moonweaveai/orsus-plan-mode'
   disabled: true
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     includeHarnessIdentity: false
-    personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
+    personaPrefix: !!js process.env.ORSUS_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - insert:
     - id: bash-local
-      name: '@moonweaveai/cantilune-bash-local'
+      name: '@moonweaveai/orsus-bash-local'
 
     - id: fs-local
-      name: '@moonweaveai/cantilune-fs-local'
+      name: '@moonweaveai/orsus-fs-local'
       config:
         cwd: !!js process.cwd()
 
     - id: terminal
-      name: '@moonweaveai/cantilune-terminal'
+      name: '@moonweaveai/orsus-terminal'
 
     - id: terminal-bash
-      name: '@moonweaveai/cantilune-terminal-bash'
+      name: '@moonweaveai/orsus-terminal-bash'
       config:
         timeoutMs: 300000
 
     - id: persistent-bash
-      name: '@moonweaveai/cantilune-tool-bash-persistent'
+      name: '@moonweaveai/orsus-tool-bash-persistent'
       config:
         timeoutMs: 300000
         description: |-
@@ -159,6 +159,6 @@
           * Please avoid commands that may produce a very large amount of output.
           * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

@@ -1,6 +1,6 @@
 /**
  * What an allowance may cover: the scopes offered for approvals and the tool-level matcher stored on grants.
- * @module @moonweaveai/cantilune-experimental-autonomy/allowance-scope
+ * @module @moonweaveai/orsus-experimental-autonomy/allowance-scope
  */
 
 import type { AutonomyActionClass } from './action-classes.ts'

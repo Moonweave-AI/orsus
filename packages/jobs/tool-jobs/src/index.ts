@@ -5,23 +5,23 @@
  * collected to the owning agent: injected into a busy owner's next step, or
  * opening a turn on an idle one under the default `wakeup` delivery, unbounded
  * unless `maxConsecutiveWakes` caps it per owner.
- * @module @moonweaveai/cantilune-tool-jobs
+ * @module @moonweaveai/orsus-tool-jobs
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { boundContextSummary, createUserMessage, type ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import { TextRetainer } from '@moonweaveai/cantilune-output-retention'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, ToolDefinition, ToolExecution } from '@moonweaveai/cantilune-tools'
-import { JobId } from '@moonweaveai/cantilune-jobs'
-import type { JobView, JobRead } from '@moonweaveai/cantilune-jobs'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-agent'
+import { boundContextSummary, createUserMessage, type ContentBlock } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import { TextRetainer } from '@moonweaveai/orsus-output-retention'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, ToolDefinition, ToolExecution } from '@moonweaveai/orsus-tools'
+import { JobId } from '@moonweaveai/orsus-jobs'
+import type { JobView, JobRead } from '@moonweaveai/orsus-jobs'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-agent'
 import { publicJob, renderModelDelta, statusLine } from './render.ts'
 import type { PublicJobSnapshot } from './render.ts'
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'tool-jobs': { kind: 'tool-jobs' } & ContextFormed
   }
@@ -373,7 +373,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => presentJobCall(`Read output from background job ${args.job_id}`, 'read', args.job_id),
   })
   ctx.tools.register(jobOutputTool)
-  ctx.tools.attestEffect(jobOutputTool, { plugin: '@moonweaveai/cantilune-tool-jobs', effect: 'read' })
+  ctx.tools.attestEffect(jobOutputTool, { plugin: '@moonweaveai/orsus-tool-jobs', effect: 'read' })
 
   const jobListTool = defineTool({
     name: 'job_list',
@@ -395,7 +395,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: () => presentJobCall('List background jobs', 'read'),
   })
   ctx.tools.register(jobListTool)
-  ctx.tools.attestEffect(jobListTool, { plugin: '@moonweaveai/cantilune-tool-jobs', effect: 'read' })
+  ctx.tools.attestEffect(jobListTool, { plugin: '@moonweaveai/orsus-tool-jobs', effect: 'read' })
 
   const jobKillTool = defineTool({
     name: 'job_kill',
@@ -442,5 +442,5 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => presentJobCall(`Kill background job ${args.job_id}`, 'execute', args.job_id),
   })
   ctx.tools.register(jobKillTool)
-  ctx.tools.attestEffect(jobKillTool, { plugin: '@moonweaveai/cantilune-tool-jobs', effect: 'write' })
+  ctx.tools.attestEffect(jobKillTool, { plugin: '@moonweaveai/orsus-tool-jobs', effect: 'write' })
 }

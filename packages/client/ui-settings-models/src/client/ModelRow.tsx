@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { CantiluneModelDraft } from './CantiluneModelsEditor.tsx'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { OrsusModelDraft } from './OrsusModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
 import { ModelInputTypes } from './ModelInputTypes.tsx'
 import { ModelReasoningEfforts } from './ModelReasoningEfforts.tsx'
@@ -20,7 +20,7 @@ interface CapacityInput {
 
 /** Adapter-owned data and actions for one model row. */
 interface ModelRowProps {
-  model: CantiluneModelDraft
+  model: OrsusModelDraft
   position: number
   inputField: 'inputModalities' | 'input'
   inputFallback?: readonly string[] | undefined
@@ -34,7 +34,7 @@ interface ModelRowProps {
   maxTokens: CapacityInput
   onFieldChange: (field: 'id' | 'name', value: string | undefined) => void
   onIdBlur?: (value: string) => void
-  onChange: (model: CantiluneModelDraft) => void
+  onChange: (model: OrsusModelDraft) => void
   onToggle: () => void
   onRemove: () => void
 }

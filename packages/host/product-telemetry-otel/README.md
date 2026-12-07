@@ -3,7 +3,7 @@ description: "Configure explicit product usage events, OTLP/HTTP routing, batchi
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-host-product-telemetry-otel
+# @moonweaveai/orsus-host-product-telemetry-otel
 
 English | [中文](README.zh.md)
 
@@ -25,15 +25,15 @@ Send selected product usage events to an OTLP/HTTP collector. Events carry a nam
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin in a Cordis composition with the application identity and a collector endpoint. The Desktop composition mounts it when [product analytics](../../client/product-analytics/README.md) is enabled; ordinary Web does not. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
+Mount the plugin in a Cordis composition with the application identity and a collector endpoint. The Desktop composition mounts it when [product analytics](../../client/product-analytics/README.md) is enabled; ordinary Web does not. The standalone example below reads `ORSUS_APP_VERSION`; Desktop supplies `ORSUS_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
 
 ```yaml
-- name: '@moonweaveai/cantilune-otel'
-- name: '@moonweaveai/cantilune-host-product-telemetry-otel'
+- name: '@moonweaveai/orsus-otel'
+- name: '@moonweaveai/orsus-host-product-telemetry-otel'
   config:
     endpoint: https://otel.example/v1/logs
-    serviceName: cantilune
-    serviceVersion: !!js process.env.DSH_APP_VERSION
+    serviceName: orsus
+    serviceVersion: !!js process.env.ORSUS_APP_VERSION
     compression: gzip
     scheduledDelayMillis: 30000
 ```

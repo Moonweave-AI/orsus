@@ -1,9 +1,9 @@
 /** Identity-stable process permission catalog shared by both selection surfaces. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { PermissionCatalog } from '@moonweaveai/cantilune-permission-presets/client'
+import type { ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { PermissionCatalog } from '@moonweaveai/orsus-permission-presets/client'
 
 /** Observable complete catalog for the current Host generation. */
 export interface PermissionCatalogState {

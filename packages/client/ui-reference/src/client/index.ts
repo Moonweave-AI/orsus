@@ -11,32 +11,32 @@
  * workspace is not the current one. A session is dated from the Host session
  * list, so the `@` menu and the session list never disagree about its age.
  *
- * @module @moonweaveai/cantilune-client-ui-reference/client
+ * @module @moonweaveai/orsus-client-ui-reference/client
  */
 // Type-only: pulls the generated Remote API and ctx.remote merge through the Client assembly boundary.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
-import { lab, relativeTime } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ISessions, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import { lab, relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
+import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { FileReference, FolderReference, type FileReferenceInjected } from './FileReference.tsx'
 import { fileReferenceRule, folderReferenceRule } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
 import type {
   ClientSessionContext, InputTriggerCrumb, InputTriggerServiceContract, InputTriggerSource,
-} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import { formatFileMention } from '@moonweaveai/cantilune-file-reference/grammar'
-import type { FileReferenceCandidate } from '@moonweaveai/cantilune-file-reference/types'
-import type { SessionReferenceMentionCandidate } from '@moonweaveai/cantilune-session-reference/types'
-import { abbreviateHomePath, fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
+} from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import { formatFileMention } from '@moonweaveai/orsus-file-reference/grammar'
+import type { FileReferenceCandidate } from '@moonweaveai/orsus-file-reference/types'
+import type { SessionReferenceMentionCandidate } from '@moonweaveai/orsus-session-reference/types'
+import { abbreviateHomePath, fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
 import { en, NS, zh, type ReferenceKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** File and Session candidates waiting for initial history and their RPC results. */
     referenceCandidates: unknown

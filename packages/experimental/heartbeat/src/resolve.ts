@@ -1,9 +1,9 @@
 /**
  * Defaulting of a charter `heartbeat` section into a {@link HeartbeatSpec}.
- * @module @moonweaveai/cantilune-experimental-heartbeat/resolve
+ * @module @moonweaveai/orsus-experimental-heartbeat/resolve
  */
 
-import type { CharterHeartbeat } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { CharterHeartbeat } from '@moonweaveai/orsus-experimental-resident/types'
 import { HeartbeatError } from './errors.ts'
 import type { HeartbeatSpec } from './types.ts'
 

@@ -1,10 +1,10 @@
 /** Browser-session authentication for the Host Connection carrier. */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { PeerId } from '@moonweaveai/cantilune-typert-protocol'
+import type { PeerId } from '@moonweaveai/orsus-typert-protocol'
 import { CONNECT_PATH, type ConnectionInteractions } from './connect-protocol.ts'
-import { credentialKey } from '@moonweaveai/cantilune-credentials'
-import type { CredentialProvider, CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
+import type { CredentialProvider, CredentialRecord } from '@moonweaveai/orsus-credentials'
 import type {
   ConnectionIndexRequest,
   ConnectionIndexResponse,
@@ -389,6 +389,6 @@ export class BrowserAuth {
     })
     res.end(req.method === 'HEAD'
       ? undefined
-      : 'Cantilune web authentication required; reopen the URL printed by Cantilune.\n')
+      : 'Orsus web authentication required; reopen the URL printed by Orsus.\n')
   }
 }

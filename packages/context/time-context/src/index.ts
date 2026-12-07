@@ -2,24 +2,24 @@
  * Opt-in request clock context. Eligible steps add durable,
  * source-attributed time readings to the request history.
  *
- * @module @moonweaveai/cantilune-time-context
+ * @module @moonweaveai/orsus-time-context
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'time-context': { kind: 'time-context' } & ContextFormed
   }
 }
 
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-projection'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-projection'
 import {
   deriveBrowserTimeZoneContext,
   renderBrowserTimeZoneContext,
@@ -30,7 +30,7 @@ import { createTimestampFormatter, formatTimestamp } from './timestamp.ts'
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'time-context'
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Latest time-context readings. */
     timeContext: TimeContextProjection

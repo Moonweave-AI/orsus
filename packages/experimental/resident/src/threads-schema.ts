@@ -1,11 +1,11 @@
 /**
  * Stored form of resident threads: the record schema of the `resident_thread`
  * table and the mapping from topic key to thread kind.
- * @module @moonweaveai/cantilune-experimental-resident/src/threads-schema
+ * @module @moonweaveai/orsus-experimental-resident/src/threads-schema
  */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { ThreadTopicInvalid } from './threads-errors.ts'
 import { THREAD_KINDS, THREAD_STATES } from './threads-types.ts'
 import type { ResidentThreadRecord, ThreadKind } from './threads-types.ts'

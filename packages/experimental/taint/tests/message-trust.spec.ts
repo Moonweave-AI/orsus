@@ -1,7 +1,7 @@
 /** Which inputs lower taint, and which are a person's own input that can clear it. */
 
 import { describe, expect, it } from 'vitest'
-import { createUserMessage, type MessageSource } from '@moonweaveai/cantilune-llm'
+import { createUserMessage, type MessageSource } from '@moonweaveai/orsus-llm'
 import { messageTrust } from '../src/projection.ts'
 
 const trustOf = (source: object) => messageTrust(createUserMessage({ source: source as MessageSource, content: [{ type: 'text', text: 'x' }] }))

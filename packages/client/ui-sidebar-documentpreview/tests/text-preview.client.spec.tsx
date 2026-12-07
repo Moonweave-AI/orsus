@@ -11,9 +11,9 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { OwnerOf } from '@moonweaveai/cantilune-client-ui-slots'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { OwnerOf } from '@moonweaveai/orsus-client-ui-slots'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'

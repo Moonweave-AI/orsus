@@ -3,13 +3,13 @@
  * by `job.list` frames, and per-job accumulated output views fed by
  * `job.follow` frames. Pure data plus subscriptions — transport wiring stays
  * in the client service, UI stays in slot components.
- * @module @moonweaveai/cantilune-api-job-controller/client/model
+ * @module @moonweaveai/orsus-api-job-controller/client/model
  */
 
-import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
-import type { JobId } from '@moonweaveai/cantilune-jobs/brand'
-import type { JobView } from '@moonweaveai/cantilune-jobs/view'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { notifySubscribers } from '@moonweaveai/orsus-client-store'
+import type { JobId } from '@moonweaveai/orsus-jobs/brand'
+import type { JobView } from '@moonweaveai/orsus-jobs/view'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { JobFollowFrame } from '../types.ts'
 
 /** Bounded per-job render tail, in UTF-16 code units. */

@@ -1,9 +1,9 @@
 /**
  * In-process read-only hardware EDA and datasheet tools backed by {@link HardwarePackService}.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/tools
+ * @module @moonweaveai/orsus-experimental-pack-hardware/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { HardwarePackService } from './index.ts'
 
 /** Registered tool name for KiCad ERC/DRC JSON report and BOM CSV checks. */

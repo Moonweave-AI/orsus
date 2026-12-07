@@ -1,7 +1,7 @@
 /** BeReal native login attempts, atomic grant generations and account-scoped refresh reads. */
 import { randomUUID } from 'node:crypto'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection } from './bereal-native-types.ts'

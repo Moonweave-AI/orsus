@@ -9,25 +9,25 @@ describe('Inspector profile bundle', () => {
   it('publishes one layer containing both inspectors', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       publishConfig: { access: string }
-      cantilune?: { bundle: { patch: string } }
+      orsus?: { bundle: { patch: string } }
       dsh?: { bundle: { patch: string } }
       dependencies: Record<string, string>
     }
-    const bundle = (manifest.cantilune ?? manifest.dsh)!.bundle
+    const bundle = (manifest.orsus ?? manifest.dsh)!.bundle
     expect(manifest.publishConfig.access).toBe('public')
     expect(bundle.patch).toBe('./cordis.patch.yml')
     expect(manifest.dependencies).toEqual({
-      '@moonweaveai/cantilune-experimental-inspector': 'workspace:*',
-      '@moonweaveai/cantilune-experimental-session-inspector': 'workspace:*',
+      '@moonweaveai/orsus-experimental-inspector': 'workspace:*',
+      '@moonweaveai/orsus-experimental-session-inspector': 'workspace:*',
     })
     expect(yaml.load(readFileSync(new URL(`../${bundle.patch}`, import.meta.url), 'utf8'), {
       schema: entryListSchema,
     })).toEqual([{ insert: [
       {
-        id: 'experimental-inspector', name: '@moonweaveai/cantilune-experimental-inspector',
+        id: 'experimental-inspector', name: '@moonweaveai/orsus-experimental-inspector',
         disabled: false, config: { captureFetch: true },
       },
-      { id: 'session-inspector', name: '@moonweaveai/cantilune-experimental-session-inspector' },
+      { id: 'session-inspector', name: '@moonweaveai/orsus-experimental-session-inspector' },
     ] }])
   })
 })

@@ -1,7 +1,7 @@
-- id: llm-cantilune
+- id: llm-orsus
   config:
     models:
-      - id: cantilune-v4-flash
+      - id: orsus-v4-flash
         systemPromptUpdate: in-history
         toolUpdate: in-history
 

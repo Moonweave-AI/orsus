@@ -6,7 +6,7 @@ import {
   Button, ConfirmDialog, CreateDialog, Dialog, IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDatabaseOutlineRegular,
   IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, PropertyPill, QuietField,
   SettingRow, SettingsDialog, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { ago, personOf } from './people.ts'

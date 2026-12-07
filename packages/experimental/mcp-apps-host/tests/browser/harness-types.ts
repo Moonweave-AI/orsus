@@ -1,5 +1,5 @@
 /** Window members the browser harness publishes to the escape test. */
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** One tool call the app card forwarded to the host. */
 export interface HarnessCall { name: string; args: Record<string, JsonValue> }

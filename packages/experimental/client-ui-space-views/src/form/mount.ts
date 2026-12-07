@@ -1,16 +1,16 @@
 /** Registration of the saved form view. The submit callback resolves the host port when the user submits. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
-import type {} from '@moonweaveai/cantilune-experimental-client-ui-space-views/remote'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import type {} from '@moonweaveai/orsus-experimental-client-ui-space-views/remote'
 import { FormView } from './FormView.tsx'
 import { en, FORM_NS, zh, type SpaceFormKey } from './locales.ts'
 import type { FormPort } from './port.ts'
 import type { FormClientResult, FormFailureCode, FormSubmitRequest } from './types.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Space form view copy. */
     'space-form': SpaceFormKey

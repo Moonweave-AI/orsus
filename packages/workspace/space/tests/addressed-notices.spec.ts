@@ -1,8 +1,8 @@
 /** Notices addressed to one person: assignment on agreement owner changes, and single-notice resolution. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry from '../src/index.ts'
 

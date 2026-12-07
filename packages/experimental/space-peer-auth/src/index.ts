@@ -5,12 +5,12 @@ import { SpacePublicLinksController } from './public-link-controller.ts'
 import { mountSpaceSaml } from './saml-browser.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { PeerScope } from '@moonweaveai/cantilune-client-connection'
-import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/cantilune-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { PeerScope } from '@moonweaveai/orsus-client-connection'
+import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/orsus-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import {
   bootstrapLocalOwner,
   type ConfigInput,
@@ -46,7 +46,7 @@ export interface VerifiedSpaceMember {
   readonly principalId: Branded<'SpacePrincipalId'>
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The current request lacks a live verified member. */
     'space-member-search/unauthenticated': {}
@@ -190,7 +190,7 @@ function unauthorized(): Response {
 }
 
 /** Optional Host account service surface observed for account-bound Space isolation. */
-interface CantiluneAccountHost {
+interface OrsusAccountHost {
   getActiveIdentity(): Promise<AccountSpaceOwnerIdentity | null>
   hasRegisteredAccounts(): Promise<boolean>
 }
@@ -200,8 +200,8 @@ type AccountBindingState =
   | { readonly mode: 'signed-out' }
   | { readonly mode: 'account'; readonly identity: AccountSpaceOwnerIdentity; readonly principalId: string }
 
-function readCantiluneAccount(ctx: Context): CantiluneAccountHost | undefined {
-  const service = (ctx as Context & { get(key: 'cantiluneAccount'): CantiluneAccountHost | undefined }).get('cantiluneAccount')
+function readOrsusAccount(ctx: Context): OrsusAccountHost | undefined {
+  const service = (ctx as Context & { get(key: 'orsusAccount'): OrsusAccountHost | undefined }).get('orsusAccount')
   if (service === undefined || typeof service.getActiveIdentity !== 'function' || typeof service.hasRegisteredAccounts !== 'function') {
     return undefined
   }
@@ -235,7 +235,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   ctx.effect(() => ctx.provide('resolveLocalSpaceOwner', ownerFor))
   ctx.effect(() => () => { ctx.spaceRegistry.setAccountScope({ mode: 'unrestricted' }) }, 'space-peer-auth: account scope reset')
   const syncAccountIdentity = async (identity: AccountSpaceOwnerIdentity | null, hasRegistered?: boolean): Promise<void> => {
-    const account = readCantiluneAccount(ctx)
+    const account = readOrsusAccount(ctx)
     const registered = hasRegistered ?? (identity !== null ? true : (await account?.hasRegisteredAccounts()) === true)
     if (identity !== null) {
       const principalId = accountOwnerPrincipalId(identity.userId)
@@ -283,8 +283,8 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       return () => { localOwnerReaders.delete(read) }
     }, 'space-peer-auth: local owner binding')
     const stopIdentity = (ctx as Context & {
-      on(event: 'cantilune-account/identity-changed', listener: (identity: AccountSpaceOwnerIdentity | null) => void): () => void
-    }).on('cantilune-account/identity-changed', (identity) => {
+      on(event: 'orsus-account/identity-changed', listener: (identity: AccountSpaceOwnerIdentity | null) => void): () => void
+    }).on('orsus-account/identity-changed', (identity) => {
       provisioning = provisioning.then(() => syncAccountIdentity(identity)).catch((error: unknown) => {
         ctx.logger.error('Could not synchronize Space isolation with the active account.', error)
       })
@@ -311,7 +311,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       })
       const syncFromMountedAccount = (): void => {
         provisioning = provisioning.then(async () => {
-          const account = readCantiluneAccount(ctx)
+          const account = readOrsusAccount(ctx)
           if (account === undefined) return
           const [activeIdentity, hasRegistered] = await Promise.all([account.getActiveIdentity(), account.hasRegisteredAccounts()])
           if (activeIdentity !== null || hasRegistered) {
@@ -321,11 +321,11 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
           ctx.logger.error('Could not synchronize Space isolation after account mount.', error)
         })
       }
-      ctx.inject(['cantiluneAccount' as never], () => {
+      ctx.inject(['orsusAccount' as never], () => {
         syncFromMountedAccount()
       })
       provisioning = (async () => {
-        const account = readCantiluneAccount(ctx)
+        const account = readOrsusAccount(ctx)
         if (account !== undefined) {
           const [activeIdentity, hasRegistered] = await Promise.all([account.getActiveIdentity(), account.hasRegisteredAccounts()])
           if (activeIdentity !== null || hasRegistered) {

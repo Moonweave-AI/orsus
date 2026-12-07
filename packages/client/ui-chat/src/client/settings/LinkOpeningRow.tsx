@@ -1,6 +1,6 @@
 /** General Settings row for Chat HTTP(S) link destinations. */
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { LinkOpening } from '../../chat-settings.ts'
 import { PreferenceRow } from './PreferenceRow.tsx'
 

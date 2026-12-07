@@ -5,16 +5,16 @@ import { en, zh } from '../src/locale.ts'
 import { presentCommandManagement } from '../src/command-management.ts'
 
 it.each([en, zh])('shows installation, repair/removal and shadowed command locations', (messages) => {
-  const destination = '/usr/local/bin/cantilune'
+  const destination = '/usr/local/bin/orsus'
   const missing = presentCommandManagement({ managed: false, available: false, destination }, messages, 'darwin')
   expect(missing.buttons).toEqual([messages.cliCommandInstall, messages.cancel])
   expect(missing.cancelId).toBe(1)
   const installed = presentCommandManagement({ managed: true, available: true, destination, activeCommand: destination }, messages, 'darwin')
   expect(installed.buttons).toEqual([messages.cliCommandClose, messages.cliCommandRepair, messages.cliCommandRemove])
   expect(installed.cancelId).toBe(0)
-  const shadowed = presentCommandManagement({ managed: true, available: true, destination, activeCommand: '/opt/homebrew/bin/cantilune' }, messages, 'darwin')
+  const shadowed = presentCommandManagement({ managed: true, available: true, destination, activeCommand: '/opt/homebrew/bin/orsus' }, messages, 'darwin')
   expect(shadowed.type).toBe('warning')
-  expect(shadowed.detail).toContain('/opt/homebrew/bin/cantilune')
+  expect(shadowed.detail).toContain('/opt/homebrew/bin/orsus')
   expect(shadowed.detail).toContain(messages.cliCommandShadowed)
   const unknown = presentCommandManagement({ managed: false, available: false, destination, selectionUnknown: true }, messages, 'darwin')
   expect(unknown.detail).toContain(messages.cliCommandSelectionUnknown)
@@ -24,8 +24,8 @@ it.each([
   ['darwin', 'en-US', en], ['darwin', 'zh-CN', zh],
   ['win32', 'en-US', en], ['win32', 'zh-CN', zh],
 ] as const)('records command status on %s in %s', async (platform, language, messages) => {
-  const destination = platform === 'darwin' ? '/usr/local/bin/cantilune' : 'C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd'
-  const other = platform === 'darwin' ? '/opt/homebrew/bin/cantilune' : 'C:\\Program Files\\nodejs\\cantilune.cmd'
+  const destination = platform === 'darwin' ? '/usr/local/bin/orsus' : 'C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd'
+  const other = platform === 'darwin' ? '/opt/homebrew/bin/orsus' : 'C:\\Program Files\\nodejs\\orsus.cmd'
   const states = [
     { managed: false, available: false, destination },
     { managed: true, available: true, destination, activeCommand: destination },

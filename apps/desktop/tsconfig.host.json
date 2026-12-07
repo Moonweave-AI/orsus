@@ -15,7 +15,7 @@
       "path": "../../packages/util/home-paths"
     },
     {
-      "path": "../../packages/credentials/cantilune-account"
+      "path": "../../packages/credentials/orsus-account"
     },
     {
       "path": "../../packages/api/gateway/tsconfig.host.json"

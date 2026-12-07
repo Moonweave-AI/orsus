@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
-import { ContentHash, createEvidencePlugin, sourceIdOf, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineTool, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
+import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
+import { ContentHash, createEvidencePlugin, sourceIdOf, type EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineTool, type ToolExecutionResult } from '@moonweaveai/orsus-tools'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Images from '../src/index.ts'
 import { IMAGES_DIR } from './support.ts'
@@ -16,7 +16,7 @@ const TOOL = 'mcp__docparse__parse_document'
 
 function parsed(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    kind: 'cantilune.parsed-document',
+    kind: 'orsus.parsed-document',
     version: 1,
     engine: 'grobid',
     engineVersion: '0.9.1',
@@ -228,7 +228,7 @@ describe('document parsing settings', () => {
     expect(() => Images.parseParsedDocument('{')).toThrow(/not JSON/)
     expect(() => Images.parseParsedDocument('{}')).toThrow(EnvironmentError)
     const manifest = {
-      kind: 'cantilune.parsed-document', version: 1, engine: 'grobid', engineVersion: '0.9.1', parsedAt: '2026-12-05T00:00:00Z',
+      kind: 'orsus.parsed-document', version: 1, engine: 'grobid', engineVersion: '0.9.1', parsedAt: '2026-12-05T00:00:00Z',
       input: { path: '/workspace/paper.pdf', name: 'paper.pdf', sha256: PAPER_SHA, bytes: 1 },
       counts: { figures: 0, tables: 1, references: 1, citations: 1 },
       files: [{ path: 'document.md', role: 'markdown', sha256: PAPER_SHA, bytes: 1 }],

@@ -3,14 +3,14 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { stripTypeScriptTypes } from 'node:module'
 import { isAbsolute } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcBindingNamespace, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
-import { clampTimeout } from '@moonweaveai/cantilune-timeout'
-import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/cantilune-subprocess'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type {} from '@moonweaveai/cantilune-fs'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcBindingNamespace, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/orsus-ptc-runtime'
+import { clampTimeout } from '@moonweaveai/orsus-timeout'
+import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/orsus-subprocess'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type {} from '@moonweaveai/orsus-fs'
 import { replyToBinding, validateBindings } from './bindings.ts'
 import { JsonChannel } from './channel.ts'
 import { bootstrapArgs, resolveLaunch } from './launch.ts'
@@ -226,7 +226,7 @@ export class NodePtcRuntime extends PtcRuntime {
         .filter(key => !STARTUP_ENVIRONMENT_NAMES.has(key.toUpperCase()) && key.toUpperCase() !== 'ELECTRON_RUN_AS_NODE')
         .map(key => [key, undefined]))
       if (packaged) {
-        env.DSH_PTC_RUNTIME_NODE = '1'
+        env.ORSUS_PTC_RUNTIME_NODE = '1'
         env.NODE_OPTIONS = heapFlag
       }
       handle = this.ctx.subprocess.spawn({ argv: confined?.argv ?? argv, cwd: spec.cwd, env, stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', control: 'pipe' }, graceMs: this.config.graceMs, signal })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { Config, apply, createWatchdogMonitorPlugin, inject, name } from '../src/monitor.ts'
 
 const TOKEN = 'a'.repeat(64)
@@ -46,7 +46,7 @@ describe('watchdog monitor plugin', () => {
       environmentSuspendCooldownMinutes: 15,
       hostUrl: 'http://127.0.0.1:3080',
       requestTimeoutSeconds: 10,
-      tokenEnv: 'DSH_WATCHDOG_TOKEN',
+      tokenEnv: 'ORSUS_WATCHDOG_TOKEN',
     })
     expect(() => Config({ loopRepeatThreshold: 1 })).toThrow()
   })
@@ -70,7 +70,7 @@ describe('watchdog monitor plugin', () => {
 
   it('refuses a denied-request limit above the request limit when the monitor starts', () => {
     const config = Config({ environmentEgressRequestLimit: 10, environmentEgressDeniedLimit: 11 })
-    expect(() => { createWatchdogMonitorPlugin({ env: { DSH_WATCHDOG_TOKEN: TOKEN } }).apply(mount(), config) })
+    expect(() => { createWatchdogMonitorPlugin({ env: { ORSUS_WATCHDOG_TOKEN: TOKEN } }).apply(mount(), config) })
       .toThrow(/environmentEgressDeniedLimit cannot exceed/)
   })
 
@@ -81,7 +81,7 @@ describe('watchdog monitor plugin', () => {
       hostUrl: 'http://127.0.0.1:1', requestTimeoutSeconds: 1,
       environmentChecks: false, environmentEgressRequestLimit: 1, environmentEgressDeniedLimit: 5,
     })
-    const plugin = createWatchdogMonitorPlugin({ clock, env: { DSH_WATCHDOG_TOKEN: TOKEN }, report: () => undefined })
+    const plugin = createWatchdogMonitorPlugin({ clock, env: { ORSUS_WATCHDOG_TOKEN: TOKEN }, report: () => undefined })
     expect(() => { plugin.apply(ctx, config) }).not.toThrow()
   })
 
@@ -91,7 +91,7 @@ describe('watchdog monitor plugin', () => {
     const terminate = vi.fn()
     const lines: string[] = []
     const report = (line: string): void => { lines.push(line) }
-    createWatchdogMonitorPlugin({ clock, env: { DSH_WATCHDOG_TOKEN: TOKEN }, terminate, report }).apply(ctx, unreachable)
+    createWatchdogMonitorPlugin({ clock, env: { ORSUS_WATCHDOG_TOKEN: TOKEN }, terminate, report }).apply(ctx, unreachable)
     await clock.advance(5000)
     await clock.advance(5000)
     await vi.waitFor(() => { expect(terminate).toHaveBeenCalledTimes(1) })
@@ -105,7 +105,7 @@ describe('watchdog monitor plugin', () => {
     const clock = createFakeClock(new Date(1_700_000_000_000))
     const kill = vi.spyOn(process, 'kill').mockImplementation(() => true)
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-    createWatchdogMonitorPlugin({ clock, env: { DSH_WATCHDOG_TOKEN: TOKEN } }).apply(ctx, unreachable)
+    createWatchdogMonitorPlugin({ clock, env: { ORSUS_WATCHDOG_TOKEN: TOKEN } }).apply(ctx, unreachable)
     await clock.advance(5000)
     await clock.advance(5000)
     await vi.waitFor(() => { expect(kill).toHaveBeenCalledWith(process.pid, 'SIGTERM') })
@@ -116,15 +116,15 @@ describe('watchdog monitor plugin', () => {
 
   it('rejects a credential name that ordinary subprocesses could inherit', () => {
     const tokenEnv = 'WATCHDOG_FIXTURE_CREDENTIAL'
-    expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+    expect(() => Config({ tokenEnv })).toThrow(/ORSUS_WATCHDOG_/)
     const plugin = createWatchdogMonitorPlugin({ env: { [tokenEnv]: TOKEN } })
-    expect(() => { plugin.apply(mount(), Object.assign(Config({}), { tokenEnv })) }).toThrow(/DSH_WATCHDOG_/)
+    expect(() => { plugin.apply(mount(), Object.assign(Config({}), { tokenEnv })) }).toThrow(/ORSUS_WATCHDOG_/)
   })
 
   it('refuses to start without a long enough token', () => {
     const ctx = mount()
     expect(() => { createWatchdogMonitorPlugin({ env: {} }).apply(ctx, Config({})) }).toThrow(/32 random bytes/)
-    vi.stubEnv('DSH_WATCHDOG_TOKEN', 'short')
+    vi.stubEnv('ORSUS_WATCHDOG_TOKEN', 'short')
     expect(() => { apply(ctx, Config({})) }).toThrow(/32 random bytes/)
     vi.unstubAllEnvs()
   })

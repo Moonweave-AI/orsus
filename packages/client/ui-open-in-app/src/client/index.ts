@@ -5,19 +5,19 @@
  */
 
 import { createElement } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/client'
-import type {} from '@moonweaveai/cantilune-api-gateway/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-session-controller/remote'
-import { OPEN_IN_APP_ICON_PREFIX_ROUTE } from '@moonweaveai/cantilune-host-open-in-app/shared'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-documentpreview/client'
+import type {} from '@moonweaveai/orsus-api-gateway/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/remote'
+import { OPEN_IN_APP_ICON_PREFIX_ROUTE } from '@moonweaveai/orsus-host-open-in-app/shared'
 import { OpenInAppController } from './controller.ts'
 import { OpenInAppAction, type OpenInAppActionInjected, type OpenInAppActionProps } from './OpenInAppAction.tsx'
 import { OpenInAppPathController } from './open-path.ts'
@@ -26,7 +26,7 @@ import { FileRouteAction } from './FileRouteAction.tsx'
 import { OpenPathEmptyAction } from './OpenPathEmptyAction.tsx'
 import { en, NS, zh, type OpenInAppKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Session-header "open workspace in application" copy. */
     'open-in-app': OpenInAppKey

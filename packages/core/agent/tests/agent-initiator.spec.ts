@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { runInNewContext } from 'node:vm'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 function agent(id: string): Agent {
   return { id: SessionId(id) } as Agent

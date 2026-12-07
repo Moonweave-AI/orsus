@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-tool-web",
-  "description": "Model-facing web tools (web_search, web_fetch) over the Cantilune web capability seam (ctx.web)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-tool-web",
+  "description": "Model-facing web tools (web_search, web_fetch) over the Orsus web capability seam (ctx.web)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/web/tool-web"
   },
   "type": "module",
@@ -30,32 +30,32 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*"
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@joplin/turndown-plugin-gfm": "^1.0.67",
     "turndown": "^7.2.4"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-spill-local": "workspace:*",
-    "@moonweaveai/cantilune-spill-policy": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tool-call-timeout-policy": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
-    "@moonweaveai/cantilune-web-fetch-http": "workspace:*",
-    "@moonweaveai/cantilune-web-search-exa": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-spill-local": "workspace:*",
+    "@moonweaveai/orsus-spill-policy": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tool-call-timeout-policy": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/orsus-web-fetch-http": "workspace:*",
+    "@moonweaveai/orsus-web-search-exa": "workspace:*",
     "@types/turndown": "^5.0.6",
-    "@moonweaveai/cantilune-scope": "workspace:*",
-    "@moonweaveai/cantilune-token-meter": "workspace:*"
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-token-meter": "workspace:*"
   }
 }

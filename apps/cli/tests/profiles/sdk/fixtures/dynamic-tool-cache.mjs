@@ -1,9 +1,9 @@
-/** SDK fixture for native registry changes and unmodified Cantilune request observation. */
+/** SDK fixture for native registry changes and unmodified Orsus request observation. */
 import { appendFile } from 'node:fs/promises'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 export const name = 'sdk-dynamic-tool-cache-fixture'
-export const inject = ['tools', 'systemPrompt', 'cantiluneLlmApiExtensions']
+export const inject = ['tools', 'systemPrompt', 'orsusLlmApiExtensions']
 
 /** Observe each request and let the model add or remove a scoped tool. */
 export function apply(ctx, config) {
@@ -15,7 +15,7 @@ export function apply(ctx, config) {
       state.step = event.data.step
     }
   })
-  ctx.effect(() => ctx.cantiluneLlmApiExtensions.register('dynamic_tool_cache_observer', {
+  ctx.effect(() => ctx.orsusLlmApiExtensions.register('dynamic_tool_cache_observer', {
     async prepare(request) {
       if (request.purpose !== undefined) return undefined
       const state = states.get(request.sessionId)

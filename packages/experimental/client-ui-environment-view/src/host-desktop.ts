@@ -3,7 +3,7 @@
  * Streams real CUA screenshot frames (`cua/preview-frame`), periodic macOS screen captures when Screen Recording
  * permission is active, and a crisp live macOS app/CUA HUD frame when TCC Screen Recording is not yet enabled —
  * ensuring the Environment Desktop view never shows a blank black screen.
- * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/host-desktop
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/host-desktop
  */
 
 import { execFile } from 'node:child_process'
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { FrameMailbox } from './mailbox.ts'
 
 const execFileAsync = promisify(execFile)
@@ -91,7 +91,7 @@ async function captureMacOsScreen(): Promise<{ readonly data: string; readonly w
 }
 
 async function listForegroundApps(): Promise<readonly string[]> {
-  if (process.platform !== 'darwin') return ['Cantilune']
+  if (process.platform !== 'darwin') return ['Orsus']
   try {
     const { stdout } = await execFileAsync(
       '/usr/bin/osascript',
@@ -99,10 +99,10 @@ async function listForegroundApps(): Promise<readonly string[]> {
       { timeout: 1500 },
     )
     const names = stdout.split(',').map(item => item.trim()).filter(Boolean)
-    return names.length > 0 ? names.slice(0, 10) : ['Cantilune', 'Finder']
+    return names.length > 0 ? names.slice(0, 10) : ['Orsus', 'Finder']
   } catch (_osaUnavailable) {
     // System Events automation permission may be restricted; return safe default list.
-    return ['Cantilune', 'Finder']
+    return ['Orsus', 'Finder']
   }
 }
 
@@ -140,7 +140,7 @@ function buildHudSvgFrame(
     chips,
     '<rect x="96" y="536" width="1088" height="148" rx="14" fill="#172033" stroke="#475569" stroke-width="1"/>',
     '<text x="124" y="578" fill="#fbbf24" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="600">如需在此处显示完整 macOS 屏幕像素画面：</text>',
-    '<text x="124" y="616" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">1. 打开 macOS「系统设置 → 隐私与安全性 → 录屏与系统录音」，开启 Cantilune / 终端权限。</text>',
+    '<text x="124" y="616" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">1. 打开 macOS「系统设置 → 隐私与安全性 → 录屏与系统录音」，开启 Orsus / 终端权限。</text>',
     '<text x="124" y="650" fill="#cbd5e1" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">2. 开启后无需重启页面，本视图会自动切换为实时全像素桌面画面；CUA 工具调用截屏时也会自动同步。</text>',
     '</svg>',
   ].join('')

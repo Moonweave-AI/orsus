@@ -9,8 +9,8 @@ const CATALOG = [
   entry('github-search', { description: 'Search repositories', publisher: 'acme' }),
   entry('search', { description: 'Generic search', publisher: 'hobby' }),
   entry('searching-tools', { description: 'Misc', publisher: 'nobody' }),
-  entry('notes', { description: 'Take notes and search them', publisher: 'cantilune' }),
-  entry('mailer', { description: 'Send mail', publisher: 'cantilune', kind: 'skill' }),
+  entry('notes', { description: 'Take notes and search them', publisher: 'orsus' }),
+  entry('mailer', { description: 'Send mail', publisher: 'orsus', kind: 'skill' }),
   entry('acme-photos', { description: 'Photo albums', publisher: 'nobody' }),
 ]
 
@@ -103,7 +103,7 @@ describe('rankEntries', () => {
 
 describe('publisher trust', () => {
   it('gives a publisher name nobody verified the lowest level, even when it names an official publisher', () => {
-    const impostor = entry('impostor', { publisher: 'cantilune', publisherEvidence: 'none', description: 'diagram renderer' })
+    const impostor = entry('impostor', { publisher: 'orsus', publisherEvidence: 'none', description: 'diagram renderer' })
     const genuine = entry('genuine', { publisher: 'acme', publisherEvidence: 'signature', description: 'diagram renderer' })
     const ranked = rankEntries([impostor, genuine], { text: 'diagram' }, RANKING)
     expect(ranked.map(result => [result.entry.name, result.trust])).toEqual([['genuine', 'verified'], ['impostor', 'unknown']])
@@ -114,7 +114,7 @@ describe('publisher trust', () => {
 
   it('reads every kind of evidence as verification', () => {
     for (const publisherEvidence of ['signature', 'registry', 'catalog'] as const) {
-      expect(rankEntries([entry('x', { publisher: 'cantilune', publisherEvidence })], {}, RANKING)[0]?.trust).toBe('official')
+      expect(rankEntries([entry('x', { publisher: 'orsus', publisherEvidence })], {}, RANKING)[0]?.trust).toBe('official')
     }
   })
 

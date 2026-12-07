@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
-import type { Config as AttachmentConfig } from '@moonweaveai/cantilune-attachment-local'
-import { AttachmentError } from '@moonweaveai/cantilune-attachment'
-import { FsVersion } from '@moonweaveai/cantilune-fs'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import type { Config as AttachmentConfig } from '@moonweaveai/orsus-attachment-local'
+import { AttachmentError } from '@moonweaveai/orsus-attachment'
+import { FsVersion } from '@moonweaveai/orsus-fs'
 import { RenderError, RenderServiceImpl, resolveSettings } from '../src/index.ts'
 import type { Config, LookRequest, LookResult } from '../src/index.ts'
 import { halves, noise, sample, solid } from './look-support.ts'
@@ -19,7 +19,7 @@ import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { RendererScript } from './support.ts'
 import * as shaping from '../src/look-image.ts'
 
-const DIR = `${WORKSPACE}/.cantilune/render`
+const DIR = `${WORKSPACE}/.orsus/render`
 const open = (): AbortSignal => new AbortController().signal
 
 let home: string

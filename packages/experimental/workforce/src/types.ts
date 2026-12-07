@@ -1,20 +1,20 @@
 /**
  * Stored Workforce vocabulary: lifecycle states, workforce records, the requisitions, proposals, and signals kept
  * beside them, and the read-only `ctx.workforce` Service Definition.
- * @module @moonweaveai/cantilune-experimental-workforce/types
+ * @module @moonweaveai/orsus-experimental-workforce/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { CircleId, RoleId } from '@moonweaveai/cantilune-experimental-org'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { CircleId, RoleId } from '@moonweaveai/orsus-experimental-org'
 import type {
   BudgetPolicy, KpiBinding, MemberRef, ResidentId, ScopeGrant,
-} from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident/types'
 
 export type {
   ApprovalRef, BudgetPolicy, KpiBinding, MemberRef, PrincipalId, ResidentId, ScopeGrant,
-} from '@moonweaveai/cantilune-experimental-resident/types'
-export type { CircleId } from '@moonweaveai/cantilune-experimental-org'
+} from '@moonweaveai/orsus-experimental-resident/types'
+export type { CircleId } from '@moonweaveai/orsus-experimental-org'
 
 /** Identifies one requisition. */
 export type RequisitionId = Branded<'RequisitionId'>
@@ -67,7 +67,7 @@ export interface RequisitionDraft {
   /** A portable roster entry the owner confirmed. */
   readonly portableImport?: PortableRequisitionImport | undefined
   /** Capability selections that accompany the approved hire into its charter. */
-  readonly capabilities?: import('@moonweaveai/cantilune-experimental-resident/types').AgentCapabilityConfig | undefined
+  readonly capabilities?: import('@moonweaveai/orsus-experimental-resident/types').AgentCapabilityConfig | undefined
   /** Role title the resident will fill. */
   readonly role: string
   /** Circle the resident joins. */

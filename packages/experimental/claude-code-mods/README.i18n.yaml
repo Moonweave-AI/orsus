@@ -5,81 +5,81 @@
 /:
   en: 2330eeb4e52d6577
   zh: bcd3e315c445acb6
-/moonweaveai-cantilune-experimental-claude-code-mods:
-  en: d052ba152a961352
-  zh: fb0123332b84d73a
-/moonweaveai-cantilune-experimental-claude-code-mods/summary:
+/moonweaveai-orsus-experimental-claude-code-mods:
+  en: 451020aa89aeeb5e
+  zh: f9e8ab0dc08b19bd
+/moonweaveai-orsus-experimental-claude-code-mods/summary:
   en: 4ddb71e280b6b328
   zh: e4775593fd7f232c
-/moonweaveai-cantilune-experimental-claude-code-mods/table-of-contents:
+/moonweaveai-orsus-experimental-claude-code-mods/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-experimental-claude-code-mods/use-this-package:
-  en: 1020c9f94e90080d
-  zh: 6a2139d7fe891ae4
-/moonweaveai-cantilune-experimental-claude-code-mods/use-this-package/which-events-your-mod-receives:
+/moonweaveai-orsus-experimental-claude-code-mods/use-this-package:
+  en: e777539a11763443
+  zh: 001c945102c8e6ef
+/moonweaveai-orsus-experimental-claude-code-mods/use-this-package/which-events-your-mod-receives:
   en: d2d735b07524c08a
   zh: 6b90dc578d61ab22
-/moonweaveai-cantilune-experimental-claude-code-mods/use-this-package/the-band-above-the-prompt:
+/moonweaveai-orsus-experimental-claude-code-mods/use-this-package/the-band-above-the-prompt:
   en: 2b04be6b58e61a74
   zh: f4854198d8999d11
-/moonweaveai-cantilune-experimental-claude-code-mods/use-this-package/which-members-your-mod-can-call:
+/moonweaveai-orsus-experimental-claude-code-mods/use-this-package/which-members-your-mod-can-call:
   en: bf4f9f971aeb1d17
   zh: 83804163ca9039d5
-/moonweaveai-cantilune-experimental-claude-code-mods/use-this-package/test-a-mod:
-  en: 343e9238cd20f357
-  zh: 01460358a6936113
-/moonweaveai-cantilune-experimental-claude-code-mods/understand-the-implementation:
+/moonweaveai-orsus-experimental-claude-code-mods/use-this-package/test-a-mod:
+  en: f208946e83de6a64
+  zh: a5ecfd0004700dc7
+/moonweaveai-orsus-experimental-claude-code-mods/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: cfcb757213648bd9
-/moonweaveai-cantilune-experimental-claude-code-mods/understand-the-implementation/loading:
+/moonweaveai-orsus-experimental-claude-code-mods/understand-the-implementation/loading:
   en: 7b48e62da7d73a85
   zh: a7f8e46cecb726cf
-/moonweaveai-cantilune-experimental-claude-code-mods/understand-the-implementation/the-chain:
+/moonweaveai-orsus-experimental-claude-code-mods/understand-the-implementation/the-chain:
   en: 5330d8f5a6c9b992
   zh: 8f6d167642a1c263
-/moonweaveai-cantilune-experimental-claude-code-mods/understand-the-implementation/mapping-onto-the-harness:
+/moonweaveai-orsus-experimental-claude-code-mods/understand-the-implementation/mapping-onto-the-harness:
   en: 955ed36f58b0a5c4
   zh: 65b2f0ddc1154be4
-/moonweaveai-cantilune-experimental-claude-code-mods/understand-the-implementation/source-map:
+/moonweaveai-orsus-experimental-claude-code-mods/understand-the-implementation/source-map:
   en: a141066b146cef7c
   zh: fe91851f05c008c4
-/moonweaveai-cantilune-experimental-claude-code-mods/further-exploration:
+/moonweaveai-orsus-experimental-claude-code-mods/further-exploration:
   en: bf439c5f325ef30a
   zh: e089b043d9701180
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts:
   en: 2e9d6b50a26a5e10
   zh: d884e62e639cad69
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees:
   en: 9659d1c61a8182bb
   zh: ce6ce077e666ec0b
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees/framing-of-a-prompt-a-mod-submits:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees/framing-of-a-prompt-a-mod-submits:
   en: f521d5aba5ab7027
   zh: 5aa721441103f9a7
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/token-effect:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/token-effect:
   en: 04a7869d92d45eb8
   zh: 8ddbd20f844dba65
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/kv-cache-effect:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/kv-cache-effect:
   en: 75b19101cbd036ff
   zh: 193106a75b280c73
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides:
   en: fe8166c6d3eb962a
   zh: 5f8fe74778a78166
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/what-the-model-sees:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/what-the-model-sees:
   en: 5b4aa2a1ec36106b
   zh: c28c286f2a04d716
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/token-effect:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/token-effect:
   en: cbf27f737c6254e6
   zh: 333cbb22f97f8955
-/moonweaveai-cantilune-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/kv-cache-effect:
+/moonweaveai-orsus-experimental-claude-code-mods/model-experience/tool-outcomes-a-mod-decides/kv-cache-effect:
   en: ca31263f47f654d9
   zh: 17d55e6641705627
-/moonweaveai-cantilune-experimental-claude-code-mods/known-limitations-and-deferred-work:
-  en: 6ac48c1e3cb26ad9
-  zh: 3a4f67be77ddbe8d
-/moonweaveai-cantilune-experimental-claude-code-mods/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-claude-code-mods/known-limitations-and-deferred-work:
+  en: 70d2c0eb8c5f55be
+  zh: 8dac8de4ce273f83
+/moonweaveai-orsus-experimental-claude-code-mods/known-limitations-and-deferred-work/dev-note:
   en: 4d1e26f4cc9c3c1c
   zh: d80209b56c56b11c

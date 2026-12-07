@@ -1,4 +1,4 @@
-# Agent Note: 直接接入 Cantilune Search 与 Fetch API
+# Agent Note: 直接接入 Orsus Search 与 Fetch API
 
 Status: implemented
 
@@ -6,19 +6,19 @@ Status: implemented
 
 ## 问题
 
-通过 Messages 获取 Cantilune 网页搜索结果时，每个查询都需要一次辅助模型请求。Harness 提取来源与引用摘录，却丢弃生成的回答。独立 Search 和 Fetch API 直接提供结构化来源与 Markdown，使检索无需由 Harness 发起这次辅助生成。接入这些 API 需要明确选择两种操作的提供方、独立配置部署地址，并把 Fetch 结果映射到现有抓取结果。
+通过 Messages 获取 Orsus 网页搜索结果时，每个查询都需要一次辅助模型请求。Harness 提取来源与引用摘录，却丢弃生成的回答。独立 Search 和 Fetch API 直接提供结构化来源与 Markdown，使检索无需由 Harness 发起这次辅助生成。接入这些 API 需要明确选择两种操作的提供方、独立配置部署地址，并把 Fetch 结果映射到现有抓取结果。
 
 ## 决策
 
-2026-10-16 核对的 [Cantilune Search 与 Fetch 指南](https://api-docs.deepseek.com/zh-cn/guides/search)定义上游 API。[web-cantilune-api 插件](../../../../packages/web/web-cantilune-api/README.zh.md)通过现有 `web_search` 和 `web_fetch` 工具接入它，[web-search-cantilune](../../../../packages/web/web-search-cantilune/README.zh.md) 保留 Messages 搜索。[Web 能力决策](../architecture/2026-06-24-web-capability-seam.zh.md)继续负责提供方选择、工具职责和抓取结果字段。
+2026-10-16 核对的 [Orsus Search 与 Fetch 指南](https://api-docs.deepseek.com/zh-cn/guides/search)定义上游 API。[web-orsus-api 插件](../../../../packages/web/web-orsus-api/README.zh.md)通过现有 `web_search` 和 `web_fetch` 工具接入它，[web-search-orsus](../../../../packages/web/web-search-orsus/README.zh.md) 保留 Messages 搜索。[Web 能力决策](../architecture/2026-06-24-web-capability-seam.zh.md)继续负责提供方选择、工具职责和抓取结果字段。
 
 ### 协议选择与部署
 
-两个 API 注册为 `cantilune-search-api` 和 `cantilune-fetch-api`。挂载 `@moonweaveai/cantilune-web-search-cantilune` 时，Messages 搜索仍是 `cantilune-official`。出厂基础组合不挂载该插件。它挂载 `web-search-searxng`，并把 `searchProvider` 设为 `searxng`。网页搜索页写入 `web-search-searxng.baseURL`，不写入 `web.searchProvider` 或 `web.fetchProvider`。除非 `fetchProvider` 指定另一家，抓取仍使用本地 HTTP。每次 Cantilune API 操作解析一份设置快照，包含端点和凭据。两个 API 读取同一份凭据和同一个 API 基础地址。
+两个 API 注册为 `orsus-search-api` 和 `orsus-fetch-api`。挂载 `@moonweaveai/orsus-web-search-orsus` 时，Messages 搜索仍是 `orsus-official`。出厂基础组合不挂载该插件。它挂载 `web-search-searxng`，并把 `searchProvider` 设为 `searxng`。网页搜索页写入 `web-search-searxng.baseURL`，不写入 `web.searchProvider` 或 `web.fetchProvider`。除非 `fetchProvider` 指定另一家，抓取仍使用本地 HTTP。每次 Orsus API 操作解析一份设置快照，包含端点和凭据。两个 API 读取同一份凭据和同一个 API 基础地址。
 
-两种协议分别保存 API 基础地址。Messages 保留 `https://api.deepseek.com/anthropic/v1`，追加 `/messages`。直接检索使用 `web-cantilune-api.baseURL`，默认值为指南中的公网地址 `https://api.deepseek.com/v1/tools`，追加 `/search` 或 `/fetch`；已验证的开发地址为 `http://api-dev.deepseek.com:8031/api/v1/tools`。两者前缀不同，程序不会根据主机名推断，其他部署需填写完整基础地址。在配置中选择 `cantilune-search-api` 和 `cantilune-fetch-api` 才是显式启用，因此以文档中的公网部署作为它们的默认值。基础地址为空白或无法解析时，两个提供方都不可用。
+两种协议分别保存 API 基础地址。Messages 保留 `https://api.deepseek.com/anthropic/v1`，追加 `/messages`。直接检索使用 `web-orsus-api.baseURL`，默认值为指南中的公网地址 `https://api.deepseek.com/v1/tools`，追加 `/search` 或 `/fetch`；已验证的开发地址为 `http://api-dev.deepseek.com:8031/api/v1/tools`。两者前缀不同，程序不会根据主机名推断，其他部署需填写完整基础地址。在配置中选择 `orsus-search-api` 和 `orsus-fetch-api` 才是显式启用，因此以文档中的公网部署作为它们的默认值。基础地址为空白或无法解析时，两个提供方都不可用。
 
-指南规定使用 API 密钥进行 Bearer 鉴权，请求只发送文档规定的鉴权与 JSON 内容类型请求头。Cantilune 账号路由上的会话改为发送其账号 token，与 Messages 搜索一致；2026-10-16 公网 Search 与 Fetch 路由已接受该 token，因此只登录账号的用户也可以启用直接检索。同日检查的一个 Anthropic 兼容网关提供 Messages 网页搜索，但没有 `/v1/tools` 路由；此类部署继续使用 Messages 搜索。
+指南规定使用 API 密钥进行 Bearer 鉴权，请求只发送文档规定的鉴权与 JSON 内容类型请求头。Orsus 账号路由上的会话改为发送其账号 token，与 Messages 搜索一致；2026-10-16 公网 Search 与 Fetch 路由已接受该 token，因此只登录账号的用户也可以启用直接检索。同日检查的一个 Anthropic 兼容网关提供 Messages 网页搜索，但没有 `/v1/tools` 路由；此类部署继续使用 Messages 搜索。
 
 ### 搜索结果与模型输入
 
@@ -32,11 +32,11 @@ Status: implemented
 
 Fetch 发送 URL，返回 Markdown，无需 Harness 额外发起摘要请求。API 既不提供重定向后的最终 URL，也不提供目标 HTTP 状态，而共享结果没有标题字段。提供方保留请求 URL，返回 Markdown 正文，并对成功响应报告 HTTP 200：URL 不可用、被站点策略拦截、目标站点返回错误或无法提取 Markdown 时，Fetch API 会返回 404。2026-10-16 无法解析的主机实际返回 HTTP 500，因此任何非成功状态都视为抓取失败，而不是对目标的具体诊断。共享抓取结果及其消费方保持不变。
 
-HTTP 提供方继续负责自身的公开地址校验、连接固定和资源限制。选择 Cantilune 会将页面抓取与目标访问策略交给该服务；Harness 拒绝 API 请求重定向，并保留取消与工具输出限额。因此报告的 HTTP 200 表示服务已获取页面，而不是 Harness 观察到了目标响应。指南中的 Fetch 403 表示抓取器策略拒绝，404 则表示没有可用的页面内容。
+HTTP 提供方继续负责自身的公开地址校验、连接固定和资源限制。选择 Orsus 会将页面抓取与目标访问策略交给该服务；Harness 拒绝 API 请求重定向，并保留取消与工具输出限额。因此报告的 HTTP 200 表示服务已获取页面，而不是 Harness 观察到了目标响应。指南中的 Fetch 403 表示抓取器策略拒绝，404 则表示没有可用的页面内容。
 
 ### 默认值迁移
 
-出厂搜索默认值是 SearXNG，记录在[升级指南](../../../../docs/upgrade-guide/v0.2.1-rc.2/searxng-web-search/guide.zh.md)。已保存的 `web.searchProvider` 若为 `cantilune-official` 或 `cantilune-search-api`，在该提供方仍注册时仍会选中它，因此迁移要删掉这个已保存的值。
+出厂搜索默认值是 SearXNG，记录在[升级指南](../../../../docs/upgrade-guide/v0.2.1-rc.2/searxng-web-search/guide.zh.md)。已保存的 `web.searchProvider` 若为 `orsus-official` 或 `orsus-search-api`，在该提供方仍注册时仍会选中它，因此迁移要删掉这个已保存的值。
 
 ### 附带的 Messages 修复
 
@@ -52,17 +52,17 @@ HTTP 提供方继续负责自身的公开地址校验、连接固定和资源限
 
 **要求显式填写 Search API 基础地址。** 开启开关已是显式选择，空默认值会迫使每位用户复制文档中的公网地址。其他部署仍可覆盖它。
 
-**把两个 API 放在 Messages 提供方内部，由提供方自己的开关切换。** `web-search-cantilune` 内的开关无法改变抓取路由，因此开启后除非用户另外修改 `web.fetchProvider`，`web_fetch` 仍走 HTTP；它还把两个 API 的生命周期绑在 Messages 搜索上，而默认值迁移后 Messages 搜索可能被移除。独立注册让 Web 服务现有的选择来表达这个开关，每个包都可以单独修改或移除。
+**把两个 API 放在 Messages 提供方内部，由提供方自己的开关切换。** `web-search-orsus` 内的开关无法改变抓取路由，因此开启后除非用户另外修改 `web.fetchProvider`，`web_fetch` 仍走 HTTP；它还把两个 API 的生命周期绑在 Messages 搜索上，而默认值迁移后 Messages 搜索可能被移除。独立注册让 Web 服务现有的选择来表达这个开关，每个包都可以单独修改或移除。
 
-**让 Messages 搜索与新 API 共用一套传输层。** 两者都通过同样的 seam，即 `ctx.credentials` 和 `ctx.cantiluneAccount` 解析凭据，共享模块只能省下请求派发与失败映射代码。它会让 Messages 包依赖新 API 包、两者必须一起发版，而默认值迁移后 Messages 搜索可能被移除。在此之前，两个包各自保留传输层。
+**让 Messages 搜索与新 API 共用一套传输层。** 两者都通过同样的 seam，即 `ctx.credentials` 和 `ctx.orsusAccount` 解析凭据，共享模块只能省下请求派发与失败映射代码。它会让 Messages 包依赖新 API 包、两者必须一起发版，而默认值迁移后 Messages 搜索可能被移除。在此之前，两个包各自保留传输层。
 
 **把 Search 和 Fetch 拆成两个包。** 指南从同一基础地址、以同一份凭据提供两个 API，开关也同时选择它们；拆成两个包会让用户只需编辑一次的设置重复出现。每种操作位于独立模块，任一 API 都可以单独修改。
 
-**在设置页用下拉框列出所有已注册的提供方。** 通用提供方表单从 Config schema 推导编辑控件，还需要在提供方接口上增加宿主侧展示元数据。该页面只需要 Cantilune 的选择，其他提供方保留各自的设置页。
+**在设置页用下拉框列出所有已注册的提供方。** 通用提供方表单从 Config schema 推导编辑控件，还需要在提供方接口上增加宿主侧展示元数据。该页面只需要 Orsus 的选择，其他提供方保留各自的设置页。
 
 **让模型以工具参数提供 `ori_question`。** API 将该字段定义为用户的原始问题，而最近一条用户提示已记录了这段文本。工具参数会改变所有搜索提供方共用的面向模型的 schema，并引入改写。
 
-**开启开关时保留 HTTP 抓取。** 该开关用于启用 Cantilune 新的检索 API，保留 HTTP 抓取会让使用 Fetch API 依赖手动修改 `web.fetchProvider`。开关关闭时，抓取仍选择带有自身访问策略的 HTTP 提供方，配置中也仍可单独选择任一抓取提供方。
+**开启开关时保留 HTTP 抓取。** 该开关用于启用 Orsus 新的检索 API，保留 HTTP 抓取会让使用 Fetch API 依赖手动修改 `web.fetchProvider`。开关关闭时，抓取仍选择带有自身访问策略的 HTTP 提供方，配置中也仍可单独选择任一抓取提供方。
 
 **新增提取工具或扩展抓取结果。** API 以 Markdown 获取一个具体网页，符合现有抓取操作。其成功本身即表示已获取页面，Markdown 正文也带有页面标题，因此扩展结果会改动每个抓取消费方，而模型可见的收益很小。
 
@@ -74,7 +74,7 @@ Search 和 Fetch 各有账号级 5 QPS 限制，独立于模型并发，同一�
 
 ## 验证与尚未接入的 API 能力
 
-提供方测试覆盖请求映射、空结果、格式错误的响应、独立地址与默认地址、账号 token 鉴权、取消与空白配置。设置测试及[插件配置浏览器场景](../../../../apps/web/tests/plugin-config.e2e.ts)覆盖暂存后保存、默认地址和同时切换两项选择。[网页搜索回放](../../../../apps/web/tests/web-search-round.e2e.ts)与 [Fetch Session 回放](../../../../snapshots/session/cantilune-fetch/snapshot.yml)固定模型可见结果。2026-10-16，[真实提供方测试](../../../../packages/web/web-cantilune-api/tests/web-cantilune-api.e2e.ts)在公网地址通过了 Search 与 Fetch 验证；在内置配置上运行的一轮 headless 对话返回了八个来源并抓取到 Markdown，且没有辅助请求事件。上文的账号 token、网关和状态码观察来自同日的手动探测。
+提供方测试覆盖请求映射、空结果、格式错误的响应、独立地址与默认地址、账号 token 鉴权、取消与空白配置。设置测试及[插件配置浏览器场景](../../../../apps/web/tests/plugin-config.e2e.ts)覆盖暂存后保存、默认地址和同时切换两项选择。[网页搜索回放](../../../../apps/web/tests/web-search-round.e2e.ts)与 [Fetch Session 回放](../../../../snapshots/session/cantilune-fetch/snapshot.yml)固定模型可见结果。2026-10-16，[真实提供方测试](../../../../packages/web/web-orsus-api/tests/web-orsus-api.e2e.ts)在公网地址通过了 Search 与 Fetch 验证；在内置配置上运行的一轮 headless 对话返回了八个来源并抓取到 Markdown，且没有辅助请求事件。上文的账号 token、网关和状态码观察来自同日的手动探测。
 
 以下能力尚未包含在已实现的接入中：
 

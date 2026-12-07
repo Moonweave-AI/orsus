@@ -1,8 +1,8 @@
 /** General Settings row for the Composer's busy-state Enter preference. */
 import { useState } from 'react'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BusyEnterBehavior } from '../contract/composer-submission.ts'
 import type { ConversationKey } from '../locales.ts'
 import css from './EnterBehaviorRow.module.css'

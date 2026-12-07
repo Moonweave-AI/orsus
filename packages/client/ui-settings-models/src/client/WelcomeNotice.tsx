@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WelcomeNoticeState, WelcomeNoticeStore } from './welcome-store.ts'
 import type { en } from './locales.ts'
 import { OnboardingModal } from './OnboardingModal.tsx'

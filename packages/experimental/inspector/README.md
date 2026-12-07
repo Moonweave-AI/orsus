@@ -3,7 +3,7 @@ description: "Experimental Chrome DevTools inspection for Host and browser Clien
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-inspector
+# @moonweaveai/orsus-experimental-inspector
 
 English | [中文](README.zh.md)
 
@@ -94,7 +94,7 @@ The Host plugin injects `webServer` and `connection` and accepts these fields:
 | `maxCordisNodes` | `2048` | Context and Fiber nodes admitted from one realm snapshot before truncation |
 | `maxDisconnectedCordisTrees` | `8` | Last disconnected realm trees retained as non-live snapshots |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-inspector) is the exhaustive source for accepted fields and their declarations.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-inspector) is the exhaustive source for accepted fields and their declarations.
 
 The Host logs a `devtools://` URL after the Worker listens. The same Worker serves `/json`, `/json/list`, `/json/version`, the target WebSocket under `/devtools/page/<id>`, and the Client source at `/ingest`.
 
@@ -105,7 +105,7 @@ Both plugin faces provide the same service:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { InspectorJsonValue } from '@moonweaveai/cantilune-experimental-inspector'
+import type { InspectorJsonValue } from '@moonweaveai/orsus-experimental-inspector'
 
 declare const ctx: Context
 declare const topic: string

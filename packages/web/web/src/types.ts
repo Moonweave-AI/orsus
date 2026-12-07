@@ -2,10 +2,10 @@
  * Vocabulary for the web capability seam (`ctx.web`). Search and fetch deliberately share one
  * seam so provider selection, cancellation, errors, and product configuration have one owner,
  * while retaining separate request and result types.
- * @module @moonweaveai/cantilune-web/types
+ * @module @moonweaveai/orsus-web/types
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * What one search-capable backend is asked to search. Each request carries one
@@ -31,7 +31,7 @@ export interface WebSearchRequest {
 
 /**
  * Normalized search outcome. `content` is optional provider-generated answer
- * text or summary (Exa and Cantilune Messages return none; Perplexity returns a
+ * text or summary (Exa and Orsus Messages return none; Perplexity returns a
  * generated answer, and SearXNG returns one when the instance supplies answers).
  * `sources[]` is the portable citation shape. `truncated` is set by the seam
  * when it cut `sources[]` down to `maxResults`.

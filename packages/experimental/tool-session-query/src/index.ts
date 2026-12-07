@@ -1,13 +1,13 @@
 /**
  * Model-facing, workspace-authorized session-history search and read tools.
  *
- * @module @moonweaveai/cantilune-tool-session-query
+ * @module @moonweaveai/orsus-tool-session-query
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import { toolInput } from './input.ts'
 import { operations } from './operations.ts'
 import { presentation } from './presentation.ts'
@@ -62,7 +62,7 @@ export function apply(ctx: Context, config: Config): void {
     text: PROMPT_TEXT,
   })
 
-  const PLUGIN = '@moonweaveai/cantilune-tool-session-query'
+  const PLUGIN = '@moonweaveai/orsus-tool-session-query'
   const registerRead = (tool: ReturnType<typeof defineTool>): void => {
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'read', kind: 'search' })

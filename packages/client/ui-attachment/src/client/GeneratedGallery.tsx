@@ -1,7 +1,7 @@
 /** Generated-image gallery Factory: a titled grid of one tool call's or turn's images. */
 import { useMemo } from 'react'
-import type { MessageImageLoader, MessageImageSource } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { FactoryComponentPropsOf, TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type { MessageImageLoader, MessageImageSource } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { FactoryComponentPropsOf, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { ImageGrid } from '../ImageGrid.tsx'
 import type { MessageImageLabels } from '../MessageImage.tsx'
 import type { AttachmentGalleryKey, NS } from './locales.ts'
@@ -14,7 +14,7 @@ export interface GeneratedGalleryInput {
   readonly loadImage: MessageImageLoader
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Generated-image grid and image-control copy. */
     'attachment-gallery': AttachmentGalleryKey

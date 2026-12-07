@@ -5,45 +5,45 @@
 /:
   en: b2fce08b0fa865da
   zh: 97e214d87ded4b54
-/moonweaveai-cantilune-sdk-minimal:
-  en: 9ed0923f68ff46fd
-  zh: f8e60b91b4e18e5f
-/moonweaveai-cantilune-sdk-minimal/summary:
+/moonweaveai-orsus-sdk-minimal:
+  en: 13311ecfa540baa3
+  zh: 6e0d3c492b507612
+/moonweaveai-orsus-sdk-minimal/summary:
   en: 31b83af058b212f9
   zh: 289678ac3738ee5e
-/moonweaveai-cantilune-sdk-minimal/table-of-contents:
+/moonweaveai-orsus-sdk-minimal/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sdk-minimal/use-this-package:
-  en: c22ccdf7f5bd0f2b
-  zh: 19c1c47f157fd69d
-/moonweaveai-cantilune-sdk-minimal/understand-the-implementation:
-  en: 5db5d8f041867958
-  zh: bff5ef3a2e140712
-/moonweaveai-cantilune-sdk-minimal/understand-the-implementation/source-map:
+/moonweaveai-orsus-sdk-minimal/use-this-package:
+  en: 29885c7cd618b5b7
+  zh: 1b80d815efb34a20
+/moonweaveai-orsus-sdk-minimal/understand-the-implementation:
+  en: ba3fc010546e87e8
+  zh: 89312e1eb70809ec
+/moonweaveai-orsus-sdk-minimal/understand-the-implementation/source-map:
   en: 3784c554e96ab004
   zh: 0a05d4fe1e26b3b1
-/moonweaveai-cantilune-sdk-minimal/further-exploration:
+/moonweaveai-orsus-sdk-minimal/further-exploration:
   en: 6909fc128c321153
   zh: 7d2a0866efdc5a69
-/moonweaveai-cantilune-sdk-minimal/model-experience:
+/moonweaveai-orsus-sdk-minimal/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-sdk-minimal/model-experience/minimal-coding-agent-composition:
+/moonweaveai-orsus-sdk-minimal/model-experience/minimal-coding-agent-composition:
   en: bd87e16b0c6e0506
   zh: c8ee5e3b4578754e
-/moonweaveai-cantilune-sdk-minimal/model-experience/minimal-coding-agent-composition/what-the-model-sees:
-  en: df40d9529b566cfa
-  zh: 4678769b4f85120b
-/moonweaveai-cantilune-sdk-minimal/model-experience/minimal-coding-agent-composition/token-effect:
+/moonweaveai-orsus-sdk-minimal/model-experience/minimal-coding-agent-composition/what-the-model-sees:
+  en: e5ff4732c81f5c32
+  zh: d1fe1be1db605498
+/moonweaveai-orsus-sdk-minimal/model-experience/minimal-coding-agent-composition/token-effect:
   en: 9b7a23c7a447eb22
   zh: e01bfd06d19b7d18
-/moonweaveai-cantilune-sdk-minimal/model-experience/minimal-coding-agent-composition/kv-cache-effect:
+/moonweaveai-orsus-sdk-minimal/model-experience/minimal-coding-agent-composition/kv-cache-effect:
   en: dd887b6519f40ab3
   zh: a98e56411fdc79df
-/moonweaveai-cantilune-sdk-minimal/known-limitations-and-deferred-work:
-  en: 00c4192d6af9f621
-  zh: 460451ab6dc07c3a
-/moonweaveai-cantilune-sdk-minimal/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sdk-minimal/known-limitations-and-deferred-work:
+  en: 9d89a900c340c407
+  zh: d5856a6107c3cb1d
+/moonweaveai-orsus-sdk-minimal/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

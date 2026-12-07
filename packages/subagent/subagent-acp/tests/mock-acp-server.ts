@@ -57,7 +57,7 @@
  * the mode-aware example resolver (tsx in source mode, Node type stripping in
  * built mode). It imports no harness code or workspace paths.
  *
- * @module @moonweaveai/cantilune-subagent-acp/tests/mock-acp-server
+ * @module @moonweaveai/orsus-subagent-acp/tests/mock-acp-server
  */
 
 import { randomUUID } from 'node:crypto'

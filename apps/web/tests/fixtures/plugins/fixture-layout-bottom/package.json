@@ -1,9 +1,16 @@
 {
   "name": "@fixture/layout-bottom",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.1",
   "private": true,
   "type": "module",
   "main": "index.js",
-  "exports": { ".": "./index.js", "./client": "./client.js" },
-  "dsh": { "client": { "platform": "web" } }
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "orsus": {
+    "client": {
+      "platform": "web"
+    }
+  }
 }

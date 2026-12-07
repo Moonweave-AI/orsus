@@ -21,7 +21,7 @@ it('uses separate public Storefront sort keys and omits products without a store
   ] } }))
   const context = { fetch, page: null, args: { store: STORE } }
   await expect(commands.F2.read(context)).resolves.toMatchObject([{
-    id: 'drinkolipop.com:1234', url: PRODUCT, publishedAt: '2026-11-01T02:02:00.000Z', summary: 'Cantilune store subscription · OLIPOP',
+    id: 'drinkolipop.com:1234', url: PRODUCT, publishedAt: '2026-11-01T02:02:00.000Z', summary: 'Orsus store subscription · OLIPOP',
   }])
   await expect(commands.F5.read(context)).resolves.toMatchObject([{
     url: PRODUCT, publishedAt: '2026-11-01T02:02:00.000Z', summary: 'OLIPOP product updates',

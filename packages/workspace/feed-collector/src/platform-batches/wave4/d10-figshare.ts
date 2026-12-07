@@ -1,5 +1,5 @@
 /** Recent public records from the unaffiliated Figshare repository. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { XMLParser } from 'fast-xml-parser'
 import { SyntaxValidator } from 'fast-xml-validator'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'

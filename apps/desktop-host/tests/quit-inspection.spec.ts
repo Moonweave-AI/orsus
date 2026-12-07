@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import { JobId, JobRegistry } from '@moonweaveai/cantilune-jobs'
-import type { JobStatus, JobView } from '@moonweaveai/cantilune-jobs'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
+import { JobId, JobRegistry } from '@moonweaveai/orsus-jobs'
+import type { JobStatus, JobView } from '@moonweaveai/orsus-jobs'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionActivity } from '@moonweaveai/orsus-workspace'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installDesktopQuitInspection } from '../src/quit-inspection.ts'
 

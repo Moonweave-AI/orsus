@@ -1,7 +1,7 @@
 /** Live anonymous native feeds retain their item identity through collected search and full-text reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
@@ -11,7 +11,7 @@ const cases = [
   { name: '机器之心', flow: 'F4', resource: 'https://www.jiqizhixin.com/awards/2021/events' },
 ] as const
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1').each(cases)('reads live $name $flow and opens the same retained native item', async (test) => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1').each(cases)('reads live $name $flow and opens the same retained native item', async (test) => {
   const ctx = new Context()
   const owner = new Peer(ctx, { principal: { kind: 'owner' } })
   try {

@@ -7,12 +7,12 @@
  * infrastructure failures (spawn errors, aborts) surface as isError
  * results.
  *
- * @module @moonweaveai/cantilune-tool-pwsh/render
+ * @module @moonweaveai/orsus-tool-pwsh/render
  */
 
-import type { ShellSandboxInfo, CollectedOutput } from '@moonweaveai/cantilune-shell'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
+import type { ShellSandboxInfo, CollectedOutput } from '@moonweaveai/orsus-shell'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/orsus-sandbox'
 
 /* jscpd:ignore-start -- deliberate twin of dsh-tool-bash/render.ts (Agent Note). */
 

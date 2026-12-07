@@ -1,9 +1,9 @@
 ---
 description: "AI 研究领域包：基于 /cache 的 PyTorch CPU/CUDA 与可选 JAX 工具链、TeX Live/latexmk/Tectonic/Quarto 镜像层、消融网格规划器、实验报告与手稿验证器集成、publish 安全分类器、四项技能、模板与评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-ai-research
+# @moonweaveai/orsus-experimental-pack-ai-research
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于复现 AI/ML 论文、规划并运行多种子消融实验、生成带证据的实验报告和 LaTeX 宏、校验手稿或准备发布包的智能体。把 `cordis.patch.yml` 应用到智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-ai-research/suite` 以运行评测。
+适用于复现 AI/ML 论文、规划并运行多种子消融实验、生成带证据的实验报告和 LaTeX 宏、校验手稿或准备发布包的智能体。把 `cordis.patch.yml` 应用到智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-ai-research/suite` 以运行评测。
 
 ### 能力表
 
@@ -88,7 +88,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像固定值是占位。** 在构建 CPU/CUDA 镜像并记录真实摘要之前，`eval/manifest.json` 使用全零摘要引用 `cantilune/pack-ai-research`。
+- **镜像固定值是占位。** 在构建 CPU/CUDA 镜像并记录真实摘要之前，`eval/manifest.json` 使用全零摘要引用 `orsus/pack-ai-research`。
 - **尚未提交 `pixi.lock`。** 在发布固定的生产环境镜像前，请在目标 Linux 构建环境中运行 `pixi lock`。
 - **外部发布始终需要人工审批。** 向 arXiv、Hugging Face Hub、OpenReview、Zenodo、GitHub 发布产物，以及向 `ownedRepositories` 之外的仓库发起 PR 或推送，都需要通过 `ctx.autonomy` 获得明确人工批准。
 - **模型训练截止日期披露。** 带有 `asOf` 截止日期的报告会强制执行时点检索，但仍必须显式声明截止日期，因为模型权重可能包含更晚的知识。

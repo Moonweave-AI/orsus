@@ -2,7 +2,7 @@
 /** Task detail states that depend on the viewer, the task record, runs and refused commands. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { teamTasks } from '@moonweaveai/cantilune-space/types'
+import { teamTasks } from '@moonweaveai/orsus-space/types'
 import { SpaceTaskPeek, StandardTaskField } from '../src/client/SpaceTaskPeek.tsx'
 import { createSpaceActions } from '../src/client/space-actions.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'

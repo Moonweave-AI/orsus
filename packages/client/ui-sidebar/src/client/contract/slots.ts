@@ -7,14 +7,14 @@
  * `sidebar.settings` registrant's (ui-settings), followed by optional footer
  * actions in `sidebar.footer.action`.
  */
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { PinResult, Place, Places } from '../places.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /** Optional primary command entry beside the shell's New Session button. */
     'sidebar.command': { kind: 'single'; scope: 'root'; owner: SidebarCommandOwnerProps }

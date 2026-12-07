@@ -2,24 +2,24 @@
 
 import { expect, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Gateway from '@moonweaveai/cantilune-api-gateway'
-import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { Config as BudgetConfig, createBudgetPlugin } from '@moonweaveai/cantilune-experimental-budget'
-import { Config as DutyConfig, createDutyPlugin } from '@moonweaveai/cantilune-experimental-duty'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { Config as OrgConfig, createOrgPlugin, RoleId } from '@moonweaveai/cantilune-experimental-org'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
-import * as SpacePeerAuth from '@moonweaveai/cantilune-experimental-space-peer-auth'
-import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/cantilune-experimental-space-peer-auth/src/protocol.ts'
-import * as ToolMemory from '@moonweaveai/cantilune-experimental-tool-memory'
-import * as workforcePlugin from '@moonweaveai/cantilune-experimental-workforce'
-import Space from '@moonweaveai/cantilune-space'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import Gateway from '@moonweaveai/orsus-api-gateway'
+import RemoteAccess from '@moonweaveai/orsus-api-remote-access'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/orsus-experimental-agent-bus'
+import { Config as BudgetConfig, createBudgetPlugin } from '@moonweaveai/orsus-experimental-budget'
+import { Config as DutyConfig, createDutyPlugin } from '@moonweaveai/orsus-experimental-duty'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
+import { Config as OrgConfig, createOrgPlugin, RoleId } from '@moonweaveai/orsus-experimental-org'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident'
+import * as SpacePeerAuth from '@moonweaveai/orsus-experimental-space-peer-auth'
+import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/orsus-experimental-space-peer-auth/src/protocol.ts'
+import * as ToolMemory from '@moonweaveai/orsus-experimental-tool-memory'
+import * as workforcePlugin from '@moonweaveai/orsus-experimental-workforce'
+import Space from '@moonweaveai/orsus-space'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import * as ToolTodo from '@moonweaveai/orsus-tool-todo'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { bootHost, type Disk } from '../../resident/tests/threads-fixtures.ts'
@@ -27,8 +27,8 @@ import ResidentProfileController from '../src/index.ts'
 import type { ConfigInput } from '../src/config.ts'
 import type { CreateAgentRequest } from '../src/types.ts'
 
-export const TODO = '@moonweaveai/cantilune-tool-todo'
-export const MEMORY = '@moonweaveai/cantilune-experimental-tool-memory'
+export const TODO = '@moonweaveai/orsus-tool-todo'
+export const MEMORY = '@moonweaveai/orsus-experimental-tool-memory'
 export const MCP = 'mcp:github'
 
 type Failure = { readonly code: string; readonly message: string; readonly details?: unknown }
@@ -52,7 +52,7 @@ const hostTools = {
     ctx.tools.attestEffect(mcp, { plugin: MCP, effect: 'write' })
     const own = plainTool('resident_charter')
     ctx.tools.register(own)
-    ctx.tools.attestEffect(own, { plugin: '@moonweaveai/cantilune-experimental-tool-resident', effect: 'read', intrinsic: true })
+    ctx.tools.attestEffect(own, { plugin: '@moonweaveai/orsus-experimental-tool-resident', effect: 'read', intrinsic: true })
     ctx.tools.register(plainTool('unattested_probe'))
   },
 }

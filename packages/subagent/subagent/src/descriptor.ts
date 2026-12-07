@@ -18,15 +18,15 @@
  * durable descriptor, so it neither restores the prior budget nor inherits
  * the parent's current one; the resumed route's defaults apply instead.
  *
- * @module @moonweaveai/cantilune-subagent/descriptor
+ * @module @moonweaveai/orsus-subagent/descriptor
  */
 
-import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { ToolRestriction } from '@moonweaveai/cantilune-tools'
+import { snapshotJsonValue } from '@moonweaveai/orsus-util-values'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { ToolRestriction } from '@moonweaveai/orsus-tools'
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Durable identity and lifecycle mode of a session-backed subagent child,

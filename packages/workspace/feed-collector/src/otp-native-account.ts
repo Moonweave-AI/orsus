@@ -1,6 +1,6 @@
 /** SMS one-time-password attempt lifecycle shared by the native mobile accounts. */
 import { randomUUID } from 'node:crypto'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import type { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import {

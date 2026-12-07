@@ -3,7 +3,7 @@
  * density, message display, shape, and motion. Pure and DOM-free; the browser
  * runtime resolves these values to inline tokens and body attributes.
  *
- * @module @moonweaveai/cantilune-client-ui-theme/member-appearance
+ * @module @moonweaveai/orsus-client-ui-theme/member-appearance
  */
 
 /** Color mode choices. */

@@ -1,11 +1,11 @@
 /**
  * Durable schemas and storage domain specification for interruption state.
- * @module @moonweaveai/cantilune-experimental-duty/interruption-schema
+ * @module @moonweaveai/orsus-experimental-duty/interruption-schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { FEEDBACK_VERDICTS, FeedbackItemId, INTERRUPTION_ITEM_KINDS } from './interruption-types.ts'
 import type { DigestEntry, HumanInterruptionState, StoredFeedback } from './interruption-types.ts'
 

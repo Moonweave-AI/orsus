@@ -7,9 +7,9 @@
  * activation hook source.
  */
 
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { GoalActivation, GoalId, GoalRef } from '@moonweaveai/cantilune-goal/client'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { GoalActivation, GoalId, GoalRef } from '@moonweaveai/orsus-goal/client'
 
 /**
  * The one failure the strip reports without a wire call: the session projects

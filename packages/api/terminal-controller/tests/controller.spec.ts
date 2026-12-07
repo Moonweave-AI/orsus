@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type SubprocessTerminalEnvironment, type SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type SubprocessTerminalEnvironment, type SubprocessTerminalHandle } from '@moonweaveai/orsus-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalController, type Config } from '../src/index.ts'
 import { inputChannel } from './input.ts'
-import type { RemoteInvocation, PeerId } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteInvocation, PeerId } from '@moonweaveai/orsus-typert-protocol'
 import { resolveShell } from '../src/shells.ts'
 import type { TerminalInput, WebTerminalId } from '../src/types.ts'
 
@@ -392,7 +392,7 @@ describe('TerminalController', () => {
     await controller.create(agent, request, signal())
     expect(confine).not.toHaveBeenCalled()
     expect(sandboxPolicy.resolve).not.toHaveBeenCalled()
-    expect(subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ argv: ['/bin/bash', '--noprofile', '--norc', '-i'], env: { DSH_SESSION_ID: agent.id }, graceMs: 100 }))
+    expect(subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ argv: ['/bin/bash', '--noprofile', '--norc', '-i'], env: { ORSUS_SESSION_ID: agent.id }, graceMs: 100 }))
   })
 
   it('uses the Session working directory without requiring a sandbox provider', async () => {

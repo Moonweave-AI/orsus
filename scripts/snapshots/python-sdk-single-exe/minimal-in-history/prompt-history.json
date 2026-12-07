@@ -22,7 +22,7 @@
   ],
   "requestContexts": [
     {
-      "provider": "cantilune-official",
+      "provider": "orsus-official",
       "model": "smoke-model",
       "contextWindow": 1000000,
       "systemPromptUpdate": "in-history"

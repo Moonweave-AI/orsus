@@ -1,6 +1,6 @@
 /**
  * Per-key serialization of asynchronous lifecycle operations.
- * @module @moonweaveai/cantilune-experimental-environment/lifecycle-gate
+ * @module @moonweaveai/orsus-experimental-environment/lifecycle-gate
  */
 
 /**

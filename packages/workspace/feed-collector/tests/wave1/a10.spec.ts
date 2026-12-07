@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { inputSources, publicRoutes } from '../../src/platform-batches/wave1/a10.ts'
 
 function route(sourceName: string, flow: 'F1' | 'F3' | 'F4') {

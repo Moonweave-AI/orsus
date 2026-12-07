@@ -3,7 +3,7 @@ kind: package-reference
 description: Authenticated source management and scoped message export for browser clients.
 ---
 
-# @moonweaveai/cantilune-experimental-api-messages
+# @moonweaveai/orsus-experimental-api-messages
 
 English | [中文](README.zh.md)
 

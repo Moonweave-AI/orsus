@@ -1,13 +1,13 @@
 /** Live no-key Desktop search against the already running bundled SearXNG service. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import WebRuntime from '@moonweaveai/cantilune-web'
-import { SearxngSearchProvider } from '@moonweaveai/cantilune-web-search-searxng'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import WebRuntime from '@moonweaveai/orsus-web'
+import { SearxngSearchProvider } from '@moonweaveai/orsus-web-search-searxng'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 
-it.skipIf(process.env.DSH_FEED_PUBLIC_WEB_E2E !== '1').each([
+it.skipIf(process.env.ORSUS_FEED_PUBLIC_WEB_E2E !== '1').each([
   { name: 'Ars Technica', origin: 'https://arstechnica.com', query: 'linux', text: /linux/i },
   { name: 'Hatena Blog', origin: 'https://staff.hatenablog.com', resource: 'https://staff.hatenablog.com',
     query: 'はてなブログ', text: /はてなブログ/u },

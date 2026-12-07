@@ -1,5 +1,5 @@
 /** Download diagnostics distinguish actionable causes without publishing raw network errors. */
-import { TimeoutReason } from '@moonweaveai/cantilune-timeout'
+import { TimeoutReason } from '@moonweaveai/orsus-timeout'
 import { expect, it } from 'vitest'
 import { classifyDownloadFailure } from '../src/download-error.ts'
 

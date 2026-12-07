@@ -1,16 +1,16 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapters for communication kinds (`session`, `group`, `message`),
  * backed by `ctx.workspaceStore` and live client session metadata.
- * @module @moonweaveai/cantilune-experimental-client-ui-comms/client/entity-adapters
+ * @module @moonweaveai/orsus-experimental-client-ui-comms/client/entity-adapters
  */
 
-import type { EntityStatusTone } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   EntityRegistryService,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import type { KindName, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import type { KindName, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GroupEntity, MessageEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { MessagesT } from '../messages/types.ts'
 import { dmPeer, hhmm } from '../messages/model.ts'

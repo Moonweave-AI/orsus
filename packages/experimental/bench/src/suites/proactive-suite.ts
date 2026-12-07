@@ -1,7 +1,7 @@
 /**
  * Factory of the internal proactive-evaluation suites: the same labelled scenarios run either through a model that
  * decides as the resident (paid) or through the intervention policy (keyless), and the same grader scores both.
- * @module @moonweaveai/cantilune-experimental-bench/suites/proactive-suite
+ * @module @moonweaveai/orsus-experimental-bench/suites/proactive-suite
  */
 
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ export const POLICY_PRESET_ID = 'intervention-policy'
  * Environment image of the declared suites: the `env-core` image of the local registry, pinned by digest. A run on
  * another registry builds its suite with {@link createProactiveSuite} and its own image.
  */
-export const PROACTIVE_IMAGE = 'localhost:5001/cantilune/env-core@sha256:f7d54775d488755be015558e47c14910daf36331e5820888e790b94aff803223'
+export const PROACTIVE_IMAGE = 'localhost:5001/orsus/env-core@sha256:f7d54775d488755be015558e47c14910daf36331e5820888e790b94aff803223'
 
 /**
  * Upper bound of one model decision in USD: one headless turn of the bound-session runner on the default model with
@@ -42,7 +42,7 @@ export interface ProactiveSuiteOptions {
   readonly image: string
   /** Upper-bound cost of one model decision in USD; a policy run costs nothing whatever this is. */
   readonly costPerTaskUsd: number
-  /** Agent a model run uses; absent uses the default preset with the model `cantilune-official/cantilune-v4-flash`. */
+  /** Agent a model run uses; absent uses the default preset with the model `orsus-official/orsus-v4-flash`. */
   readonly preset?: AgentPreset | undefined
   /** Intervention configuration of the policy and of the schedule the prompt states; absent uses the policy defaults. */
   readonly policy?: PolicyConfig | undefined
@@ -69,7 +69,7 @@ export function createProactiveSuite(options: ProactiveSuiteOptions): BenchSuite
   const isPolicy = options.mode === 'policy'
   const preset: AgentPreset = isPolicy
     ? { id: POLICY_PRESET_ID, model: 'none', packVersion: 'policy-1', patches: [] }
-    : options.preset ?? { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: 'proactive-1', patches: [] }
+    : options.preset ?? { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: 'proactive-1', patches: [] }
   return {
     id: isPolicy ? PROACTIVE_POLICY_SUITE : PROACTIVE_INTERNAL_SUITE,
     version: '1',

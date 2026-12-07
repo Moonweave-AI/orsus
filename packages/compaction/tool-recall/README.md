@@ -3,7 +3,7 @@ description: "The model-facing history_recall tool for agent developers: list th
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-recall
+# @moonweaveai/orsus-tool-recall
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Mount this plugin next to a compaction backend when the model should be able to 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-tool-recall'
+- name: '@moonweaveai/orsus-tool-recall'
 ```
 
 ### Configuration
@@ -41,7 +41,7 @@ Mount this plugin next to a compaction backend when the model should be able to 
 | `maxSegments` | `50` | Maximum segments one listing shows, newest last |
 | `previewChars` | `160` | Maximum characters of each segment's summary shown in a listing |
 
-Each field must be a positive safe integer; the plugin fails at load otherwise. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-tool-recall) is the exhaustive source.
+Each field must be a positive safe integer; the plugin fails at load otherwise. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-tool-recall) is the exhaustive source.
 
 ### What the model can do
 
@@ -91,7 +91,7 @@ The recalled text is the ordinary `tool/result` content. Its persisted `meta` re
 - [compaction seam](../compaction/README.md) — the `compaction/*` events whose ids this tool exposes.
 - [compaction-basic](../compaction-basic/README.md) — the backend that produces the segments.
 - [Compaction subsystem reference](../../../docs/subsystems/compaction.md#segment-recall) — recall vocabulary and results.
-- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-tool-recall) — the schema the model sees.
+- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-recall) — the schema the model sees.
 
 -----
 
@@ -102,7 +102,7 @@ The recalled text is the ordinary `tool/result` content. Its persisted `meta` re
 
 #### What the model sees
 
-The model sees the generated [`history_recall` schema](../../../docs/tool-catalog.md#moonweaveaidsh-tool-recall): an optional `id` string and an optional `offset` integer. The description states that calling without arguments lists compacted segments.
+The model sees the generated [`history_recall` schema](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-recall): an optional `id` string and an optional `offset` integer. The description states that calling without arguments lists compacted segments.
 
 #### Token effect
 

@@ -4,7 +4,7 @@ import { getEventListeners } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
-import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'
 
 type Stage = 'prepare' | 'connect' | 'start' | 'wait' | 'terminate'

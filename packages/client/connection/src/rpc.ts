@@ -1,7 +1,7 @@
 /** Generic unary RPC contracts shared by the Host and Client Connection halves. */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { PeerScope, Principal } from '@moonweaveai/cantilune-typert-protocol'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { PeerScope, Principal } from '@moonweaveai/orsus-typert-protocol'
 
 /** Construction options for an in-process Peer. */
 export interface PeerOptions {

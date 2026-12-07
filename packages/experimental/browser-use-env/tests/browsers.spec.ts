@@ -1,8 +1,8 @@
 /** Shared environment browsers: start once, stop with the last reference, recover from failures. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { systemClock } from '@moonweaveai/orsus-util-time'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { BrowserPool } from '../src/browsers.ts'
 import { fakeWorld, type FakeWorld } from './support/fake-world.ts'
 import { createRig, type Rig } from './support/harness.ts'

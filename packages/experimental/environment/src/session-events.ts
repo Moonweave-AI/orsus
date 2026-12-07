@@ -1,12 +1,12 @@
 /**
  * Session and Cordis event declarations of Agent environment binding.
- * @module @moonweaveai/cantilune-experimental-environment/session-events
+ * @module @moonweaveai/orsus-experimental-environment/session-events
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { EnvironmentBoundData, EnvironmentChangedData } from './binding-types.ts'
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * The Agent's Session was bound to an environment. Required on read: the facts decide which

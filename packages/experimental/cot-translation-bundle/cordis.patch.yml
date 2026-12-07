@@ -1,8 +1,8 @@
 - insert:
     - id: translator
-      name: '@moonweaveai/cantilune-experimental-translator'
+      name: '@moonweaveai/orsus-experimental-translator'
     - id: cot-translation
-      name: '@moonweaveai/cantilune-experimental-client-ui-cot-translation'
+      name: '@moonweaveai/orsus-experimental-client-ui-cot-translation'
       config:
         provider: bing
         targetLanguage: auto

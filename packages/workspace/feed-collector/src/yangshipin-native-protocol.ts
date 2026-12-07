@@ -2,7 +2,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { arch, platform, release } from 'node:os'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'
@@ -33,14 +33,14 @@ export type YangshipinNativeClient = z.infer<typeof yangshipinNativeClientSchema
 /** Resolve carrier facts without asking the owner for SDK or hardware identifiers.
  * @param display - Current display, or undefined for a Host without a screen.
  * @param maxResponseBytes - Existing Feed decoded response limit.
- * @returns Validated metadata identifying Cantilune and its actual OS; Android platform/version flags reproduce the publisher protocol.
+ * @returns Validated metadata identifying Orsus and its actual OS; Android platform/version flags reproduce the publisher protocol.
  */
 export function resolveYangshipinNativeClient(
   display: { width: number; height: number; scaleFactor: number } | undefined,
   maxResponseBytes: number,
 ): YangshipinNativeClient {
-  const parsed = yangshipinNativeClientSchema.safeParse({ userAgent: `Cantilune Desktop (${platform()}; ${arch()})`, system: `${platform()} ${release()}`,
-    device: `Cantilune Desktop ${arch()}`, screenWidth: display?.width ?? 0, screenHeight: display?.height ?? 0,
+  const parsed = yangshipinNativeClientSchema.safeParse({ userAgent: `Orsus Desktop (${platform()}; ${arch()})`, system: `${platform()} ${release()}`,
+    device: `Orsus Desktop ${arch()}`, screenWidth: display?.width ?? 0, screenHeight: display?.height ?? 0,
     densityDpi: display ? Math.round(display.scaleFactor * 96) : 0, maxResponseBytes })
   if (!parsed.success) throw new FeedAccountError('invalid-input')
   return parsed.data
@@ -161,7 +161,7 @@ export class YangshipinNativeProtocol {
     if (!/^\d{6}$/.test(code)) throw new FeedAccountError('invalid-input')
     const guid = deviceId.replaceAll('-', '')
     const data = await this.request(59986, { 0: [{ 0: 104, 1: { 0: '', 1: mobile, 2: '', 3: '', 4: code, 5: 0 } }],
-      1: { 0: 8, 1: '', 2: guid, 3: deviceId, 4: 'Cantilune' } }, deviceId, signal)
+      1: { 0: 8, 1: '', 2: guid, 3: deviceId, 4: 'Orsus' } }, deviceId, signal)
     if (numberField(data, 0) !== 0) throw new FeedAccountError('denied')
     if (data[4] === 1) return { kind: 'verification-required' }
     const inner = yangshipinJceStruct(data[3]), id = inner[0]
@@ -190,7 +190,7 @@ export class YangshipinNativeProtocol {
     grant?: YangshipinNativeGrant): Promise<YangshipinJceStruct> {
     const requestId = randomInt(1, 2147483647), requestKey = randomUUID(), guid = deviceId.replaceAll('-', '')
     const qua = { 0: protocolVersion, 1: String(protocolVersionCode), 2: this.client.screenWidth, 3: this.client.screenHeight,
-      4: 3, 5: this.client.system, 6: 1, 7: 0, 8: this.client.densityDpi, 9: 'Cantilune', 16: requestKey, 20: deviceId, 21: this.client.device }
+      4: 3, 5: this.client.system, 6: 1, 7: 0, 8: this.client.densityDpi, 9: 'Orsus', 16: requestKey, 20: deviceId, 21: this.client.device }
     const token: YangshipinJceStruct[] = grant ? [{ 0: '', 1: 9, 2: Buffer.from(grant.accessToken), 3: grant.userId, 4: 0 }] : []
     const header = { 0: requestId, 1: command, 2: qua, 3: '1200013', 4: guid, 5: token, 6: {}, 7: [], 8: 0, 9: 0, 10: 0 }
     const body = encodeYangshipinNativeEnvelope(command, requestId, guid, encodeYangshipinJce({ 0: header, 1: encodeYangshipinJce(data) }))

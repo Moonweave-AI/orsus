@@ -5,11 +5,11 @@
  * operation, so a changed credential reaches the next operation without any
  * plugin restart, and configuration surfaces describe a reference without
  * ever seeing its value.
- * @module @moonweaveai/cantilune-credentials
+ * @module @moonweaveai/orsus-credentials
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import type {
   CredentialCascadeReceipt,
   CredentialChange,
@@ -41,7 +41,7 @@ const KEY_SEGMENT_PATTERN = /^[a-z][a-z0-9-]*$/
 
 /**
  * Brand a raw string as a {@link CredentialRef}.
- * @param value - candidate reference; a POSIX shell identifier such as `CANTILUNE_API_KEY`.
+ * @param value - candidate reference; a POSIX shell identifier such as `ORSUS_API_KEY`.
  * @returns the branded reference.
  */
 export function credentialRef(value: string): CredentialRef {

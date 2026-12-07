@@ -36,7 +36,7 @@
         "before": null,
         "after": {
           "name": "s3-config-reader",
-          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::cantilune-configs/staging/*\"}]}"
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::orsus-configs/staging/*\"}]}"
         }
       }
     },

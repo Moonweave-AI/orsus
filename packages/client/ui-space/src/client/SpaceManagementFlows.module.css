@@ -37,7 +37,7 @@
     radial-gradient(110% 58% at 0% 100%, color-mix(in srgb, var(--dsw-static-neutral-1000) 25%, transparent), transparent 60%),
     linear-gradient(160deg,
       color-mix(in srgb, var(--dsw-alias-brand-accent) 72%, var(--dsw-static-blue-950)),
-      var(--dsw-alias-brand-accent) 48%, var(--dsw-static-cantilune-500));
+      var(--dsw-alias-brand-accent) 48%, var(--dsw-static-orsus-500));
 }
 .memberLoginBrand::before, .memberLoginBrand::after {
   position: absolute;

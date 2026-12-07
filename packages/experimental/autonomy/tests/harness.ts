@@ -2,18 +2,18 @@
 
 import { onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SessionStore, { Session, SessionId } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
 import {
   CharterApprovalRejected, ResidentSessionUnbound, ResidentToolPolicySeat,
   type Charter, type ResidentBindingService, type ResidentCharterService, type ResidentControlService, type ResidentService,
-} from '@moonweaveai/cantilune-experimental-resident'
-import { DutyId, ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident'
+import { DutyId, ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import * as Autonomy from '../src/index.ts'
 
 export { DutyId, ResidentId }

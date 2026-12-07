@@ -3,13 +3,13 @@ description: "SSH 环境提供方：通过现有 SSH 辅助程序，将已配置
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-environment-ssh
+# @moonweaveai/orsus-experimental-environment-ssh
 
 [English](README.md) | 中文
 
 ## 概述
 
-向 `ctx.environments` 注册 `ssh` 提供方（`isolation: 'remote'`）。每个已配置的 SSH 别名成为一条持久环境记录，其 `connect()` 返回传输为 `ssh` 的 `remote-helper` 连接，每个运行中的环境由一个 `@moonweaveai/cantilune-ssh` 辅助程序会话支撑，并以 `@moonweaveai/cantilune-remote-helper` 的 `RemoteHelperConnection` 形式提供。挂起、停止与销毁都会释放该会话，使辅助程序清理其管理的远端范围；远端主机、其文件以及这些范围之外的进程从不被创建、删除或停止。
+向 `ctx.environments` 注册 `ssh` 提供方（`isolation: 'remote'`）。每个已配置的 SSH 别名成为一条持久环境记录，其 `connect()` 返回传输为 `ssh` 的 `remote-helper` 连接，每个运行中的环境由一个 `@moonweaveai/orsus-ssh` 辅助程序会话支撑，并以 `@moonweaveai/orsus-remote-helper` 的 `RemoteHelperConnection` 形式提供。挂起、停止与销毁都会释放该会话，使辅助程序清理其管理的远端范围；远端主机、其文件以及这些范围之外的进程从不被创建、删除或停止。
 
 ## 目录
 
@@ -27,18 +27,18 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。主机需要 `@moonweaveai/cantilune-ssh` 已部署的版本匹配辅助程序制品，且 SSH 别名需要在本地 OpenSSH 配置中具备可用的非交互认证与 known-host 条目。
+当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。主机需要 `@moonweaveai/orsus-ssh` 已部署的版本匹配辅助程序制品，且 SSH 别名需要在本地 OpenSSH 配置中具备可用的非交互认证与 known-host 条目。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment-ssh'
+- name: '@moonweaveai/orsus-experimental-environment-ssh'
   config:
     aliases:
       gpu-box:
         launch:
           kind: executable
-        helper: /opt/cantilune/helper
+        helper: /opt/orsus/helper
         helperHash: '<64 lowercase hex characters>'
         workspace: /srv/work
 ```
@@ -50,10 +50,10 @@ kind: "package-reference"
 | `aliases.<alias>.helper` | 必填 | 已安装辅助程序入口的远端绝对路径。 |
 | `aliases.<alias>.helperHash` | 必填 | 该辅助程序的小写 SHA-256；摘要不同则拒绝连接。 |
 | `aliases.<alias>.workspace` | 必填 | 远端默认工作区绝对路径，作为环境的工作区路径上报。 |
-| `aliases.<alias>.requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `@moonweaveai/cantilune-ssh` 默认值 | 原样传给 SSH 连接。 |
+| `aliases.<alias>.requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `@moonweaveai/orsus-ssh` 默认值 | 原样传给 SSH 连接。 |
 | `aliases.<alias>.gpus` | `0` | 主机向绑定到该别名的环境提供的 GPU 数量，0 到 1024 的整数。环境在 `resources.gpus` 中至多请求这么多；`create()` 与 `reconfigure()` 对更多的请求以 `ENVIRONMENT_INPUT_INVALID` 拒绝。主机的 GPU 由绑定到该别名的所有环境共享。 |
 
-本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/cantilune-experimental-environment`。未知键（包括别名及其 `launch` 内部）、空别名映射、无效别名、相对路径、格式错误的哈希、越界的超时与帧限制以及未成对的引导字段在加载时失败。将 `ssh` 加入环境插件的 `providers` 列表，`resolve()` 才会选择它。
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/orsus-experimental-environment`。未知键（包括别名及其 `launch` 内部）、空别名映射、无效别名、相对路径、格式错误的哈希、越界的超时与帧限制以及未成对的引导字段在加载时失败。将 `ssh` 加入环境插件的 `providers` 列表，`resolve()` 才会选择它。
 
 ### 绑定别名
 
@@ -61,8 +61,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
-import { sshImageRef } from '@moonweaveai/cantilune-experimental-environment-ssh'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
+import { sshImageRef } from '@moonweaveai/orsus-experimental-environment-ssh'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
@@ -73,7 +73,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', connection, close() }
 ```
 
-`connection.connection.request(method, params, zodResult, signal?)` 发送一次辅助程序 RPC，并返回按调用方 `zod` schema 解析后的响应；辅助程序失败以 `@moonweaveai/cantilune-remote-helper` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
+`connection.connection.request(method, params, zodResult, signal?)` 发送一次辅助程序 RPC，并返回按调用方 `zod` schema 解析后的响应；辅助程序失败以 `@moonweaveai/orsus-remote-helper` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
 
 **GPU 主机与集群。** 指向 GPU 服务器的别名声明其 `gpus` 供给，其上的环境请求不超过该值的数量；该数量是工作的上限，不是预留也不是设备过滤，设备由智能体所运行的命令自行选择（`CUDA_VISIBLE_DEVICES`）。指向集群调度器（Ray、Nomad、Slurm）头节点的别名把 `gpus` 保持为 0 或节点自身持有的数量，并用调度器自己的命令提交集群工作，例如 `ray job submit --no-wait`；GPU 工作由调度器安排。在环境中以后台任务启动的命令，在智能体的环境租约持续期间保持运行，智能体的绑定在其整个生命周期内持有租约，因此之后的轮次可用 `job_output` 收取其输出。释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，并结束其在主机上仍在运行的任务。
 
@@ -84,7 +84,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **链路所有权。** 每条链路在私有 Cordis 上下文中拥有一个 `SshConnection`，因此任意数量的别名可共存，而不占用 Host 的 `ctx.ssh` 槽位。提供方拥有它打开的每条链路，并在插件释放时一并释放；记录保持持久。进程重启前持久为 `running` 的环境会在下一次 `connect()` 时重新连接。
 
-**探测。** `probe()` 在 Linux 与 macOS 客户端（`@moonweaveai/cantilune-ssh` 支持的平台）上报告 `available`，不联系任何主机。可达性由 `start()` 检查。
+**探测。** `probe()` 在 Linux 与 macOS 客户端（`@moonweaveai/orsus-ssh` 支持的平台）上报告 `available`，不联系任何主机。可达性由 `start()` 检查。
 
 **用量统计。** `stats()` 在运行时报告规格中分配的内存与零 CPU 秒；不采样远端主机的真实用量。带 GPU 的环境还会报告 `gpuSeconds`，即请求的 GPU 数量乘以自启动以来的秒数（对持久为运行中的记录，自进程重启起算），环境服务将其计为 GPU 时间。
 
@@ -117,7 +117,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 <a id="known-limitations-and-deferred-work"></a>
 
 - **别名由镜像引用携带。** `EnvironmentSpec` 没有提供方专属字段，因此 `ssh/<alias>@sha256:0…0` 引用即绑定本身。增加专用规格字段需要修改 `environment` 包。
-- **丢失的 SSH 会话不会被修复。** `@moonweaveai/cantilune-ssh` 连接不会重连，因此会话断开后请求持续失败，直到环境被挂起并重新租用。首次启动失败的环境为 `failed`，需用新记录重新绑定。
+- **丢失的 SSH 会话不会被修复。** `@moonweaveai/orsus-ssh` 连接不会重连，因此会话断开后请求持续失败，直到环境被挂起并重新租用。首次启动失败的环境为 `failed`，需用新记录重新绑定。
 - **无快照、卷或隔离。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败，`keepVolumes` 无意义，出站 `network` 姿态仅被记录，不在远端主机上强制执行。
 - **尚未挂载绑定。** 在此连接之上挂载文件系统、子进程与沙箱提供方的 `environment-binding` 预设行，随后续工作包交付。
 - **每个环境一个辅助程序会话。** 绑定到同一别名的两个环境会打开两个 SSH 会话。

@@ -1,6 +1,6 @@
 /** VK Clips Trends and Following from their native mobile web views. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand, type FeedPageActor } from '../../feed-descriptor.ts'
 
 const MOBILE = 'https://m.vk.ru'

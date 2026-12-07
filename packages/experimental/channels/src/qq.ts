@@ -3,11 +3,11 @@
  * validation challenge, and admits private (C2C) text messages, plus passive replies through the bot API. Both the
  * signing keys and the access-token request derive from the bot secret, which comes only from `ctx.credentials`
  * together with the app id.
- * @module @moonweaveai/cantilune-experimental-channels/qq
+ * @module @moonweaveai/orsus-experimental-channels/qq
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import type { ResolvedQqConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'

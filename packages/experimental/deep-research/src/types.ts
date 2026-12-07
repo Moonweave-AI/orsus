@@ -1,10 +1,10 @@
 /**
  * Request, report, citation-verification, rubric, and service contracts of `ctx.deepResearch`.
- * @module @moonweaveai/cantilune-experimental-deep-research/types
+ * @module @moonweaveai/orsus-experimental-deep-research/types
  */
 
 import type {} from '@moonweaveai/cordis'
-import type { ParsedDocument } from '@moonweaveai/cantilune-experimental-environment-images'
+import type { ParsedDocument } from '@moonweaveai/orsus-experimental-environment-images'
 import type {
   ClaimId,
   ClaimKind,
@@ -14,10 +14,10 @@ import type {
   LinkRelation,
   SourceId,
   SourceKind,
-} from '@moonweaveai/cantilune-experimental-evidence'
-import type { Finding, VerdictStatus } from '@moonweaveai/cantilune-experimental-verify'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { WorkflowMeta, WorkflowStartRequest } from '@moonweaveai/cantilune-workflow'
+} from '@moonweaveai/orsus-experimental-evidence'
+import type { Finding, VerdictStatus } from '@moonweaveai/orsus-experimental-verify'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { WorkflowMeta, WorkflowStartRequest } from '@moonweaveai/orsus-workflow'
 import type { ResearchRunId, SourceOriginKey, SubQuestionId } from './ids.ts'
 import type { DeepResearchSettings } from './settings.ts'
 
@@ -440,7 +440,7 @@ export interface DeepResearchService {
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Deep research workflow service (`@moonweaveai/cantilune-experimental-deep-research`). */
+    /** Deep research workflow service (`@moonweaveai/orsus-experimental-deep-research`). */
     deepResearch: DeepResearchService
   }
 }

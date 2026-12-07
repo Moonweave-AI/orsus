@@ -1,6 +1,6 @@
 /** Controlled connection streams exercise the platform-independent native protocol client. */
 import { PassThrough, Writable } from 'node:stream'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import type { NativeChannel } from '../src/native-client.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'

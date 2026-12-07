@@ -5,7 +5,7 @@ import { gfm } from 'micromark-extension-gfm'
 import { mathFromMarkdown } from 'mdast-util-math'
 import { math } from 'micromark-extension-math'
 import type { SpaceBodyValue } from './types.ts'
-import type { ProseBlock, RunRecord } from '@moonweaveai/cantilune-space/types'
+import type { ProseBlock, RunRecord } from '@moonweaveai/orsus-space/types'
 
 /**
  * Collect immutable resources embedded in a complete, already authorized prose revision.

@@ -7,15 +7,15 @@
  * backend stores the domain `per-record`: one document per session under
  * `<root>/session_projcache/sessions/`, so a checkpoint write rewrites one
  * session's document instead of the whole unit).
- * @module @moonweaveai/cantilune-session-projection-cache/src/spec
+ * @module @moonweaveai/orsus-session-projection-cache/src/spec
  */
 
 import { z } from 'zod'
-import { isJsonValue } from '@moonweaveai/cantilune-util-values'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionId, SessionSeqCursor } from '@moonweaveai/cantilune-session'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { isJsonValue } from '@moonweaveai/orsus-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionId, SessionSeqCursor } from '@moonweaveai/orsus-session'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 
 /**
  * One persisted checkpoint row (the RFC's `(sessionId, key, ver, seq, val)`

@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import LocalCredentials from '@moonweaveai/cantilune-credentials-local'
-import HttpServer from '@moonweaveai/cantilune-host-webserver'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import LocalCredentials from '@moonweaveai/orsus-credentials-local'
+import HttpServer from '@moonweaveai/orsus-host-webserver'
 import * as FrontendStatic from '../src/index.ts'
 
 let root: string | undefined
@@ -42,17 +42,17 @@ async function loadComposition(): Promise<Context> {
   await mkdir(join(dist, 'empty'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/cantilune-credentials-local'",
+    "- name: '@moonweaveai/orsus-credentials-local'",
     '  config:',
     `    path: '${join(root, '.credentials.yaml')}'`,
     '    watch: false',
-    "- name: '@moonweaveai/cantilune-host-webserver'",
+    "- name: '@moonweaveai/orsus-host-webserver'",
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
-    "- name: '@moonweaveai/cantilune-client-connection'",
+    "- name: '@moonweaveai/orsus-client-connection'",
     '- id: frontend',
-    "  name: '@moonweaveai/cantilune-host-frontend-static'",
+    "  name: '@moonweaveai/orsus-host-frontend-static'",
     '  config:',
     `    distIndex: '${distIndex}'`,
     '',
@@ -63,10 +63,10 @@ async function loadComposition(): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-credentials-local', LocalCredentials],
-    ['@moonweaveai/cantilune-host-webserver', HttpServer],
-    ['@moonweaveai/cantilune-client-connection', Connection],
-    ['@moonweaveai/cantilune-host-frontend-static', FrontendStatic],
+    ['@moonweaveai/orsus-credentials-local', LocalCredentials],
+    ['@moonweaveai/orsus-host-webserver', HttpServer],
+    ['@moonweaveai/orsus-client-connection', Connection],
+    ['@moonweaveai/orsus-host-frontend-static', FrontendStatic],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -123,7 +123,7 @@ describe('real Loader composition', () => {
     expect(await request(port, '/')).toMatchObject({
       status: 401,
       type: 'text/plain; charset=utf-8',
-      body: 'Cantilune web authentication required; reopen the URL printed by Cantilune.\n',
+      body: 'Orsus web authentication required; reopen the URL printed by Orsus.\n',
     })
 
     // Real assets with their MIME types; a live rebuild is served on the next read.

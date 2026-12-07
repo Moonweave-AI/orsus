@@ -1,7 +1,7 @@
 /** Session-specific adapters for Gateway-owned Remote stream lifecycles. */
 
-import type {} from '@moonweaveai/cantilune-api-session-controller/remote'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-session-controller/remote'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import {
   RemoteJournalStream,
   RemoteSnapshotStream,
@@ -9,7 +9,7 @@ import {
   type ClientRemote,
   type RemoteJournalChange,
   type RemoteJournalFrame,
-} from '@moonweaveai/cantilune-api-gateway/client'
+} from '@moonweaveai/orsus-api-gateway/client'
 import type {
   SessionAddress,
   SessionAssistantStreamBaseline,

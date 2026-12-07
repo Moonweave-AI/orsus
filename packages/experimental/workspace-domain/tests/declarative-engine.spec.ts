@@ -11,8 +11,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/orsus-space'
 import * as domainPlugin from '../src/index.ts'
 import { EntityId, type WorkspaceActor } from '../src/index.ts'
 
@@ -55,7 +55,7 @@ describe('workspace-domain v2 declarative engine', () => {
           title: typeof entity['title'] === 'string' ? entity['title'] : '',
           badge: String(entity.id),
           icon: 'task',
-          href: `dsh://item/${String(entity.id)}`,
+          href: `orsus://item/${String(entity.id)}`,
         }),
       },
       list: () => ({
@@ -171,14 +171,14 @@ describe('workspace-domain v2 declarative engine', () => {
     // 2. Action alias + value alias + ISO date + idempotency receipt replay
     const first = await domain.act(
       'newItem',
-      { name: 'Launch v2', status: 'in_progress', priority: 'urgent', due: '2026-12-06', content: 'Links [Doc A](dsh://doc/doc-99)' },
+      { name: 'Launch v2', status: 'in_progress', priority: 'urgent', due: '2026-12-06', content: 'Links [Doc A](orsus://doc/doc-99)' },
       actor,
       { requestId: 'req-create-1' },
     )
     expect(first.ok).toBe(true)
     const replay = await domain.act(
       'newItem',
-      { name: 'Launch v2', status: 'in_progress', priority: 'urgent', due: '2026-12-06', content: 'Links [Doc A](dsh://doc/doc-99)' },
+      { name: 'Launch v2', status: 'in_progress', priority: 'urgent', due: '2026-12-06', content: 'Links [Doc A](orsus://doc/doc-99)' },
       actor,
       { requestId: 'req-create-1' },
     )
@@ -198,7 +198,7 @@ describe('workspace-domain v2 declarative engine', () => {
       title: 'Launch v2',
       badge: 'ITEM-1',
       icon: 'task',
-      href: 'dsh://item/ITEM-1',
+      href: 'orsus://item/ITEM-1',
     })
     expect(domain.resolveEntityRef('item', 'Launch v2', actor)).toMatchObject({
       status: 'exact',
@@ -207,7 +207,7 @@ describe('workspace-domain v2 declarative engine', () => {
 
     // 5. 3-agent concurrent appends serialized via KeyedEntityMutex (zero lost updates!)
     await Promise.all([
-      domain.act('appendItemText', { itemId: 'dsh://item/ITEM-1', markdown: 'Agent A section (CAN-7)' }, actor),
+      domain.act('appendItemText', { itemId: 'orsus://item/ITEM-1', markdown: 'Agent A section (CAN-7)' }, actor),
       domain.act('appendItemText', { itemId: 'ITEM-1', content: 'Agent B section' }, actor),
       domain.act('appendItemText', { itemId: 'ITEM-1', body: 'Agent C section' }, actor),
     ])
@@ -239,7 +239,7 @@ describe('workspace-domain v2 declarative engine', () => {
 
     const committedBatch = await domain.actBatch([
       { id: 'parent', action: 'createItem', input: { title: 'Batch Parent' } },
-      { id: 'child', action: 'createItem', input: { title: 'Child of $ops.parent.id', text: 'See dsh://item/$ops.parent.id' } },
+      { id: 'child', action: 'createItem', input: { title: 'Child of $ops.parent.id', text: 'See orsus://item/$ops.parent.id' } },
     ], actor)
     expect(committedBatch.ok).toBe(true)
     if (committedBatch.ok) {

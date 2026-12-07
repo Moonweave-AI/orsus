@@ -3,86 +3,86 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/todo/tool-todo/README.md
 /:
-  en: 7d361a7139d84588
-  zh: e67c237bf373b2a0
-/moonweaveai-cantilune-tool-todo:
-  en: 8fee7f01ec1ae4c1
-  zh: 54e149156f8fb007
-/moonweaveai-cantilune-tool-todo/summary:
+  en: 0eff6d6c3a7aab51
+  zh: ed30db2a42db9570
+/moonweaveai-orsus-tool-todo:
+  en: 732c100c1824dca3
+  zh: 1952f915fc6acd55
+/moonweaveai-orsus-tool-todo/summary:
   en: b6b3f4e412f33da2
   zh: b4dbbe1a1e093179
-/moonweaveai-cantilune-tool-todo/table-of-contents:
+/moonweaveai-orsus-tool-todo/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-tool-todo/use-this-package:
+/moonweaveai-orsus-tool-todo/use-this-package:
   en: d10c650faab8695d
   zh: 6018b5a53501d88b
-/moonweaveai-cantilune-tool-todo/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-tool-todo/use-this-package/when-to-choose-it:
   en: c964ee10289fcd21
   zh: 4c1e68220906eb06
-/moonweaveai-cantilune-tool-todo/use-this-package/minimal-configuration:
-  en: 75825941d6c0c3e1
-  zh: e883e3322eec623d
-/moonweaveai-cantilune-tool-todo/use-this-package/what-each-call-does:
+/moonweaveai-orsus-tool-todo/use-this-package/minimal-configuration:
+  en: 1b0ea77ea6cc263a
+  zh: 54314be99274e1fb
+/moonweaveai-orsus-tool-todo/use-this-package/what-each-call-does:
   en: 415a6775984f539d
   zh: 04e6f16e7c81b8ba
-/moonweaveai-cantilune-tool-todo/use-this-package/single-owner:
+/moonweaveai-orsus-tool-todo/use-this-package/single-owner:
   en: f051cbd97dab2436
   zh: 18976a8affed8cab
-/moonweaveai-cantilune-tool-todo/understand-the-implementation:
+/moonweaveai-orsus-tool-todo/understand-the-implementation:
   en: 8d94a7381bca3fa9
   zh: f4bd2866fff6fa8d
-/moonweaveai-cantilune-tool-todo/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-tool-todo/understand-the-implementation/design-philosophy:
   en: e9cf462797eaf9f2
   zh: 02d9a7fce90936c3
-/moonweaveai-cantilune-tool-todo/understand-the-implementation/source-map:
+/moonweaveai-orsus-tool-todo/understand-the-implementation/source-map:
   en: 51328ad8c7fcbfd0
   zh: 2614ec42b61ff3ef
-/moonweaveai-cantilune-tool-todo/understand-the-implementation/export-shape:
+/moonweaveai-orsus-tool-todo/understand-the-implementation/export-shape:
   en: 35b4f6c718e60dab
   zh: 9bffe86c88a7ad6d
-/moonweaveai-cantilune-tool-todo/understand-the-implementation/session-projection:
-  en: 8c9ee9e7530c77c4
-  zh: 5149b11048801cfe
-/moonweaveai-cantilune-tool-todo/understand-the-implementation/call-mechanics:
+/moonweaveai-orsus-tool-todo/understand-the-implementation/session-projection:
+  en: fb1eadd54c37fc3d
+  zh: 9f07cd0d65482b8a
+/moonweaveai-orsus-tool-todo/understand-the-implementation/call-mechanics:
   en: d55f6a32b05ed686
   zh: c815f930a2acebda
-/moonweaveai-cantilune-tool-todo/further-exploration:
-  en: aad6cfc8aea021eb
-  zh: 4458efd2d5e0e8d6
-/moonweaveai-cantilune-tool-todo/model-experience:
+/moonweaveai-orsus-tool-todo/further-exploration:
+  en: 64e5c678eea609e1
+  zh: 142a6625d1b2ea96
+/moonweaveai-orsus-tool-todo/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tool-todo/model-experience/tool-schema:
+/moonweaveai-orsus-tool-todo/model-experience/tool-schema:
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
-/moonweaveai-cantilune-tool-todo/model-experience/tool-schema/what-the-model-sees:
-  en: 1370fa73ea05b4a0
-  zh: c6362c104c37ad1f
-/moonweaveai-cantilune-tool-todo/model-experience/tool-schema/token-effect:
+/moonweaveai-orsus-tool-todo/model-experience/tool-schema/what-the-model-sees:
+  en: 3bea4e17cec94e76
+  zh: 86abe770b1bef8fb
+/moonweaveai-orsus-tool-todo/model-experience/tool-schema/token-effect:
   en: a0a8f5ec3db0f500
   zh: eac37a524c6e777e
-/moonweaveai-cantilune-tool-todo/model-experience/tool-schema/kv-cache-effect:
+/moonweaveai-orsus-tool-todo/model-experience/tool-schema/kv-cache-effect:
   en: b385b04c94496e5b
   zh: 3a361ac90ef5f037
-/moonweaveai-cantilune-tool-todo/model-experience/tool-call-history-and-result:
+/moonweaveai-orsus-tool-todo/model-experience/tool-call-history-and-result:
   en: 9717b983b6a857e3
   zh: 611a2dadf7c0c706
-/moonweaveai-cantilune-tool-todo/model-experience/tool-call-history-and-result/what-the-model-sees:
+/moonweaveai-orsus-tool-todo/model-experience/tool-call-history-and-result/what-the-model-sees:
   en: 05644654d1bce8c6
   zh: ea2a42470fbb2ee1
-/moonweaveai-cantilune-tool-todo/model-experience/tool-call-history-and-result/token-effect:
+/moonweaveai-orsus-tool-todo/model-experience/tool-call-history-and-result/token-effect:
   en: 7763a0e875faf53d
   zh: fe33c3973215dc53
-/moonweaveai-cantilune-tool-todo/model-experience/tool-call-history-and-result/kv-cache-effect:
+/moonweaveai-orsus-tool-todo/model-experience/tool-call-history-and-result/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: a5411047e008a0c1
-/moonweaveai-cantilune-tool-todo/known-limitations-and-deferred-work:
+/moonweaveai-orsus-tool-todo/known-limitations-and-deferred-work:
   en: 71e2aed21b2545c3
   zh: 775300a3618a861a
-/moonweaveai-cantilune-tool-todo/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tool-todo/known-limitations-and-deferred-work/dev-note:
   en: ac1d08360a93382b
   zh: 703a65fbcc38edc7
-/moonweaveai-cantilune-tool-todo/known-limitations-and-deferred-work/dev-note/future-cross-agent-and-shared-lists:
+/moonweaveai-orsus-tool-todo/known-limitations-and-deferred-work/dev-note/future-cross-agent-and-shared-lists:
   en: 071b9c5be71f799f
   zh: dee15fe922a3ab95

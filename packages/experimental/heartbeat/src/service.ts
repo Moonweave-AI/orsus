@@ -1,10 +1,10 @@
 /**
  * Heartbeat service: gates ticks, builds the agenda and light context, dispatches ticks through duty admission,
  * and resolves each tick when its turn ends.
- * @module @moonweaveai/cantilune-experimental-heartbeat/service
+ * @module @moonweaveai/orsus-experimental-heartbeat/service
  */
 
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import {
   deriveTopicKey,
   TriggerEventId,
@@ -16,13 +16,13 @@ import {
   type HeartbeatGateVerdict,
   type HeartbeatLedger,
   type TriggerEvent,
-} from '@moonweaveai/cantilune-experimental-duty'
-import type { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
-import type { Charter, DutySpec, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ResidentService, ResidentView } from '@moonweaveai/cantilune-experimental-resident'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+} from '@moonweaveai/orsus-experimental-duty'
+import type { MemoryService } from '@moonweaveai/orsus-experimental-memory'
+import type { Charter, DutySpec, ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ResidentService, ResidentView } from '@moonweaveai/orsus-experimental-resident'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { HEARTBEAT_EVENT_PREFIX, idleAllowance, idleSpend, isExhausted } from './budget.ts'
 import { countByClass, renderTickContext, type ClassifiedItem } from './context.ts'
 import { HeartbeatError } from './errors.ts'

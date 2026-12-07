@@ -1,12 +1,12 @@
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false
 - insert:
     - id: space-execution-test
       name: './execution.ts'
-- id: llm-cantilune
-  disabled: !!js Boolean(process.env.CANTILUNE_SPACE_TEST_REPLAY)
-- id: llm-cantilune-account
-  disabled: !!js Boolean(process.env.CANTILUNE_SPACE_TEST_REPLAY)
+- id: llm-orsus
+  disabled: !!js Boolean(process.env.ORSUS_SPACE_TEST_REPLAY)
+- id: llm-orsus-account
+  disabled: !!js Boolean(process.env.ORSUS_SPACE_TEST_REPLAY)
 - id: session-title-llm
-  disabled: !!js Boolean(process.env.CANTILUNE_SPACE_TEST_REPLAY)
+  disabled: !!js Boolean(process.env.ORSUS_SPACE_TEST_REPLAY)

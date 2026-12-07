@@ -6,8 +6,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { OpenPathAction, type OpenPathActionProps } from '../src/client/OpenPathAction.tsx'
 import { OpenPathEmptyAction, type OpenPathEmptyActionProps } from '../src/client/OpenPathEmptyAction.tsx'
 import type { OpenInAppPathAction, OpenInAppPathFailure } from '../src/client/open-path.ts'

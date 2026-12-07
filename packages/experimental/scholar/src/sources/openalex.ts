@@ -1,6 +1,6 @@
 /**
  * OpenAlex adapter: `GET /works` search and `GET /works/<id>` lookup in the polite pool (`mailto`).
- * @module @moonweaveai/cantilune-experimental-scholar/sources/openalex
+ * @module @moonweaveai/orsus-experimental-scholar/sources/openalex
  */
 
 import { z } from 'zod'

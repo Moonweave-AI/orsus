@@ -16,19 +16,19 @@ import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (`commands/change` rides the allowlist) into this program.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type { CommandResult } from '@moonweaveai/cantilune-commands/types'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { CommandResult } from '@moonweaveai/orsus-commands/types'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ISessions, SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { WeakMapWithValues } from '@moonweaveai/orsus-util-values'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { rankByName } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   CandidateRequest, ClientSessionContext, CommandClaim, PickOutcome, InputTriggerCandidate, InputTriggerPick,
   SubmitAttachment, SubmitEnvelope, SubmitOutcome,
-} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+} from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type { CommandContribution, CommandDecoration, CommandUiContract, PaletteCommand } from './contract.ts'
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
@@ -37,7 +37,7 @@ import { builtinRowFace, sectionRows } from './presentation.ts'
 import { claimToken } from './resolution.ts'
 import type { TokenSegment } from './popup.ts'
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** A command-catalog fetch waiting for initial history and its RPC result. */
     commandCatalog: unknown

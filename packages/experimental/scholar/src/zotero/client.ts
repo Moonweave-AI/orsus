@@ -1,10 +1,10 @@
 /**
  * Authenticated Zotero request execution: library paths, the API key header, request spacing, `Backoff` and
  * `Retry-After` handling, retries of 429 and 503, and status mapping.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/client
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/client
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { parseRetryAfter, SpacingGate } from '../fetcher.ts'
 import type { ZoteroSpec } from './config.ts'
 import { ZoteroError } from './errors.ts'
@@ -39,7 +39,7 @@ export interface ZoteroReply {
 }
 
 const UTF8 = new TextDecoder('utf-8')
-const USER_AGENT = 'cantilune-zotero/1'
+const USER_AGENT = 'orsus-zotero/1'
 const NON_NEGATIVE_INTEGER = /^\d+$/
 
 function headerNumber(headers: ZoteroHttpResponse['headers'], name: string): number | undefined {

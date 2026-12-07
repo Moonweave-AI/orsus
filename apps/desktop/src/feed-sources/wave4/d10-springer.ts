@@ -56,7 +56,7 @@ function listing(kind: Listing): LocalFeedReader {
           : rawDate && /^\d{1,2} [A-Za-z]+ \d{4}$/.test(rawDate) && Number.isFinite(Date.parse(rawDate))
             ? new Date(Date.parse(rawDate)).toISOString().slice(0, 10) : undefined
         const snippet = row.querySelector('[data-test="description"]')?.textContent.replace(/\s+/g, ' ').trim()
-        const scope = kind === 'journal' ? `Cantilune subscription · Springer journal ${value}`
+        const scope = kind === 'journal' ? `Orsus subscription · Springer journal ${value}`
           : kind === 'author' ? `Springer Nature Link · contributor ${value}` : ''
         const summary = [scope, snippet].filter(Boolean).join('\n\n')
         items.set(identity, { id: identity, title, url: new URL(url.pathname, desired).href,

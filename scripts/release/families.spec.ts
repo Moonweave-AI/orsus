@@ -31,7 +31,7 @@ function write(path: string, content: string): void {
 function buildFixture(environment: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'dsh-release-build-'))
   roots.push(root)
-  write(join(root, 'package.json'), `${JSON.stringify({ version: environment.DSH_CLIENT_VERSION ?? '0.0.1' })}\n`)
+  write(join(root, 'package.json'), `${JSON.stringify({ version: environment.ORSUS_CLIENT_VERSION ?? '0.0.1' })}\n`)
   write(join(root, 'apps/web/dist/index.html'), '<main></main>')
   write(join(root, 'packages/client/example/lib/client.js'), 'module.exports = {}\n')
   writeClientBuildRecord(root, environment)
@@ -45,175 +45,175 @@ afterEach(() => {
 
 describe('release families', () => {
   it('publishes all current experimental packages', () => {
-    const members = releaseFamily('cantilune').members(resolve(import.meta.dirname, '../..'))
+    const members = releaseFamily('orsus').members(resolve(import.meta.dirname, '../..'))
 
     expect(members
       .filter(member => member.directory.startsWith('packages/experimental/'))
       .map(member => member.name)).toEqual([
-      '@moonweaveai/cantilune-experimental-agent-bus',
-      '@moonweaveai/cantilune-experimental-agent-team-profile',
-      '@moonweaveai/cantilune-experimental-agent-team',
-      '@moonweaveai/cantilune-experimental-api-messages',
-      '@moonweaveai/cantilune-experimental-api-speech-to-text',
-      '@moonweaveai/cantilune-experimental-auto-review',
-      '@moonweaveai/cantilune-experimental-automations',
-      '@moonweaveai/cantilune-experimental-autonomy',
-      '@moonweaveai/cantilune-experimental-badge-skill-bundle',
-      '@moonweaveai/cantilune-experimental-bench',
-      '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp',
-      '@moonweaveai/cantilune-experimental-browser-use-env',
-      '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp',
-      '@moonweaveai/cantilune-experimental-browser-use-runtime',
-      '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
-      '@moonweaveai/cantilune-experimental-budget',
-      '@moonweaveai/cantilune-experimental-capability-catalog',
-      '@moonweaveai/cantilune-experimental-channels',
-      '@moonweaveai/cantilune-experimental-claude-code-mods',
-      '@moonweaveai/cantilune-experimental-client-ui-agent-team',
-      '@moonweaveai/cantilune-experimental-client-ui-claude-code-mods',
-      '@moonweaveai/cantilune-experimental-client-ui-command-palette',
-      '@moonweaveai/cantilune-experimental-client-ui-comms',
-      '@moonweaveai/cantilune-experimental-client-ui-cot-translation',
-      '@moonweaveai/cantilune-experimental-client-ui-customize',
-      '@moonweaveai/cantilune-experimental-client-ui-docs',
-      '@moonweaveai/cantilune-experimental-client-ui-environment-view',
-      '@moonweaveai/cantilune-experimental-client-ui-files',
-      '@moonweaveai/cantilune-experimental-client-ui-goals-dashboards',
-      '@moonweaveai/cantilune-experimental-client-ui-home-inbox',
-      '@moonweaveai/cantilune-experimental-client-ui-knowledge',
-      '@moonweaveai/cantilune-experimental-client-ui-messages',
-      '@moonweaveai/cantilune-experimental-client-ui-people',
-      '@moonweaveai/cantilune-experimental-client-ui-session-workbench',
-      '@moonweaveai/cantilune-experimental-client-ui-space-views',
-      '@moonweaveai/cantilune-experimental-client-ui-voice-input',
-      '@moonweaveai/cantilune-experimental-client-ui-work',
-      '@moonweaveai/cantilune-experimental-client-workspace-store',
-      '@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp',
-      '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
-      '@moonweaveai/cantilune-experimental-computer-use-env',
-      '@moonweaveai/cantilune-experimental-connectors',
-      '@moonweaveai/cantilune-experimental-cot-translation-bundle',
-      '@moonweaveai/cantilune-experimental-cua-macos',
-      '@moonweaveai/cantilune-cua',
-      '@moonweaveai/cantilune-experimental-deep-research',
-      '@moonweaveai/cantilune-experimental-duty',
-      '@moonweaveai/cantilune-experimental-environment-apple-container',
-      '@moonweaveai/cantilune-experimental-environment-docker',
-      '@moonweaveai/cantilune-experimental-environment-egress',
-      '@moonweaveai/cantilune-experimental-environment-images',
-      '@moonweaveai/cantilune-experimental-environment-ssh',
-      '@moonweaveai/cantilune-experimental-environment',
-      '@moonweaveai/cantilune-experimental-evidence',
-      '@moonweaveai/cantilune-experimental-evolve',
-      '@moonweaveai/cantilune-experimental-harness-learning',
-      '@moonweaveai/cantilune-experimental-heartbeat',
-      '@moonweaveai/cantilune-hook-protocol',
-      '@moonweaveai/cantilune-hooks-claude-code',
-      '@moonweaveai/cantilune-hooks-codex',
-      '@moonweaveai/cantilune-experimental-human-inbox',
-      '@moonweaveai/cantilune-experimental-inspector-profile',
-      '@moonweaveai/cantilune-experimental-inspector',
-      '@moonweaveai/cantilune-experimental-intervention',
-      '@moonweaveai/cantilune-experimental-mcp-apps-host',
-      '@moonweaveai/cantilune-experimental-mcp-environment',
-      '@moonweaveai/cantilune-experimental-media-cloud',
-      '@moonweaveai/cantilune-experimental-media-comfyui',
-      '@moonweaveai/cantilune-experimental-media',
-      '@moonweaveai/cantilune-experimental-memory-sqlite',
-      '@moonweaveai/cantilune-experimental-memory',
-      '@moonweaveai/cantilune-experimental-messages-profile',
-      '@moonweaveai/cantilune-experimental-messages',
-      '@moonweaveai/cantilune-experimental-objectives',
-      '@moonweaveai/cantilune-experimental-org-profile',
-      '@moonweaveai/cantilune-experimental-org-system-profile',
-      '@moonweaveai/cantilune-experimental-org',
-      '@moonweaveai/cantilune-experimental-otel-genai',
-      '@moonweaveai/cantilune-experimental-pack-ai-research',
-      '@moonweaveai/cantilune-experimental-pack-algorithms',
-      '@moonweaveai/cantilune-experimental-pack-build',
-      '@moonweaveai/cantilune-experimental-pack-design',
-      '@moonweaveai/cantilune-experimental-pack-finance',
-      '@moonweaveai/cantilune-experimental-pack-hardware',
-      '@moonweaveai/cantilune-experimental-pack-life',
-      '@moonweaveai/cantilune-experimental-pack-science',
-      '@moonweaveai/cantilune-experimental-pack-systems',
-      '@moonweaveai/cantilune-experimental-plugin-market-bundle',
-      '@moonweaveai/cantilune-experimental-ptc-runtime-python',
-      '@moonweaveai/cantilune-experimental-ralph-bundle',
-      '@moonweaveai/cantilune-experimental-render',
-      '@moonweaveai/cantilune-experimental-research-loop',
-      '@moonweaveai/cantilune-experimental-resident-profile-controller',
-      '@moonweaveai/cantilune-experimental-resident',
-      '@moonweaveai/cantilune-experimental-scholar',
-      '@moonweaveai/cantilune-experimental-session-inspector',
-      '@moonweaveai/cantilune-experimental-session-search',
-      '@moonweaveai/cantilune-session-title-all-prompts-llm',
-      '@moonweaveai/cantilune-experimental-session-titles-bundle',
-      '@moonweaveai/cantilune-skill-badge',
-      '@moonweaveai/cantilune-experimental-space-chat',
-      '@moonweaveai/cantilune-experimental-space-peer-auth',
-      '@moonweaveai/cantilune-experimental-speech-to-text-sensevoice',
-      '@moonweaveai/cantilune-experimental-speech-to-text',
-      '@moonweaveai/cantilune-experimental-taint',
-      '@moonweaveai/cantilune-experimental-terminal-bundle',
-      '@moonweaveai/cantilune-experimental-tool-agent-bus',
-      '@moonweaveai/cantilune-experimental-tool-agent-team',
-      '@moonweaveai/cantilune-experimental-tool-environment',
-      '@moonweaveai/cantilune-experimental-tool-memory',
-      '@moonweaveai/cantilune-tool-ralph',
-      '@moonweaveai/cantilune-experimental-tool-resident',
-      '@moonweaveai/cantilune-tool-session-query',
-      '@moonweaveai/cantilune-tool-terminal',
-      '@moonweaveai/cantilune-experimental-tool-worktree',
-      '@moonweaveai/cantilune-experimental-translator',
-      '@moonweaveai/cantilune-experimental-user-model',
-      '@moonweaveai/cantilune-experimental-verify',
-      '@moonweaveai/cantilune-experimental-voice-input-bundle',
-      '@moonweaveai/cantilune-experimental-watchdog-profile',
-      '@moonweaveai/cantilune-experimental-watchdog',
-      '@moonweaveai/cantilune-webhook-github',
-      '@moonweaveai/cantilune-webhook',
-      '@moonweaveai/cantilune-experimental-webworker-packer',
-      '@moonweaveai/cantilune-experimental-webworker-runtime',
-      '@moonweaveai/cantilune-experimental-workforce',
-      '@moonweaveai/cantilune-experimental-workspace-comms',
-      '@moonweaveai/cantilune-experimental-workspace-domain',
-      '@moonweaveai/cantilune-experimental-workspace-knowledge',
-      '@moonweaveai/cantilune-experimental-workspace-people',
-      '@moonweaveai/cantilune-experimental-workspace-work',
-      '@moonweaveai/cantilune-experimental-worktree',
+      '@moonweaveai/orsus-experimental-agent-bus',
+      '@moonweaveai/orsus-experimental-agent-team-profile',
+      '@moonweaveai/orsus-experimental-agent-team',
+      '@moonweaveai/orsus-experimental-api-messages',
+      '@moonweaveai/orsus-experimental-api-speech-to-text',
+      '@moonweaveai/orsus-experimental-auto-review',
+      '@moonweaveai/orsus-experimental-automations',
+      '@moonweaveai/orsus-experimental-autonomy',
+      '@moonweaveai/orsus-experimental-badge-skill-bundle',
+      '@moonweaveai/orsus-experimental-bench',
+      '@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp',
+      '@moonweaveai/orsus-experimental-browser-use-env',
+      '@moonweaveai/orsus-experimental-browser-use-playwright-mcp',
+      '@moonweaveai/orsus-experimental-browser-use-runtime',
+      '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
+      '@moonweaveai/orsus-experimental-budget',
+      '@moonweaveai/orsus-experimental-capability-catalog',
+      '@moonweaveai/orsus-experimental-channels',
+      '@moonweaveai/orsus-experimental-claude-code-mods',
+      '@moonweaveai/orsus-experimental-client-ui-agent-team',
+      '@moonweaveai/orsus-experimental-client-ui-claude-code-mods',
+      '@moonweaveai/orsus-experimental-client-ui-command-palette',
+      '@moonweaveai/orsus-experimental-client-ui-comms',
+      '@moonweaveai/orsus-experimental-client-ui-cot-translation',
+      '@moonweaveai/orsus-experimental-client-ui-customize',
+      '@moonweaveai/orsus-experimental-client-ui-docs',
+      '@moonweaveai/orsus-experimental-client-ui-environment-view',
+      '@moonweaveai/orsus-experimental-client-ui-files',
+      '@moonweaveai/orsus-experimental-client-ui-goals-dashboards',
+      '@moonweaveai/orsus-experimental-client-ui-home-inbox',
+      '@moonweaveai/orsus-experimental-client-ui-knowledge',
+      '@moonweaveai/orsus-experimental-client-ui-messages',
+      '@moonweaveai/orsus-experimental-client-ui-people',
+      '@moonweaveai/orsus-experimental-client-ui-session-workbench',
+      '@moonweaveai/orsus-experimental-client-ui-space-views',
+      '@moonweaveai/orsus-experimental-client-ui-voice-input',
+      '@moonweaveai/orsus-experimental-client-ui-work',
+      '@moonweaveai/orsus-experimental-client-workspace-store',
+      '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp',
+      '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
+      '@moonweaveai/orsus-experimental-computer-use-env',
+      '@moonweaveai/orsus-experimental-connectors',
+      '@moonweaveai/orsus-experimental-cot-translation-bundle',
+      '@moonweaveai/orsus-experimental-cua-macos',
+      '@moonweaveai/orsus-cua',
+      '@moonweaveai/orsus-experimental-deep-research',
+      '@moonweaveai/orsus-experimental-duty',
+      '@moonweaveai/orsus-experimental-environment-apple-container',
+      '@moonweaveai/orsus-experimental-environment-docker',
+      '@moonweaveai/orsus-experimental-environment-egress',
+      '@moonweaveai/orsus-experimental-environment-images',
+      '@moonweaveai/orsus-experimental-environment-ssh',
+      '@moonweaveai/orsus-experimental-environment',
+      '@moonweaveai/orsus-experimental-evidence',
+      '@moonweaveai/orsus-experimental-evolve',
+      '@moonweaveai/orsus-experimental-harness-learning',
+      '@moonweaveai/orsus-experimental-heartbeat',
+      '@moonweaveai/orsus-hook-protocol',
+      '@moonweaveai/orsus-hooks-claude-code',
+      '@moonweaveai/orsus-hooks-codex',
+      '@moonweaveai/orsus-experimental-human-inbox',
+      '@moonweaveai/orsus-experimental-inspector-profile',
+      '@moonweaveai/orsus-experimental-inspector',
+      '@moonweaveai/orsus-experimental-intervention',
+      '@moonweaveai/orsus-experimental-mcp-apps-host',
+      '@moonweaveai/orsus-experimental-mcp-environment',
+      '@moonweaveai/orsus-experimental-media-cloud',
+      '@moonweaveai/orsus-experimental-media-comfyui',
+      '@moonweaveai/orsus-experimental-media',
+      '@moonweaveai/orsus-experimental-memory-sqlite',
+      '@moonweaveai/orsus-experimental-memory',
+      '@moonweaveai/orsus-experimental-messages-profile',
+      '@moonweaveai/orsus-experimental-messages',
+      '@moonweaveai/orsus-experimental-objectives',
+      '@moonweaveai/orsus-experimental-org-profile',
+      '@moonweaveai/orsus-experimental-org-system-profile',
+      '@moonweaveai/orsus-experimental-org',
+      '@moonweaveai/orsus-experimental-otel-genai',
+      '@moonweaveai/orsus-experimental-pack-ai-research',
+      '@moonweaveai/orsus-experimental-pack-algorithms',
+      '@moonweaveai/orsus-experimental-pack-build',
+      '@moonweaveai/orsus-experimental-pack-design',
+      '@moonweaveai/orsus-experimental-pack-finance',
+      '@moonweaveai/orsus-experimental-pack-hardware',
+      '@moonweaveai/orsus-experimental-pack-life',
+      '@moonweaveai/orsus-experimental-pack-science',
+      '@moonweaveai/orsus-experimental-pack-systems',
+      '@moonweaveai/orsus-experimental-plugin-market-bundle',
+      '@moonweaveai/orsus-experimental-ptc-runtime-python',
+      '@moonweaveai/orsus-experimental-ralph-bundle',
+      '@moonweaveai/orsus-experimental-render',
+      '@moonweaveai/orsus-experimental-research-loop',
+      '@moonweaveai/orsus-experimental-resident-profile-controller',
+      '@moonweaveai/orsus-experimental-resident',
+      '@moonweaveai/orsus-experimental-scholar',
+      '@moonweaveai/orsus-experimental-session-inspector',
+      '@moonweaveai/orsus-experimental-session-search',
+      '@moonweaveai/orsus-session-title-all-prompts-llm',
+      '@moonweaveai/orsus-experimental-session-titles-bundle',
+      '@moonweaveai/orsus-skill-badge',
+      '@moonweaveai/orsus-experimental-space-chat',
+      '@moonweaveai/orsus-experimental-space-peer-auth',
+      '@moonweaveai/orsus-experimental-speech-to-text-sensevoice',
+      '@moonweaveai/orsus-experimental-speech-to-text',
+      '@moonweaveai/orsus-experimental-taint',
+      '@moonweaveai/orsus-experimental-terminal-bundle',
+      '@moonweaveai/orsus-experimental-tool-agent-bus',
+      '@moonweaveai/orsus-experimental-tool-agent-team',
+      '@moonweaveai/orsus-experimental-tool-environment',
+      '@moonweaveai/orsus-experimental-tool-memory',
+      '@moonweaveai/orsus-tool-ralph',
+      '@moonweaveai/orsus-experimental-tool-resident',
+      '@moonweaveai/orsus-tool-session-query',
+      '@moonweaveai/orsus-tool-terminal',
+      '@moonweaveai/orsus-experimental-tool-worktree',
+      '@moonweaveai/orsus-experimental-translator',
+      '@moonweaveai/orsus-experimental-user-model',
+      '@moonweaveai/orsus-experimental-verify',
+      '@moonweaveai/orsus-experimental-voice-input-bundle',
+      '@moonweaveai/orsus-experimental-watchdog-profile',
+      '@moonweaveai/orsus-experimental-watchdog',
+      '@moonweaveai/orsus-webhook-github',
+      '@moonweaveai/orsus-webhook',
+      '@moonweaveai/orsus-experimental-webworker-packer',
+      '@moonweaveai/orsus-experimental-webworker-runtime',
+      '@moonweaveai/orsus-experimental-workforce',
+      '@moonweaveai/orsus-experimental-workspace-comms',
+      '@moonweaveai/orsus-experimental-workspace-domain',
+      '@moonweaveai/orsus-experimental-workspace-knowledge',
+      '@moonweaveai/orsus-experimental-workspace-people',
+      '@moonweaveai/orsus-experimental-workspace-work',
+      '@moonweaveai/orsus-experimental-worktree',
     ])
   })
 
   it('excludes private applications from the publish set', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-release-private-'))
     roots.push(root)
-    write(join(root, 'apps/public/package.json'), '{"name":"@moonweaveai/cantilune-public","version":"0.0.1"}\n')
-    write(join(root, 'apps/private/package.json'), '{"name":"@moonweaveai/cantilune-private","version":"0.0.1","private":true}\n')
+    write(join(root, 'apps/public/package.json'), '{"name":"@moonweaveai/orsus-public","version":"0.0.1"}\n')
+    write(join(root, 'apps/private/package.json'), '{"name":"@moonweaveai/orsus-private","version":"0.0.1","private":true}\n')
 
-    expect(releaseFamily('cantilune').members(root).map(entry => entry.name)).toEqual(['@moonweaveai/cantilune-public'])
+    expect(releaseFamily('orsus').members(root).map(entry => entry.name)).toEqual(['@moonweaveai/orsus-public'])
   })
 
   it('publishes unlisted experimental packages while retaining private exclusions', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-release-experimental-'))
     roots.push(root)
     write(join(root, 'packages/experimental/prototype/package.json'), JSON.stringify({
-      name: '@moonweaveai/cantilune-experimental-prototype',
+      name: '@moonweaveai/orsus-experimental-prototype',
       version: '0.0.1',
       publishConfig: { access: 'public' },
     }))
     write(join(root, 'packages/experimental/inspector/package.json'), JSON.stringify({
-      name: '@moonweaveai/cantilune-experimental-inspector',
+      name: '@moonweaveai/orsus-experimental-inspector',
       version: '0.0.1',
       private: true,
     }))
 
-    expect(releaseFamily('cantilune').members(root).map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-experimental-prototype',
+    expect(releaseFamily('orsus').members(root).map(entry => entry.name)).toEqual([
+      '@moonweaveai/orsus-experimental-prototype',
     ])
   })
 
-  it('bumps private cantilune workspaces without adding release tags', () => {
+  it('bumps private orsus workspaces without adding release tags', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-release-version-'))
     roots.push(root)
     write(join(root, 'package.json'), '{"version":"0.0.1"}\n')
@@ -221,9 +221,9 @@ describe('release families', () => {
     write(join(root, 'packages/experimental/prototype/package.json'), '{"version":"0.0.1","private":true}\n')
     write(join(root, 'packages/core/unselected/package.json'), '{"version":"0.0.1"}\n')
 
-    const cantilune = releaseFamily('cantilune')
-    const published = member('packages/core/published', '@moonweaveai/cantilune-published')
-    const { planned } = planShared(cantilune, root, [published], '0.0.2')
+    const orsus = releaseFamily('orsus')
+    const published = member('packages/core/published', '@moonweaveai/orsus-published')
+    const { planned } = planShared(orsus, root, [published], '0.0.2')
 
     expect(planned.map(entry => ({ path: entry.manifestPath, tag: entry.tag }))).toEqual([
       { path: 'package.json', tag: undefined },
@@ -234,28 +234,28 @@ describe('release families', () => {
   })
 
   it.each(['0.0.2-alpha.1', '0.3.0-beta.1', '0.0.2-canary.1', '0.0.2-rc.1'])(
-    'accepts the explicit cantilune prerelease version %s',
+    'accepts the explicit orsus prerelease version %s',
     (version) => {
       const root = mkdtempSync(join(tmpdir(), 'dsh-release-prerelease-'))
       roots.push(root)
       write(join(root, 'package.json'), '{"version":"0.0.1"}\n')
 
-      const cantilune = releaseFamily('cantilune')
-      const published = member('packages/core/published', '@moonweaveai/cantilune-published')
-      const plan = planShared(cantilune, root, [published], version)
+      const orsus = releaseFamily('orsus')
+      const published = member('packages/core/published', '@moonweaveai/orsus-published')
+      const plan = planShared(orsus, root, [published], version)
 
       expect(plan.version).toBe(version)
       expect(plan.planned[1]?.tag).toBe(`v${version}`)
     },
   )
 
-  it('names one tag for the whole cantilune family and one per vendored package', () => {
-    const cantilune = releaseFamily('cantilune')
+  it('names one tag for the whole orsus family and one per vendored package', () => {
+    const orsus = releaseFamily('orsus')
     const vendor = releaseFamily('vendor')
-    const cli = member('apps/cli', '@moonweaveai/cantilune')
+    const cli = member('apps/cli', '@moonweaveai/orsus')
     const cordis = { ...member('vendor/cordis', '@moonweaveai/cordis'), version: '4.0.1' }
 
-    expect(cantilune.tagFor(cli)).toBe('v0.0.1')
+    expect(orsus.tagFor(cli)).toBe('v0.0.1')
     expect(vendor.tagFor(cordis)).toBe('vendor-cordis-v4.0.1')
     // The prefix is constructed, not recovered from a tag: a version with a
     // hyphen would defeat any suffix-stripping.
@@ -263,35 +263,35 @@ describe('release families', () => {
     expect(vendor.tagFor({ ...cordis, version: '4.0.0-rc.7' })).toBe('vendor-cordis-v4.0.0-rc.7')
   })
 
-  it('rejects vendor-* tags when verifying the cantilune family', () => {
-    const cantilune = releaseFamily('cantilune')
-    const cli = { ...member('apps/cli', '@moonweaveai/cantilune'), version: '0.3.0-beta.1' }
+  it('rejects vendor-* tags when verifying the orsus family', () => {
+    const orsus = releaseFamily('orsus')
+    const cli = { ...member('apps/cli', '@moonweaveai/orsus'), version: '0.3.0-beta.1' }
 
-    expect(() => { verifyTag(cantilune, [cli], 'refs/tags/v0.3.0-beta.1') }).not.toThrow()
-    expect(() => { verifyTag(cantilune, [cli], 'refs/tags/vendor-cordis-v4.0.1') })
-      .toThrow(/tag vendor-cordis-v4\.0\.1 does not belong to release family cantilune/)
+    expect(() => { verifyTag(orsus, [cli], 'refs/tags/v0.3.0-beta.1') }).not.toThrow()
+    expect(() => { verifyTag(orsus, [cli], 'refs/tags/vendor-cordis-v4.0.1') })
+      .toThrow(/tag vendor-cordis-v4\.0\.1 does not belong to release family orsus/)
   })
 
-  it('assigns alpha, beta, and canary dist-tags only to cantilune releases', () => {
-    const cantilune = releaseFamily('cantilune')
+  it('assigns alpha, beta, and canary dist-tags only to orsus releases', () => {
+    const orsus = releaseFamily('orsus')
     const vendor = releaseFamily('vendor')
 
-    expect(cantilune.distTagForVersion('0.0.2-alpha.1')).toBe('alpha')
-    expect(cantilune.distTagForVersion('0.3.0-beta.1')).toBe('beta')
-    expect(cantilune.distTagForVersion('0.0.2-canary.1')).toBe('canary')
-    expect(cantilune.distTagForVersion('0.0.2-rc.1')).toBe('next')
-    expect(cantilune.distTagForVersion('0.0.2')).toBeUndefined()
+    expect(orsus.distTagForVersion('0.0.2-alpha.1')).toBe('alpha')
+    expect(orsus.distTagForVersion('0.3.0-beta.1')).toBe('beta')
+    expect(orsus.distTagForVersion('0.0.2-canary.1')).toBe('canary')
+    expect(orsus.distTagForVersion('0.0.2-rc.1')).toBe('next')
+    expect(orsus.distTagForVersion('0.0.2')).toBeUndefined()
     expect(vendor.distTagForVersion('4.0.1-alpha.1')).toBe('next')
     expect(vendor.distTagForVersion('4.0.1-beta.1')).toBe('next')
     expect(vendor.distTagForVersion('4.0.1-canary.1')).toBe('next')
   })
 
   it('rejects a family whose members disagree on the shared version', () => {
-    const cantilune = releaseFamily('cantilune')
-    const members = [member('apps/cli', '@moonweaveai/cantilune'), { ...member('apps/web', '@moonweaveai/cantilune-web-frontend'), version: '0.0.2' }]
+    const orsus = releaseFamily('orsus')
+    const members = [member('apps/cli', '@moonweaveai/orsus'), { ...member('apps/web', '@moonweaveai/orsus-web-frontend'), version: '0.0.2' }]
 
-    expect(() => { cantilune.verifyVersions(members) }).toThrow(/must share one version/)
-    expect(() => { cantilune.verifyVersions([members[0]!]) }).not.toThrow()
+    expect(() => { orsus.verifyVersions(members) }).toThrow(/must share one version/)
+    expect(() => { orsus.verifyVersions([members[0]!]) }).not.toThrow()
   })
 
   it('accepts independent vendored versions and rejects an unpublishable one', () => {
@@ -305,73 +305,73 @@ describe('release families', () => {
     expect(() => { vendor.verifyVersions([{ ...members[0]!, version: 'latest' }]) }).toThrow(/unpublishable version/)
   })
 
-  it('requires a current official client build only for cantilune artifacts', () => {
-    const cantilune = releaseFamily('cantilune')
+  it('requires a current official client build only for orsus artifacts', () => {
+    const orsus = releaseFamily('orsus')
     const vendor = releaseFamily('vendor')
     const officialEnvironment = officialClientBuildEnvironment(resolve(import.meta.dirname, '../..'))
-    vi.stubEnv('DSH_CLIENT_COMMIT_HASH', officialEnvironment.DSH_CLIENT_COMMIT_HASH)
+    vi.stubEnv('ORSUS_CLIENT_COMMIT_HASH', officialEnvironment.ORSUS_CLIENT_COMMIT_HASH)
     const official = buildFixture(officialEnvironment)
     const defaultBuild = buildFixture({})
     const missing = join(defaultBuild, 'missing')
-    write(join(missing, 'package.json'), `${JSON.stringify({ version: officialEnvironment.DSH_CLIENT_VERSION })}\n`)
+    write(join(missing, 'package.json'), `${JSON.stringify({ version: officialEnvironment.ORSUS_CLIENT_VERSION })}\n`)
 
-    expect(() => { cantilune.verifyBuildArtifacts(official) }).not.toThrow()
-    expect(() => { cantilune.verifyBuildArtifacts(defaultBuild) }).toThrow(/DSH_CLIENT_TITLE/)
-    expect(() => { cantilune.verifyBuildArtifacts(missing) }).toThrow(/record.*missing/)
+    expect(() => { orsus.verifyBuildArtifacts(official) }).not.toThrow()
+    expect(() => { orsus.verifyBuildArtifacts(defaultBuild) }).toThrow(/ORSUS_CLIENT_TITLE/)
+    expect(() => { orsus.verifyBuildArtifacts(missing) }).toThrow(/record.*missing/)
     expect(() => { vendor.verifyBuildArtifacts(missing) }).not.toThrow()
 
     write(join(official, 'packages/client/example/lib/client.js'), 'module.exports = { changed: true }\n')
-    expect(() => { cantilune.verifyBuildArtifacts(official) }).toThrow(/artifacts differ/)
+    expect(() => { orsus.verifyBuildArtifacts(official) }).toThrow(/artifacts differ/)
   })
 
   it('publishes a dependency before its consumer, and orders ties by name', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/consumer', '@moonweaveai/cantilune-consumer', { dependencies: { '@moonweaveai/cantilune-library': 'workspace:^' } }),
-      member('packages/a/library', '@moonweaveai/cantilune-library'),
-      member('packages/a/zebra', '@moonweaveai/cantilune-zebra'),
+      member('packages/a/consumer', '@moonweaveai/orsus-consumer', { dependencies: { '@moonweaveai/orsus-library': 'workspace:^' } }),
+      member('packages/a/library', '@moonweaveai/orsus-library'),
+      member('packages/a/zebra', '@moonweaveai/orsus-zebra'),
     ]
 
-    expect(cantilune.publishOrder(members).order.map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-library',
-      '@moonweaveai/cantilune-consumer',
-      '@moonweaveai/cantilune-zebra',
+    expect(orsus.publishOrder(members).order.map(entry => entry.name)).toEqual([
+      '@moonweaveai/orsus-library',
+      '@moonweaveai/orsus-consumer',
+      '@moonweaveai/orsus-zebra',
     ])
   })
 
-  it('publishes on-demand catalog members before cantilune without adding installed dependencies', () => {
-    const cantilune = member('apps/cli', '@moonweaveai/cantilune')
+  it('publishes on-demand catalog members before orsus without adding installed dependencies', () => {
+    const orsus = member('apps/cli', '@moonweaveai/orsus')
     const providers = ON_DEMAND_BUNDLES.map(name => member(`packages/subagent/${name}`, name))
-    const plan = releaseFamily('cantilune').publishOrder([cantilune, ...providers])
-    expect(plan.order.map(entry => entry.name)).toEqual([...ON_DEMAND_BUNDLES, cantilune.name])
-    expect(cantilune.manifest).toEqual({})
+    const plan = releaseFamily('orsus').publishOrder([orsus, ...providers])
+    expect(plan.order.map(entry => entry.name)).toEqual([...ON_DEMAND_BUNDLES, orsus.name])
+    expect(orsus.manifest).toEqual({})
     expect(plan.droppedPeerEdges).toEqual([])
   })
 
   it('rejects an advertised provider missing from the public release family', () => {
-    expect(() => releaseFamily('cantilune').publishOrder([member('apps/cli', '@moonweaveai/cantilune')]))
+    expect(() => releaseFamily('orsus').publishOrder([member('apps/cli', '@moonweaveai/orsus')]))
       .toThrow('Official catalog prerequisite')
   })
 
-  it('keeps catalog prerequisites ahead of a cantilune peer declaration', () => {
-    const cantilune = member('apps/cli', '@moonweaveai/cantilune')
+  it('keeps catalog prerequisites ahead of a orsus peer declaration', () => {
+    const orsus = member('apps/cli', '@moonweaveai/orsus')
     const providers = ON_DEMAND_BUNDLES.map(name => member(`packages/subagent/${name}`, name, {
-      peerDependencies: { '@moonweaveai/cantilune': 'workspace:*' },
+      peerDependencies: { '@moonweaveai/orsus': 'workspace:*' },
     }))
-    const plan = releaseFamily('cantilune').publishOrder([cantilune, ...providers])
-    expect(plan.order.map(entry => entry.name)).toEqual([...ON_DEMAND_BUNDLES, cantilune.name])
-    expect(plan.droppedPeerEdges).toEqual(ON_DEMAND_BUNDLES.map(name => ({ consumer: name, peer: cantilune.name })))
+    const plan = releaseFamily('orsus').publishOrder([orsus, ...providers])
+    expect(plan.order.map(entry => entry.name)).toEqual([...ON_DEMAND_BUNDLES, orsus.name])
+    expect(plan.droppedPeerEdges).toEqual(ON_DEMAND_BUNDLES.map(name => ({ consumer: name, peer: orsus.name })))
   })
 
   it.each(['dependencies', 'optionalDependencies', 'peerDependencies'])(
-    'requires exact packed cantilune %s while preserving external ranges', (section) => {
-      const pkg = member('packages/example/provider', '@moonweaveai/cantilune-provider')
-      const family = releaseFamily('cantilune')
-      const manifest = { name: pkg.name, version: pkg.version, [section]: { '@moonweaveai/cantilune-tools': pkg.version, external: '^4.0.0' } }
+    'requires exact packed orsus %s while preserving external ranges', (section) => {
+      const pkg = member('packages/example/provider', '@moonweaveai/orsus-provider')
+      const family = releaseFamily('orsus')
+      const manifest = { name: pkg.name, version: pkg.version, [section]: { '@moonweaveai/orsus-tools': pkg.version, external: '^4.0.0' } }
       expect(() => { family.validatePackedManifest(pkg, manifest) }).not.toThrow()
       for (const range of ['workspace:*', '^0.0.1', '~0.0.1', '0.0.2', '*']) {
-        expect(() => { family.validatePackedManifest(pkg, { ...manifest, [section]: { '@moonweaveai/cantilune-tools': range } }) })
-          .toThrow(`packed ${section}.@moonweaveai/cantilune-tools must equal`)
+        expect(() => { family.validatePackedManifest(pkg, { ...manifest, [section]: { '@moonweaveai/orsus-tools': range } }) })
+          .toThrow(`packed ${section}.@moonweaveai/orsus-tools must equal`)
       }
     },
   )
@@ -379,124 +379,124 @@ describe('release families', () => {
   it('checks packed identities and preserves independent vendor versions', () => {
     const pkg = member('vendor/example', '@moonweaveai/example')
     const family = releaseFamily('vendor')
-    expect(() => { family.validatePackedManifest(pkg, { name: pkg.name, version: pkg.version, dependencies: { '@moonweaveai/cantilune-tools': '^4.0.0' } }) })
+    expect(() => { family.validatePackedManifest(pkg, { name: pkg.name, version: pkg.version, dependencies: { '@moonweaveai/orsus-tools': '^4.0.0' } }) })
       .not.toThrow()
     expect(() => { family.validatePackedManifest(pkg, { name: '@moonweaveai/other', version: pkg.version }) }).toThrow('packed identity')
     expect(() => { family.validatePackedManifest(pkg, { name: pkg.name, version: '0.0.2' }) }).toThrow('packed identity')
   })
 
   it('reports a runtime dependency cycle instead of emitting an arbitrary order', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/left', '@moonweaveai/cantilune-left', { dependencies: { '@moonweaveai/cantilune-right': 'workspace:^' } }),
-      member('packages/a/right', '@moonweaveai/cantilune-right', { dependencies: { '@moonweaveai/cantilune-left': 'workspace:^' } }),
+      member('packages/a/left', '@moonweaveai/orsus-left', { dependencies: { '@moonweaveai/orsus-right': 'workspace:^' } }),
+      member('packages/a/right', '@moonweaveai/orsus-right', { dependencies: { '@moonweaveai/orsus-left': 'workspace:^' } }),
     ]
 
-    expect(() => { cantilune.publishOrder(members) }).toThrow(/dependency cycle/)
+    expect(() => { orsus.publishOrder(members) }).toThrow(/dependency cycle/)
   })
 
   it('publishes a peer before its consumer', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/consumer', '@moonweaveai/cantilune-consumer', { peerDependencies: { '@moonweaveai/cantilune-zebra': 'workspace:^' } }),
-      member('packages/a/zebra', '@moonweaveai/cantilune-zebra'),
+      member('packages/a/consumer', '@moonweaveai/orsus-consumer', { peerDependencies: { '@moonweaveai/orsus-zebra': 'workspace:^' } }),
+      member('packages/a/zebra', '@moonweaveai/orsus-zebra'),
     ]
 
     // Name order alone would place the consumer first; the peer edge moves it.
-    expect(cantilune.publishOrder(members).order.map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-zebra',
-      '@moonweaveai/cantilune-consumer',
+    expect(orsus.publishOrder(members).order.map(entry => entry.name)).toEqual([
+      '@moonweaveai/orsus-zebra',
+      '@moonweaveai/orsus-consumer',
     ])
   })
 
   it('orders around a peer cycle rather than refusing to publish, and reports the edge it dropped', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/left', '@moonweaveai/cantilune-left', { peerDependencies: { '@moonweaveai/cantilune-right': 'workspace:^' } }),
-      member('packages/a/right', '@moonweaveai/cantilune-right', { peerDependencies: { '@moonweaveai/cantilune-left': 'workspace:^' } }),
+      member('packages/a/left', '@moonweaveai/orsus-left', { peerDependencies: { '@moonweaveai/orsus-right': 'workspace:^' } }),
+      member('packages/a/right', '@moonweaveai/orsus-right', { peerDependencies: { '@moonweaveai/orsus-left': 'workspace:^' } }),
     ]
 
     // Sibling packages declare each other as peers, and npm treats an unmet peer
     // as a warning, so this pair has to publish rather than fail the release.
-    const plan = cantilune.publishOrder(members)
+    const plan = orsus.publishOrder(members)
     expect(plan.order.map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-right',
-      '@moonweaveai/cantilune-left',
+      '@moonweaveai/orsus-right',
+      '@moonweaveai/orsus-left',
     ])
     // One of the two edges has to give, and which one it is belongs in the log.
     expect(plan.droppedPeerEdges).toEqual([
-      { consumer: '@moonweaveai/cantilune-right', peer: '@moonweaveai/cantilune-left' },
+      { consumer: '@moonweaveai/orsus-right', peer: '@moonweaveai/orsus-left' },
     ])
   })
 
   it('honours an install edge even when a peer cycle surrounds it', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/base', '@moonweaveai/cantilune-base', { peerDependencies: { '@moonweaveai/cantilune-consumer': 'workspace:^' } }),
-      member('packages/a/consumer', '@moonweaveai/cantilune-consumer', {
-        dependencies: { '@moonweaveai/cantilune-base': 'workspace:^' },
-        peerDependencies: { '@moonweaveai/cantilune-base': 'workspace:^' },
+      member('packages/a/base', '@moonweaveai/orsus-base', { peerDependencies: { '@moonweaveai/orsus-consumer': 'workspace:^' } }),
+      member('packages/a/consumer', '@moonweaveai/orsus-consumer', {
+        dependencies: { '@moonweaveai/orsus-base': 'workspace:^' },
+        peerDependencies: { '@moonweaveai/orsus-base': 'workspace:^' },
       }),
     ]
 
     // The install edge is absolute: base publishes first, and the peer edge that
     // would reverse it is the one dropped.
-    const plan = cantilune.publishOrder(members)
+    const plan = orsus.publishOrder(members)
     expect(plan.order.map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-base',
-      '@moonweaveai/cantilune-consumer',
+      '@moonweaveai/orsus-base',
+      '@moonweaveai/orsus-consumer',
     ])
     expect(plan.droppedPeerEdges).toEqual([
-      { consumer: '@moonweaveai/cantilune-base', peer: '@moonweaveai/cantilune-consumer' },
+      { consumer: '@moonweaveai/orsus-base', peer: '@moonweaveai/orsus-consumer' },
     ])
   })
 
   it('refuses an order that would publish a consumer before a dependency it installs', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/alpha', '@moonweaveai/cantilune-alpha', { peerDependencies: { '@moonweaveai/cantilune-bravo': 'workspace:^' } }),
-      member('packages/a/bravo', '@moonweaveai/cantilune-bravo', { peerDependencies: { '@moonweaveai/cantilune-charlie': 'workspace:^' } }),
-      member('packages/a/charlie', '@moonweaveai/cantilune-charlie', { dependencies: { '@moonweaveai/cantilune-alpha': 'workspace:^' } }),
+      member('packages/a/alpha', '@moonweaveai/orsus-alpha', { peerDependencies: { '@moonweaveai/orsus-bravo': 'workspace:^' } }),
+      member('packages/a/bravo', '@moonweaveai/orsus-bravo', { peerDependencies: { '@moonweaveai/orsus-charlie': 'workspace:^' } }),
+      member('packages/a/charlie', '@moonweaveai/orsus-charlie', { dependencies: { '@moonweaveai/orsus-alpha': 'workspace:^' } }),
     ]
 
     // A cycle of two peer edges closed by one install edge: dropping a peer edge
     // would order this, and the traversal drops the install edge instead. That
     // order would publish charlie before the alpha it installs, so it is refused
     // here rather than published.
-    expect(() => { cantilune.publishOrder(members) }).toThrow(
-      /no publish order honours @moonweaveai\/cantilune-charlie -> @moonweaveai\/cantilune-alpha/,
+    expect(() => { orsus.publishOrder(members) }).toThrow(
+      /no publish order honours @moonweaveai\/orsus-charlie -> @moonweaveai\/orsus-alpha/,
     )
   })
 
   it('ignores devDependencies when ordering', () => {
-    const cantilune = releaseFamily('cantilune')
+    const orsus = releaseFamily('orsus')
     const members = [
-      member('packages/a/alpha', '@moonweaveai/cantilune-alpha', { devDependencies: { '@moonweaveai/cantilune-zebra': 'workspace:^' } }),
-      member('packages/a/zebra', '@moonweaveai/cantilune-zebra'),
+      member('packages/a/alpha', '@moonweaveai/orsus-alpha', { devDependencies: { '@moonweaveai/orsus-zebra': 'workspace:^' } }),
+      member('packages/a/zebra', '@moonweaveai/orsus-zebra'),
     ]
 
     // A dev dependency is absent from the published package, so it must not move
     // the consumer behind it.
-    expect(cantilune.publishOrder(members).order.map(entry => entry.name)).toEqual([
-      '@moonweaveai/cantilune-alpha',
-      '@moonweaveai/cantilune-zebra',
+    expect(orsus.publishOrder(members).order.map(entry => entry.name)).toEqual([
+      '@moonweaveai/orsus-alpha',
+      '@moonweaveai/orsus-zebra',
     ])
   })
 
-  it('applies the harness payload policy to cantilune and keeps upstream payloads for vendored packages', () => {
-    const cantilune = releaseFamily('cantilune')
+  it('applies the harness payload policy to orsus and keeps upstream payloads for vendored packages', () => {
+    const orsus = releaseFamily('orsus')
     const vendor = releaseFamily('vendor')
-    const harness = member('packages/a/library', '@moonweaveai/cantilune-library')
+    const harness = member('packages/a/library', '@moonweaveai/orsus-library')
     const vendored = member('vendor/cordis', '@moonweaveai/cordis')
 
-    expect(() => { cantilune.validatePayload(harness, ['package/lib/index.js', 'package/src/index.ts']) })
+    expect(() => { orsus.validatePayload(harness, ['package/lib/index.js', 'package/src/index.ts']) })
       .toThrow(/publishes source file/)
     expect(() => { vendor.validatePayload(vendored, ['package/lib/index.js', 'package/src/index.ts']) }).not.toThrow()
     expect(() => { vendor.validatePayload(vendored, []) }).toThrow(/empty tarball/)
   })
 
   it('drives the installed entry only for the family that publishes one', () => {
-    expect(releaseFamily('cantilune').installedEntry).toEqual({ packageName: '@moonweaveai/cantilune', binPath: 'lib/bin.js' })
+    expect(releaseFamily('orsus').installedEntry).toEqual({ packageName: '@moonweaveai/orsus', binPath: 'lib/bin.js' })
     expect(releaseFamily('vendor').installedEntry).toBeUndefined()
   })
 
@@ -585,7 +585,7 @@ describe('payload change judgement', () => {
     // unnecessary patch bump, while under-reporting fails the next publish on a
     // version whose bytes moved.
     expect(reachesPayload(sourceShipping, 'vendor/cosmokit/README.i18n.yaml')).toBe(true)
-    expect(reachesPayload(member('packages/a/library', '@moonweaveai/cantilune-library', { files: ['lib/index.js'] }),
+    expect(reachesPayload(member('packages/a/library', '@moonweaveai/orsus-library', { files: ['lib/index.js'] }),
       'packages/a/library/tests/library.spec.ts')).toBe(false)
   })
 })

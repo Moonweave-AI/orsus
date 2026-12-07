@@ -1,15 +1,15 @@
 /**
  * Durable agent session-event vocabulary shared with type-only consumers.
  *
- * @module @moonweaveai/cantilune-agent/types
+ * @module @moonweaveai/orsus-agent/types
  */
 
-import type { UserMessage } from '@moonweaveai/cantilune-llm/types'
+import type { UserMessage } from '@moonweaveai/orsus-llm/types'
 // Type-only: the Workspace registry's archive-admission family map this registry merges `turn` into.
-import type {} from '@moonweaveai/cantilune-workspace/types'
-import type { OptionalSessionSeq, SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { TypertContext, TypertLookup } from '@moonweaveai/cantilune-typert-protocol'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-workspace/types'
+import type { OptionalSessionSeq, SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { TypertContext, TypertLookup } from '@moonweaveai/orsus-typert-protocol'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Public live-agent handle; the runtime face augments its live capabilities. */
 export interface Agent {
@@ -17,14 +17,14 @@ export interface Agent {
   readonly id: SessionId
 }
 
-declare module '@moonweaveai/cantilune-workspace/types' {
+declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {
     /** The session's own Agent is inside a turn, including one waiting for an approval or an answer. */
     turn: true
   }
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertLookupMap {
     agent: TypertLookup<Agent, SessionId>
   }
@@ -55,7 +55,7 @@ export interface InboxWireState {
   readonly 'next-step': readonly JsonValue[]
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Pending agent input reconstructed from durable inbox splices. */
     inbox: InboxState
@@ -86,7 +86,7 @@ export interface TurnBoundaryProjection {
   readonly lastTurn: number
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * One normalized mutation of an agent's durable pending-message lists.

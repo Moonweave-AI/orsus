@@ -41,7 +41,7 @@ RUN mkdir -p \
       /cache/openbb \
       /cache/lean \
       /cache/numba \
-      /opt/cantilune/pack-finance \
- && chown -R agent:agent /cache /opt/cantilune/pack-finance
+      /opt/orsus/pack-finance \
+ && chown -R agent:agent /cache /opt/orsus/pack-finance
 
 USER agent

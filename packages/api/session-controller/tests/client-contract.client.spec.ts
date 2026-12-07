@@ -1,11 +1,11 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import type { PromptContentPart as AttachmentPromptContentPart } from '@moonweaveai/cantilune-attachment/types'
-import { SessionSeq, type SessionSeqCursor } from '@moonweaveai/cantilune-session/types'
+import type { PromptContentPart as AttachmentPromptContentPart } from '@moonweaveai/orsus-attachment/types'
+import { SessionSeq, type SessionSeqCursor } from '@moonweaveai/orsus-session/types'
 import {
   MutableSessionEventSource, type SessionAssistantSettlementEntry,
   type SessionLiveEventEntry, type SessionTransientEventEntry,
 } from '../src/client/contract/events.ts'
-import { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
+import { LlmAttemptId } from '@moonweaveai/orsus-llm/brand'
 import type { ISession } from '../src/client/contract/session.ts'
 import type { ProjectionsBaseline } from '../src/client/sessions/projection-store.ts'
 import { ProjectionValueStore } from '../src/client/sessions/projection-store.ts'

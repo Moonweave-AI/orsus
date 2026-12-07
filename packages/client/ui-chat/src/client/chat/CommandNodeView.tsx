@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   ChatNodeViewProps, CommandRowOwnerProps,
 } from '../contract/slots.ts'

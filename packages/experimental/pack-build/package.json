@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-pack-build",
+  "name": "@moonweaveai/orsus-experimental-pack-build",
   "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/pack-build"
   },
   "type": "module",
@@ -39,51 +39,51 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
-    "@moonweaveai/cantilune-experimental-render": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-experimental-bench": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-evolve": "workspace:*",
+    "@moonweaveai/orsus-experimental-render": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-evolve": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-evolve": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-experimental-autonomy": {
+    "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-evolve": {
+    "@moonweaveai/orsus-experimental-evolve": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-resident": {
+    "@moonweaveai/orsus-experimental-resident": {
       "optional": true
     },
-    "@moonweaveai/cantilune-skill": {
+    "@moonweaveai/orsus-skill": {
       "optional": true
     }
   },
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

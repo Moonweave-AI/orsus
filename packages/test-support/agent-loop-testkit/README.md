@@ -3,7 +3,7 @@ description: "Prerequisite mounting, production AgentLoop drivers, Inbox stubs, 
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-agent-loop-testkit
+# @moonweaveai/orsus-agent-loop-testkit
 
 English | [中文](README.zh.md)
 
@@ -35,11 +35,11 @@ Use `mountAgentLoopTestHarness()` when the test covers durable Inbox events, pro
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type UserMessage } from '@moonweaveai/cantilune-session'
+import { SessionId, type UserMessage } from '@moonweaveai/orsus-session'
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent-loop-testkit'
 
 const ctx = new Context()
 
@@ -60,7 +60,7 @@ The dependency helper forwards system-prompt and tool-registry configuration thr
 Use `createInboxStub()` when the test subject needs mutable pending lists but does not exercise durability, projection validation, live Inbox notifications, or the driver's claim policy. The stub implements the public queue operations with two process-local arrays and never writes to a Session. Use `unsupportedInbox()` when the test subject must not touch pending input; every mutation throws at the first unexpected dependency.
 
 ```ts
-import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createInboxStub } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const agent = {
   // ...
@@ -70,10 +70,10 @@ const agent = {
 
 ### Fake the clock
 
-`createFakeClock(start)` returns a clock whose time moves only when the test calls `advance(ms)` or `runUntilIdle()`. Code under test schedules through the clock's `setTimeout` and `setInterval`; timers fire in due-time order, creation order breaks ties, and each callback sees `now()` at its own due instant. The fake implements the `Clock` port of `@moonweaveai/cantilune-util-time`, whose `systemClock` is the platform implementation. Code under test accepts a `clock: Clock` option, defaulting to `systemClock`, and calls its methods instead of the global timers; the test passes the fake. The clock patches no globals.
+`createFakeClock(start)` returns a clock whose time moves only when the test calls `advance(ms)` or `runUntilIdle()`. Code under test schedules through the clock's `setTimeout` and `setInterval`; timers fire in due-time order, creation order breaks ties, and each callback sees `now()` at its own due instant. The fake implements the `Clock` port of `@moonweaveai/orsus-util-time`, whose `systemClock` is the platform implementation. Code under test accepts a `clock: Clock` option, defaulting to `systemClock`, and calls its methods instead of the global timers; the test passes the fake. The clock patches no globals.
 
 ```ts
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
 clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
@@ -88,7 +88,7 @@ A returned promise is awaited before the next timer fires, so asynchronous callb
 `createFakeTriggerSource(kind)` implements the `TriggerSource` record of the resident Note: `start(emit)` returns a stop function, and `emit(event)` delivers an event to every started subscription. `event(overrides)` builds a complete event with deterministic ids and the clock's time. Emitting before the source starts, or emitting an event of another kind, throws a `FakeTriggerSourceError`.
 
 ```ts
-import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
 const source = createFakeTriggerSource('webhook', { clock })
@@ -104,8 +104,8 @@ stop()
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 
 const spec = defineDomain({
@@ -137,7 +137,7 @@ try {
 
 ### Script triage and extraction responses
 
-Tests that need fixed model outputs pair this package with `dsh-llm-mock-server`, whose named response scripts return structured triage, summary, and extraction outputs selected by the `x-dsh-test-script` request header. The mock server's README shows how a test route adds that header through `resolveAuth`.
+Tests that need fixed model outputs pair this package with `dsh-llm-mock-server`, whose named response scripts return structured triage, summary, and extraction outputs selected by the `x-orsus-test-script` request header. The mock server's README shows how a test route adds that header through `resolveAuth`.
 
 ### When to use it
 

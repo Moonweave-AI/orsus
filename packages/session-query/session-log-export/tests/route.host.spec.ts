@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
-import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import type { SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import { SessionPersistenceNotFoundError, type SessionHandle } from '@moonweaveai/cantilune-session-persistence'
+import { HostConnectionService } from '@moonweaveai/orsus-client-connection'
+import type { BrowserAuth } from '@moonweaveai/orsus-client-connection/src/browser-auth.ts'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import type { SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import { SessionPersistenceNotFoundError, type SessionHandle } from '@moonweaveai/orsus-session-persistence'
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import {
@@ -127,7 +127,7 @@ describe('Session log export Fetch route', () => {
     const shared = connection.createSharedFetchHandler('/api')
     const response = await shared.fetch(new Request(`http://host${PROFILE_EXPORT_PATH}`), connection.browserPeer)
     expect(response.status).toBe(200)
-    expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="cantilune-profile-\d{4}-\d{2}-\d{2}\.zip"$/)
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="orsus-profile-\d{4}-\d{2}-\d{2}\.zip"$/)
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
     expect(Object.keys(files)).toEqual([
       `sessions/session-a/${SESSION_LOG_FILENAME}`, `sessions/session-b/${SESSION_LOG_FILENAME}`,

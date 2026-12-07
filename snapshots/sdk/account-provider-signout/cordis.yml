@@ -3,24 +3,24 @@
 # The fixture corpus must not depend on the developer's personal skill roots.
 # Ordinary product launches retain the sdk profile's default skill discovery.
 - id: skill-filesystem
-  name: '@moonweaveai/cantilune-skill-filesystem'
+  name: '@moonweaveai/orsus-skill-filesystem'
   config:
     includeDefaultRoots: false
 
-- id: llm-cantilune-account
-  name: '@moonweaveai/cantilune-llm-cantilune-account'
+- id: llm-orsus-account
+  name: '@moonweaveai/orsus-llm-orsus-account'
   config:
     thinking: enabled
     reasoningEffort: max
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js "process.env.DSH_SNAPSHOT === undefined ? 'zstd' : 'none'"
+    compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: spawn
     toolName: subagent

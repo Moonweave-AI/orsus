@@ -1,10 +1,10 @@
 /** Developer field classification matches native admission and metadata preservation. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+import { Session, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
 import { canonicalizeSchema, schemaDigest } from './persistence-schema-model.ts'
 import { classifyPersistenceChange, parsePersistenceSnapshot } from './persistence-changes.ts'
 

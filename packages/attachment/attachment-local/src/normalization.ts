@@ -1,8 +1,8 @@
 /** Deterministic provider-independent image normalization. */
 
 import type { Sharp } from 'sharp'
-import { AttachmentError, requestImageDimensions } from '@moonweaveai/cantilune-attachment'
-import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
+import { AttachmentError, requestImageDimensions } from '@moonweaveai/orsus-attachment'
+import type { ImageMediaType } from '@moonweaveai/orsus-attachment'
 import { encodeFirstWithinLimit, encodingLadder, isExhaustedEncoding } from './encoding.ts'
 import { detectImage, encodedAlphaIsCompatible } from './image.ts'
 import type { DetectedImage } from './image.ts'

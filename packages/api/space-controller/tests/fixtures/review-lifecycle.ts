@@ -1,10 +1,10 @@
 /** Real Web-profile review recovery with a deterministic external model adapter. */
 import type { Context } from '@moonweaveai/cordis'
-import { LlmAdapter } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { nativeTaskRevision } from '@moonweaveai/cantilune-cantilune-tools'
+import { LlmAdapter } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { nativeTaskRevision } from '@moonweaveai/orsus-workspace-tools'
 import type {} from '../../src/index.ts'
 
 /** Test-only Loader plugin identity. */

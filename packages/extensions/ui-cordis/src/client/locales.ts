@@ -60,7 +60,7 @@ export const zh = {
 /** Translation keys owned by the Cordis UI namespace. */
 export type CordisKey = keyof typeof zh
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Dynamic Cordis UI copy. */
     cordis: CordisKey

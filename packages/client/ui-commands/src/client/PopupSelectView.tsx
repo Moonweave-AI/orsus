@@ -10,12 +10,12 @@
  * null; the overlay slot stays mounted. The card height clamps to the space
  * above the composer.
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/cantilune-client-ui-primitives'
+import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/orsus-client-ui-primitives'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconCheckOutlineRegular, RiskConfirmation, useAnchoredMaxHeight } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconCheckOutlineRegular, RiskConfirmation, useAnchoredMaxHeight } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { filterOptions } from './popup.ts'
 import type { SelectOption } from './contract.ts'
 import { groupOptions } from './option-groups.ts'

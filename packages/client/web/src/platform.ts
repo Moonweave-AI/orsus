@@ -1,17 +1,17 @@
 /**
  * Shared browser platform modules. Seeding, bundling externals, and Vite
  * aliases consume this list so their module identities cannot drift.
- * @module @moonweaveai/cantilune-client-web/src/platform
+ * @module @moonweaveai/orsus-client-web/src/platform
  */
 
 /** The module specifiers the shell shares into the frozen module table. */
 export const PLATFORM_MODULES = [
   'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@moonweaveai/cordis',
   'zod', '@tanstack/react-virtual',
-  '@moonweaveai/cantilune-client-store',
-  '@moonweaveai/cantilune-client-ui-slots',
-  '@moonweaveai/cantilune-client-ui-primitives',
-  '@moonweaveai/cantilune-client-ui-dockkit',
+  '@moonweaveai/orsus-client-store',
+  '@moonweaveai/orsus-client-ui-slots',
+  '@moonweaveai/orsus-client-ui-primitives',
+  '@moonweaveai/orsus-client-ui-dockkit',
 ] as const
 
 /** Client-bundle specifiers whose factories the parser preloads before the shell starts. */

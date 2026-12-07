@@ -1,8 +1,8 @@
 /**
  * Experiment report generator, MLflow/DVC reproducibility tuple validator, LaTeX macro emitter,
  * and manuscript verifier integration (`latex-claim-consistency` and `latex-compile-log`) for
- * `@moonweaveai/cantilune-experimental-pack-ai-research`.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/report
+ * `@moonweaveai/orsus-experimental-pack-ai-research`.
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/report
  */
 
 import {
@@ -17,7 +17,7 @@ import {
   type ClaimStatus,
   type EvidenceRunRecord,
   type EvidenceService,
-} from '@moonweaveai/cantilune-experimental-evidence'
+} from '@moonweaveai/orsus-experimental-evidence'
 import {
   Config as VerifyConfig,
   latexClaimsVerifier,
@@ -30,8 +30,8 @@ import {
   type VerifierRuntime,
   type VerifierService,
   type VerifyOptions,
-} from '@moonweaveai/cantilune-experimental-verify'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-verify'
+import { SessionId } from '@moonweaveai/orsus-session'
 import type { AiResearchSpec } from './config.ts'
 import { PackAiResearchError } from './errors.ts'
 

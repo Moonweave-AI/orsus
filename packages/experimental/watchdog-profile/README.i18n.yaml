@@ -5,39 +5,39 @@
 /:
   en: a0e62ce417d3ae06
   zh: 3dcec33d8d723036
-/moonweaveai-cantilune-experimental-watchdog-profile:
-  en: cc2378e0fb82f3aa
-  zh: 7ecccef8f0b0c3d4
-/moonweaveai-cantilune-experimental-watchdog-profile/summary:
+/moonweaveai-orsus-experimental-watchdog-profile:
+  en: 3875bc2ca79c5298
+  zh: 465ad7096cbf7745
+/moonweaveai-orsus-experimental-watchdog-profile/summary:
   en: c8e1d8b2549a0506
   zh: 83d9581dcc0a39e3
-/moonweaveai-cantilune-experimental-watchdog-profile/table-of-contents:
+/moonweaveai-orsus-experimental-watchdog-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-watchdog-profile/use-this-package:
+/moonweaveai-orsus-experimental-watchdog-profile/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-watchdog-profile/use-this-package/launch-the-monitor:
+/moonweaveai-orsus-experimental-watchdog-profile/use-this-package/launch-the-monitor:
   en: 033b36c1a29afbbf
   zh: f67e5aea72ce1fed
-/moonweaveai-cantilune-experimental-watchdog-profile/use-this-package/configuration:
+/moonweaveai-orsus-experimental-watchdog-profile/use-this-package/configuration:
   en: 0cb1566e53995412
   zh: e8811ea37f1d42ac
-/moonweaveai-cantilune-experimental-watchdog-profile/understand-the-implementation:
-  en: 54546d93f6142085
-  zh: ef83dff229ba436c
-/moonweaveai-cantilune-experimental-watchdog-profile/further-exploration:
+/moonweaveai-orsus-experimental-watchdog-profile/understand-the-implementation:
+  en: 94b52682041cb63b
+  zh: 356547d164872124
+/moonweaveai-orsus-experimental-watchdog-profile/further-exploration:
   en: 5655da9a1811dee3
   zh: b2278e29ae03e9d3
-/moonweaveai-cantilune-experimental-watchdog-profile/model-experience:
+/moonweaveai-orsus-experimental-watchdog-profile/model-experience:
   en: 0b4e8f05961abfb2
   zh: 320e68e4a0dc3af7
-/moonweaveai-cantilune-experimental-watchdog-profile/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-watchdog-profile/model-experience/kv-cache-effect:
   en: 2cdae4c699518514
   zh: 244e04f7772d8d50
-/moonweaveai-cantilune-experimental-watchdog-profile/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-watchdog-profile/known-limitations-and-deferred-work:
   en: 26b4ca7cf43657c9
   zh: 9146cbd6307a6f59
-/moonweaveai-cantilune-experimental-watchdog-profile/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-watchdog-profile/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: b23ea3e6cbd56734

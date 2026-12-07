@@ -2,7 +2,7 @@
 
 [English](life.md) | 中文
 
-生活包（[`@moonweaveai/cantilune-experimental-pack-life`](../../packages/experimental/pack-life/README.zh.md)）提供两个服务。`ctx.billsLedger` 在常驻智能体所在的空间中维护“账单与订阅”数据库，用收据、发票和对账单填充它，并把针对它的检查转成[心跳](heartbeat.zh.md)议程项。`ctx.commerceGuard` 让执行暂存的智能体停留在商店的购物车一侧，并把购物车交给所有者。该包从不转移资金：受管浏览器配置文件不保存任何支付方式，点击完成购买或具有约束力的确认的控件会在工具管线中被拒绝。
+生活包（[`@moonweaveai/orsus-experimental-pack-life`](../../packages/experimental/pack-life/README.zh.md)）提供两个服务。`ctx.billsLedger` 在常驻智能体所在的空间中维护“账单与订阅”数据库，用收据、发票和对账单填充它，并把针对它的检查转成[心跳](heartbeat.zh.md)议程项。`ctx.commerceGuard` 让执行暂存的智能体停留在商店的购物车一侧，并把购物车交给所有者。该包从不转移资金：受管浏览器配置文件不保存任何支付方式，点击完成购买或具有约束力的确认的控件会在工具管线中被拒绝。
 
 <a id="importing-documents"></a>
 

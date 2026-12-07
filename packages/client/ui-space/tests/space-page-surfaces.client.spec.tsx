@@ -32,9 +32,9 @@ const catalog = (): Models => ({ failures: [{ id: 'bad', name: 'Broken provider'
   groups: [{ id: 'p', name: 'Provider', models: [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }] }] }) as object as Models
 
 async function fixture(extra: Partial<Props> = {}) {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-b-surfaces-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-b-surfaces-'))
   homes.push(home)
-  vi.stubEnv('DSH_HOME', home)
+  vi.stubEnv('ORSUS_HOME', home)
   const host = await api(); hosts.push(host)
   const store = new SpaceScreenStore(host.api)
   await store.createSpace('Surfaces')

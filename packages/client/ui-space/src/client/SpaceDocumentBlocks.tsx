@@ -21,8 +21,8 @@ import {
   IconLinkOutlineRegular,
   IconEllipsisOutlineRegular,
   IconNewChatOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PageRecord } from '@moonweaveai/cantilune-api-space-controller/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PageRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { ProjectMentionProps } from './SpaceProjectMentions.tsx'

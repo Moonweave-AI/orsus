@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-client-ui-voice-input",
+  "name": "@moonweaveai/orsus-experimental-client-ui-voice-input",
   "description": "Record speech and insert editable text into the conversation draft",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/client-ui-voice-input"
   },
   "type": "module",
@@ -39,40 +39,40 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-experimental-api-speech-to-text": "workspace:*",
-    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-api-session-controller": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-conversation": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-experimental-api-speech-to-text": "workspace:*",
+    "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@testing-library/react": "^16.3.3",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-plugin-manager": "workspace:*"
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-ui-plugin-manager": "workspace:*"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-remotes",
-        "@moonweaveai/cantilune-api-session-controller",
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-conversation",
-        "@moonweaveai/cantilune-client-ui-primitives",
-        "@moonweaveai/cantilune-api-gateway",
-        "@moonweaveai/cantilune-client-ui-plugin-manager"
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-api-session-controller",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-conversation",
+        "@moonweaveai/orsus-client-ui-primitives",
+        "@moonweaveai/orsus-api-gateway",
+        "@moonweaveai/orsus-client-ui-plugin-manager"
       ],
       "platform": "web",
       "external": [
-        "@moonweaveai/cantilune-api-gateway/client"
+        "@moonweaveai/orsus-api-gateway/client"
       ]
     }
   },

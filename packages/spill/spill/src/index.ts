@@ -3,15 +3,15 @@
  * spill backend does — persist oversized text and return a model-facing
  * locator plus retrieval guidance — without saying HOW. Implementations
  * subclass {@link SpillStore} and register as the `spillStore` service;
- * `@moonweaveai/cantilune-spill-local` (host filesystem) is the first.
+ * `@moonweaveai/orsus-spill-local` (host filesystem) is the first.
  *
  * The Service Definition is deliberately minimal: `saveText` and nothing else. It owns NO
- * retention policy (that is `@moonweaveai/cantilune-output-retention`), NO tool-result
- * replacement (that is `@moonweaveai/cantilune-spill-policy`), and NO retrieval or
+ * retention policy (that is `@moonweaveai/orsus-output-retention`), NO tool-result
+ * replacement (that is `@moonweaveai/orsus-spill-policy`), and NO retrieval or
  * search API. The backend supplies the locator and retrieval hint appropriate
  * for its storage substrate.
  *
- * @module @moonweaveai/cantilune-spill
+ * @module @moonweaveai/orsus-spill
  */
 
 import { Context, Service } from '@moonweaveai/cordis'

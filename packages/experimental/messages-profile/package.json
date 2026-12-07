@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-messages-profile",
+  "name": "@moonweaveai/orsus-experimental-messages-profile",
   "description": "Optional message storage and configuration bundle for Web and Desktop",
   "icon": "./icon.svg",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/messages-profile"
   },
   "type": "module",
@@ -31,15 +31,15 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-experimental-messages": "workspace:*",
-    "@moonweaveai/cantilune-experimental-client-ui-messages": "workspace:*",
-    "@moonweaveai/cantilune-experimental-api-messages": "workspace:*"
+    "@moonweaveai/orsus-experimental-messages": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-ui-messages": "workspace:*",
+    "@moonweaveai/orsus-experimental-api-messages": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

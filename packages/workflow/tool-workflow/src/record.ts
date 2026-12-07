@@ -5,12 +5,12 @@
  * model's `job_output` never renders — and keeps the job's live progress
  * line on the current phase. Appends against a settled job log and drop
  * inside the registry, so a straggling event after settlement is harmless.
- * @module @moonweaveai/cantilune-tool-workflow/record
+ * @module @moonweaveai/orsus-tool-workflow/record
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { JobHandle } from '@moonweaveai/cantilune-jobs'
-import type { WorkflowRunId } from '@moonweaveai/cantilune-workflow'
+import type { JobHandle } from '@moonweaveai/orsus-jobs'
+import type { WorkflowRunId } from '@moonweaveai/orsus-workflow'
 
 /** Job-ring taps for the background runs the tool tracks. */
 export interface WorkflowRecordMirror {

@@ -1,9 +1,9 @@
 /** A real parent Agent for judge tests, created through the Agent loop test harness. */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 /** Live parent Agent and the context that owns it. */
 export interface ParentAgent {

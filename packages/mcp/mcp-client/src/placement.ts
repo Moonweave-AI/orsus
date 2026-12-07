@@ -6,8 +6,8 @@
  */
 
 import type { Transport } from '@modelcontextprotocol/client'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { ForwardedHttpTransport, RelayTunnel } from './relay.ts'
 import { SubprocessTransport } from './subprocess-transport.ts'
 import type { Config, StreamableHttpConfig } from './index.ts'

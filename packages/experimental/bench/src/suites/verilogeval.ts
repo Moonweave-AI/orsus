@@ -4,7 +4,7 @@
  * (`id`, `spec`, `simulation`). The agent saves the module as top.v in the workspace; `simulation` compiles and
  * runs the testbench kept in the image and exits 0 on a match. License: MIT for the benchmark code. No data
  * ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/verilogeval
+ * @module @moonweaveai/orsus-experimental-bench/suites/verilogeval
  */
 
 import { z } from 'zod'

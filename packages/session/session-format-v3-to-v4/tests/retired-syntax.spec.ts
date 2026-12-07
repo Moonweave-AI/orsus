@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, type SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+import { SessionFormatEventCollector, type SessionFormatEvent } from '@moonweaveai/orsus-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
 import { releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'native-syntax', createdAt: 1, delegationDepth: 0, isSeeded: false }

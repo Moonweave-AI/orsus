@@ -1,7 +1,7 @@
 /**
  * SVG vector asset and SVGO-readiness sanity checker: validates `viewBox`, dimensions, element budget,
  * security hygiene (scripts, event handlers, external references), editor metadata bloat, and icon `currentColor` rules.
- * @module @moonweaveai/cantilune-experimental-pack-design/svg
+ * @module @moonweaveai/orsus-experimental-pack-design/svg
  */
 
 /** Severity of an SVG asset check issue. */

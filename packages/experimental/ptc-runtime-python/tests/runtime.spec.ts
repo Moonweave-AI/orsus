@@ -16,7 +16,7 @@ import type { Config } from '../src/index.ts'
 // provisioned CPython 3.12 executable.
 const managedPython = probeManagedPython()
 const PYABS = managedPython.bin ?? ''
-import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/orsus-ptc-runtime'
 
 const { failNextReadOf, tempDirs, tempFiles } = vi.hoisted(() => ({
   failNextReadOf: { value: undefined as string | undefined },
@@ -402,7 +402,7 @@ describeWithManagedPython(managedPython, 'PythonPtcRuntime — seam descriptors 
   it('resolves pythonBin once so a later PATH change cannot switch interpreters', async () => {
     const firstDir = await mkdtemp(join(tmpdir(), 'dsh-python-first-'))
     const secondDir = await mkdtemp(join(tmpdir(), 'dsh-python-second-'))
-    const wrapper = (marker: string): string => `#!/bin/sh\nDSH_TEST_PYTHON=${marker}\nexport DSH_TEST_PYTHON\nexec "${PYABS}" "$@"\n`
+    const wrapper = (marker: string): string => `#!/bin/sh\nORSUS_TEST_PYTHON=${marker}\nexport ORSUS_TEST_PYTHON\nexec "${PYABS}" "$@"\n`
     await writeFile(join(firstDir, 'python3'), wrapper('first'), { mode: 0o755 })
     await writeFile(join(secondDir, 'python3'), wrapper('second'), { mode: 0o755 })
     vi.stubEnv('PATH', firstDir)
@@ -412,7 +412,7 @@ describeWithManagedPython(managedPython, 'PythonPtcRuntime — seam descriptors 
       fiber = mounted.fiber
       vi.stubEnv('PATH', secondDir)
       const result = await mounted.runtime.run(mounted.runtime.resolve({
-        program: 'import os\nreturn os.environ.get("DSH_TEST_PYTHON")',
+        program: 'import os\nreturn os.environ.get("ORSUS_TEST_PYTHON")',
         bindings: [],
       }))
       expect(result.error).toBeUndefined()
@@ -985,7 +985,7 @@ describeWithManagedPython(managedPython, 'PythonPtcRuntime — programs and bind
         '    "tmpdir": os.environ.get("TMPDIR"),',
         '    "path": os.environ.get("PATH"),',
         '    "home": os.environ.get("HOME"),',
-        '    "token": os.environ.get("CANTILUNE_API_KEY"),',
+        '    "token": os.environ.get("ORSUS_API_KEY"),',
         '}',
       ].join('\n'),
       bindings: [],

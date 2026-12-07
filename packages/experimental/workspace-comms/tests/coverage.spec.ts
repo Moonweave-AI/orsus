@@ -1,6 +1,6 @@
 /** Edge-case and disposal coverage for workspace-comms kinds, actions, revisions, and helpers. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { workspaceCommsSpec } from '../src/schema.ts'
 import { setup, type Host } from './harness.ts'
 

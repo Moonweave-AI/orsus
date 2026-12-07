@@ -1,25 +1,25 @@
 # The snapshot harness supplies scenario-local .dsh and .agents roots.
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
+    provider: orsus-official
     model: deepseek-v4-pro
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
     projectRootMarkers:
       - .dsh-project
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.

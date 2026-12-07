@@ -2,8 +2,8 @@
 
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import type { PeerId } from '@moonweaveai/cantilune-typert-protocol'
+import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
+import type { PeerId } from '@moonweaveai/orsus-typert-protocol'
 import { BrowserAuth } from '../src/browser-auth.ts'
 import type { ConnectionIndexRequest, ConnectionIndexResponse } from '../src/rpc.ts'
 import { RecordCredentials } from './browser-credentials.ts'
@@ -103,7 +103,7 @@ describe('API credentials', () => {
     expect(res.state).toEqual({
       status: 401,
       headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' },
-      body: 'Cantilune web authentication required; reopen the URL printed by Cantilune.\n',
+      body: 'Orsus web authentication required; reopen the URL printed by Orsus.\n',
     })
     expect(publish).not.toHaveBeenCalled()
   })
@@ -283,7 +283,7 @@ describe('BrowserAuth', () => {
       })
       expect(denied.state.body).toBe(candidate.method === 'HEAD'
         ? undefined
-        : 'Cantilune web authentication required; reopen the URL printed by Cantilune.\n')
+        : 'Orsus web authentication required; reopen the URL printed by Orsus.\n')
     }
   })
 

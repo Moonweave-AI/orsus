@@ -1,6 +1,6 @@
 /** JSON validation shared by model tool admission and the native object facade. */
 import { Buffer } from 'node:buffer'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import type { CuaAppHandle, CuaSnapshotId } from './types.ts'
 

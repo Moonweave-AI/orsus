@@ -2,11 +2,11 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
-import { MessageId, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionEventMap, SessionEventType, SessionHeader } from '@moonweaveai/cantilune-session'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm/assistant-stream'
+import { MessageId, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionEventMap, SessionEventType, SessionHeader } from '@moonweaveai/orsus-session'
 import {
   eventLines,
   generationLogPath,

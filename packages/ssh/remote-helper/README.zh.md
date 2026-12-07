@@ -3,13 +3,13 @@ description: "传输无关的 remote-helper 协议、模式校验、流认证、
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-remote-helper
+# @moonweaveai/orsus-remote-helper
 
 [English](README.md) | 中文
 
 ## 概述
 
-`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/cantilune-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/cantilune-fs-remote-helper`、`@moonweaveai/cantilune-subprocess-remote-helper` 和 `@moonweaveai/cantilune-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
+`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/orsus-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/orsus-fs-remote-helper`、`@moonweaveai/orsus-subprocess-remote-helper` 和 `@moonweaveai/orsus-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
 
 ## 目录
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。
 
-本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，在 `hello` 握手时协商 `socketRoot` 使辅助程序在挂载进环境的宿主目录（默认环境内路径 `/run/cantilune-helper`）内分配会话套接字，并在这些 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，路径、期限与端口在加载时校验。
+本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，在 `hello` 握手时协商 `socketRoot` 使辅助程序在挂载进环境的宿主目录（默认环境内路径 `/run/orsus-helper`）内分配会话套接字，并在这些 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，路径、期限与端口在加载时校验。
 
 -----
 
@@ -75,7 +75,7 @@ kind: "package-reference"
 - 线路协议仍面向 POSIX 环境；不支持 Windows 辅助程序端点。
 - 传输丢失后，在途远端操作的结果无法确认，且绝不自动重放。
 - 已安装的辅助程序尚不发布 `vsock-<port>` 流路径，也不在 vsock 管理端口上监听；在客户机镜像工作落地前，`VsockTransport` 仅针对伪造辅助程序验证。
-- `exec-stdio` 的真实环境验收需主动开启：`DSH_EXEC_STDIO_TEST_CONFIG` 指向 exec 命令与已挂载目录，缺少时测试跳过。
+- `exec-stdio` 的真实环境验收需主动开启：`ORSUS_EXEC_STDIO_TEST_CONFIG` 指向 exec 命令与已挂载目录，缺少时测试跳过。
 
 <a id="dev-note"></a>
 ### 开发备注

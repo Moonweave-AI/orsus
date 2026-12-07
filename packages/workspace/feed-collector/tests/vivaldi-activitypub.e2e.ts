@@ -1,11 +1,11 @@
 /** Opt-in public author collection through the shipped Host controller. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../src/index.ts'
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('retains Vivaldi public author identity and full text through collection, search and read', async () => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('retains Vivaldi public author identity and full text through collection, search and read', async () => {
   const ctx = new Context()
   const owner = new Peer(ctx, { principal: { kind: 'owner' } })
   const invocation: RemoteInvocation = {

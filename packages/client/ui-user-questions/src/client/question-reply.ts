@@ -1,10 +1,10 @@
 /** Late-reply conversation node: the steered `user-question-reply` message projected as question and answer pairs. */
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ConversationNodeDefinition } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import { isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-user-questions/types'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ConversationNodeDefinition } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-user-questions/types'
 
 /** One asked question as echoed in the reply payload. */
 export interface QuestionReplyQuestion {
@@ -35,7 +35,7 @@ export interface QuestionReplyData {
   readonly time: number
 }
 
-declare module '@moonweaveai/cantilune-client-ui-chat/client' {
+declare module '@moonweaveai/orsus-client-ui-chat/client' {
   interface ChatNodeDataMap {
     /** Late answer to a continued question. */
     'question-reply': QuestionReplyData

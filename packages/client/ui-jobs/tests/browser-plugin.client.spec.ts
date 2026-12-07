@@ -3,14 +3,14 @@
  * registrations against the real SlotRegistry (with fiber teardown proving
  * removal — HMR safety), and the inert node entry.
  */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { Context } from '@moonweaveai/cordis'
-import { JobId } from '@moonweaveai/cantilune-jobs/brand'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { JobId } from '@moonweaveai/orsus-jobs/brand'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { describe, expect, it } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { apply as applyLocale, inject as localeInject } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { apply as applyLocale, inject as localeInject } from '@moonweaveai/orsus-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
 import type { JobListInjected } from '../src/client/JobListAction.tsx'
 import { apply as applyNode } from '../src/index.ts'

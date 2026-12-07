@@ -16,7 +16,7 @@ import { verifyNativePayload } from './ssh-helper/native.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const closureDirectory = 'packages/ssh/ssh-helper-runtime'
-const closureName = '@moonweaveai/cantilune-ssh-helper-runtime'
+const closureName = '@moonweaveai/orsus-ssh-helper-runtime'
 const assets = ['package.json', 'lib/**/*.js', ...['js', 'cjs', 'mjs', 'json', 'node', 'so', 'so.*', 'dylib', 'wasm', 'sh', 'bash'].map(extension => `node_modules/**/*.${extension}`)]
 
 interface Manifest { name: string; version: string; license?: string; dependencies?: Record<string, string> }
@@ -110,7 +110,7 @@ async function copyLicenses(staging: string, product: string): Promise<void> {
       await copyFile(source, output)
     }
   }
-  await copyFile(join(root, 'LICENSE'), join(destination, 'cantilune-MIT.txt'))
+  await copyFile(join(root, 'LICENSE'), join(destination, 'orsus-MIT.txt'))
   await copyFile(join(root, 'native/system/LICENSE'), join(destination, 'node-addon-system-BSD.txt'))
   await writeFile(join(destination, 'packages.json'), `${JSON.stringify(inventory, null, 2)}\n`)
 }
@@ -138,8 +138,8 @@ export async function buildSshHelper(argv: string[]): Promise<void> {
     return
   }
   if (!values['skip-build']) await compileRuntime(definition.dependencies ?? {})
-  await mkdir(join(root, '.dsh-build'), { recursive: true })
-  const temporary = await mkdtemp(join(root, '.dsh-build/ssh-helper-'))
+  await mkdir(join(root, '.orsus-build'), { recursive: true })
+  const temporary = await mkdtemp(join(root, '.orsus-build/ssh-helper-'))
   try {
     const staging = join(temporary, 'staging')
     const product = join(temporary, 'dsh-ssh-helper')

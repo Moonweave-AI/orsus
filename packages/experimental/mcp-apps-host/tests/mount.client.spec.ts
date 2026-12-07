@@ -1,13 +1,13 @@
 /** The Remote, conversation node, dictionaries, and turn-tail entry leave with the plugin. */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import { expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { StoredEntry } from '@moonweaveai/cantilune-client-ui-slots'
-import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { StoredEntry } from '@moonweaveai/orsus-client-ui-slots'
+import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import type { McpAppCallRequest, McpAppCallResult, McpAppResourceRequest, McpAppResourceView } from '../src/types.ts'
 import type { McpAppEntry } from '../src/client/node.ts'
 import type { McpAppsInjected } from '../src/client/McpAppsTail.tsx'
@@ -15,7 +15,7 @@ import { inject, mountMcpApps } from '../src/client/mount.ts'
 import { mcpAppsDefinition } from '../src/client/node.ts'
 import { appView } from './frame.client.ts'
 
-const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-mcp-apps-host', descriptors: [] }
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-mcp-apps-host', descriptors: [] }
 const sessionId = SessionId('apps-session')
 const entry: McpAppEntry = { seq: 1, callId: ToolCallId('call-1'), uri: 'ui://demo/app', server: 'demo', resultText: undefined }
 

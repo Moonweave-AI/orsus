@@ -1,23 +1,23 @@
 /** Shared model configuration and context assertions for real Office workflows. */
 import { expect } from 'vitest'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
 
 /** @returns Model provider patches for the configured development or official API. */
 export function officeModelPatches() {
   const model = process.env.MODEL_NAME ?? 'deepseek-flash'
-  const completions = process.env.DSH_OFFICE_TEST_API === 'openai-completions'
+  const completions = process.env.ORSUS_OFFICE_TEST_API === 'openai-completions'
   return [
     ...completions ? [
-      { id: 'llm-cantilune', disabled: true },
+      { id: 'llm-orsus', disabled: true },
       { id: 'llm-pi-ai', config: { providers: { 'office-test': {
-        api: 'openai-completions', apiKeyEnv: 'CANTILUNE_API_KEY', baseURL: process.env.CANTILUNE_BASE_URL,
+        api: 'openai-completions', apiKeyEnv: 'ORSUS_API_KEY', baseURL: process.env.ORSUS_BASE_URL,
         compat: { thinkingFormat: 'deepseek' },
         models: [{ id: model, contextWindow: 128000, maxTokens: 8192, input: ['text', 'image'] }],
       } } } },
-    ] : [{ id: 'llm-cantilune', config: { thinking: 'enabled', reasoningEffort: 'high', maxTokens: 8192,
+    ] : [{ id: 'llm-orsus', config: { thinking: 'enabled', reasoningEffort: 'high', maxTokens: 8192,
       models: [{ id: model, contextWindow: 128000, maxTokens: 8192, inputModalities: ['text', 'image'] }],
     } }],
-    { id: 'agent-default-model', config: { provider: completions ? 'office-test' : 'cantilune-official', model } },
+    { id: 'agent-default-model', config: { provider: completions ? 'office-test' : 'orsus-official', model } },
   ]
 }
 

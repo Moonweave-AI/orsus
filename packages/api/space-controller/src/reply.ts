@@ -1,13 +1,13 @@
 /**
  * Turns an @-mention into a real session prompt and stores the assistant text as a reply comment.
- * @module @moonweaveai/cantilune-api-space-controller/src/reply
+ * @module @moonweaveai/orsus-api-space-controller/src/reply
  */
 
 import { addAbortListener } from 'node:events'
-import type { AgentHandle } from '@moonweaveai/cantilune-agent'
-import type { SessionPromptRequest } from '@moonweaveai/cantilune-api-session-controller'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { CommentMentioned } from '@moonweaveai/cantilune-space'
+import type { AgentHandle } from '@moonweaveai/orsus-agent'
+import type { SessionPromptRequest } from '@moonweaveai/orsus-api-session-controller'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { CommentMentioned } from '@moonweaveai/orsus-space'
 import { commentPrompt } from './prompt.ts'
 
 /** Explicit directory selection for a new reply or task Session; reused Sessions keep their immutable cwd. */

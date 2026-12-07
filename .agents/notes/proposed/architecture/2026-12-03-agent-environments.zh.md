@@ -48,13 +48,13 @@ SSH 系列已经通过 `ssh-helper-runtime` 在另一个世界中执行文件系
 
 ### 镜像
 
-- `cantilune/env-core` 包含 helper、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`cantilune/env-gui` 增加 Chromium、虚拟显示、VNC、字体、LibreOffice、Pandoc 和图表工具。`cantilune/env-gpu` 增加 CUDA 层。
+- `orsus/env-core` 包含 helper、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`orsus/env-gui` 增加 Chromium、虚拟显示、VNC、字体、LibreOffice、Pandoc 和图表工具。`orsus/env-gpu` 增加 CUDA 层。
 - 显示、VNC 和 Chromium 在第一次浏览器、计算机操作、`render(html)` 或 `look` 调用时启动，并在各自空闲期后停止。
 - 大型语言栈来自共享 `/cache` 卷上的 `pixi` 或 `uv` 锁文件，而不是构建进镜像。镜像按摘要固定；未固定的标签在加载时失败。
 
 ### 网络与凭据
 
-- 凭据从不进入环境。Host 上的凭据网关以 `http://gateway.cantilune.internal/<service>/…` 或挂载的 Unix 套接字提供，它通过 TLS 转发请求，并加上来自 `ctx.credentials` 的凭据。SDK base URL、MCP HTTP 传输和 `git` 凭据助手都指向它。
+- 凭据从不进入环境。Host 上的凭据网关以 `http://gateway.orsus.internal/<service>/…` 或挂载的 Unix 套接字提供，它通过 TLS 转发请求，并加上来自 `ctx.credentials` 的凭据。SDK base URL、MCP HTTP 传输和 `git` 凭据助手都指向它。
 - 其余流量经过 SNI/DNS 正向代理离开，该代理在不解密 TLS 的情况下执行域名策略。直接出站被阻断。
 - 默认策略允许包仓库、学术与搜索 API、GitHub 和 Hugging Face 读取，以及一般的 GET 和 HEAD 阅读；向未知域名写入、webhook 和带凭据的写入需要审批。看过不可信内容的轮次使用严格白名单。
 - 无法修改 base URL 又需要凭据的客户端，以 MCP 服务器形式在 Host 侧运行。

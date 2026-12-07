@@ -5,7 +5,7 @@ import { connect } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readFile, lstat, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { createHash } from 'node:crypto'
 import type { QQDownloadHealth } from './capture-types.ts'
 import type { RustClient } from './rust-client.ts'
@@ -236,8 +236,8 @@ export class QQBridgeCapture {
       application = dirname(dirname(dirname(config.executable)))
       if (!application.endsWith('.app') || basename(dirname(config.executable)) !== 'MacOS'
         || basename(dirname(dirname(config.executable))) !== 'Contents'
-        || config.entry !== join(application, 'Contents/Resources/app/cantilune-probe.cjs')) throw new Error('qq_bridge_application_path_mismatch')
-      const bootstrap = object(JSON.parse(await readFile(join(dirname(config.entry), 'cantilune-bridge.json'), 'utf8')))
+        || config.entry !== join(application, 'Contents/Resources/app/orsus-probe.cjs')) throw new Error('qq_bridge_application_path_mismatch')
+      const bootstrap = object(JSON.parse(await readFile(join(dirname(config.entry), 'orsus-bridge.json'), 'utf8')))
       if (bootstrap.account !== this.config.account || bootstrap.stateDirectory !== config.stateDirectory) throw new Error('qq_bridge_application_config_mismatch')
     }
     try {
@@ -250,8 +250,8 @@ export class QQBridgeCapture {
     this.abort.signal.throwIfAborted()
     const env: NodeJS.ProcessEnv = Object.fromEntries(Object.keys(process.env).map(key => [key, undefined]))
     for (const key of ['PATH', 'HOME', 'TMPDIR']) if (process.env[key] !== undefined) env[key] = process.env[key]
-    env.CANTILUNE_QQ_PROBE = config.stateDirectory
-    env.CANTILUNE_QQ_ACCOUNT = this.config.account
+    env.ORSUS_QQ_PROBE = config.stateDirectory
+    env.ORSUS_QQ_ACCOUNT = this.config.account
     const argv = application === undefined ? [config.executable, '--user-data-dir=' + config.stateDirectory]
       : ['/usr/bin/open', '-g', '-a', application]
     const child = this.processes.spawn({ argv,

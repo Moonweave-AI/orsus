@@ -10,8 +10,8 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import type { SubprocessTerminalSignal } from '@moonweaveai/cantilune-subprocess'
-import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import type { SubprocessTerminalSignal } from '@moonweaveai/orsus-subprocess'
+import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
 import type { ProcessIdentity, ProcessInspector, ProcessSnapshot } from './process-inspector.ts'
 
 type Koffi = typeof import('koffi')['default']

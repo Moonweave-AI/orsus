@@ -1,7 +1,7 @@
 /**
  * Standard task properties: the Estimate (`number`) and Start (`date`) columns every task carries, with fixed
  * property ids so the planner and the task views read them without per-Space configuration.
- * @module @moonweaveai/cantilune-space/src/standard-task-properties
+ * @module @moonweaveai/orsus-space/src/standard-task-properties
  */
 
 import type { DatabaseRecord } from './spec.ts'

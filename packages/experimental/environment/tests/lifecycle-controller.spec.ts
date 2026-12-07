@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   BudgetAccountId, BudgetServiceImpl, budgetAccountDomainSpec, budgetEntryDomainSpec,
-} from '@moonweaveai/cantilune-experimental-budget'
+} from '@moonweaveai/orsus-experimental-budget'
 import {
   Config,
   createEnvironmentPlugin,
@@ -28,8 +28,8 @@ import {
 import { environmentSnapshotRecordSchema } from '../src/schema.ts'
 import { createFakeProvider, expectEnvError } from './support.ts'
 
-const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
-const DIGEST_GUI = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
+const DIGEST_CORE = `orsus/env-core@sha256:${'a'.repeat(64)}`
+const DIGEST_GUI = `orsus/env-gui@sha256:${'b'.repeat(64)}`
 const OWNER: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
 const ACTOR: EnvironmentActor = { kind: 'human', id: 'alice' }
 const WORK: EnvironmentLeaseHolder = { id: 'turn-1', kind: 'session', priority: 'work' }

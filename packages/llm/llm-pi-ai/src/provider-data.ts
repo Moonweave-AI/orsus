@@ -1,7 +1,7 @@
 /** Installed provider defaults for configuration surfaces. */
 
 import type { Provider } from '@earendil-works/pi-ai'
-import type { LlmConfigurableProvider } from '@moonweaveai/cantilune-llm'
+import type { LlmConfigurableProvider } from '@moonweaveai/orsus-llm'
 import { PROVIDER_DATA } from './provider-data.generated.ts'
 
 /**

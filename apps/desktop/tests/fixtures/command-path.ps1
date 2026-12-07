@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . $Worker
 $identity = [Guid]::NewGuid().ToString('N')
-$keyRoot = 'Software\CantiluneHarness\CommandTests\' + $identity
+$keyRoot = 'Software\OrsusHarness\CommandTests\' + $identity
 $environmentKey = $keyRoot + '\Environment'
 $ownerKey = $keyRoot + '\Owner'
 $options = @{ EnvironmentKey=$environmentKey; OwnerKey=$ownerKey; MachinePath=''; MutexName=('Local\DshCommandTest-' + $identity) }
@@ -24,9 +24,9 @@ try {
     $npm = Join-Path $Root 'npm'
     $system = Join-Path $Root 'system'
     New-Item -ItemType Directory -Force $desktop, $other, $npm, $system | Out-Null
-    [IO.File]::WriteAllText((Join-Path $desktop 'cantilune.cmd'), 'fixture')
-    [IO.File]::WriteAllText((Join-Path $other 'cantilune.cmd'), 'fixture')
-    [IO.File]::WriteAllText((Join-Path $npm 'cantilune.cmd'), 'fixture')
+    [IO.File]::WriteAllText((Join-Path $desktop 'orsus.cmd'), 'fixture')
+    [IO.File]::WriteAllText((Join-Path $other 'orsus.cmd'), 'fixture')
+    [IO.File]::WriteAllText((Join-Path $npm 'orsus.cmd'), 'fixture')
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($environmentKey)
     try { $key.SetValue('Path', $npm, [Microsoft.Win32.RegistryValueKind]::ExpandString) }
     finally { $key.Dispose() }
@@ -34,7 +34,7 @@ try {
     # .NET may expand a CI runner's short temporary-directory name.
     $desktop = $before.directory
     $other = (State $other).directory
-    Require ($before.activeCommand -eq (Join-Path $npm 'cantilune.cmd')) 'existing npm command was not detected'
+    Require ($before.activeCommand -eq (Join-Path $npm 'orsus.cmd')) 'existing npm command was not detected'
     [void](Apply 'install' $desktop)
     Require ((UserPath) -eq ($desktop + ';' + $npm)) 'installation changed unrelated PATH entries'
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($environmentKey, $true)
@@ -56,9 +56,9 @@ try {
     [void](Apply 'remove' $desktop)
     Require ((UserPath) -eq $newer) 'old installation removed the newer command'
     Require ((State $other).managed) 'old installation deleted newer ownership'
-    [IO.File]::WriteAllText((Join-Path $system 'cantilune.exe'), 'fixture')
+    [IO.File]::WriteAllText((Join-Path $system 'orsus.exe'), 'fixture')
     $options.MachinePath = $system
-    Require ((State $other).activeCommand -eq (Join-Path $system 'cantilune.exe')) 'machine PATH precedence was hidden'
+    Require ((State $other).activeCommand -eq (Join-Path $system 'orsus.exe')) 'machine PATH precedence was hidden'
     [void](Apply 'remove' $other)
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($environmentKey, $true)
     $manualPath = $npm + ';' + $desktop + ';' + $desktop
@@ -77,15 +77,15 @@ try {
     finally { $key.Dispose() }
     [void](Apply 'remove' $desktop)
     Require ((UserPath) -eq $manualPath) 'removal deleted a retained entry after the owned entry was removed manually'
-    [IO.File]::Delete((Join-Path $npm 'cantilune.cmd'))
-    [IO.File]::WriteAllText((Join-Path $npm 'cantilune.ps1'), 'fixture')
+    [IO.File]::Delete((Join-Path $npm 'orsus.cmd'))
+    [IO.File]::WriteAllText((Join-Path $npm 'orsus.ps1'), 'fixture')
     $options.MachinePath = ''
-    Require ((State $desktop).activeCommand -eq (Join-Path $npm 'cantilune.ps1')) 'PowerShell launcher was not detected'
+    Require ((State $desktop).activeCommand -eq (Join-Path $npm 'orsus.ps1')) 'PowerShell launcher was not detected'
     $invalidPath = 'C:\invalid|entry;C:\<missing>;' + $npm
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($environmentKey, $true)
     try { $key.SetValue('Path', $invalidPath, [Microsoft.Win32.RegistryValueKind]::ExpandString) }
     finally { $key.Dispose() }
-    Require ((State $desktop).activeCommand -eq (Join-Path $npm 'cantilune.ps1')) 'invalid PATH entries prevented command discovery'
+    Require ((State $desktop).activeCommand -eq (Join-Path $npm 'orsus.ps1')) 'invalid PATH entries prevented command discovery'
     [void](Apply 'install' $desktop)
     function Add-Type { throw 'Environment notification is unavailable' }
     try { Send-DshCommandEnvironmentChange } finally { Remove-Item Function:\Add-Type }

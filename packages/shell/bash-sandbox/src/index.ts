@@ -6,12 +6,12 @@
  * `SANDBOX_UNAVAILABLE`, while background processes carry `runnerFailed`;
  * other provider rejections retain stage-neutral local-executor semantics. The
  * tool owns approval and passes a complete per-call policy.
- * @module @moonweaveai/cantilune-bash-sandbox
+ * @module @moonweaveai/orsus-bash-sandbox
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import { SandboxUnavailableError } from '@moonweaveai/cantilune-sandbox'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
+import { SandboxUnavailableError } from '@moonweaveai/orsus-sandbox'
 import type {
   ConfinedArgv,
   ConfinedSandboxMode,
@@ -20,16 +20,16 @@ import type {
   SandboxExecutionPolicy,
   SandboxMode,
   SandboxPolicy,
-} from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import type { Config as LocalConfig } from '@moonweaveai/cantilune-bash-local'
+} from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import type { Config as LocalConfig } from '@moonweaveai/orsus-bash-local'
 import { classifyDenial, classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from './helpers.ts'
 
 /**
  * Plugin config: the local executor's knobs, verbatim. The sandbox policy —
  * the default mode and fallback `workspace-write` root — is NOT here: it lives
- * on `ctx.sandboxPolicy` (`@moonweaveai/cantilune-sandbox-policy`), which resolves
+ * on `ctx.sandboxPolicy` (`@moonweaveai/orsus-sandbox-policy`), which resolves
  * each calling session's mode and cwd for every enforcing capability. The runner
  * choice is likewise the `ctx.sandbox` provider's config, not this executor's.
  */

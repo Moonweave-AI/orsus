@@ -1,12 +1,12 @@
 import type {
   ConversationLocation, ConversationNodeContext, ConversationNodeDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   ToolWorkflowAgentEndData, ToolWorkflowAgentStartData,
-} from '@moonweaveai/cantilune-tool-workflow/types'
-import type { WorkflowAgentOutcome, WorkflowStopReason } from '@moonweaveai/cantilune-workflow/types'
+} from '@moonweaveai/orsus-tool-workflow/types'
+import type { WorkflowAgentOutcome, WorkflowStopReason } from '@moonweaveai/orsus-workflow/types'
 
 /** Status shown for a workflow, phase, or member. */
 export type WorkflowRunStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
@@ -34,7 +34,7 @@ export interface WorkflowRunChatData {
   readonly phases: readonly WorkflowRunPhaseData[]
 }
 
-declare module '@moonweaveai/cantilune-client-ui-chat/client' {
+declare module '@moonweaveai/orsus-client-ui-chat/client' {
   interface ChatNodeDataMap {
     /** Durable top-level workflow run and all members that actually started. */
     'workflow-run': WorkflowRunChatData

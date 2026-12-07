@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the budget ledger.
- * @module @moonweaveai/cantilune-experimental-budget/errors
+ * @module @moonweaveai/orsus-experimental-budget/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable failure codes for the budget ledger.

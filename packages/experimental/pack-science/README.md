@@ -1,9 +1,9 @@
 ---
 description: "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-science
+# @moonweaveai/orsus-experimental-pack-science
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `science`: a declarative scientific research bundle combining a `pix
 
 ### When to choose it
 
-Choose this pack for agents conducting computational biology, structural bioinformatics, cheminformatics, formal mathematical verification, or scientific literature extraction. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume for multi-environment toolchain reuse, and list `@moonweaveai/cantilune-experimental-pack-science/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents conducting computational biology, structural bioinformatics, cheminformatics, formal mathematical verification, or scientific literature extraction. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume for multi-environment toolchain reuse, and list `@moonweaveai/orsus-experimental-pack-science/suite` in `@moonweaveai/orsus-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 
@@ -39,7 +39,7 @@ Choose this pack for agents conducting computational biology, structural bioinfo
 | Read-only scientific connectors & MCP server | `src/connectors.ts`, `src/mcp.ts` (`./mcp`, `./mcp-server`) | NCBI Entrez, UniProt, RCSB PDB, AlphaFold DB, ChEMBL, Reactome, ClinicalTrials.gov, and Galaxy with SHA-256 evidence descriptors and polite rate limits |
 | Verifiers & cache-reuse checks | `src/verifiers.ts` | Registers `science-hash` on `ctx.verifiers`, supplies Lean 4 / Z3 / SymPy `formal` artifact builders, and provides `inspectSharedCacheReuse` |
 | Bundled Agent Skills | `skills/*/SKILL.md` | `bioinformatics-sequence-structure`, `cheminformatics-rdkit`, `formal-proof-lean-z3`, `scientific-literature-extraction` |
-| Role & duty templates | `src/templates.ts` | Four scientific role templates and four standing duty templates compatible with `@moonweaveai/cantilune-experimental-resident` |
+| Role & duty templates | `src/templates.ts` | Four scientific role templates and four standing duty templates compatible with `@moonweaveai/orsus-experimental-resident` |
 | Evaluation suite | `eval/manifest.json`, `eval/tasks.json`, `src/suite.ts` | Deterministic fixtures covering ScienceAgentBench, SciAgentArena, SCI-AGENT-EXAM, Lean 4 proofs, and `/cache` reuse |
 
 ### Latest evaluation results
@@ -52,7 +52,7 @@ Deterministic fixture suite (`pack-science` v1, 8 tasks across ScienceAgentBench
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`resolveScienceConfig` validates every deployment parameter (contact email, polite `User-Agent`, NCBI `tool`, per-connector base URLs and spacing intervals, timeout, byte cap, retry backoff bounds, optional Galaxy API key, `cacheRoot`, and docparse server references) and fails loudly on unknown keys or invalid bounds. `ScienceHttpClient` enforces `GET`-only requests, per-connector polite intervals, streaming response byte caps, and bounded `429`/`503` retries. Each connector computes canonical SHA-256 digests (`hashSequence` for FASTA/UniProt sequences, `hashStructure` for mmCIF/PDB coordinates and canonical SMILES, `selectContentHash` for Galaxy datasets) and emits `ScienceEvidenceSource` descriptors stripped of sensitive query parameters so they pass `ctx.evidence.addSource()` directly. `createScienceMcpServer` and `startScienceMcpServer` serve all 19 read-only connector tools over MCP stdio configured via `DSH_SCIENCE_MCP_CONFIG`. `eval/manifest.json` and `src/suite.ts` expose `loadPackSuite` with `gradeScienceTask` for deterministic grading across all five fixture categories.
+`resolveScienceConfig` validates every deployment parameter (contact email, polite `User-Agent`, NCBI `tool`, per-connector base URLs and spacing intervals, timeout, byte cap, retry backoff bounds, optional Galaxy API key, `cacheRoot`, and docparse server references) and fails loudly on unknown keys or invalid bounds. `ScienceHttpClient` enforces `GET`-only requests, per-connector polite intervals, streaming response byte caps, and bounded `429`/`503` retries. Each connector computes canonical SHA-256 digests (`hashSequence` for FASTA/UniProt sequences, `hashStructure` for mmCIF/PDB coordinates and canonical SMILES, `selectContentHash` for Galaxy datasets) and emits `ScienceEvidenceSource` descriptors stripped of sensitive query parameters so they pass `ctx.evidence.addSource()` directly. `createScienceMcpServer` and `startScienceMcpServer` serve all 19 read-only connector tools over MCP stdio configured via `ORSUS_SCIENCE_MCP_CONFIG`. `eval/manifest.json` and `src/suite.ts` expose `loadPackSuite` with `gradeScienceTask` for deterministic grading across all five fixture categories.
 
 </details>
 
@@ -73,7 +73,7 @@ Deterministic fixture suite (`pack-science` v1, 8 tasks across ScienceAgentBench
 
 #### What the model sees
 
-When mounted via `cordis.patch.yml`, the model receives the four bundled Agent Skills (`bioinformatics-sequence-structure`, `cheminformatics-rdkit`, `formal-proof-lean-z3`, `scientific-literature-extraction`), the `science-hash` verifier alongside `verify`'s built-in verifiers, and—when `DSH_SCIENCE_MCP_CONFIG` is configured—the 19 read-only `science_*` MCP tools annotated as read-only with an untrusted third-party data warning.
+When mounted via `cordis.patch.yml`, the model receives the four bundled Agent Skills (`bioinformatics-sequence-structure`, `cheminformatics-rdkit`, `formal-proof-lean-z3`, `scientific-literature-extraction`), the `science-hash` verifier alongside `verify`'s built-in verifiers, and—when `ORSUS_SCIENCE_MCP_CONFIG` is configured—the 19 read-only `science_*` MCP tools annotated as read-only with an untrusted third-party data warning.
 
 #### Token effect
 
@@ -87,7 +87,7 @@ This package appends no per-turn system prompt text and mutates no prior Session
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-science` with an all-zero digest until the image is built and its digest recorded.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-science` with an all-zero digest until the image is built and its digest recorded.
 - **No committed `pixi.lock`.** Run `pixi lock` inside the target Linux image builder before publishing pinned production environments.
 - **Laboratory instruments are out of scope.** All connectors are read-only public or Galaxy metadata queries; physical lab actuation is intentionally excluded.
 - **Live model evaluation pending.** The deterministic fixture grader and keyless connector/verifier/cache tests pass locally; live benchmark campaign runs are deferred until model campaign execution.

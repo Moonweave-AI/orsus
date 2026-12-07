@@ -3,7 +3,7 @@ description: "动态 Cordis 包的浏览器半说明，供选择、组合或排�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-cordis-client-runner
+# @moonweaveai/orsus-cordis-client-runner
 
 [English](README.md) | 中文
 

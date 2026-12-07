@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { CantiluneAccount, type AccountView, type PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
+import { OrsusAccount, type AccountView, type PlatformSession } from '@moonweaveai/orsus-account'
 import { expect, it } from 'vitest'
 import { installPlatformSessionPublisher } from '../src/platform-session.ts'
 
@@ -8,7 +8,7 @@ const state: AccountView = {
   links: { usageUrl: 'https://platform.example/usage', topUpUrl: 'https://platform.example/top_up' },
 }
 
-class Account extends CantiluneAccount {
+class Account extends OrsusAccount {
   getDeviceIdentity = async () => ({ osVersion: 'test-os' })
   fail = false
   identityChangesRequested = false
@@ -50,9 +50,9 @@ it('clears removed credentials and publishes the replacement provider session', 
   try {
     const first = await ctx.plugin(Account)
     await delivered.promise
-    expect(ctx.cantiluneAccount).toBeInstanceOf(Account)
-    if (!(ctx.cantiluneAccount instanceof Account)) throw new Error('missing account fixture')
-    expect(ctx.cantiluneAccount.identityChangesRequested).toBe(true)
+    expect(ctx.orsusAccount).toBeInstanceOf(Account)
+    if (!(ctx.orsusAccount instanceof Account)) throw new Error('missing account fixture')
+    expect(ctx.orsusAccount.identityChangesRequested).toBe(true)
     expect(sessions.at(-1)?.token).toBe('test')
     await first.dispose()
     expect(sessions.at(-1)).toBeNull()
@@ -74,7 +74,7 @@ it.each([false, true])('clears credentials when the account stream ends (failure
   installPlatformSessionPublisher(ctx, (session) => { if (session === null) cleared.resolve(undefined) })
   try {
     await ctx.plugin(Account)
-    const account = ctx.get('cantiluneAccount')
+    const account = ctx.get('orsusAccount')
     expect(account).toBeInstanceOf(Account)
     if (!(account instanceof Account)) throw new Error('missing account fixture')
     await account.reading.promise
@@ -98,7 +98,7 @@ it('suppresses a credential read that completes during provider disposal', async
       const account = new Account(scope)
       account.read = () => pending.promise
     })
-    const account = ctx.cantiluneAccount
+    const account = ctx.orsusAccount
     if (!(account instanceof Account)) throw new Error('missing account fixture')
     await account.reading.promise
     const disposed = provider.dispose()

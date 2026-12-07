@@ -3,7 +3,7 @@ description: "Browse, version, retain, and restore authorized mounted project fi
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-data-files
+# @moonweaveai/orsus-data-files
 
 English | [中文](README.zh.md)
 
@@ -59,7 +59,7 @@ Path validation rejects traversal and reserved trash names. Child symlinks are r
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `@moonweaveai/cantilune-data-tree` consumers.
+Indirectly, through `@moonweaveai/orsus-data-tree` consumers.
 
 #### KV Cache effect
 
@@ -79,14 +79,14 @@ None directly. This plugin does not assemble model requests.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The adapter drains admitted operations before closing its domain. The reserved `.cantilune-data-trash-` namespace belongs to reversible file deletion and is excluded from ordinary listings.
+The adapter drains admitted operations before closing its domain. The reserved `.orsus-data-trash-` namespace belongs to reversible file deletion and is excluded from ordinary listings.
 
 After building workspace artifacts, run the owner-local diagnostic from the repository root. Three fresh plain-Node processes each enumerate 1,000 small files across 111 directories, read an 8 MiB binary file, and reconcile 20 external rename/rewrite cycles. Generated temporary directories are removed after each process. JSON output includes raw latency samples, forced-GC heap endpoints, sampled RSS, catch-up latency, and failure counts. The empty-index scan may use a warm filesystem cache; this diagnostic excludes concurrent sessions, long pages, UI, and model/network work and defines no performance threshold.
 
 ```sh
 cd packages/workspace/data-files
-../../../node_modules/.bin/esbuild tests/filesystem.perf.ts --bundle --platform=node --format=esm --packages=external '--external:@moonweaveai/*' --outfile=.dsh-build/filesystem.perf.mjs
-node --expose-gc .dsh-build/filesystem.perf.mjs
+../../../node_modules/.bin/esbuild tests/filesystem.perf.ts --bundle --platform=node --format=esm --packages=external '--external:@moonweaveai/*' --outfile=.orsus-build/filesystem.perf.mjs
+node --expose-gc .orsus-build/filesystem.perf.mjs
 ```
 
 </details>

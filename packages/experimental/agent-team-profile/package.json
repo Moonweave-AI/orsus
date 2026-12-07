@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-agent-team-profile",
+  "name": "@moonweaveai/orsus-experimental-agent-team-profile",
   "description": "Agent Teams collaboration, tools, and Web UI in one experimental bundle",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/agent-team-profile"
   },
   "type": "module",
@@ -32,15 +32,15 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-experimental-agent-team": "workspace:*",
-    "@moonweaveai/cantilune-experimental-client-ui-agent-team": "workspace:*",
-    "@moonweaveai/cantilune-experimental-tool-agent-team": "workspace:*"
+    "@moonweaveai/orsus-experimental-agent-team": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-ui-agent-team": "workspace:*",
+    "@moonweaveai/orsus-experimental-tool-agent-team": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

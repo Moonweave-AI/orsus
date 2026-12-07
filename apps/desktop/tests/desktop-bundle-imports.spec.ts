@@ -12,7 +12,7 @@ import {
 } from '../scripts/desktop-bundle-imports.mjs'
 
 const MAIN: BundleImportPolicy = {
-  packages: new Set(['electron', 'electron-updater', '@moonweaveai/cantilune-api-gateway']),
+  packages: new Set(['electron', 'electron-updater', '@moonweaveai/orsus-api-gateway']),
   nodeBuiltins: true,
 }
 const PRELOAD: BundleImportPolicy = { packages: new Set(['electron', 'events', 'timers', 'url']), nodeBuiltins: false }
@@ -20,13 +20,13 @@ const PRELOAD: BundleImportPolicy = { packages: new Set(['electron', 'events', '
 describe('desktop bundle imports', () => {
   it('names the package behind a bare specifier', () => {
     expect(importPackageName('electron-updater/out/electronHttpExecutor.js')).toBe('electron-updater')
-    expect(importPackageName('@moonweaveai/cantilune-api-gateway/stream-protocol')).toBe('@moonweaveai/cantilune-api-gateway')
+    expect(importPackageName('@moonweaveai/orsus-api-gateway/stream-protocol')).toBe('@moonweaveai/orsus-api-gateway')
     expect(importPackageName('ws')).toBe('ws')
   })
 
   it('tells external specifiers from bundled and virtual module ids', () => {
     expect(isBareSpecifier('electron')).toBe(true)
-    expect(isBareSpecifier('@moonweaveai/cantilune-home-paths')).toBe(true)
+    expect(isBareSpecifier('@moonweaveai/orsus-home-paths')).toBe(true)
     expect(isBareSpecifier('node:fs')).toBe(true)
     expect(isBareSpecifier('./helper.js')).toBe(false)
     expect(isBareSpecifier(join(tmpdir(), 'lib', 'index.js'))).toBe(false)
@@ -39,7 +39,7 @@ describe('desktop bundle imports', () => {
       'crypto',
       'electron',
       'electron-updater/out/electronHttpExecutor.js',
-      '@moonweaveai/cantilune-api-gateway/stream-protocol',
+      '@moonweaveai/orsus-api-gateway/stream-protocol',
     ], MAIN)).toEqual([])
   })
 
@@ -49,20 +49,20 @@ describe('desktop bundle imports', () => {
 
   it('reports each specifier the packaged application cannot resolve once, in import order', () => {
     expect(unpackagedImports([
-      '@moonweaveai/cantilune-home-paths',
+      '@moonweaveai/orsus-home-paths',
       'ws',
-      '@moonweaveai/cantilune-home-paths',
+      '@moonweaveai/orsus-home-paths',
       'electron',
-    ], MAIN)).toEqual(['@moonweaveai/cantilune-home-paths', 'ws'])
+    ], MAIN)).toEqual(['@moonweaveai/orsus-home-paths', 'ws'])
   })
 })
 
 describe('packaged imports plugin', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-bundle-imports-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-desktop-bundle-imports-'))
   const entries = {
-    static: ['import { app } from "electron";', 'import { resolveDshHome } from "@moonweaveai/cantilune-home-paths";', 'export const home = resolveDshHome(app);'],
-    dynamic: ['import { app } from "electron";', 'export const home = () => import("@moonweaveai/cantilune-home-paths").then(m => m.resolveDshHome(app));'],
-    require: ['import { app } from "electron";', 'export const home = () => require("@moonweaveai/cantilune-home-paths").resolveDshHome(app);'],
+    static: ['import { app } from "electron";', 'import { resolveDshHome } from "@moonweaveai/orsus-home-paths";', 'export const home = resolveDshHome(app);'],
+    dynamic: ['import { app } from "electron";', 'export const home = () => import("@moonweaveai/orsus-home-paths").then(m => m.resolveDshHome(app));'],
+    require: ['import { app } from "electron";', 'export const home = () => require("@moonweaveai/orsus-home-paths").resolveDshHome(app);'],
     builtin: ['import { contextBridge } from "electron";', 'import { readFileSync } from "node:fs";', 'contextBridge.exposeInMainWorld("x", readFileSync);'],
   } as const
   for (const [name, lines] of Object.entries(entries)) writeFileSync(join(root, `${name}.js`), lines.join('\n'))
@@ -86,7 +86,7 @@ describe('packaged imports plugin', () => {
     }
   }
 
-  const unshipped = /imports @moonweaveai\/cantilune-home-paths, which the packaged application does not ship/u
+  const unshipped = /imports @moonweaveai\/orsus-home-paths, which the packaged application does not ship/u
 
   it('fails the bundle whose static import the packaged application does not ship', async () => {
     await expect(generate('static', { ...MAIN, packages: new Set(['electron']) })).rejects.toThrow(unshipped)
@@ -110,7 +110,7 @@ describe('packaged imports plugin', () => {
   })
 
   it('passes the bundles whose external imports are all packaged', async () => {
-    const policy = { ...MAIN, packages: new Set(['electron', '@moonweaveai/cantilune-home-paths']) }
+    const policy = { ...MAIN, packages: new Set(['electron', '@moonweaveai/orsus-home-paths']) }
     for (const entry of ['static', 'dynamic'] as const) {
       const output = await generate(entry, policy)
       expect(output.output.map(chunk => chunk.fileName)).toEqual([`${entry}.js`])

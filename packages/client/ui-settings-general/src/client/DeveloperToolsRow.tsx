@@ -1,8 +1,8 @@
 /** General Settings control for shared developer-tool visibility and previews. */
 import { useState } from 'react'
-import { Switch } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Switch } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import css from './DeveloperToolsRow.module.css'
 
 /** Accepted setting and ordered mutation supplied by the settings owner. */

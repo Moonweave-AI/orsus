@@ -3,7 +3,7 @@ description: "通过 Config 派生表单查看和编辑插件的即时配置。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-settings
+# @moonweaveai/orsus-settings
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - id: settings
-  name: '@moonweaveai/cantilune-settings'
+  name: '@moonweaveai/orsus-settings'
 ```
 
 此插件没有配置字段。表单只展示活动且可唯一定位的 profile 条目中的 volatile 字段。普通配置仍通过 Cordis 配置文件编辑。

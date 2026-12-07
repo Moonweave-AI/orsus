@@ -1,5 +1,5 @@
 /** Public publisher and repository streams selected as local subscriptions. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'
 import { repositoryChannelInputs } from '../../routes/repository-channel.ts'
@@ -25,7 +25,7 @@ if (!releases || !journalRss || !crossref) throw new Error('Missing selected pub
  * @returns Items marked as a local subscription.
  */
 export function localSubscription(items: readonly ParsedFeedItem[], resource: string): readonly ParsedFeedItem[] {
-  const label = `Cantilune subscription · ${resource}`
+  const label = `Orsus subscription · ${resource}`
   return items.map(item => ({ ...item, summary: item.summary ? `${label}\n\n${item.summary}` : label }))
 }
 
@@ -75,7 +75,7 @@ const crossrefJournalSubscription: FeedInputAdapter = {
   },
 }
 
-/** Repository release, arXiv category, and publisher-journal subscriptions configured in Cantilune. */
+/** Repository release, arXiv category, and publisher-journal subscriptions configured in Orsus. */
 export const scholarlySubscriptionInputs: ReadonlyMap<string, FeedInputAdapter> = new Map([
   ['GitHub Releases', githubReleaseSubscription], ['arXiv', arxivCategorySubscription],
   ['Crossref', crossrefJournalSubscription], ['ScienceDirect', scienceDirectJournalSubscription],

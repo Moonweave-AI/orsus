@@ -41,8 +41,8 @@ export function t(key: SpaceKey, values?: Record<string, string | number>): stri
  * @returns the host, store, ids and a render function.
  */
 export async function fixture(extra: Partial<Props> = {}) {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-spacepage-c-'))
-  vi.stubEnv('DSH_HOME', home)
+  const home = await mkdtemp(join(tmpdir(), 'orsus-spacepage-c-'))
+  vi.stubEnv('ORSUS_HOME', home)
   const host: Host = await api()
   closers.push(async () => { await host.dispose(); await rm(home, { recursive: true, force: true }) })
   const store = new SpaceScreenStore(host.api)

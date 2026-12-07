@@ -1,15 +1,15 @@
 ---
-description: "Isomorphic dsh:// entity reference URI codec, lossless prose scanner, and Cordis prefix registry for host and client consumers."
+description: "Isomorphic orsus:// entity reference URI codec, lossless prose scanner, and Cordis prefix registry for host and client consumers."
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-entity-ref
+# @moonweaveai/orsus-entity-ref
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`@moonweaveai/cantilune-entity-ref` defines the single canonical entity reference URI grammar (`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`), a zero-dependency lossless scanner that extracts inline and standalone-embed entity references without matching code blocks or escaped syntax, and the `ctx.entityRefs` Cordis service for plugin-registered shorthand prefix rules. Both Host plugins (for backlink indexing) and Client bundles (for polymorphic chip and embed rendering) share the pure `@moonweaveai/cantilune-entity-ref/types` entrypoint.
+`@moonweaveai/orsus-entity-ref` defines the single canonical entity reference URI grammar (`orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]`), a zero-dependency lossless scanner that extracts inline and standalone-embed entity references without matching code blocks or escaped syntax, and the `ctx.entityRefs` Cordis service for plugin-registered shorthand prefix rules. Both Host plugins (for backlink indexing) and Client bundles (for polymorphic chip and embed rendering) share the pure `@moonweaveai/orsus-entity-ref/types` entrypoint.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Import `@moonweaveai/cantilune-entity-ref/types` in browser-safe or isomorphic modules for `formatEntityUri`, `parseEntityUri`, `scanEntityRefs`, and `extractEntityRefs`. Mount `@moonweaveai/cantilune-entity-ref` on a Host Cordis context to expose `ctx.entityRefs` and let domain plugins register additional shorthand prefix rules via `ctx.entityRefs.registerPrefix`.
+Import `@moonweaveai/orsus-entity-ref/types` in browser-safe or isomorphic modules for `formatEntityUri`, `parseEntityUri`, `scanEntityRefs`, and `extractEntityRefs`. Mount `@moonweaveai/orsus-entity-ref` on a Host Cordis context to expose `ctx.entityRefs` and let domain plugins register additional shorthand prefix rules via `ctx.entityRefs.registerPrefix`.
 
 -----
 
@@ -39,7 +39,7 @@ Import `@moonweaveai/cantilune-entity-ref/types` in browser-safe or isomorphic m
 
 | File | Role |
 |---|---|
-| [`src/types.ts`](src/types.ts) | Isomorphic `dsh://` URI codec, lossless scanner, and built-in shorthand prefix rules |
+| [`src/types.ts`](src/types.ts) | Isomorphic `orsus://` URI codec, lossless scanner, and built-in shorthand prefix rules |
 | [`src/index.ts`](src/index.ts) | `EntityRefRegistry` Cordis service (`ctx.entityRefs`) |
 
 </details>
@@ -57,7 +57,7 @@ Import `@moonweaveai/cantilune-entity-ref/types` in browser-safe or isomorphic m
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through domain tools and prompts that instruct models to cite entities with canonical `[Title](dsh://<kind>/<id>)` links instead of raw opaque IDs.
+Indirectly, through domain tools and prompts that instruct models to cite entities with canonical `[Title](orsus://<kind>/<id>)` links instead of raw opaque IDs.
 
 #### KV Cache effect
 

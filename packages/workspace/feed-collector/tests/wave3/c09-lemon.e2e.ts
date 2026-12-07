@@ -1,11 +1,11 @@
 /** Opt-in public Lemon8 topic rankings and retained article reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('collects a Lemon8 Popular topic and opens a retained article', async () => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('collects a Lemon8 Popular topic and opens a retained article', async () => {
   const ctx = new Context()
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
   const invocation: RemoteInvocation = {

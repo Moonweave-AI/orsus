@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { AssistantOutputFold, finalAssistantOutput } from '../src/assistant-output.ts'
 
 function message(content: ContentBlock[]): SessionEvent {

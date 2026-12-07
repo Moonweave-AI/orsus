@@ -1,4 +1,4 @@
-# Agent Note: Direct Cantilune Search and Fetch APIs
+# Agent Note: Direct Orsus Search and Fetch APIs
 
 Status: implemented
 
@@ -6,19 +6,19 @@ English | [中文](2026-10-15-cantilune-search-fetch-api.zh.md)
 
 ## Problem
 
-Cantilune web retrieval through Messages requires an auxiliary model request for each query. Harness extracts sources and citation excerpts but discards the generated answer. The dedicated Search and Fetch APIs provide structured sources and Markdown directly, so retrieval can run without Harness starting that auxiliary generation. Adopting these APIs requires explicit selection of both operations, independent deployment addresses, and a mapping of Fetch results onto the existing fetch result.
+Orsus web retrieval through Messages requires an auxiliary model request for each query. Harness extracts sources and citation excerpts but discards the generated answer. The dedicated Search and Fetch APIs provide structured sources and Markdown directly, so retrieval can run without Harness starting that auxiliary generation. Adopting these APIs requires explicit selection of both operations, independent deployment addresses, and a mapping of Fetch results onto the existing fetch result.
 
 ## Decision
 
-The [Cantilune Search and Fetch guide](https://api-docs.deepseek.com/zh-cn/guides/search), checked on 2026-10-16, defines the upstream API. The [web-cantilune-api plugin](../../../../packages/web/web-cantilune-api/README.md) implements it behind the existing `web_search` and `web_fetch` tools, and [web-search-cantilune](../../../../packages/web/web-search-cantilune/README.md) keeps Messages search. The [web capability decision](../architecture/2026-06-24-web-capability-seam.md) continues to own provider selection, tool responsibilities, and the fetch result fields.
+The [Orsus Search and Fetch guide](https://api-docs.deepseek.com/zh-cn/guides/search), checked on 2026-10-16, defines the upstream API. The [web-orsus-api plugin](../../../../packages/web/web-orsus-api/README.md) implements it behind the existing `web_search` and `web_fetch` tools, and [web-search-orsus](../../../../packages/web/web-search-orsus/README.md) keeps Messages search. The [web capability decision](../architecture/2026-06-24-web-capability-seam.md) continues to own provider selection, tool responsibilities, and the fetch result fields.
 
 ### Protocol selection and deployment
 
-The APIs register as `cantilune-search-api` and `cantilune-fetch-api`. Messages search remains `cantilune-official` when `@moonweaveai/cantilune-web-search-cantilune` is mounted. The shipped base composition does not mount that plugin. It mounts `web-search-searxng` and sets `searchProvider: searxng`. The Web search page writes `web-search-searxng.baseURL` and does not write `web.searchProvider` or `web.fetchProvider`. Fetch stays on local HTTP unless `fetchProvider` names another provider. Each Cantilune API operation resolves one settings snapshot, including its endpoint and credentials. Both APIs read one credential and one API base.
+The APIs register as `orsus-search-api` and `orsus-fetch-api`. Messages search remains `orsus-official` when `@moonweaveai/orsus-web-search-orsus` is mounted. The shipped base composition does not mount that plugin. It mounts `web-search-searxng` and sets `searchProvider: searxng`. The Web search page writes `web-search-searxng.baseURL` and does not write `web.searchProvider` or `web.fetchProvider`. Fetch stays on local HTTP unless `fetchProvider` names another provider. Each Orsus API operation resolves one settings snapshot, including its endpoint and credentials. Both APIs read one credential and one API base.
 
-The two protocols retain independent API bases. Messages keeps `https://api.deepseek.com/anthropic/v1` and appends `/messages`. Direct retrieval uses `web-cantilune-api.baseURL`, which defaults to the guide's public base `https://api.deepseek.com/v1/tools`, and appends `/search` or `/fetch`; the verified development base is `http://api-dev.deepseek.com:8031/api/v1/tools`. These prefixes are different and are never inferred from the hostname, so another deployment enters its complete base. Selecting `cantilune-search-api` and `cantilune-fetch-api` in configuration is the opt-in, so the documented public deployment serves as their default. A blank or unparseable base leaves both providers unavailable.
+The two protocols retain independent API bases. Messages keeps `https://api.deepseek.com/anthropic/v1` and appends `/messages`. Direct retrieval uses `web-orsus-api.baseURL`, which defaults to the guide's public base `https://api.deepseek.com/v1/tools`, and appends `/search` or `/fetch`; the verified development base is `http://api-dev.deepseek.com:8031/api/v1/tools`. These prefixes are different and are never inferred from the hostname, so another deployment enters its complete base. Selecting `orsus-search-api` and `orsus-fetch-api` in configuration is the opt-in, so the documented public deployment serves as their default. A blank or unparseable base leaves both providers unavailable.
 
-The guide specifies API-key Bearer authentication, and requests send only the documented authorization and JSON content type. A Session on the Cantilune account route sends its account token instead, as Messages search does; the public Search and Fetch routes accepted it on 2026-10-16, so account-only users can enable direct retrieval. An Anthropic-compatible gateway checked the same day served Messages web search and had no `/v1/tools` routes; such deployments keep Messages search.
+The guide specifies API-key Bearer authentication, and requests send only the documented authorization and JSON content type. A Session on the Orsus account route sends its account token instead, as Messages search does; the public Search and Fetch routes accepted it on 2026-10-16, so account-only users can enable direct retrieval. An Anthropic-compatible gateway checked the same day served Messages web search and had no `/v1/tools` routes; such deployments keep Messages search.
 
 ### Search results and model input
 
@@ -32,11 +32,11 @@ Direct retrieval emits no auxiliary model-request event because Harness makes no
 
 Fetch sends a URL and returns Markdown without an extra Harness summarization request. The API supplies neither a final redirected URL nor a target HTTP status, and the shared result has no title field. The provider keeps the requested URL, returns the Markdown body, and reports HTTP 200 for a successful response: the Fetch API answers 404 when the URL is unavailable, blocked by site policy, or returns an error, or when no Markdown can be extracted. On 2026-10-16 an unresolvable host returned HTTP 500 instead, so every non-success status is a retrieval failure rather than a specific target diagnosis. The shared fetch result and its consumers stay unchanged.
 
-The HTTP provider retains its own public-address validation, connection pinning, and resource limits. Selecting Cantilune delegates page retrieval and target access policy to that service; Harness rejects redirects of the API request and retains cancellation and bounded tool output. The reported HTTP 200 therefore means the service retrieved the page, not that Harness observed the target response. The guide's Fetch 403 means crawler-policy rejection, while 404 means no usable page content.
+The HTTP provider retains its own public-address validation, connection pinning, and resource limits. Selecting Orsus delegates page retrieval and target access policy to that service; Harness rejects redirects of the API request and retains cancellation and bounded tool output. The reported HTTP 200 therefore means the service retrieved the page, not that Harness observed the target response. The guide's Fetch 403 means crawler-policy rejection, while 404 means no usable page content.
 
 ### Default migration
 
-The shipped search default is SearXNG, recorded in the [upgrade guide](../../../../docs/upgrade-guide/v0.2.1-rc.2/searxng-web-search/guide.md). A stored `web.searchProvider` of `cantilune-official` or `cantilune-search-api` still selects that provider when it is registered, so the migration deletes that stored value.
+The shipped search default is SearXNG, recorded in the [upgrade guide](../../../../docs/upgrade-guide/v0.2.1-rc.2/searxng-web-search/guide.md). A stored `web.searchProvider` of `orsus-official` or `orsus-search-api` still selects that provider when it is registered, so the migration deletes that stored value.
 
 ### Supplementary Messages fix
 
@@ -52,17 +52,17 @@ The retained Messages path explicitly sends `thinking: { type: 'disabled' }` and
 
 **Require an explicit Search API base.** Enabling the switch is already an explicit choice, and an empty default would make every user copy the documented public address. Other deployments still override it.
 
-**Keep the APIs inside the Messages provider behind a provider-local switch.** A switch inside `web-search-cantilune` cannot change fetch routing, so turning it on left `web_fetch` on HTTP unless the user also edited `web.fetchProvider`; it also tied the APIs' lifecycle to Messages search, which the default migration may retire. Separate registrations let the web service's existing selection express the switch, and each package can change or retire alone.
+**Keep the APIs inside the Messages provider behind a provider-local switch.** A switch inside `web-search-orsus` cannot change fetch routing, so turning it on left `web_fetch` on HTTP unless the user also edited `web.fetchProvider`; it also tied the APIs' lifecycle to Messages search, which the default migration may retire. Separate registrations let the web service's existing selection express the switch, and each package can change or retire alone.
 
-**Share one transport between Messages search and the new APIs.** Both resolve credentials through the same seams, `ctx.credentials` and `ctx.cantiluneAccount`, so a shared module would save only the dispatch and failure-mapping code. It would make the Messages package depend on the new API package and tie their releases, while the default migration may retire Messages search. Each package keeps its own transport until then.
+**Share one transport between Messages search and the new APIs.** Both resolve credentials through the same seams, `ctx.credentials` and `ctx.orsusAccount`, so a shared module would save only the dispatch and failure-mapping code. It would make the Messages package depend on the new API package and tie their releases, while the default migration may retire Messages search. Each package keeps its own transport until then.
 
 **Split Search and Fetch into separate packages.** The guide serves both APIs from one base with one credential, and the switch selects them together; separate packages would duplicate the settings a user edits once. Each operation lives in its own module, so either API can change without the other.
 
-**List every registered provider in a settings dropdown.** A generic provider form derives editors from Config schemas and needs host-side display metadata on the provider interfaces. The page needs only the Cantilune choice, and other providers keep their own settings pages.
+**List every registered provider in a settings dropdown.** A generic provider form derives editors from Config schemas and needs host-side display metadata on the provider interfaces. The page needs only the Orsus choice, and other providers keep their own settings pages.
 
 **Let the model supply `ori_question` as a tool argument.** The API defines the field as the user's original question, which the latest human prompt already records. A tool argument would change the model-facing schema shared by every search provider and invite paraphrase.
 
-**Keep HTTP fetch when the switch turns on.** The switch adopts the new Cantilune retrieval APIs, and leaving fetch on HTTP made Fetch API adoption depend on a hand-edited `web.fetchProvider`. HTTP fetch, with its own access policy, remains the selection whenever the switch is off, and configuration can still select either fetch provider alone.
+**Keep HTTP fetch when the switch turns on.** The switch adopts the new Orsus retrieval APIs, and leaving fetch on HTTP made Fetch API adoption depend on a hand-edited `web.fetchProvider`. HTTP fetch, with its own access policy, remains the selection whenever the switch is off, and configuration can still select either fetch provider alone.
 
 **Add an extraction tool or widen the fetch result.** The API retrieves one concrete web page as Markdown, which fits the existing fetch operation. Its success already implies a retrieved page, and the Markdown body carries the page heading, so widening the result would change every fetch consumer for little model-visible gain.
 
@@ -74,7 +74,7 @@ Search and Fetch each have an account-wide 5 QPS limit, independent of model con
 
 ## Verification and remaining API adoption
 
-Provider tests cover request mapping, empty results, malformed responses, independent and default bases, account-token authentication, cancellation, and blank configuration. Settings tests and the [plugin configuration browser scenario](../../../../apps/web/tests/plugin-config.e2e.ts) cover staged saves, the default base, and switching both selections. The [web search replay](../../../../apps/web/tests/web-search-round.e2e.ts) and [Fetch Session replay](../../../../snapshots/session/cantilune-fetch/snapshot.yml) pin model-visible results. On 2026-10-16 the [real provider tests](../../../../packages/web/web-cantilune-api/tests/web-cantilune-api.e2e.ts) passed Search and Fetch against the public base, and a headless round on the shipped profile returned eight sources and fetched Markdown without an auxiliary request event. The account-token, gateway, and status observations above come from manual probes the same day.
+Provider tests cover request mapping, empty results, malformed responses, independent and default bases, account-token authentication, cancellation, and blank configuration. Settings tests and the [plugin configuration browser scenario](../../../../apps/web/tests/plugin-config.e2e.ts) cover staged saves, the default base, and switching both selections. The [web search replay](../../../../apps/web/tests/web-search-round.e2e.ts) and [Fetch Session replay](../../../../snapshots/session/cantilune-fetch/snapshot.yml) pin model-visible results. On 2026-10-16 the [real provider tests](../../../../packages/web/web-orsus-api/tests/web-orsus-api.e2e.ts) passed Search and Fetch against the public base, and a headless round on the shipped profile returned eight sources and fetched Markdown without an auxiliary request event. The account-token, gateway, and status observations above come from manual probes the same day.
 
 The following capabilities remain outside the implemented integration:
 

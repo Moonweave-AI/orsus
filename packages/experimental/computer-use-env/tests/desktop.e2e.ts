@@ -8,19 +8,19 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/orsus-tools'
 import { docker, dockerAvailable, dockerExecRuntime, E2E_LABEL } from '../../browser-use-env/tests/support/docker-exec.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 
 const BASE = 'debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e'
 const run = randomUUID().slice(0, 8)
-const container = `cantilune-s2-3-${run}`
-const image = `cantilune-s2-3-e2e:${run}`
+const container = `orsus-s2-3-${run}`
+const image = `orsus-s2-3-e2e:${run}`
 const LONG_RUNNING = ['Xvfb', 'openbox', 'x11vnc', 'dbus-daemon']
 
 const DOCKERFILE = `FROM ${BASE}
@@ -97,7 +97,7 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
     await ctx.plugin(createComputerEnvironmentPlugin({
       worlds: () => Promise.resolve({ subprocess: runtime, workspace: '/tmp', close: () => Promise.resolve() }),
     }), Config({
-      sessionCommand: 'openbox', width: 1024, height: 768, runtimeDir: '/tmp/cantilune-desktop',
+      sessionCommand: 'openbox', width: 1024, height: 768, runtimeDir: '/tmp/orsus-desktop',
       startTimeoutMs: 90_000, commandTimeoutMs: 60_000, launchTimeoutMs: 90_000, idleStopMs: 15_000, pollIntervalMs: 500,
     }))
   }, 900_000)

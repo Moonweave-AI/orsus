@@ -1,6 +1,6 @@
 /** Shared route names for Space-scoped unary Remote calls. */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [
@@ -93,7 +93,7 @@ export const spacePeerUnbindRoute = '/api/space-peer.unbind'
 export const spacePeerSelectSpaceRoute = '/api/space-peer.select-space'
 
 /** Header carrying the scoped proof outside the Remote envelope. */
-export const spacePeerProofHeader = 'x-dsh-space-peer-proof'
+export const spacePeerProofHeader = 'x-orsus-space-peer-proof'
 
 /** Lowercase hex wire format for the 32-byte connection proof. */
 export const spacePeerProofPattern = /^[a-f0-9]{64}$/

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Service, type Context } from '@moonweaveai/cordis'
 import { expect, it } from 'vitest'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import ConfigEditor from '@moonweaveai/cantilune-config-editor'
-import Settings from '@moonweaveai/cantilune-settings'
+import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import ConfigEditor from '@moonweaveai/orsus-config-editor'
+import Settings from '@moonweaveai/orsus-settings'
 import PluginMarket from '../src/index.ts'
 
 /** The `pluginManager` reads the market makes, with an empty profile. */

@@ -5,51 +5,51 @@
 /:
   en: 117b4d191f773a9c
   zh: 0b9e150f6cd23b04
-/moonweaveai-cantilune-http-proxy:
-  en: 1922b75c7880f1ad
-  zh: d75ca986ff0e85f2
-/moonweaveai-cantilune-http-proxy/summary:
+/moonweaveai-orsus-http-proxy:
+  en: 4a809517919485bb
+  zh: 9486c02d404d2584
+/moonweaveai-orsus-http-proxy/summary:
   en: c3b1b32ab36f5f97
   zh: 143b744ab361f0d4
-/moonweaveai-cantilune-http-proxy/table-of-contents:
+/moonweaveai-orsus-http-proxy/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-http-proxy/use-this-package:
+/moonweaveai-orsus-http-proxy/use-this-package:
   en: bc67087b571aa603
   zh: 264ac9bb95c8efe8
-/moonweaveai-cantilune-http-proxy/use-this-package/writing-a-new-outbound-call:
+/moonweaveai-orsus-http-proxy/use-this-package/writing-a-new-outbound-call:
   en: 782b24f91ee8ce71
   zh: af4b75a0d5a98fdc
-/moonweaveai-cantilune-http-proxy/use-this-package/what-the-policy-reads:
-  en: a1f74dd3a34ed97e
-  zh: d9440a0666caccb6
-/moonweaveai-cantilune-http-proxy/use-this-package/failures:
+/moonweaveai-orsus-http-proxy/use-this-package/what-the-policy-reads:
+  en: 13c70e015ae6d87e
+  zh: e007d5ad8a618e2e
+/moonweaveai-orsus-http-proxy/use-this-package/failures:
   en: 4248bc9a662680ed
   zh: 4150ade9f1aa9287
-/moonweaveai-cantilune-http-proxy/understand-the-implementation:
+/moonweaveai-orsus-http-proxy/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
-/moonweaveai-cantilune-http-proxy/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-http-proxy/understand-the-implementation/design-philosophy:
   en: 73c3a16dedfe00e2
   zh: e8d949b479ca3dde
-/moonweaveai-cantilune-http-proxy/understand-the-implementation/source-map:
+/moonweaveai-orsus-http-proxy/understand-the-implementation/source-map:
   en: a099f88dd0c7d394
   zh: 7325b7ea973bce13
-/moonweaveai-cantilune-http-proxy/understand-the-implementation/bypass-matching:
+/moonweaveai-orsus-http-proxy/understand-the-implementation/bypass-matching:
   en: e9ad6c2e8ee2fc21
   zh: c10de6995cf594bc
-/moonweaveai-cantilune-http-proxy/further-exploration:
+/moonweaveai-orsus-http-proxy/further-exploration:
   en: 0dd5fcdee64f39f1
   zh: acc3c6b84021f19e
-/moonweaveai-cantilune-http-proxy/model-experience:
+/moonweaveai-orsus-http-proxy/model-experience:
   en: e0af6a1073934d5a
   zh: d8bf9c77b54ed5ae
-/moonweaveai-cantilune-http-proxy/model-experience/kv-cache-effect:
+/moonweaveai-orsus-http-proxy/model-experience/kv-cache-effect:
   en: 7f12ca92e7722f98
   zh: 97fa75de6a3f6a3f
-/moonweaveai-cantilune-http-proxy/known-limitations-and-deferred-work:
-  en: 26e0a7fd9dccf81c
-  zh: c61ad5d4dfc91cb8
-/moonweaveai-cantilune-http-proxy/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-http-proxy/known-limitations-and-deferred-work:
+  en: 8140e78e46fc5e6c
+  zh: 48086b30d9d66d96
+/moonweaveai-orsus-http-proxy/known-limitations-and-deferred-work/dev-note:
   en: 8f915ac6f4fc1525
   zh: 29b06e0aae5a30ec

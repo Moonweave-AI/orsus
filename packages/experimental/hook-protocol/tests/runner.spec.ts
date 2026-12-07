@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellExecutor, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import { DEFAULT_HOOK_TIMEOUT_MS, runHook } from '@moonweaveai/cantilune-hook-protocol'
-import type { RunHookOptions } from '@moonweaveai/cantilune-hook-protocol'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellExecutor, ShellRunResult } from '@moonweaveai/orsus-shell'
+import { DEFAULT_HOOK_TIMEOUT_MS, runHook } from '@moonweaveai/orsus-hook-protocol'
+import type { RunHookOptions } from '@moonweaveai/orsus-hook-protocol'
 
 /**
  * A minimal stand-in for the bits of {@link ShellExecutor} that {@link runHook}

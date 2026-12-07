@@ -3,7 +3,7 @@ description: "在通用设置中控制随 DeepSeek API 请求上传会话日志�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings-session-log
+# @moonweaveai/orsus-client-ui-settings-session-log
 
 [English](README.md) | 中文
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web bundle 挂载本配套插件。开关通过共享配置表单修改 Host 插件的 `enabled` 字段。保存失败时保留已接受的值，并显示关闭设置后仍可见的提示。请求生效时机、恢复上传和独立的 OpenTelemetry 设置见[会话日志上传](../../session/session-log-cantilune/README.zh.md#configuration)。
+Web bundle 挂载本配套插件。开关通过共享配置表单修改 Host 插件的 `enabled` 字段。保存失败时保留已接受的值，并显示关闭设置后仍可见的提示。请求生效时机、恢复上传和独立的 OpenTelemetry 设置见[会话日志上传](../../session/session-log-orsus/README.zh.md#configuration)。
 
 下方的 **Session 存储** 行显示已存储的 Session 数量及其占用的磁盘空间。**清理** 会打开对话框：输入无活动天数，**预览** 列出将被删除的 Session 数和字节数但不删除任何内容，**删除** 在二次确认后才会执行。仅所有者可以删除；若预览之后选择发生变化，需要重新预览。
 
@@ -37,7 +37,7 @@ Web bundle 挂载本配套插件。开关通过共享配置表单修改 Host 插
 <details>
 <summary>实现细节——点击展开</summary>
 
-Host 提供 `session-log-cantilune` 时，配套插件贡献一个 `settings.general.item` 行，并通过 `shell.overlay` 提示保存结果。共享表单负责持久化和重连同步；配套插件仅管理待完成写入状态和本地化提示。
+Host 提供 `session-log-orsus` 时，配套插件贡献一个 `settings.general.item` 行，并通过 `shell.overlay` 提示保存结果。共享表单负责持久化和重连同步；配套插件仅管理待完成写入状态和本地化提示。
 
 </details>
 
@@ -47,7 +47,7 @@ Host 提供 `session-log-cantilune` 时，配套插件贡献一个 `settings.gen
 ## 进一步探索
 
 - [设置表单](../ui-settings/README.zh.md)——Host 已接受的值与有序写入。
-- [会话日志上传](../../session/session-log-cantilune/README.zh.md)——请求字段与接收进度。
+- [会话日志上传](../../session/session-log-orsus/README.zh.md)——请求字段与接收进度。
 - [Web 客户端](../../../docs/subsystems/web-client.zh.md)——插件组合与设置位置。
 
 <a id="model-experience"></a>
@@ -63,7 +63,7 @@ Host 提供 `session-log-cantilune` 时，配套插件贡献一个 `settings.gen
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Host 不提供 `session-log-cantilune` 命名空间时，该行不可用。
+- Host 不提供 `session-log-orsus` 命名空间时，该行不可用。
 
 <a id="dev-note"></a>
 ### 开发备注

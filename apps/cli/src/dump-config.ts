@@ -3,7 +3,7 @@
  * profile's patch layers through the include plugin's patch algorithm without
  * booting or evaluating `!!js`, with one source layer per bundle, the
  * profile's own patch file, and each `--patch` overlay.
- * @module @moonweaveai/cantilune/dump-config
+ * @module @moonweaveai/orsus/dump-config
  */
 
 import { existsSync } from 'node:fs'
@@ -14,10 +14,10 @@ import {
   renderConfigDump,
   type ConfigDumpLayer,
   type Profile,
-} from '@moonweaveai/cantilune-app-boot'
+} from '@moonweaveai/orsus-app-boot'
 import { homePatchPath, prepareProfile, PROFILE_ROOT_FILENAME } from './profile-boot.ts'
 
-const NAME = 'cantilune'
+const NAME = 'orsus'
 
 /* v8 ignore start -- built-bin acceptance drives this boot-free dispatch */
 /**

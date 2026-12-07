@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, MessageId } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, MessageId } from '@moonweaveai/orsus-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import SessionController from '../src/index.ts'
 import type { ApiSessionAgentController } from '../src/agent.ts'
@@ -170,7 +170,7 @@ describe('SessionController facade', () => {
       })
       const sessionVisibleIds = vi.fn(async (ids: readonly string[]): Promise<ReadonlySet<string>> =>
         new Set(ids.filter(id => owned.has(id))))
-      ctx.provide('cantiluneAccount', { noteSession, sessionVisibleIds })
+      ctx.provide('orsusAccount', { noteSession, sessionVisibleIds })
       const visible = ctx.sessions.create(SessionId('account-visible'))
       expect(noteSession).toHaveBeenCalledExactlyOnceWith(visible.id)
       expect((await controller.list({}, signal)).items).toEqual([])

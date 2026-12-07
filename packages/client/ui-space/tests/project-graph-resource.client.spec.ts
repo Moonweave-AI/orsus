@@ -1,7 +1,7 @@
 /** Graph resource queries keep their cursor and release person-scoped pending results. */
 import { expect, it, vi } from 'vitest'
-import type { ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { ProjectGraphResult } from '@moonweaveai/orsus-project-graph/types'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { projectGraphAddress, projectGraphResourceProvider } from '../src/client/project-graph-resource.ts'
 
 const result = (): RemoteResult<ProjectGraphResult> => ({ ok: true, value: {

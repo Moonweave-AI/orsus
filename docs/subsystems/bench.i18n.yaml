@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/bench.md
 /bench-runner:
-  en: 9fc350956f709eba
-  zh: c76ad7d9da8b8b65
+  en: 69042eb2ddfd079e
+  zh: 6eca0ffcad5297d5
 /bench-runner/suites-and-tasks:
   en: 18d3a3ad01d00a18
   zh: 10ab59767bb7ffe7
@@ -30,8 +30,8 @@
   en: 2e449da018c4c570
   zh: 0c9752fddf7d7042
 /bench-runner/external-benchmark-suites:
-  en: 58e243c2c4f81e46
-  zh: f554ff3a95c1c944
+  en: e17b317ac4d42571
+  zh: 4892e8f27aa016e5
 /bench-runner/trace-graders:
   en: 6ba9cf4114dd8a9f
   zh: 014936efbabe1217

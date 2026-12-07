@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/cantilune-office-to-pdf",
+  "name": "@moonweaveai/orsus-office-to-pdf",
   "description": "Shared Office-to-PDF conversion with bounded queues and caching",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -11,7 +11,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/document/office-to-pdf"
   },
   "exports": {
@@ -52,15 +52,15 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-api-workspace-files": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-api-workspace-files": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
   },
   "dependencies": {
     "@deepseek-ai/libreoffice-kit": "^0.1.5",
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "zod": "4.4.3"
   }
 }

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import FileSystem, { FsTargetKey } from '@moonweaveai/cantilune-fs'
-import type { FsTarget } from '@moonweaveai/cantilune-fs'
-import SandboxProvider from '@moonweaveai/cantilune-sandbox'
-import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import FileSystem, { FsTargetKey } from '@moonweaveai/orsus-fs'
+import type { FsTarget } from '@moonweaveai/orsus-fs'
+import SandboxProvider from '@moonweaveai/orsus-sandbox'
+import SubprocessRuntime from '@moonweaveai/orsus-subprocess'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   apply,
   Config,
@@ -27,9 +27,9 @@ import {
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, expectEnvError, expectSyncEnvError } from './support.ts'
 
-const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
-const DIGEST_GUI = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
-const DIGEST_SHA512 = `cantilune/env-gpu@sha512:${'c'.repeat(128)}`
+const DIGEST_CORE = `orsus/env-core@sha256:${'a'.repeat(64)}`
+const DIGEST_GUI = `orsus/env-gui@sha256:${'b'.repeat(64)}`
+const DIGEST_SHA512 = `orsus/env-gpu@sha512:${'c'.repeat(128)}`
 
 const OWNER_RESIDENT: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
 const OWNER_SESSION: EnvironmentOwner = { kind: 'session', id: 'sess-1' }
@@ -136,7 +136,7 @@ describe('Environment Service (ctx.environments)', () => {
       Reflect.set(badNull, 'defaultImage', null)
       await expect(ctx.plugin(createEnvironmentPlugin({ clock }), badNull)).rejects.toThrow(/cannot be null/)
 
-      const badUnpinned: Config = Object.assign({}, Config({}), { defaultImage: 'cantilune/env-core:latest' })
+      const badUnpinned: Config = Object.assign({}, Config({}), { defaultImage: 'orsus/env-core:latest' })
       await expectEnvError(
         ctx.plugin(createEnvironmentPlugin({ clock }), badUnpinned),
         'IMAGE_NOT_PINNED',
@@ -250,14 +250,14 @@ describe('Environment Service (ctx.environments)', () => {
 
       expect(isDigestPinnedImageRef(DIGEST_CORE)).toBe(true)
       expect(isDigestPinnedImageRef(DIGEST_SHA512)).toBe(true)
-      expect(isDigestPinnedImageRef('cantilune/env-core:latest')).toBe(false)
-      expect(isDigestPinnedImageRef('cantilune/env-core')).toBe(false)
-      expect(isDigestPinnedImageRef('cantilune/env-core@sha256:1234')).toBe(false)
+      expect(isDigestPinnedImageRef('orsus/env-core:latest')).toBe(false)
+      expect(isDigestPinnedImageRef('orsus/env-core')).toBe(false)
+      expect(isDigestPinnedImageRef('orsus/env-core@sha256:1234')).toBe(false)
       expectSyncEnvError(() => parseImageRef('ubuntu:24.04'), 'IMAGE_NOT_PINNED')
 
       // Missing defaultImage and missing request.image fails with IMAGE_NOT_PINNED.
       await expectEnvError(ctx.environments.resolve({ provider: 'docker' }), 'IMAGE_NOT_PINNED')
-      await expectEnvError(ctx.environments.resolve({ provider: 'docker', image: 'cantilune/env-core:latest' }), 'IMAGE_NOT_PINNED')
+      await expectEnvError(ctx.environments.resolve({ provider: 'docker', image: 'orsus/env-core:latest' }), 'IMAGE_NOT_PINNED')
 
       const sha512Spec = await ctx.environments.resolve({ provider: 'docker', image: DIGEST_SHA512 })
       expect(sha512Spec.image).toBe(ImageRef(DIGEST_SHA512))

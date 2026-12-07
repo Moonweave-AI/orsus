@@ -3,10 +3,10 @@
  * provider — the pure, network-free half. The provider's `fetch()` composes
  * these with transport (redirect following, byte caps, decoding).
  *
- * @module @moonweaveai/cantilune-web-fetch-http/policy
+ * @module @moonweaveai/orsus-web-fetch-http/policy
  */
 
-import { WebError } from '@moonweaveai/cantilune-web'
+import { WebError } from '@moonweaveai/orsus-web'
 
 /** Maximum accepted request URL length enforced by the public fetch provider. */
 export const WEB_FETCH_MAX_URL_LENGTH = 2048

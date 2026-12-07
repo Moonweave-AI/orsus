@@ -1,5 +1,5 @@
 /** Native commit queries and exact commit-message summaries for GitHub Atom subscriptions. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'

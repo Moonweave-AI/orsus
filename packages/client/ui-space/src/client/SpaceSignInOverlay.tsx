@@ -1,6 +1,6 @@
 /** Sign-in dialog for the active Space, opened from pages outside the Space panel. */
 import type { ReactNode } from 'react'
-import type { InjectFace, HostObservable, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { InjectFace, HostObservable, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { SpaceJoin } from './SpaceJoin.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions, SpaceScreenStore } from './store.ts'

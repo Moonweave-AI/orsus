@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { MessageId } from '@moonweaveai/orsus-llm/brand'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { ScheduleRuntime, MAX_TIMER_DELAY_MS } from '../src/runtime.ts'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord, ScheduleId,

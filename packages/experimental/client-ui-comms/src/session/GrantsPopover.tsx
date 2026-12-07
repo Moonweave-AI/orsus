@@ -5,7 +5,7 @@
  * - Bottom: Active temporary allowances with `Revoke`, quick capability requests, and link to the agent's full Permissions profile.
  */
 import type { ReactNode } from 'react'
-import { IconShieldOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconShieldOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity } from '../kinds.ts'
 import { CapabilityRequests, capabilityLabel, type GrantChoice } from './CapabilityRequests.tsx'
 import type { SessionPluginItem } from './container.ts'

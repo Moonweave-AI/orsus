@@ -3,53 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/sdk/client/README.md
 /:
-  en: 781a1f9628036e95
-  zh: 98b896a2f84e84a4
-/moonweaveai-cantilune-sdk-client:
-  en: fa33e44390d20a6b
-  zh: c75e680a2eff56e5
-/moonweaveai-cantilune-sdk-client/summary:
-  en: de2b72eb01a56d77
-  zh: 39f417c6835a4e4b
-/moonweaveai-cantilune-sdk-client/table-of-contents:
+  en: b307b92df6de5e93
+  zh: 6aa20010d051249a
+/moonweaveai-orsus-sdk-client:
+  en: c11eab00e85234aa
+  zh: 146b231e7d3c14ee
+/moonweaveai-orsus-sdk-client/summary:
+  en: 0337d233201fd7f8
+  zh: bfd4eb8211a894c9
+/moonweaveai-orsus-sdk-client/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sdk-client/use-this-package:
-  en: fe73bcff83fb66ab
-  zh: 817741ddd52ceaee
-/moonweaveai-cantilune-sdk-client/use-this-package/running-agent-turns-with-cantiluneharness:
-  en: 94138470fbfc8f5b
-  zh: ac6b34a249deaaac
-/moonweaveai-cantilune-sdk-client/use-this-package/lower-level-control-with-harnessclient:
+/moonweaveai-orsus-sdk-client/use-this-package:
+  en: e0b6f477893aed2c
+  zh: 53f46cad096e116e
+/moonweaveai-orsus-sdk-client/use-this-package/running-agent-turns-with-orsusharness:
+  en: b573cb35ddf909de
+  zh: 0f61ed210e77b90b
+/moonweaveai-orsus-sdk-client/use-this-package/lower-level-control-with-harnessclient:
   en: 8dde1fae9f418546
   zh: 90b956d4c8a7e373
-/moonweaveai-cantilune-sdk-client/understand-the-implementation:
+/moonweaveai-orsus-sdk-client/understand-the-implementation:
   en: 8773f50c51da85f0
   zh: 4649ebc69357deb0
-/moonweaveai-cantilune-sdk-client/understand-the-implementation/design-concept:
-  en: 56afc435c86bfe5a
-  zh: 0acf8dc7aa0f4bc2
-/moonweaveai-cantilune-sdk-client/understand-the-implementation/source-map:
-  en: 81c3bd7ea4a075e4
-  zh: e7df193547dbc148
-/moonweaveai-cantilune-sdk-client/understand-the-implementation/owned-activity-flow:
+/moonweaveai-orsus-sdk-client/understand-the-implementation/design-concept:
+  en: bf82adfcfacf600c
+  zh: 8ed135d00200d844
+/moonweaveai-orsus-sdk-client/understand-the-implementation/source-map:
+  en: 2eafc3486452608f
+  zh: 8be95e8aecf91191
+/moonweaveai-orsus-sdk-client/understand-the-implementation/owned-activity-flow:
   en: 94a42babac5f1c7d
   zh: df9e42ed02f7d002
-/moonweaveai-cantilune-sdk-client/understand-the-implementation/errors-and-teardown:
+/moonweaveai-orsus-sdk-client/understand-the-implementation/errors-and-teardown:
   en: 165364de2cee0a9f
   zh: c4dc37b44e1e621e
-/moonweaveai-cantilune-sdk-client/further-exploration:
-  en: 1048b6b2c0954717
-  zh: 7ce29dd1ca545e06
-/moonweaveai-cantilune-sdk-client/model-experience:
+/moonweaveai-orsus-sdk-client/further-exploration:
+  en: 223f80cd8cecf112
+  zh: 061b9540a10ea75e
+/moonweaveai-orsus-sdk-client/model-experience:
   en: e82a55513d3cd30e
   zh: ecd8c0875ff2fb87
-/moonweaveai-cantilune-sdk-client/model-experience/kv-cache-effect:
+/moonweaveai-orsus-sdk-client/model-experience/kv-cache-effect:
   en: 7abe0be104a791e7
   zh: 445311f78b1069ca
-/moonweaveai-cantilune-sdk-client/known-limitations-and-deferred-work:
-  en: e6eb8f6bce207e51
-  zh: 62442c9a02f73c85
-/moonweaveai-cantilune-sdk-client/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sdk-client/known-limitations-and-deferred-work:
+  en: 9411b7522fccfd0c
+  zh: 6ea33a4d72827c5d
+/moonweaveai-orsus-sdk-client/known-limitations-and-deferred-work/dev-note:
   en: 6177a56f053936a4
   zh: 0f4b20228c2d15da

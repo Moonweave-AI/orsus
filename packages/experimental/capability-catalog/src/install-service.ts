@@ -1,10 +1,10 @@
 /**
  * The install service: plans an install for approval, then installs the approved plan and logs it.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/install-service
+ * @module @moonweaveai/orsus-experimental-capability-catalog/install-service
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { CapabilityError, installFailure } from './errors.ts'
 import { CapabilityEntryId } from './ids.ts'
 import type {

@@ -2,8 +2,8 @@
  * Team and objective choices for project links. Organization features are
  * optional profile entries, so their Remote namespaces are read structurally.
  */
-import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/cantilune-space/types'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/orsus-space/types'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 
 /** One selectable team or objective. */
 export interface ProjectLinkChoice<Id extends string> {

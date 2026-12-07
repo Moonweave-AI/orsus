@@ -7,11 +7,11 @@
  * aggregates — with zero content duplication. Host-coupled domain
  * vocabulary (message sources, events, fold shapes) lives in ./domain.ts.
  *
- * @module @moonweaveai/cantilune-goal/types
+ * @module @moonweaveai/orsus-goal/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Identifies one goal across its durable revisions. */
 export type GoalId = Branded<'GoalId'>
@@ -125,7 +125,7 @@ export interface GoalProjectionState {
   readonly failure: string | null
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     goal: GoalProjectionState
   }

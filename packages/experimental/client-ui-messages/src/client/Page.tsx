@@ -1,9 +1,9 @@
 /** Revision-fenced message configuration page, shared by Web and Desktop. */
 import { useState } from 'react'
-import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
-import { SettingsForm, SettingsValueField, Switch, Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
+import { SettingsForm, SettingsValueField, Switch, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/orsus-experimental-messages/capture-types'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { invalidSource, newSource, sourceFields, type SourceDraft } from './source-form.ts'
 import { edits, fields, invalidFields, invalidPreparation, preparationFields, readDraft, type Draft, type Field } from './form.ts'
 import { QQSection, type QQActions } from './QQSection.tsx'

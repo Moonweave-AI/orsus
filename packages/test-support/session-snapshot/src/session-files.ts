@@ -1,7 +1,7 @@
 /** Immutable Session-generation filenames used by recorded-session fixtures. */
 
 import { basename, dirname } from 'node:path'
-import { parseSessionFormatLogFilename, sessionFormatLogFilename } from '@moonweaveai/cantilune-session-format'
+import { parseSessionFormatLogFilename, sessionFormatLogFilename } from '@moonweaveai/orsus-session-format'
 
 /** One canonical recorded-session fixture filename. */
 export interface SessionFixtureFile {

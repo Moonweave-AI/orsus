@@ -1,7 +1,7 @@
 /** Selected read-only OpenCLI adapters for desktop feed collection. */
 import type { IPage } from '@jackwener/opencli/types'
 import type { CliCommand } from '@jackwener/opencli/registry'
-import type { FeedFlow, FeedItemBody, FeedMediaType, ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedFlow, FeedItemBody, FeedMediaType, ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { openCliFeedDescriptors } from './feed-sources/index.ts'
 import { FeedAuthRequiredError, feedPageActorIdentity } from './feed-descriptor.ts'
 import { prepareFeedActorStartup } from './feed-actor-startup.ts'

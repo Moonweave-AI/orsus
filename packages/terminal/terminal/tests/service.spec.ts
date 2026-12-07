@@ -1,9 +1,9 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import TerminalSessionService, { TerminalBackendCleanupError, TerminalError, TerminalSessionId } from '@moonweaveai/cantilune-terminal'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import TerminalSessionService, { TerminalBackendCleanupError, TerminalError, TerminalSessionId } from '@moonweaveai/orsus-terminal'
 import type {
   TerminalBackend,
   TerminalBackendSession,
@@ -13,8 +13,8 @@ import type {
   TerminalSessionId as TerminalSessionIdType,
   TerminalSessionStatus,
   TerminalSignal,
-} from '@moonweaveai/cantilune-terminal'
-import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-terminal'
+import { unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const agentScopeDisposers = new WeakMap<Agent, () => Promise<void>>()
 const ptyServiceDisposers = new WeakMap<Context, () => Promise<void>>()

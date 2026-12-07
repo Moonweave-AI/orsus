@@ -1,12 +1,12 @@
 /**
  * Resolution options for filesystem calls in the Session's current directory.
  * Non-agent calls leave directory defaults to the filesystem provider.
- * @module @moonweaveai/cantilune-tool-fs/session-cwd
+ * @module @moonweaveai/orsus-tool-fs/session-cwd
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolExecution } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type { ToolExecution } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 /**
  * Resolve the current directory and cancellation for a filesystem call.

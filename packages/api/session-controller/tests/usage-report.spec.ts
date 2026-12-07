@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { MessageId, TokenUsage } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionHeader, type SessionEvent, type SessionId, type SessionSeq } from '@moonweaveai/cantilune-session'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { MessageId, TokenUsage } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionHeader, type SessionEvent, type SessionId, type SessionSeq } from '@moonweaveai/orsus-session'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
 import { collectUsage, emptyUsageReport, foldUsage } from '../src/usage-report.ts'
 
 const seq = (value: number): SessionSeq => value as SessionSeq
@@ -41,19 +41,19 @@ describe('usage report', () => {
     const bucket = { points: [...into.points], calls: [...into.calls], messages: [...into.messages] }
     foldUsage('s', 'Chat', [
       tool(10, 'read'),
-      assistant(20, 'cantilune', { outputTokens: 4, reasoningTokens: 2, cacheReadTokens: 8, inputTokens: 0 }),
+      assistant(20, 'orsus', { outputTokens: 4, reasoningTokens: 2, cacheReadTokens: 8, inputTokens: 0 }),
       tool(30, 'skill'),
-      assistant(40, 'cantilune', { outputTokens: Number.NaN, reasoningTokens: -1, cacheReadTokens: 1, inputTokens: 3 }),
+      assistant(40, 'orsus', { outputTokens: Number.NaN, reasoningTokens: -1, cacheReadTokens: 1, inputTokens: 3 }),
       user(50),
       { type: 'turn/start', seq: seq(60), time: 5, data: { turn: 1 } },
     ], bucket, 0, '')
     expect(bucket.calls.map(call => call.kind)).toEqual(['plugin', 'skill'])
-    expect(bucket.points[0]).toMatchObject({ plugin: 4, skill: 0, output: 0, reasoning: 2, cacheRead: 8, cacheMiss: 0, model: 'cantilune' })
+    expect(bucket.points[0]).toMatchObject({ plugin: 4, skill: 0, output: 0, reasoning: 2, cacheRead: 8, cacheMiss: 0, model: 'orsus' })
     expect(bucket.points[1]).toMatchObject({ skill: 0, output: 0, reasoning: 0, cacheRead: 1, cacheMiss: 3 })
     expect(bucket.messages.map(message => message.role)).toEqual(['assistant', 'assistant', 'user'])
     expect(bucket.messages[0]?.cache).toBe('hit')
     expect(bucket.messages[1]?.cache).toBe('hit')
-    const timed = foldUsage('s', 'Chat', [user(1_000), assistant(1_000 + 30 * 60_000, 'cantilune', { outputTokens: 2 })], { points: [], calls: [], messages: [] }, 0, '')
+    const timed = foldUsage('s', 'Chat', [user(1_000), assistant(1_000 + 30 * 60_000, 'orsus', { outputTokens: 2 })], { points: [], calls: [], messages: [] }, 0, '')
     expect(timed.longestTaskMs).toBe(30 * 60_000)
     expect([...timed.days.values()][0]).toBe(2)
   })
@@ -77,7 +77,7 @@ describe('usage report', () => {
         return {
           session: { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 3, isSeeded: false },
           inheritedEventCount: SessionLogOffset(0),
-          events: [assistant(80, 'cantilune', { outputTokens: 6 })],
+          events: [assistant(80, 'orsus', { outputTokens: 6 })],
         }
       },
       readTitle: async () => { throw new Error('title') },
@@ -108,12 +108,12 @@ describe('usage report', () => {
     expect(named).toEqual({ points: [], calls: [], messages: [], longestTaskMs: 0, days: [] })
     const titled = await collectUsage({
       listSessions: async () => [record],
-      readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [assistant(80, 'cantilune', { outputTokens: 1 })] }),
+      readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [assistant(80, 'orsus', { outputTokens: 1 })] }),
       readTitle: async () => ({ title: 'Named', messageSeqs: [], source: { kind: 'user' }, eventSeq: seq(1), updatedAt: 1 }),
     }, 100, new AbortController().signal)
     expect(titled.points[0]?.title).toBe('Named')
     expect(titled.points[0]?.parentId).toBe('')
-    const events = [assistant(80, 'cantilune', { outputTokens: 1 })]
+    const events = [assistant(80, 'orsus', { outputTokens: 1 })]
     const child = await collectUsage({
       listSessions: async () => [{ header: { ...header, origin: 'subagent', parentSession: 'parent' as SessionId }, live: true, persisted: true }],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events }),

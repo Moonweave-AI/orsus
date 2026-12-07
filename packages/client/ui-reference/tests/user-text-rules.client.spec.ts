@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { UserTextRule } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { UserTextRegistry } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/user-text-registry.ts'
+import type { UserTextRule } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { UserTextRegistry } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/user-text-registry.ts'
 import { fileReferenceRule, folderReferenceRule } from '../src/client/user-text-rules.ts'
 
 function setup(rules: readonly UserTextRule[] = [folderReferenceRule, fileReferenceRule]) {

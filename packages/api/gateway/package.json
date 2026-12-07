@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-api-gateway",
+  "name": "@moonweaveai/orsus-api-gateway",
   "description": "Typert Remote Host dispatcher and Client API endpoint",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/api/gateway"
   },
   "type": "module",
@@ -36,11 +36,11 @@
     },
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-typert-registry",
-        "@moonweaveai/cantilune-client-connection"
+        "@moonweaveai/orsus-typert-registry",
+        "@moonweaveai/orsus-client-connection"
       ],
       "platform": "web",
       "immediately": true
@@ -60,24 +60,24 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-deque": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-deque": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-cmdline": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-remote-mock": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*",
-    "@moonweaveai/cantilune-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-api-remote-access": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-cmdline": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-remote-mock": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@types/ws": "^8.18.1",
     "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3"

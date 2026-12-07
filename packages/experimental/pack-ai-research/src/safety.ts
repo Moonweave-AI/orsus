@@ -1,12 +1,12 @@
 /**
- * Action-class safety classifier for `@moonweaveai/cantilune-experimental-pack-ai-research`.
+ * Action-class safety classifier for `@moonweaveai/orsus-experimental-pack-ai-research`.
  * Classifies external publication actions (arXiv, Hugging Face Hub, OpenReview, Zenodo,
  * GitHub releases, campaign release packaging) AND pull requests or pushes targeting
  * repositories outside configured `ownedRepositories` as human-approved `publish` via `ctx.autonomy`.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/safety
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/safety
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/orsus-experimental-autonomy'
 
 /** High-level safety verdict returned by {@link evaluateAiResearchCallSafety}. */
 export type AiResearchSafetyCategory =

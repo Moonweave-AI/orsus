@@ -1,5 +1,5 @@
 /** Alternate official transports for developer and scholarly public feeds. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { JSON_SCHEMA, load } from 'js-yaml'
 import { FeedHttpError } from '../../bounded-fetch.ts'
 import { parseFeed } from '../../parse.ts'

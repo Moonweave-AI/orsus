@@ -1,7 +1,7 @@
 /** Publisher-author feeds and public Google News search. */
 import { parseFeed as parseDocument } from 'feedsmith'
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'

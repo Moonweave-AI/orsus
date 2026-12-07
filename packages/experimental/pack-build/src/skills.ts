@@ -1,13 +1,13 @@
 /**
  * Synchronous loader for the build pack's bundled Agent Skills (`skills/<name>/SKILL.md`).
- * @module @moonweaveai/cantilune-experimental-pack-build/skills
+ * @module @moonweaveai/orsus-experimental-pack-build/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackBuildError } from './errors.ts'
 
-/** Canonical names of the five bundled Agent Skills shipped by `@moonweaveai/cantilune-experimental-pack-build`. */
+/** Canonical names of the five bundled Agent Skills shipped by `@moonweaveai/orsus-experimental-pack-build`. */
 export const BUILD_SKILL_NAMES = [
   'code-cad-from-spec',
   'ifc-query-and-edit',

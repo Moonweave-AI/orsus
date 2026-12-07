@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { PluginLocalizedMeta } from '@moonweaveai/cantilune-package-manifest'
+import type { PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
 import {
   barePackageName,
   installRuntimeInterception,

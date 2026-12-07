@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cantilune import RunResult
+from orsus import RunResult
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -34,7 +34,7 @@ def live_result(**overrides: object) -> RunResult:
 
 @pytest.fixture
 def live_smoke(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    import cantilune
+    import orsus
 
     state = SimpleNamespace(
         prompts=[], session_ids=[], challenges=[], checked_logs=[], closed=False,
@@ -95,9 +95,9 @@ def live_smoke(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
                 raise AssertionError(state.receipt_mode)
             return state.verify_result
 
-    monkeypatch.setenv("CANTILUNE_API_KEY", "unit-test-key")
-    monkeypatch.setenv("CANTILUNE_BASE_URL", "https://api.invalid")
-    monkeypatch.setattr(cantilune, "CantiluneHarness", ScriptedHarness)
+    monkeypatch.setenv("ORSUS_API_KEY", "unit-test-key")
+    monkeypatch.setenv("ORSUS_BASE_URL", "https://api.invalid")
+    monkeypatch.setattr(orsus, "OrsusHarness", ScriptedHarness)
     monkeypatch.setattr(globals_["secrets"], "token_hex", fresh_challenge)
     monkeypatch.setitem(globals_, "assert_zstd_session_log", state.checked_logs.append)
     return state

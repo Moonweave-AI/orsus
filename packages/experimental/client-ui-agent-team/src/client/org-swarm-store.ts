@@ -1,12 +1,12 @@
 /** Unified browser store bridging live `workspaceStore` Org entities with per-session Swarm mode and Observatory scope. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
-import type { WorkspaceSpaceScope } from '@moonweaveai/cantilune-client-ui-workspace/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import type { WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
 /** Window custom event dispatched by `Org.tsx` / `PersonPeek` to launch or inspect a Swarm for Org members. */
 export const LAUNCH_ORG_SWARM_EVENT = 'dsh:launch-org-swarm'

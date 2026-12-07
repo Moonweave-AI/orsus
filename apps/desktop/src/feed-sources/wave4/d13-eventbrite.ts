@@ -1,5 +1,5 @@
 /** Eventbrite’s personalized and followed-organizer feeds in its isolated Web session. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://www.eventbrite.com'

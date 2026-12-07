@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { StateDotState } from '@moonweaveai/cantilune-client-ui-primitives'
+import { StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import type { StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
 
 afterEach(cleanup)
 

@@ -21,7 +21,7 @@
       "path": "../../llm/llm"
     },
     {
-      "path": "../../llm/cantilune-llm-api-extensions"
+      "path": "../../llm/orsus-llm-api-extensions"
     },
     {
       "path": "../../core/session"

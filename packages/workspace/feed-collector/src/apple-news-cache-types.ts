@@ -1,5 +1,5 @@
 /** Browser-safe local News cache authorization and failure identities. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 
 /** Durable consent revision for the OS user's separately authorized cache purpose. */

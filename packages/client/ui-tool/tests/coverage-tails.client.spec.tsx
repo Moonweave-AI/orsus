@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { useDisclosure } from '@moonweaveai/orsus-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { cleanup, render } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { StartedToolCall, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { StartedToolCall, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { ToolRow } from '../src/client/tool/components/ToolRow.tsx'
 import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
-import { zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { zh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 type BashRowProps = Parameters<typeof BashRow>[0]
 

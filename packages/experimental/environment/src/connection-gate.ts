@@ -1,9 +1,9 @@
 /**
  * Binding of a shared remote-helper connection to the lifetime of one handle.
- * @module @moonweaveai/cantilune-experimental-environment/connection-gate
+ * @module @moonweaveai/orsus-experimental-environment/connection-gate
  */
 
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 
 /**
  * Wrap a helper connection so a handle (a lease or a provider connection) cannot use it after the

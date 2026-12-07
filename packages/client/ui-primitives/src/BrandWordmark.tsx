@@ -1,17 +1,17 @@
 import type { IconProps } from './icons/props.ts'
-import { CantiluneMark } from './CantiluneMark.tsx'
+import { OrsusMark } from './OrsusMark.tsx'
 import css from './BrandWordmark.module.css'
 
 /** Display options for the official brand wordmark. */
 export interface BrandWordmarkProps extends IconProps {
   /** Localized name displayed in the wordmark. */
   label: string
-  /** Whether to include the leading Cantilune mark; defaults to true. */
+  /** Whether to include the leading Orsus mark; defaults to true. */
   includeMark?: boolean | undefined
 }
 
 /**
- * Render the Cantilune wordmark.
+ * Render the Orsus wordmark.
  * @param props.label - localized text displayed beside the mark.
  * @param props.size - height in px (default 24).
  * @param props.className - extra class for layout placement.
@@ -25,7 +25,7 @@ export function BrandWordmark({ label, size = 24, className, includeMark = true 
       style={{ height: size, fontSize: size }}
       aria-hidden="true"
     >
-      {includeMark ? <CantiluneMark size={size} /> : null}
+      {includeMark ? <OrsusMark size={size} /> : null}
       <span className={css.name}>{label}</span>
     </span>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { InboxItemId, type HumanInboxItem, type HumanInboxService, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { InboxItemId, type HumanInboxItem, type HumanInboxService, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AutonomyNoRecipient, createHumanInboxPort, type AutonomyActionRecord } from '../src/index.ts'
 import { DutyId, ResidentId } from './harness.ts'
 

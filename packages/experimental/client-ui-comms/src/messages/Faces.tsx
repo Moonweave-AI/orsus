@@ -1,4 +1,4 @@
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Directory } from './model.ts'
 import { dmPeer } from './model.ts'
 import type { GroupEntity } from './entities.ts'

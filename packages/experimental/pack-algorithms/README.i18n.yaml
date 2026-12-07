@@ -3,56 +3,56 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/pack-algorithms/README.md
 /:
-  en: 10b27d81ebeef85a
-  zh: e0b58da59b71ff78
-/moonweaveai-cantilune-experimental-pack-algorithms:
-  en: c01150bbc4073005
-  zh: 355f1f220322d047
-/moonweaveai-cantilune-experimental-pack-algorithms/summary:
-  en: 101dbb16c97be707
-  zh: 4ebcb0dd739dccbb
-/moonweaveai-cantilune-experimental-pack-algorithms/table-of-contents:
+  en: bfe812b183286a46
+  zh: d2cb792a3ce79169
+/moonweaveai-orsus-experimental-pack-algorithms:
+  en: f0b270d913c1cccf
+  zh: 95bc2a8b05d3851e
+/moonweaveai-orsus-experimental-pack-algorithms/summary:
+  en: 6d1262478409f5b5
+  zh: d8b0c900e0da14c3
+/moonweaveai-orsus-experimental-pack-algorithms/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package:
+/moonweaveai-orsus-experimental-pack-algorithms/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/when-to-choose-it:
-  en: df9abce28e069af5
-  zh: 90867654f0cfb0d0
-/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/capability-table:
-  en: 8dc2117b445013b8
-  zh: 4f30f13fec50c7bf
-/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/configuration:
+/moonweaveai-orsus-experimental-pack-algorithms/use-this-package/when-to-choose-it:
+  en: 77d6a8f8e939fb5d
+  zh: cf4e55663e44a676
+/moonweaveai-orsus-experimental-pack-algorithms/use-this-package/capability-table:
+  en: 48da8de6f41ea659
+  zh: 4d3b80a5e0ca5268
+/moonweaveai-orsus-experimental-pack-algorithms/use-this-package/configuration:
   en: 439645ad64aadd40
   zh: c49f97c3b96ae2b3
-/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/evaluation-and-latest-results:
+/moonweaveai-orsus-experimental-pack-algorithms/use-this-package/evaluation-and-latest-results:
   en: edd104da986b5590
   zh: 174dcd76049322fd
-/moonweaveai-cantilune-experimental-pack-algorithms/understand-the-implementation:
+/moonweaveai-orsus-experimental-pack-algorithms/understand-the-implementation:
   en: 04fef6a48db06bcf
   zh: e3acd15b3df361fc
-/moonweaveai-cantilune-experimental-pack-algorithms/further-exploration:
-  en: 042f6d8b8570dae1
-  zh: 78de24a3bfba0a3e
-/moonweaveai-cantilune-experimental-pack-algorithms/model-experience:
+/moonweaveai-orsus-experimental-pack-algorithms/further-exploration:
+  en: d58a5a5628fae6b0
+  zh: 5a8b6a97a2650ced
+/moonweaveai-orsus-experimental-pack-algorithms/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay:
+/moonweaveai-orsus-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay:
   en: 54fe37b90933ebe8
   zh: 490951e7388e243e
-/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/what-the-model-sees:
+/moonweaveai-orsus-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/what-the-model-sees:
   en: 6dc7ca47de464dff
   zh: d0e721d5ca00b17e
-/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/token-effect:
+/moonweaveai-orsus-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/token-effect:
   en: 32ccc97d5d1057b4
   zh: 1522ebfcde01afea
-/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/kv-cache-effect:
+/moonweaveai-orsus-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/kv-cache-effect:
   en: 7ef2b54dfb3504ed
   zh: f792ff2db5348b02
-/moonweaveai-cantilune-experimental-pack-algorithms/known-limitations-and-deferred-work:
-  en: cc8842cd01af7611
-  zh: 1965df97f8defa7f
-/moonweaveai-cantilune-experimental-pack-algorithms/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-pack-algorithms/known-limitations-and-deferred-work:
+  en: 0758261d0040386f
+  zh: a1af56a1501428fe
+/moonweaveai-orsus-experimental-pack-algorithms/known-limitations-and-deferred-work/dev-note:
   en: edcf82dae162f9d2
   zh: 18ed6fa190fef822

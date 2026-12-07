@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { SpacePage, type SpacePageProps, type SpaceTranslate } from '../src/client/SpacePage.tsx'
 import { en } from '../src/client/locales.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
@@ -14,8 +14,8 @@ import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
 const cleanups: (() => Promise<void>)[] = []
-/** Raised hook budget a coverage lane sets through DSH_COVERAGE_TEST_TIMEOUT_MS; absent outside coverage runs. */
-const laneBudget = Number(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS)
+/** Raised hook budget a coverage lane sets through ORSUS_COVERAGE_TEST_TIMEOUT_MS; absent outside coverage runs. */
+const laneBudget = Number(process.env.ORSUS_COVERAGE_TEST_TIMEOUT_MS)
 const hookTimeout = Math.max(15_000, Number.isFinite(laneBudget) ? laneBudget : 0)
 afterEach(async () => {
   const failures: unknown[] = []
@@ -35,9 +35,9 @@ const translate: SpaceTranslate = (key, values) => {
 }
 
 async function fixture() {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-preview-blobs-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-preview-blobs-'))
   cleanups.push(() => rm(home, { recursive: true, force: true }))
-  vi.stubEnv('DSH_HOME', home)
+  vi.stubEnv('ORSUS_HOME', home)
   const host = await api()
   const pending: Promise<unknown>[] = []
   const track = <T,>(work: Promise<T>): Promise<T> => {

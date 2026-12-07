@@ -2,11 +2,11 @@
  * Adapter from `ctx.spaceRegistry` to {@link AutomationSpacePort}. Every write goes through a public Space
  * method, so Space's own write queues, access checks, and audit receipts apply to automation exactly as
  * they apply to a human editor.
- * @module @moonweaveai/cantilune-experimental-automations/space-port
+ * @module @moonweaveai/orsus-experimental-automations/space-port
  */
 
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { SpaceRecordSnapshot } from '@moonweaveai/cantilune-space'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { SpaceRecordSnapshot } from '@moonweaveai/orsus-space'
 import type {
   AutomationSpacePort, DataOperation, DataReceipt, LegacyTrigger, PrincipalId, RecordSnapshot,
 } from './types.ts'

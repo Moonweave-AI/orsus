@@ -1,6 +1,6 @@
 /** Choose one supported route for the selected flow and input. */
-import type { DesktopFeedConnection, DesktopFeedSource } from '@moonweaveai/cantilune-feed-collector/desktop-types'
-import type { FeedFlow, FeedInputKind, FeedSource } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DesktopFeedConnection, DesktopFeedSource } from '@moonweaveai/orsus-feed-collector/desktop-types'
+import type { FeedFlow, FeedInputKind, FeedSource } from '@moonweaveai/orsus-feed-collector/types'
 
 type RouteChoice = {
   source: FeedSource

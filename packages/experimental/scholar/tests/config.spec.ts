@@ -1,7 +1,7 @@
 /** Configuration schema, resolution, and plugin loading. */
 
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as scholarPlugin from '../src/index.ts'
 import { Config, DEFAULT_MIN_INTERVAL_MS, SCHOLAR_SOURCES, isScholarSource, resolveScholarSpec, type ConfigInput } from '../src/index.ts'

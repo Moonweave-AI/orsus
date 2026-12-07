@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Teams message routing and Session context selection through the assembled Client. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type { ConversationSendRequest } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/cantilune-space/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { ConversationSendRequest } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/orsus-space/types'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
@@ -16,7 +16,7 @@ import { getHookSnapshot, injectedActions, injectedFunction } from './space-inje
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 function ok<T>(value: T) { return { ok: true as const, value } }
 

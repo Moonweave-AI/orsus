@@ -1,7 +1,7 @@
 /** Live Host acceptance for resource-selected subscriptions and scholarly native reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
@@ -13,7 +13,7 @@ function collector(ctx: Context) {
   })
 }
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('selected scholarly streams', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('selected scholarly streams', { retry: 0 }, () => {
   it.each([
     ['GitHub Releases', 'expressjs/express', /^https:\/\/github\.com\/expressjs\/express\/releases\//],
     ['arXiv', 'cs.AI', /^https:\/\/arxiv\.org\/abs\//],
@@ -32,7 +32,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('selected scholarly st
       expect(entry?.inputFlows).toContain('F2')
       const result = await feeds.readInput(entry!.id, 'F2', resource)
       const expectedUrl: unknown = expect.stringMatching(urlPattern)
-      const expectedSummary: unknown = expect.stringMatching(/^Cantilune subscription · /)
+      const expectedSummary: unknown = expect.stringMatching(/^Orsus subscription · /)
       const expectedItem: unknown = expect.objectContaining({ url: expectedUrl, summary: expectedSummary })
       const expectedItems: unknown = expect.arrayContaining([expectedItem])
       expect(result).toMatchObject({ status: 'ok', items: expectedItems })
@@ -184,7 +184,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('selected scholarly st
     expect(await feeds.readItem(paper!.ref)).toMatchObject({
       status: 'ok', content: { kind: 'summary', origin: 'crossref', text: expectedText },
     })
-    expect(await feeds.search({ source: ssrn.id, mode: 'index', query: 'zz-cantilune-no-match-8f304ea9948b2' })).toMatchObject({
+    expect(await feeds.search({ source: ssrn.id, mode: 'index', query: 'zz-orsus-no-match-8f304ea9948b2' })).toMatchObject({
       status: 'ok', mode: 'index', items: [],
     })
   }), 60_000)

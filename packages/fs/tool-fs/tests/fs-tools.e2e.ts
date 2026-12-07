@@ -1,10 +1,10 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { fsHarness, waitForIdle } from './harness.ts'
 
 /** Key-gated smoke for a real model driving the local read/write/edit tools. */
@@ -22,13 +22,13 @@ afterEach(async () => {
 const SYSTEM = 'You are a coding assistant. Use the write tool to create files, the read tool to inspect '
   + 'them, and the edit tool for literal replacements. Read a file before editing it. Keep replies terse.'
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('fs tools with-key smoke', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('fs tools with-key smoke', () => {
   it('creates, reads, then edits a file — verified on disk', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-fs-e2e-'))
     ctx = await fsHarness(workdir, SYSTEM)
     // agentLoop.create prepares a session with no cwd, so the provider default
     // (config.cwd = workdir) is the workspace.
-    const agent = await ctx.agentLoop.create(SessionId('fs-e2e'), { provider: 'cantilune-official', model: 'cantilune-v4-flash' })
+    const agent = await ctx.agentLoop.create(SessionId('fs-e2e'), { provider: 'orsus-official', model: 'orsus-v4-flash' })
 
     agent.followup(createUserMessage({
       content: [{ type: 'text', text:
@@ -61,7 +61,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('fs tools with-key smoke', () =>
       const handle = await ctx.agents.create({
         sessionId: SessionId(`fs-e2e-cwd-${Date.now()}`),
         meta: { cwd: sessionDir },
-        agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       })
       handle.agent.followup(createUserMessage({
         content: [{ type: 'text', text:

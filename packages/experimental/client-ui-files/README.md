@@ -3,7 +3,7 @@ description: "The Files page of the Web client: editor groups, tabs, folder view
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-files
+# @moonweaveai/orsus-experimental-client-ui-files
 
 English | [中文](README.zh.md)
 

@@ -121,15 +121,15 @@ function packageDir(file: string): string {
   return file.replaceAll('\\', '/').replace(/\/README\.zh\.md$/, '').replace(/\/README\.md$/, '')
 }
 
-/** Whether the package manifest declares `cantilune.bundle.patch` (or legacy `dsh.bundle.patch`). */
+/** Whether the package manifest declares `orsus.bundle.patch` (or legacy `dsh.bundle.patch`). */
 function declaresBundle(dir: string): boolean {
   const manifest = resolve(root, dir, 'package.json')
   if (!existsSync(manifest)) return false
   const metadata = JSON.parse(readFileSync(manifest, 'utf8')) as {
-    cantilune?: { bundle?: { patch?: unknown } }
+    orsus?: { bundle?: { patch?: unknown } }
     dsh?: { bundle?: { patch?: unknown } }
   }
-  return (metadata.cantilune ?? metadata.dsh)?.bundle?.patch !== undefined
+  return (metadata.orsus ?? metadata.dsh)?.bundle?.patch !== undefined
 }
 
 /** The expected kind for one package README, from the facts the skill documents. */
@@ -191,8 +191,8 @@ function validateSessionFormatRelease(source: string, currentWriterVersion: numb
     throw new Error('latestReleasedVersion must not exceed the current writer version')
   }
   if (typeof evidenceTag !== 'string'
-    || !/^(?:dsh-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(evidenceTag)) {
-    throw new Error('evidenceTag must be a non-empty version tag (v* or legacy dsh-v*) without URL delimiters')
+    || !/^(?:(?:dsh|orsus)-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(evidenceTag)) {
+    throw new Error('evidenceTag must be a non-empty version tag (v* or legacy orsus-v*) without URL delimiters')
   }
   const hasEvidence = normalized.split('\n').some(line =>
     line.includes(`\`${evidenceTag}\``) && line.includes('`packages/core/session/src/types.ts`'))
@@ -281,7 +281,7 @@ describe('Session format release authority', () => {
       record.latestReleasedVersion,
     )).toEqual({ latestReleasedVersion: record.latestReleasedVersion, evidenceTag: vTag })
     for (const tag of [
-      null, true, 1, '', ' ', 'dsh-v', 'v', 'release-v1.0.0',
+      null, true, 1, '', ' ', 'orsus-v', 'v', 'release-v1.0.0',
       `${record.evidenceTag}/other`, `${record.evidenceTag}?query`, `${record.evidenceTag}#fragment`,
       `${record.evidenceTag}%2Fother`, `${record.evidenceTag})`, `${record.evidenceTag}\n`,
     ]) {

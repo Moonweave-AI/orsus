@@ -2,7 +2,7 @@
 /** Task previews and Work paths name records only for the Space and viewer that can read them. */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { SpaceScreen, TeamWorkbenchSelection } from '../src/client/store-types.ts'
 import { readSpaceTaskPeekId, spaceTask, spaceTaskCrumbs, spaceTaskPeekId } from '../src/client/task-peek.ts'
 import { workBreadcrumbs } from '../src/client/work-breadcrumbs.ts'

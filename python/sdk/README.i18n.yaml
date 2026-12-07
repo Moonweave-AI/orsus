@@ -2,18 +2,18 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write python/sdk/README.md
-/cantilune-python-sdk:
-  en: 887821475e094fbe
-  zh: 34def6d21cc97b6d
-/cantilune-python-sdk/optional-office-operations:
-  en: 034779a89eaa4054
-  zh: 163381e18e5ff490
-/cantilune-python-sdk/start-a-runtime:
-  en: e1625dae5f17d05b
-  zh: 72b4ff3702b655ec
-/cantilune-python-sdk/customize-plugins:
-  en: 20b00bd9b850e9a6
-  zh: 183cbb11195804f2
-/cantilune-python-sdk/results-and-notifications:
-  en: d4f7366c2d260639
-  zh: 7de99aed2b1bdd0a
+/orsus-python-sdk:
+  en: e1a2cb17891535ef
+  zh: ae4e3fc751ca682b
+/orsus-python-sdk/optional-office-operations:
+  en: b60b750cddd1a93e
+  zh: a30332083b686f6c
+/orsus-python-sdk/start-a-runtime:
+  en: f95571a72399090f
+  zh: d51368d15aaded3c
+/orsus-python-sdk/customize-plugins:
+  en: 644de0d4028ed4f6
+  zh: 83efcc199e5ab82e
+/orsus-python-sdk/results-and-notifications:
+  en: 9b1df453767381a6
+  zh: 199f0f5de9398986

@@ -1,19 +1,19 @@
 /** Source-safe browser registration of the mods band: the Remote stream behind a store, the dock entry, the press. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-experimental-claude-code-mods/remote'
-import type { SurfaceSnapshot } from '@moonweaveai/cantilune-experimental-claude-code-mods/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-experimental-claude-code-mods/remote'
+import type { SurfaceSnapshot } from '@moonweaveai/orsus-experimental-claude-code-mods/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { Band, type BandInjected } from './Band.tsx'
 import { en, NS, zh, type ModsBandKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Chrome copy around a mod's band. */
     'claude-code-mods': ModsBandKey

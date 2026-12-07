@@ -1,10 +1,10 @@
 /**
- * Reusable scientific resident role and duty templates compatible with `@moonweaveai/cantilune-experimental-resident`.
+ * Reusable scientific resident role and duty templates compatible with `@moonweaveai/orsus-experimental-resident`.
  * Every template keeps lab instrument control out of scope and restricts scientific connectors to read-only access.
- * @module @moonweaveai/cantilune-experimental-pack-science/templates
+ * @module @moonweaveai/orsus-experimental-pack-science/templates
  */
 
-import { DutyId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { DutyId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ScienceDutyTemplate, ScienceRoleTemplate } from './types.ts'
 
 const ROLE_TEMPLATES: readonly ScienceRoleTemplate[] = [

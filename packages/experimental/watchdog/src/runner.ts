@@ -1,12 +1,12 @@
 /**
  * Watchdog monitor loop: reads the Host through a {@link WatchdogHostClient}, applies the
  * rules, and issues restricted control requests.
- * @module @moonweaveai/cantilune-experimental-watchdog/runner
+ * @module @moonweaveai/orsus-experimental-watchdog/runner
  */
 
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { randomUUID } from 'node:crypto'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import {
   evaluateExternalSendRate,
   evaluateHeartbeat,
@@ -20,7 +20,7 @@ import {
   evaluateEnvironmentCpu, evaluateEnvironmentCrashLoop, evaluateEnvironmentDisk, evaluateEnvironmentEgressFlood,
   type EnvironmentThresholds,
 } from './environment-rules.ts'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   WatchdogIncidentId,
   type WatchdogEnforcementMethod, type ActiveTurnInfo, type ControlAck, type EnforcementAck,

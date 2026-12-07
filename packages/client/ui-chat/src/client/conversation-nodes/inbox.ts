@@ -1,7 +1,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationNodeDefinition, ConversationPreviousContext,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 interface InboxIdentity {
   readonly id: string

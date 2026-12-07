@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks'
 import type { Browser, CDPSession, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
 import {
   ToolCallId,
   createAssistantMessage,
@@ -17,16 +17,16 @@ import {
   createToolResultMessage,
   createUserMessage,
   expandAssistantStream,
-} from '@moonweaveai/cantilune-llm'
-import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/cantilune-llm-replay'
-import type { SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-llm'
+import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/orsus-llm-replay'
+import type { SessionEvent, SessionSeq } from '@moonweaveai/orsus-session'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 // Carries the session/title event declaration into the fixture builder.
-import type {} from '@moonweaveai/cantilune-session-title'
+import type {} from '@moonweaveai/orsus-session-title'
 import {
   launchWebScaffold,
   seedSession,
@@ -208,7 +208,7 @@ function appendSystemPrompt(session: Session, turn: number, step: number): void 
 function appendRequestHeader(session: Session, turn: number, step: number): void {
   session.append('request/header', {
     header: {
-      config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      config: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     },
     reason: turn === 1 && step === 1 ? 'initial' : 'change',
   })
@@ -226,7 +226,7 @@ function appendAssistant(
     step,
     message: createAssistantMessage({
       content: text(body),
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
     usage: {
       inputTokens: 4_000 + turn * 10,
@@ -269,7 +269,7 @@ function appendToolStep(
           arguments: args,
         })),
       ],
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
     usage: {
       inputTokens: 6_000 + turn * 10,

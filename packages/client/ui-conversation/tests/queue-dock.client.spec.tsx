@@ -3,24 +3,24 @@
  * QueueDock rendering and operations: authoritative rows, inline editing,
  * collapse state, removal, QueueDock Steer, failure notices, and live retirement.
  */
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type {
   SessionListState, SessionSnapshot, UseProjection,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
-import type { UserMessage } from '@moonweaveai/cantilune-llm/types'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
+import type { UserMessage } from '@moonweaveai/orsus-llm/types'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, makeTranslate,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
 import { QueueDock, queueDockEntry, type QueueDockInjected, type QueueDockProps } from '../src/client/queue/QueueDock.tsx'

@@ -4,7 +4,7 @@
  * names, one JSON object per line (`id`, `app`, `instruction`, `checks`). Only the Linux tasks are read;
  * `checks` run in the same environment after the agent finishes. License: Apache-2.0 for the benchmark code and
  * task files. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/osworld-verified
+ * @module @moonweaveai/orsus-experimental-bench/suites/osworld-verified
  */
 
 import { z } from 'zod'

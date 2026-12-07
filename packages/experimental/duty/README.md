@@ -3,7 +3,7 @@ description: "Duty admission pipeline, trigger source registry, quiet hours gati
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-duty
+# @moonweaveai/orsus-experimental-duty
 
 English | [中文](README.zh.md)
 
@@ -34,7 +34,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-duty'
+- name: '@moonweaveai/orsus-experimental-duty'
   config:
     triageModel: 'anthropic/claude-3-5-haiku-20241022'
     globalDailyActivationCap: 400
@@ -123,9 +123,9 @@ Duty also exports the check that decides whether an item from a resident reaches
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**CloudEvents.** `createCloudEventParser({ maxDataBytes })` normalizes webhook deliveries, channel messages, connector pushes, feed items, and page changes into one CloudEvents 1.0 envelope and the `untrusted` `TriggerEvent` that carries it. Its `webhook`, `channel`, `connector`, `feed`, and `page` methods are the entry points that source adapters call; `parse(raw, binding)` validates a received envelope. The envelope has `source` (`cantilune:<kind>/<instance>`), `type`, `subject`, `time` (UTC RFC 3339), `data`, a `trust` label, and two extensions: `dedupkey`, the JSON of `[type, source, id]`, and `clusterkey`, a hash of the canonical `subject` (URL fragments, tracking parameters, and parameter order are removed) that groups events about one thing across sources. The trigger event's `dedupeKey` is the `dedupkey`, and its payload is the serialized envelope. The `trust` label comes from the source kind and a claim in a received envelope can only lower it; claimed `dedupkey` and `clusterkey` are recomputed. A malformed envelope, an extension name that is not lowercase alphanumeric, `data_base64`, a non-JSON `data`, a source other than the bound instance, or `data` over `maxDataBytes` throws `CloudEventError` with a stable `code`; its message names attributes and never producer values.
+**CloudEvents.** `createCloudEventParser({ maxDataBytes })` normalizes webhook deliveries, channel messages, connector pushes, feed items, and page changes into one CloudEvents 1.0 envelope and the `untrusted` `TriggerEvent` that carries it. Its `webhook`, `channel`, `connector`, `feed`, and `page` methods are the entry points that source adapters call; `parse(raw, binding)` validates a received envelope. The envelope has `source` (`orsus:<kind>/<instance>`), `type`, `subject`, `time` (UTC RFC 3339), `data`, a `trust` label, and two extensions: `dedupkey`, the JSON of `[type, source, id]`, and `clusterkey`, a hash of the canonical `subject` (URL fragments, tracking parameters, and parameter order are removed) that groups events about one thing across sources. The trigger event's `dedupeKey` is the `dedupkey`, and its payload is the serialized envelope. The `trust` label comes from the source kind and a claim in a received envelope can only lower it; claimed `dedupkey` and `clusterkey` are recomputed. A malformed envelope, an extension name that is not lowercase alphanumeric, `data_base64`, a non-JSON `data`, a source other than the bound instance, or `data` over `maxDataBytes` throws `CloudEventError` with a stable `code`; its message names attributes and never producer values.
 
-**Feed and page sources.** `createDutyFeedSource` polls per-resident feed subscriptions through an injected `FeedReader` (`createDutySubscriptionReader` in `@moonweaveai/cantilune-feed-collector` is the implementation), embeds new items with an injected `embed` function, and admits one `untrusted` event per cluster of items about one event, citing every source that joined before `settleSeconds`. Later items join the open cluster without a new event, and a cluster closes after `windowSeconds`. `createDutyPageWatchSource` fetches pages without feeds through an injected `fetchPage` that must run in the resident's life environment, and admits an event for each change in the normalized text. Settings go through `resolveFeedSourceConfig` and `resolvePageWatchConfig`, which fill the defaults and throw `TypeError` for bad values. See the [trigger source adapters](../../../docs/subsystems/duty.md).
+**Feed and page sources.** `createDutyFeedSource` polls per-resident feed subscriptions through an injected `FeedReader` (`createDutySubscriptionReader` in `@moonweaveai/orsus-feed-collector` is the implementation), embeds new items with an injected `embed` function, and admits one `untrusted` event per cluster of items about one event, citing every source that joined before `settleSeconds`. Later items join the open cluster without a new event, and a cluster closes after `windowSeconds`. `createDutyPageWatchSource` fetches pages without feeds through an injected `fetchPage` that must run in the resident's life environment, and admits an event for each change in the normalized text. Settings go through `resolveFeedSourceConfig` and `resolvePageWatchConfig`, which fill the defaults and throw `TypeError` for bad values. See the [trigger source adapters](../../../docs/subsystems/duty.md).
 
 ### Admission Pipeline Stages
 
@@ -147,8 +147,8 @@ The model receives admitted duty triggers as one logged text block; the direct-m
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Pair with `@moonweaveai/cantilune-experimental-resident` to define charters, accountabilities, and quiet hours.
-- Pair with `@moonweaveai/cantilune-experimental-memory` to enable automatic context recall on duty thread activation.
+- Pair with `@moonweaveai/orsus-experimental-resident` to define charters, accountabilities, and quiet hours.
+- Pair with `@moonweaveai/orsus-experimental-memory` to enable automatic context recall on duty thread activation.
 
 <a id="model-experience"></a>
 ## Model Experience

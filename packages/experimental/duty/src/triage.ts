@@ -1,21 +1,21 @@
 /**
  * Daily resident triage with bounded batches and logged model decisions.
- * @module @moonweaveai/cantilune-experimental-duty/triage
+ * @module @moonweaveai/orsus-experimental-duty/triage
  */
 
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, LlmError } from '@moonweaveai/cantilune-llm'
-import type { LlmCallConfig, UserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-persistence'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import { classifyTopicKey, TopicKey, type ResidentId, type ResidentService, type ResidentTriageService } from '@moonweaveai/cantilune-experimental-resident'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, LlmError } from '@moonweaveai/orsus-llm'
+import type { LlmCallConfig, UserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-persistence'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import { classifyTopicKey, TopicKey, type ResidentId, type ResidentService, type ResidentTriageService } from '@moonweaveai/orsus-experimental-resident'
 import type { TriageCandidate, TriageDecision, TriageHandler } from './types.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'duty-triage': {
       kind: 'duty-triage'

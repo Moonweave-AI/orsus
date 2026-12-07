@@ -1,5 +1,5 @@
 /** Recent published works from a selected public Autohome Chejiahao profile. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import type { FeedCommand, LocalFeedReader } from '../../feed-descriptor.ts'
 
 const origin = 'https://chejiahao.autohome.com.cn'

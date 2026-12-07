@@ -1,6 +1,6 @@
 /**
  * Host-native command execution and path-opening utilities.
- * @module @moonweaveai/cantilune-native-command
+ * @module @moonweaveai/orsus-native-command
  */
 
 export { runNativeCommand } from './runner.ts'

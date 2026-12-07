@@ -1,9 +1,9 @@
 /** Failed background cleanup remains actionable after the originating tab disappears. */
 import type { ReactNode } from 'react'
-import type { TerminalCloseFailure } from '@moonweaveai/cantilune-api-terminal-controller/client'
-import type { WebTerminalId } from '@moonweaveai/cantilune-api-terminal-controller/types'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { TerminalCloseFailure } from '@moonweaveai/orsus-api-terminal-controller/client'
+import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from './locales.ts'
 import css from './TerminalCleanup.module.css'
 

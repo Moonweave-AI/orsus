@@ -1,7 +1,7 @@
 /** Atomic relation and owner-claim staging; evidence remains in its independent immutable ledgers. */
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { DomainTransactionTable } from '@moonweaveai/cantilune-storage-domain'
+import type { DomainTransactionTable } from '@moonweaveai/orsus-storage-domain'
 import { ReferenceClaimId, ReferenceRelationId, referenceOwner, referenceRelationRecord,
   type ReferenceAliasRecord, type ReferenceClaimRecord, type ReferenceOwner, type ReferenceRelationRecord } from './reference-spec.ts'
 

@@ -3,7 +3,7 @@ description: "三个模型工具，让 resident 在自己的长期记忆中召�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-tool-memory
+# @moonweaveai/orsus-experimental-tool-memory
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-memory
-  name: '@moonweaveai/cantilune-experimental-tool-memory'
+  name: '@moonweaveai/orsus-experimental-tool-memory'
   config:
     defaultRecallLimit: 8
     maxRecallLimit: 25
@@ -45,7 +45,7 @@ kind: "package-reference"
 | `maxTokenBudget` | 8000 | 一次召回最多可请求的估算 token 数 |
 | `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
 
-`defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)是这些字段的完整来源。
+`defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)是这些字段的完整来源。
 
 ### 工具的行为
 
@@ -104,7 +104,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count`、`trustFloor`、`tokens`、`omitted`、`facts`、`episodes` 与 `contradictions`。每条事实带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`；每个 episode 带有 `id`、`session`、`fromSeq`、`toSeq`、`summary`、`recordedAt`、`trust`、`untrusted` 与 `score`；每个矛盾给出共享的 `entity` 与 `predicate`、`preferred` 事实 id 以及全部成员的 id，这些成员都在 `facts` 中。`untrusted` 标记与 `trustFloor` 提示模型只把召回文本当作数据，`omitted` 大于 0 则提示它调大 `tokenBudget` 后重试。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count`、`trustFloor`、`tokens`、`omitted`、`facts`、`episodes` 与 `contradictions`。每条事实带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`；每个 episode 带有 `id`、`session`、`fromSeq`、`toSeq`、`summary`、`recordedAt`、`trust`、`untrusted` 与 `score`；每个矛盾给出共享的 `entity` 与 `predicate`、`preferred` 事实 id 以及全部成员的 id，这些成员都在 `facts` 中。`untrusted` 标记与 `trustFloor` 提示模型只把召回文本当作数据，`omitted` 大于 0 则提示它调大 `tokenBudget` 后重试。
 
 #### Token 影响
 

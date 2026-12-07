@@ -2,7 +2,7 @@
 
 import { access } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   Config as EnvironmentConfig,
@@ -12,7 +12,7 @@ import {
   openEnvironmentDomain,
   type EnvironmentOwner,
   type EnvironmentRecord,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import { createEnvironmentEgressPlugin } from '../src/index.ts'
 import { Config } from '../src/config.ts'
 import { openEgressPolicyDomain } from '../src/schema.ts'
@@ -143,9 +143,9 @@ describe('ctx.egress service', () => {
     const denied = await exchange(proxy!, 'CONNECT denied.example.test:443 HTTP/1.1\r\nHost: denied.example.test:443\r\nConnection: close\r\n\r\n')
     expect(denied).toContain('403')
     expect(harness.ctx.egress.listAudit({ environmentId: ENV, decision: 'deny' }).length).toBeGreaterThan(0)
-    expect(await exchange(gateway!, 'GET /nowhere/items HTTP/1.1\r\nHost: gateway.cantilune.internal\r\nConnection: close\r\n\r\n')).toContain('403')
+    expect(await exchange(gateway!, 'GET /nowhere/items HTTP/1.1\r\nHost: gateway.orsus.internal\r\nConnection: close\r\n\r\n')).toContain('403')
     attachment.connect(dns!).destroy()
-    expect(() => attachment.connect('/run/cantilune-egress/other.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
+    expect(() => attachment.connect('/run/orsus-egress/other.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
     expect(() => attachment.connect(proxy!.replace('/p.sock', '/../p.sock'))).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
 
     await attachment.release()
@@ -157,7 +157,7 @@ describe('ctx.egress service', () => {
     const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })
     cleanups.push(() => attachment.release())
     expect(attachment.relays).toHaveLength(2)
-    expect(() => attachment.connect('/run/cantilune-egress/d.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
+    expect(() => attachment.connect('/run/orsus-egress/d.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
   })
 
   it('serializes concurrent attaches and policy writes per environment', async () => {
@@ -189,7 +189,7 @@ describe('ctx.egress service', () => {
     const working = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })
     cleanups.push(() => working.release())
     expect(harness.ctx.egress.getDnsForwarderAddress(ENV)).toBeDefined()
-    expect(working.env.CANTILUNE_DNS_SERVER).toMatch(/^127\.0\.0\.1:\d+$/)
+    expect(working.env.ORSUS_DNS_SERVER).toMatch(/^127\.0\.0\.1:\d+$/)
   })
 
   it('releases an attachment that finished starting after the service was disposed', async () => {

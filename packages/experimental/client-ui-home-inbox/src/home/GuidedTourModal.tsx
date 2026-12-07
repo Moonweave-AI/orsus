@@ -6,9 +6,9 @@ import {
   IconCordisPluginOutlineRegular, IconFolderKanbanOutlineRegular, IconHomeOutlineRegular,
   IconPlusOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular,
   IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeTranslate } from './model.ts'
 import type { HomeOutcome } from './outcome.ts'
 import {

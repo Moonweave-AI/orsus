@@ -3,7 +3,7 @@
  * Reads `browsecomp-plus.jsonl` from the directory `datasets.browsecomp-plus` names, one JSON object per line
  * (`id`, `question`, `accept`). The retriever over the fixed corpus is a hosted service the owner supplies.
  * License: not verified here; the owner records it before the first download. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/browsecomp-plus
+ * @module @moonweaveai/orsus-experimental-bench/suites/browsecomp-plus
  */
 
 import { z } from 'zod'

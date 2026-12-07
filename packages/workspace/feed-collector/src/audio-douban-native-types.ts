@@ -1,5 +1,5 @@
 /** Browser-safe views of one owner-driven Douban authorization. Provider credentials stay in Host storage. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Opaque local authorization attempt; it is separate from the provider code. */
 export type DoubanNativeAuthorizationState = Branded<'DoubanNativeAuthorizationState'>

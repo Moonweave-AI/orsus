@@ -5,7 +5,7 @@ description: Apply design-system tokens, typographic hierarchy, contrast checks,
 
 # Slide and document design with Office skills
 
-Combine the Design pack's token, contrast, and visual-critique workflow with `@moonweaveai/cantilune-skill-office` to produce cohesive, visually verified slide decks (`.pptx`) and documents (`.docx` / PDF).
+Combine the Design pack's token, contrast, and visual-critique workflow with `@moonweaveai/orsus-skill-office` to produce cohesive, visually verified slide decks (`.pptx`) and documents (`.docx` / PDF).
 
 ## 1. Establish the visual system first
 

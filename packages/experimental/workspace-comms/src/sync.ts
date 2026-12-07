@@ -1,12 +1,12 @@
 /**
  * Change sources of the communication kinds. space-chat, human-inbox, and autonomy keep no revision and publish no
  * entity patches, so this module turns their change notifications into revision bumps and announced patches.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/sync
+ * @module @moonweaveai/orsus-experimental-workspace-comms/sync
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ChatChannel, ChatMessage } from '@moonweaveai/cantilune-experimental-space-chat'
-import type { EntityPatch } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { ChatChannel, ChatMessage } from '@moonweaveai/orsus-experimental-space-chat'
+import type { EntityPatch } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ALLOWANCE_KIND } from './allowances.ts'
 import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'

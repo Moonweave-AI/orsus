@@ -3,13 +3,13 @@
  * Combines deterministic fast paths (explicit mentions, follow-up affirmations to the last speaker,
  * open-floor peer solicitation, human-only side chat, and natural name mentions) with a bounded
  * lightweight LLM semantic selector when `ctx.llm` is mounted.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/turn-router
+ * @module @moonweaveai/orsus-experimental-workspace-comms/turn-router
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ActorRef } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ActorRef } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { CommsContext } from './core.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'
 

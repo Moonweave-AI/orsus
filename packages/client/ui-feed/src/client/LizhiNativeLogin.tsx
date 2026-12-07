@@ -1,8 +1,8 @@
 /** Explicit native password sign-in keeps credentials local to one request and publishes only a verified account. */
 import { useState } from 'react'
-import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { FeedAccountResult, LizhiNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { FeedAccountResult, LizhiNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
 import { useCancellableAccountRequest } from './account-requests.ts'
 import css from './FeedPage.module.css'
 

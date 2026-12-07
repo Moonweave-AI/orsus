@@ -5,75 +5,75 @@
 /:
   en: 0d36989eb614345d
   zh: a0a1a18c07621393
-/cantilune-desktop:
-  en: 392d4b8c41016bbf
-  zh: b8e48a5afc5cd54a
-/cantilune-desktop/summary:
+/orsus-desktop:
+  en: 118dae14e94d7a1d
+  zh: f804a58254a4e78a
+/orsus-desktop/summary:
   en: 7bc8bf30de693222
   zh: e85993d8852b6cab
-/cantilune-desktop/table-of-contents:
+/orsus-desktop/table-of-contents:
   en: 05fd227f99ee535a
   zh: 60d7d62bc0026973
-/cantilune-desktop/application-overview:
-  en: 3488c46b41da93de
-  zh: f78dd9669c894a0c
-/cantilune-desktop/terminal-command:
+/orsus-desktop/application-overview:
+  en: 35711af43d31d69e
+  zh: 87dcb479a2b054ae
+/orsus-desktop/terminal-command:
   en: 5f2d25a1d8472647
   zh: 2acb5c5d7d1917e2
-/cantilune-desktop/closing-the-window-and-quitting:
-  en: a64ba90363b66c1c
-  zh: 367aed23c54592f0
-/cantilune-desktop/key-technical-decisions:
-  en: 3724c53da4f7647b
-  zh: 76ae549d43c99bb4
-/cantilune-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 5f594881031b418b
-  zh: 3fe115fbcd4d1533
-/cantilune-desktop/bundled-command-runtime:
+/orsus-desktop/closing-the-window-and-quitting:
+  en: 123c8028b3c9fe23
+  zh: 7b431e3c13f26d93
+/orsus-desktop/key-technical-decisions:
+  en: ce0b3bd146c74dc0
+  zh: 1a2562724bc30b7c
+/orsus-desktop/key-technical-decisions/bundled-workspace-dependencies:
+  en: 653f197033f2e676
+  zh: 265828ef5eeafbeb
+/orsus-desktop/bundled-command-runtime:
   en: 372297005b57a08b
   zh: 074a635ac17e4362
-/cantilune-desktop/installation-ownership:
-  en: ce9f49a0ca7a113b
-  zh: 798638faf7211b3a
-/cantilune-desktop/installation-ownership/runtime-and-plugin-activation:
-  en: ef722f55c6c6bed7
-  zh: d8473a7306e997db
-/cantilune-desktop/installation-ownership/host-environment:
-  en: 98cf848762482d48
-  zh: 74f9100a39ec8c2f
-/cantilune-desktop/develop:
-  en: a09fcff8ac9f3cc6
-  zh: 9d91c5581fd8d910
-/cantilune-desktop/develop/startup-onboarding:
-  en: fdb1f53270326fa0
-  zh: 5680a12c69768c1d
-/cantilune-desktop/develop/welcome-window-appearance:
+/orsus-desktop/installation-ownership:
+  en: ce9db4debd273980
+  zh: 4dff7d36d872c418
+/orsus-desktop/installation-ownership/runtime-and-plugin-activation:
+  en: e23366787245d789
+  zh: a1451fde41fe9456
+/orsus-desktop/installation-ownership/host-environment:
+  en: 2f9cd01e5e7aa8b1
+  zh: a82e955fe0b5125e
+/orsus-desktop/develop:
+  en: 0168dfabaacb41a0
+  zh: cfc39499e9368319
+/orsus-desktop/develop/startup-onboarding:
+  en: ba1e794c9e044929
+  zh: 6f1a60d9731dd2d2
+/orsus-desktop/develop/welcome-window-appearance:
   en: e31fec9beda6946f
   zh: 5897e0ffeeabb409
-/cantilune-desktop/package:
+/orsus-desktop/package:
   en: ac31ebdd9de54f34
   zh: 921e534d5c4b3a16
-/cantilune-desktop/windows-installer-interface:
-  en: 8cb4b7babbd8714d
-  zh: b4aebc1d2d152e01
-/cantilune-desktop/updates:
-  en: bb12ffed1f765feb
-  zh: 2c31b2b7c4f06e32
-/cantilune-desktop/updates/local-desktop-settings:
-  en: dc6bff96c0accde6
-  zh: 1801a9683f13bbba
-/cantilune-desktop/updates/mandatory-update-policy:
-  en: 79f5eedb1b04b537
-  zh: e311988026f4a7ae
-/cantilune-desktop/updates/local-updater-qualification:
-  en: cdba8168270beca6
-  zh: 8f11c416fc7b9591
-/cantilune-desktop/low-level-development-overrides:
-  en: d049d8582cc6e088
-  zh: 72c2539da3a646b2
-/cantilune-desktop/known-limitations:
-  en: 4f59cab354b690a6
-  zh: b6ed9dc857876b53
-/cantilune-desktop/dev-note:
-  en: 5832161c06e26439
-  zh: bf43b0d3aa196027
+/orsus-desktop/windows-installer-interface:
+  en: 10035243606f1b24
+  zh: dc8427aaf4dc6943
+/orsus-desktop/updates:
+  en: 160f925f71066daf
+  zh: 90f5831d9af0bd7d
+/orsus-desktop/updates/local-desktop-settings:
+  en: 981a788a940ae2a4
+  zh: f1eba641e8fcc4ec
+/orsus-desktop/updates/mandatory-update-policy:
+  en: 52511e2b4b6b503f
+  zh: 0535fef5c27a903c
+/orsus-desktop/updates/local-updater-qualification:
+  en: c52be8e873597591
+  zh: 926dd6c69b71d9c7
+/orsus-desktop/low-level-development-overrides:
+  en: e90ec0c62f98d10e
+  zh: d1a094112bcd0d30
+/orsus-desktop/known-limitations:
+  en: 610fd85f148991ea
+  zh: 42cc7db5cd85ff7f
+/orsus-desktop/dev-note:
+  en: 6ed370542bdfded1
+  zh: 8a5a66b8c942ba80

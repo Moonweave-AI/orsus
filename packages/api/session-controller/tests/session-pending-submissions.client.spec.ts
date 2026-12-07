@@ -5,12 +5,12 @@
  */
 
 import { afterEach, describe, expect, vi } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import type { PendingSubmissionRetirement } from '../src/client/contract/session.ts'
 import type { SessionRequestId } from '../src/types.ts'
 import { ev, historyValue } from './event-script.client.ts'
@@ -20,7 +20,7 @@ import {
 } from './remote/session.client.ts'
 
 /** A Session talks through the Gateway client; its dependency cone is the Typert registry and the Connection. */
-const API_ROSTER = webApp.closure(['@moonweaveai/cantilune-api-gateway'])
+const API_ROSTER = webApp.closure(['@moonweaveai/orsus-api-gateway'])
 const it = createClientTest({ roster: API_ROSTER })
 const SID = 'fk-s1' as SessionId
 /** The first client boot pays the cold module transform of the api cone. */

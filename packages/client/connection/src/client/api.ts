@@ -9,9 +9,9 @@ export type {
   ServerResponse,
 } from '../rpc.ts'
 export { RpcId, transportError } from '../rpc.ts'
-export type { SessionId, SessionEvent } from '@moonweaveai/cantilune-session/types'
-export type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-export type { ContentBlock, StreamChunk } from '@moonweaveai/cantilune-llm/types'
+export type { SessionId, SessionEvent } from '@moonweaveai/orsus-session/types'
+export type { MessageId } from '@moonweaveai/orsus-llm/brand'
+export type { ContentBlock, StreamChunk } from '@moonweaveai/orsus-llm/types'
 
 import type { RpcResponse, RpcResult } from '../rpc.ts'
 

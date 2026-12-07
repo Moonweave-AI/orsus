@@ -1,7 +1,7 @@
 /**
  * Deterministic trace graders: each reads one recorded Session and returns typed findings with the events they
  * rest on. Graders hold no state and make no model call.
- * @module @moonweaveai/cantilune-experimental-bench/traces/graders
+ * @module @moonweaveai/orsus-experimental-bench/traces/graders
  */
 
 import { callRecords, parseArguments, type CallRecord, type CallResult } from './calls.ts'

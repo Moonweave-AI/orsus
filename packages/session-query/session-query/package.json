@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-query",
+  "name": "@moonweaveai/orsus-session-query",
   "description": "Combined session query service contract with concrete reads, traces, and filters",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/session-query/session-query"
   },
   "type": "module",
@@ -27,39 +27,39 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-title": "workspace:*",
-    "@moonweaveai/cantilune-tool-todo": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-session-projection-cache": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-title": "workspace:*",
+    "@moonweaveai/orsus-tool-todo": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-session-projection-cache": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-session-persistence": {
+    "@moonweaveai/orsus-session-persistence": {
       "optional": true
     },
-    "@moonweaveai/cantilune-session-projection": {
+    "@moonweaveai/orsus-session-projection": {
       "optional": true
     },
-    "@moonweaveai/cantilune-session-projection-cache": {
+    "@moonweaveai/orsus-session-projection-cache": {
       "optional": true
     }
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-title": "workspace:*",
-    "@moonweaveai/cantilune-tool-todo": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-session-projection-cache": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-title": "workspace:*",
+    "@moonweaveai/orsus-tool-todo": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-session-projection-cache": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-session-format-catalog": "workspace:*"
+    "@moonweaveai/orsus-session-format-catalog": "workspace:*"
   }
 }

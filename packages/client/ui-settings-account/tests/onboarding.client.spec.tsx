@@ -2,11 +2,11 @@
 /** The credential onboarding step owns login until dismissal or completion. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
 import { AccountOnboarding } from '../src/client/AccountOnboarding.tsx'
 import type { AccountSnapshot } from '../src/client/AccountSection.tsx'
-import { allowAllAccess, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)

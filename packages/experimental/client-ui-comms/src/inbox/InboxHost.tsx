@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Toast } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { KindView, StoreResult, StoreUndo } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import type { KindView, StoreResult, StoreUndo } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import type { InboxActionInput } from './container.ts'
 import { InboxPage } from './InboxPage.tsx'

@@ -1,10 +1,10 @@
 /** Conversion of workspace store results and cache views into what the Home page reads. */
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { EntityOf, KindView, StoreResult } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { EntityOf, KindView, StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { HomeFields } from './entity.ts'
 import { en, type HomeKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** The per-member Home aggregate served by the Home Host domain. */
     home: HomeFields

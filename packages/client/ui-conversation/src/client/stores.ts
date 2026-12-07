@@ -1,11 +1,11 @@
 /** Per-session Conversation store shared by the shell body and header. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ConversationStoreState } from './contract/views.ts'
 import type { DraftInput, DraftSnapshot } from './contract/draft-editor.ts'
 import { parseStoredDraft } from './draft.ts'
 
-const CONVERSATION_STORE_KEY = 'cantilune.conversation'
+const CONVERSATION_STORE_KEY = 'orsus.conversation'
 const LEGACY_CONVERSATION_STORE_KEY = 'dsh.conversation'
 
 function savedDraft(key: string): DraftSnapshot | undefined {

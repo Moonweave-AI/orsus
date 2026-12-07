@@ -2,7 +2,7 @@
 import { mkdir, readFile, readdir, stat, symlink, writeFile as writeDisk, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -330,9 +330,9 @@ describe('tabs and read access', () => {
     const { mkdtemp } = await import('node:fs/promises')
     const { tmpdir } = await import('node:os')
     const { Context } = await import('@moonweaveai/cordis')
-    const { mountMemoryStorageDomain } = await import('@moonweaveai/cantilune-agent-loop-testkit')
-    const SpaceRegistry = (await import('@moonweaveai/cantilune-space')).default
-    const domainPlugin = await import('@moonweaveai/cantilune-experimental-workspace-domain')
+    const { mountMemoryStorageDomain } = await import('@moonweaveai/orsus-agent-loop-testkit')
+    const SpaceRegistry = (await import('@moonweaveai/orsus-space')).default
+    const domainPlugin = await import('@moonweaveai/orsus-experimental-workspace-domain')
     const knowledgePlugin = await import('../src/index.ts')
 
     const bootDir = await mkdtemp(join(tmpdir(), 'dsh-boot-sync-'))

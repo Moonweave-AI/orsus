@@ -1,5 +1,5 @@
 /** Derived observable sources for the row actions' injected hooks. */
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 
 /**
  * Project one observable into another, recomputing only when the source

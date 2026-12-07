@@ -1,5 +1,5 @@
 /** Caller cancellation reaches only the existing authorization API; no native process or account is opened. */
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeMessageEpoch } from '../src/capture-types.ts'
 import type { Config } from '../src/index.ts'

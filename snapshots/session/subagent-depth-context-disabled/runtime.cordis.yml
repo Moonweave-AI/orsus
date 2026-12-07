@@ -1,7 +1,7 @@
 # Suppress optional hints at the root depth cap while retaining the tool and
 # the provider's runtime enforcement.
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     includeRuntimeContext: false
     personaPrefix: |
@@ -10,7 +10,7 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: spawn
     toolName: subagent

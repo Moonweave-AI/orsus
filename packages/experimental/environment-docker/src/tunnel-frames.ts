@@ -1,7 +1,7 @@
 /**
  * Frame format of the egress tunnel between the Host and the in-image relay (`egress-relay.mjs --tunnel`). The relay
  * keeps its own copy of this code, and a test runs the real relay against it.
- * @module @moonweaveai/cantilune-experimental-environment-docker/tunnel-frames
+ * @module @moonweaveai/orsus-experimental-environment-docker/tunnel-frames
  */
 
 /** Frame types; each frame is a type byte, a 4-byte big-endian stream id, a 4-byte big-endian payload length, and the payload. */

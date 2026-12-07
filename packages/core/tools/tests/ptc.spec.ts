@@ -1,26 +1,26 @@
-import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import { setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId  } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import type { ToolSchema } from '@moonweaveai/cantilune-llm'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import type { Scope } from '@moonweaveai/cantilune-scope'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
-import ToolRuntime, { CodeRunFailedError, RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, defineContentToolFixture, defineTool } from '@moonweaveai/cantilune-tools'
-import type { Config, JsonSchemaNode, PostToolDecision, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
-import ApprovalService, { type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/cantilune-user-approval'
-import type { SessionEventMap } from '@moonweaveai/cantilune-session'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
+import { createUserMessage, ToolCallId  } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import type { ToolSchema } from '@moonweaveai/orsus-llm'
+import { createScope } from '@moonweaveai/orsus-scope'
+import type { Scope } from '@moonweaveai/orsus-scope'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/orsus-ptc-runtime'
+import ToolRuntime, { CodeRunFailedError, RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, defineContentToolFixture, defineTool } from '@moonweaveai/orsus-tools'
+import type { Config, JsonSchemaNode, PostToolDecision, ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SessionStore, { Session, SessionId } from '@moonweaveai/orsus-session'
+import ApprovalService, { type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/orsus-user-approval'
+import type { SessionEventMap } from '@moonweaveai/orsus-session'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'order-probe': { kind: 'order-probe' } & ContextFormed
     'test': { kind: 'test' } & ContextFormed
@@ -39,7 +39,7 @@ const testToolSignal = new AbortController().signal
 
 /** A scriptable in-repo PtcRuntime: each test sets `behavior` to drive the bindings however it needs. */
 class FakeRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/orsus-ptc-runtime').PtcRunRequest): import('@moonweaveai/orsus-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language: string
   readonly isolation = 'fake'
@@ -2169,7 +2169,7 @@ describe('per-agent presentation', () => {
   })
 
   it('inherits a STANDING preset scope\'s mode down the chain, agents beside it unaffected', async () => {
-    const { bindScopeParent } = await import('@moonweaveai/cantilune-scope')
+    const { bindScopeParent } = await import('@moonweaveai/orsus-scope')
     const { ctx, systemPrompt } = await setup({ mode: 'native' })
     const calls = registerEcho(ctx)
     // The preset's standing scope declares once; the agent only PARENTS to it

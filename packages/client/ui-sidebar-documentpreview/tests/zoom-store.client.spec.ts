@@ -1,6 +1,6 @@
 /** Shared image zoom preferences remain isolated by tab identity. */
 import { describe, expect, it } from 'vitest'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { createZoomStore, DEFAULT_ZOOM } from '../src/client/zoom/store.ts'
 
 describe('document zoom store', () => {

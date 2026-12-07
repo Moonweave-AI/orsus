@@ -5,99 +5,99 @@
 /:
   en: 3b12a77945c0d1e9
   zh: e9af32047e4f658b
-/moonweaveai-cantilune-tools:
-  en: 3004d8f3abcf769b
-  zh: 1196d2ea5edf1d9f
-/moonweaveai-cantilune-tools/summary:
+/moonweaveai-orsus-tools:
+  en: 7735581059c7b03c
+  zh: 6d4b4ded027e4146
+/moonweaveai-orsus-tools/summary:
   en: 8c0a34155997a980
   zh: ae6031db472b33e3
-/moonweaveai-cantilune-tools/table-of-contents:
+/moonweaveai-orsus-tools/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-tools/use-this-package:
+/moonweaveai-orsus-tools/use-this-package:
   en: dec8e6df8cc94bc2
   zh: e2f1f15ea7afd7b3
-/moonweaveai-cantilune-tools/use-this-package/register-a-tool:
+/moonweaveai-orsus-tools/use-this-package/register-a-tool:
   en: 9d2e6caa39c53d62
   zh: 096a777f828c7565
-/moonweaveai-cantilune-tools/use-this-package/configure-the-presentation-mode:
-  en: 22b7025d504b4b08
-  zh: 6cdd634fff93bdef
-/moonweaveai-cantilune-tools/use-this-package/restrict-tools-per-agent:
+/moonweaveai-orsus-tools/use-this-package/configure-the-presentation-mode:
+  en: da8e8d1abfe46d7e
+  zh: 14ad11ee1211ba23
+/moonweaveai-orsus-tools/use-this-package/restrict-tools-per-agent:
   en: 294f3c7a1e95c720
   zh: 1c568618e82fc661
-/moonweaveai-cantilune-tools/use-this-package/enforce-policy-on-calls:
+/moonweaveai-orsus-tools/use-this-package/enforce-policy-on-calls:
   en: 8a0b12bfc03f862e
   zh: 95d2dcba5d3f11e4
-/moonweaveai-cantilune-tools/use-this-package/host-presentation-descriptors:
+/moonweaveai-orsus-tools/use-this-package/host-presentation-descriptors:
   en: 258e16bb367229e5
   zh: 7c1eb91062b4e4ad
-/moonweaveai-cantilune-tools/understand-the-implementation:
+/moonweaveai-orsus-tools/understand-the-implementation:
   en: ce7e776e9d516bdb
   zh: 59d2751743db7795
-/moonweaveai-cantilune-tools/understand-the-implementation/design-concept:
+/moonweaveai-orsus-tools/understand-the-implementation/design-concept:
   en: 2d41e6c87db9fb0c
   zh: b5ee41bd48a27dec
-/moonweaveai-cantilune-tools/understand-the-implementation/source-map:
+/moonweaveai-orsus-tools/understand-the-implementation/source-map:
   en: c14e20d6a5c4c408
   zh: ab9dc0fd38006749
-/moonweaveai-cantilune-tools/understand-the-implementation/execution-and-cancellation:
+/moonweaveai-orsus-tools/understand-the-implementation/execution-and-cancellation:
   en: dc44a88997777988
   zh: 56454aeace1c8b77
-/moonweaveai-cantilune-tools/understand-the-implementation/ptc-mode:
+/moonweaveai-orsus-tools/understand-the-implementation/ptc-mode:
   en: 387700aa396f7ca2
   zh: d440b283027e4fbd
-/moonweaveai-cantilune-tools/understand-the-implementation/extension-points:
+/moonweaveai-orsus-tools/understand-the-implementation/extension-points:
   en: b9b736f32576ed0a
   zh: 356b983c18af90a9
-/moonweaveai-cantilune-tools/further-exploration:
-  en: 3efae6da21b35e51
-  zh: f41dd1ae794994ec
-/moonweaveai-cantilune-tools/model-experience:
+/moonweaveai-orsus-tools/further-exploration:
+  en: bfe6ae7c441248df
+  zh: 14562ca7eff5b38f
+/moonweaveai-orsus-tools/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tools/model-experience/normal-tool-schemas:
+/moonweaveai-orsus-tools/model-experience/normal-tool-schemas:
   en: 483b01d9bb2cb49a
   zh: 1d95095e76fb0996
-/moonweaveai-cantilune-tools/model-experience/normal-tool-schemas/what-the-model-sees:
-  en: e5b1115efb33857f
-  zh: 4bebfd777495debf
-/moonweaveai-cantilune-tools/model-experience/normal-tool-schemas/token-effect:
+/moonweaveai-orsus-tools/model-experience/normal-tool-schemas/what-the-model-sees:
+  en: ef392c1a39aee181
+  zh: b5ee8c1e6343dbe3
+/moonweaveai-orsus-tools/model-experience/normal-tool-schemas/token-effect:
   en: d594b71ff5e4cc87
   zh: dcec1ea0dd2a0fa6
-/moonweaveai-cantilune-tools/model-experience/normal-tool-schemas/kv-cache-effect:
+/moonweaveai-orsus-tools/model-experience/normal-tool-schemas/kv-cache-effect:
   en: 7c5e75964e020b2c
   zh: d50d0402d15232d9
-/moonweaveai-cantilune-tools/model-experience/ptc-mode-schema-and-system-prompt:
+/moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt:
   en: eaefd7303f22977d
   zh: 9c425f9501128224
-/moonweaveai-cantilune-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees:
-  en: 0256a33b3d10b5cf
-  zh: 2340359decec4bce
-/moonweaveai-cantilune-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees/typescript-ptc-mode-sdk-instructions-with-bash:
+/moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees:
+  en: f5d0d6ead48455f7
+  zh: 2b3f7bdfc027f3ad
+/moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees/typescript-ptc-mode-sdk-instructions-with-bash:
   en: 3a8df15e4ae32f9e
   zh: fc4a800ba363e835
-/moonweaveai-cantilune-tools/model-experience/ptc-mode-schema-and-system-prompt/token-effect:
+/moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/token-effect:
   en: 12296fcafc14562c
   zh: f8e9351bb8c6437d
-/moonweaveai-cantilune-tools/model-experience/ptc-mode-schema-and-system-prompt/kv-cache-effect:
+/moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/kv-cache-effect:
   en: 78906628d634441f
   zh: 492f133aea50cfe3
-/moonweaveai-cantilune-tools/model-experience/tool-call-history-and-results:
+/moonweaveai-orsus-tools/model-experience/tool-call-history-and-results:
   en: a8503137ad03720c
   zh: 611a2dadf7c0c706
-/moonweaveai-cantilune-tools/model-experience/tool-call-history-and-results/what-the-model-sees:
+/moonweaveai-orsus-tools/model-experience/tool-call-history-and-results/what-the-model-sees:
   en: 7c568da5a45e99ab
   zh: 7e78f04448fc5450
-/moonweaveai-cantilune-tools/model-experience/tool-call-history-and-results/token-effect:
+/moonweaveai-orsus-tools/model-experience/tool-call-history-and-results/token-effect:
   en: 8fe3f024f364ed9f
   zh: 89c1d5d24c5f950b
-/moonweaveai-cantilune-tools/model-experience/tool-call-history-and-results/kv-cache-effect:
+/moonweaveai-orsus-tools/model-experience/tool-call-history-and-results/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: ad59a120b54a0996
-/moonweaveai-cantilune-tools/known-limitations-and-deferred-work:
-  en: 013d3eef49444c93
-  zh: abdcbb922e9ac701
-/moonweaveai-cantilune-tools/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tools/known-limitations-and-deferred-work:
+  en: 2cb0849732947dec
+  zh: 8f0435e2b94ae98c
+/moonweaveai-orsus-tools/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

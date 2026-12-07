@@ -3,7 +3,7 @@
  * semantic-empty LLM recovery tests. Each accepted Messages request
  * consumes one behavior; the server never retries or interprets harness policy.
  *
- * @module @moonweaveai/cantilune-llm-mock-server
+ * @module @moonweaveai/orsus-llm-mock-server
  */
 
 import { createServer } from 'node:http'
@@ -73,7 +73,7 @@ export const DEFAULT_MOCK_LLM_RANDOM_WEIGHTS: Readonly<MockLlmRandomWeights> = O
 export const MAX_MOCK_LLM_TIMER_DELAY_MS = 2_147_483_647
 
 /** Request header that selects a named response script instead of the shared behavior sequence. */
-export const MOCK_LLM_SCRIPT_HEADER = 'x-dsh-test-script'
+export const MOCK_LLM_SCRIPT_HEADER = 'x-orsus-test-script'
 
 /** JSON value a scripted response serializes into the model's text output. */
 export type MockLlmJsonValue =
@@ -165,7 +165,7 @@ export interface MockLlmServerOptions {
   /** Reuse the final behavior after the sequence is consumed. */
   readonly repeatLast?: boolean
   /**
-   * Named response scripts. A request carrying `x-dsh-test-script: <name>` consumes that
+   * Named response scripts. A request carrying `x-orsus-test-script: <name>` consumes that
    * script instead of `sequence`; an unknown name receives HTTP 400 and consumes nothing.
    */
   readonly scripts?: MockLlmResponseScripts
@@ -308,7 +308,7 @@ function parseScript(name: string, value: unknown): MockLlmResponseScript {
  * by hand pass through this one parser, whether they arrive from a file or the
  * `scripts` option.
  *
- * @param value - scripts keyed by the `x-dsh-test-script` tag; each carries non-empty `responses`.
+ * @param value - scripts keyed by the `x-orsus-test-script` tag; each carries non-empty `responses`.
  * @returns the validated scripts.
  * @throws when a name is empty or a script or response has an unknown field, an empty list, or an invalid payload.
  */

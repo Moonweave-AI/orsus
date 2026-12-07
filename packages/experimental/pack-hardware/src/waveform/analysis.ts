@@ -2,7 +2,7 @@
  * Deterministic waveform timing and diagram analysis: signal listing, transition window search around
  * timestamps or assertion failures, setup and hold margin checks, propagation delay, frequency, and
  * WaveDrom JSON export compatible with `ctx.render`.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/analysis
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/analysis
  */
 
 import { PackHardwareError } from '../errors.ts'

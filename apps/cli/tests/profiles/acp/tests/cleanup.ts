@@ -1,7 +1,7 @@
 /** Shared teardown for ACP example tests. */
 
 import { rm } from 'node:fs/promises'
-import type { LaunchedAcpTestAgent } from '@moonweaveai/cantilune-session-snapshot'
+import type { LaunchedAcpTestAgent } from '@moonweaveai/orsus-session-snapshot'
 
 /**
  * Close the test agent, then remove its workspace, attempting both operations

@@ -8,9 +8,9 @@
  * tab that asked for it.
  */
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import { IconWarningOutlineRegular, Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type { CatalogDeleteOutcome } from './catalog-source.ts'
 
 /** One reported deletion outcome; `seq` keys the banner so a re-show restarts it. */

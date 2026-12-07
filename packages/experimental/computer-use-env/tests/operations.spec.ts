@@ -1,9 +1,9 @@
 /** `cua` operations over a scripted desktop: AT-SPI replies, xdotool geometry, and input command lines. */
 import { describe, expect, it } from 'vitest'
-import { NativeError } from '@moonweaveai/cantilune-cua/native-client'
-import { Request } from '@moonweaveai/cantilune-cua/protocol'
-import type { CuaOperation } from '@moonweaveai/cantilune-cua/api'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { NativeError } from '@moonweaveai/orsus-cua/native-client'
+import { Request } from '@moonweaveai/orsus-cua/protocol'
+import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { AgentOperations, pngSize } from '../src/operations.ts'
 import type { Config } from '../src/config.ts'
 import { pngHeader, type Reply } from './support/fake-world.ts'

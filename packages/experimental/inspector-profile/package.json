@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-inspector-profile",
+  "name": "@moonweaveai/orsus-experimental-inspector-profile",
   "description": "Optional Web bundle for raw Session logs and Chat node inspection",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/inspector-profile"
   },
   "type": "module",
@@ -32,14 +32,14 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-experimental-inspector": "workspace:*",
-    "@moonweaveai/cantilune-experimental-session-inspector": "workspace:*"
+    "@moonweaveai/orsus-experimental-inspector": "workspace:*",
+    "@moonweaveai/orsus-experimental-session-inspector": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

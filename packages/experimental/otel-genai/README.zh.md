@@ -3,7 +3,7 @@ description: "为模型调用、工具调用与智能体步骤生成 OpenTelemet
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-otel-genai
+# @moonweaveai/orsus-experimental-otel-genai
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当运维人员希望在 OpenTelemetry collector 中查看模型延迟、token 用量、工具结果与环境资源用量时挂载本插件。先挂载 [`@moonweaveai/cantilune-otel`](../../telemetry/otel/README.zh.md) 与 Session 存储；设置 `metricsUrl` 时再挂载环境服务（统计出站次数时还需挂载出站服务）。
+当运维人员希望在 OpenTelemetry collector 中查看模型延迟、token 用量、工具结果与环境资源用量时挂载本插件。先挂载 [`@moonweaveai/orsus-otel`](../../telemetry/otel/README.zh.md) 与 Session 存储；设置 `metricsUrl` 时再挂载环境服务（统计出站次数时还需挂载出站服务）。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-otel-genai'
+- name: '@moonweaveai/orsus-experimental-otel-genai'
   config:
     enabled: true
     tracesUrl: https://collector.example.com/v1/traces
@@ -95,7 +95,7 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 ## 延伸阅读
 
 - [OTel 子系统](../../../docs/subsystems/otel.zh.md)：通道归属以及 span 与指标通道。
-- [`@moonweaveai/cantilune-otel`](../../telemetry/otel/README.zh.md)：本插件使用的导出器与上报器。
+- [`@moonweaveai/orsus-otel`](../../telemetry/otel/README.zh.md)：本插件使用的导出器与上报器。
 - [环境包](../environment/README.zh.md)：`ctx.environments.stats()` 与计量间隔。
 
 <a id="model-experience"></a>

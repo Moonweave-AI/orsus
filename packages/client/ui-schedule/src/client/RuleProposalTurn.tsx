@@ -1,6 +1,6 @@
 /** Mount the registered rule review card for a settled creator turn. */
 
-import type { HostObservable, InjectFace, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { HostObservable, InjectFace, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { AutomationRuleSource } from './automation-rules.ts'
 
 interface RuleProposalInjected {

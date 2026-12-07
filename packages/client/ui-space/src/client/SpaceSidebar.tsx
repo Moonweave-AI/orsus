@@ -5,8 +5,8 @@ import {
   IconDatabaseOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconFolderCloseRegular,
   IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular,
   IconUsersOutlineRegular, Menu, MenuItemButton, Tooltip, TreeRow, useTreeKeys,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
 import { SpaceIdentityTile } from './SpaceSettings.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'

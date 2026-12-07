@@ -4,9 +4,9 @@
 
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ChannelId, ChatMessageId, type ChatChannel } from '@moonweaveai/cantilune-experimental-space-chat'
-import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ChannelId, ChatMessageId, type ChatChannel } from '@moonweaveai/orsus-experimental-space-chat'
+import type { ToolRunContext } from '@moonweaveai/orsus-tools'
 import { CHAT_LIST_CHANNELS_TOOL, CHAT_SEND_TOOL, createProactiveChatTools } from '../src/proactive-tools.ts'
 
 function createHarness() {

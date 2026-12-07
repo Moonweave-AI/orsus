@@ -7,7 +7,7 @@
  * Synthesized members are exactly the ones the route handlers read; anything
  * else is absent on purpose so a new consumer
  * fails loud instead of silently reading a stub.
- * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/transport/synthetic-http
+ * @module @moonweaveai/orsus-experimental-webworker-runtime/src/transport/synthetic-http
  */
 import type { TunnelRequestFrame } from './frames.ts'
 

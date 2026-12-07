@@ -135,7 +135,7 @@ test('F2 reads saved searches and sellers with bounded provider cursors', async 
   const calls = []
   const items = await readEbayFeed('F2', 'ebay-user-token', upstreamGraphql(({ query, variables }) => {
     calls.push(variables.pagination)
-    if (query.includes('CantiluneSavedSearches')) {
+    if (query.includes('OrsusSavedSearches')) {
       if (variables.pagination.pageCursor) return { userSavedSearches: {
         pagination: { nextCursor: null },
         savedSearches: [{ savedSearchId: 'search2', savedSearchName: 'Clocks', savedSearchUrl: 'https://example.org/sch/', savedAt: '2025-01-01T00:00:00Z' }],
@@ -160,11 +160,11 @@ test('F2 reads saved searches and sellers with bounded provider cursors', async 
 
 function watchListMock(group) {
   return upstreamGraphql(({ query, variables }) => {
-    if (query.includes('CantiluneWatchList')) return { userWatchList: {
+    if (query.includes('OrsusWatchList')) return { userWatchList: {
       pagination: { nextCursor: null },
       items: [{ item: { itemId: 'item1', itemIdRestReference: 'v1|123456789|0' }, startedWatchingAt: '2025-01-01' }],
     } }
-    if (query.includes('CantiluneCustomLists')) return { userCustomLists: {
+    if (query.includes('OrsusCustomLists')) return { userCustomLists: {
       __typename: 'UserCustomListsSuccess',
       customLists: [{ customListId: 'group1', name: 'Camera lenses' }],
     } }

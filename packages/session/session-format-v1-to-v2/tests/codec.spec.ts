@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatArtifact,
   SessionFormatArtifactDecoder,
   SessionFormatEvent,
   SessionFormatJsonObject,
   SessionFormatRecovery,
-} from '@moonweaveai/cantilune-session-format'
-import { decodeSeqRanges as decodeCurrentSeqRanges } from '@moonweaveai/cantilune-session'
-import { releasedV2SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v1-to-v2'
+} from '@moonweaveai/orsus-session-format'
+import { decodeSeqRanges as decodeCurrentSeqRanges } from '@moonweaveai/orsus-session'
+import { releasedV2SessionFormatCodec } from '@moonweaveai/orsus-session-format-v1-to-v2'
 
 const minimalPhysicalHeader = {
   type: 'session', version: 2, id: 'codec', createdAt: 1, isSeeded: false, delegationDepth: 0,

@@ -10,7 +10,7 @@ import { request as httpRequest } from 'node:http'
 import { Duplex, Readable } from 'node:stream'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type { FetchLike } from '@modelcontextprotocol/client'
-import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { asError } from './subprocess-transport.ts'
 
 /** Protocol constant: the program the relay command runs (`<command> -e <source> <host> <port>`). */

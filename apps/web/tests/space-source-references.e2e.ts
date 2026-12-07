@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { contentReferences, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import { contentReferences, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import { api } from '../../../packages/client/ui-space/tests/space-api.ts'
 import { SpaceScreenStore } from '../../../packages/client/ui-space/src/client/store.ts'
 import { REPO_ROOT, newEnglishPage } from './support.ts'
@@ -108,7 +108,7 @@ it('inserts exact page-block references into highlighted TypeScript and Python s
     const body = await controller.readBody({ pageId: created.page.id })
     if (body.kind !== 'text') throw new Error('Source file body is not text')
     expect(body.text.startsWith(original)).toBe(true)
-    expect(body.text).toContain('[Exact instructions](#cantilune-content=')
+    expect(body.text).toContain('[Exact instructions](#orsus-content=')
     expect(contentReferences(body.text)).toEqual([expect.objectContaining({ type: 'page', pageId: targetId,
       anchor: { unit: 'block', blockId: 'instructions' } })])
     expect(body.text).not.toContain('@Reference')

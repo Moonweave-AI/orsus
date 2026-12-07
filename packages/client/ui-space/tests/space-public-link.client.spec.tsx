@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { SpacePublicLink, type PublicLinkActions } from '../src/client/SpacePublicLink.tsx'
 import { en } from '../src/client/locales.ts'
 

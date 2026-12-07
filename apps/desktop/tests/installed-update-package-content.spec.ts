@@ -47,7 +47,7 @@ async function fixture(body: (context: {
   seal: () => Promise<void>
   resealRuntime: () => Promise<void>
 }) => Promise<void>, version: string = versions[0]): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-package-content-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-package-content-'))
   const archive = join(root, 'payload/resources/app.asar')
   try {
     const run = await createInstalledUpdateRun(root, versions, { version: '0.1.5-rc.2', commit: 'a'.repeat(40), dirtyFiles: [] })
@@ -63,8 +63,8 @@ async function fixture(body: (context: {
     await prepareInstalledUpdateApplication(manifest, source)
     await cp(join(run.root, 'application/files'), source, { recursive: true })
     await writeFile(join(source, 'package.json'), JSON.stringify({ name: `dsh-update-test-${run.id}`, version,
-      dshDesktopAppId: run.appId, main: 'qualification-bootstrap.mjs', type: 'module',
-      dshMandatoryUpdatePolicy: { origin: 'https://policy.example.com', allowedPageOrigins: ['https://policy.example.com'],
+      orsusDesktopAppId: run.appId, main: 'qualification-bootstrap.mjs', type: 'module',
+      orsusMandatoryUpdatePolicy: { origin: 'https://policy.example.com', allowedPageOrigins: ['https://policy.example.com'],
         authentication: 'feishu-test', allowedAuthOrigins: ['https://login.example.com'] } }))
     for (const name of ['electron-updater', 'semver']) {
       await mkdir(join(source, 'node_modules', name), { recursive: true })
@@ -110,7 +110,7 @@ describe('installed update archive contents', () => {
     }, version)
   })
 
-  it.each(['name', 'version', 'dshDesktopAppId', 'main', 'type', 'dshMandatoryUpdatePolicy'])(
+  it.each(['name', 'version', 'orsusDesktopAppId', 'main', 'type', 'orsusMandatoryUpdatePolicy'])(
     'rejects mismatched packaged %s', async (field) => {
       await fixture(async ({ manifest, source, payload, version, seal }) => {
         const path = join(source, 'package.json')
@@ -119,7 +119,7 @@ describe('installed update archive contents', () => {
         await writeFile(path, JSON.stringify(data))
         await seal()
         await expect(verifyInstalledUpdatePackageContent(manifest, version, payload, publisher))
-          .rejects.toThrow(field === 'dshMandatoryUpdatePolicy' ? 'desktop policy' : 'identity')
+          .rejects.toThrow(field === 'orsusMandatoryUpdatePolicy' ? 'desktop policy' : 'identity')
       })
     })
 
@@ -156,7 +156,7 @@ describe('installed update archive contents', () => {
   it('accepts only the builder transformation of runtime dependency manifests', async () => {
     await fixture(async ({ manifest, source, payload, version, seal }) => {
       const preparedRoot = join(dirname(manifest), version, 'dsh')
-      const packagePath = 'node_modules/@moonweaveai/cantilune/package.json'
+      const packagePath = 'node_modules/@moonweaveai/orsus/package.json'
       const preparedPath = join(preparedRoot, packagePath)
       const data = JSON.parse(await readFile(preparedPath, 'utf8')) as Record<string, unknown>
       data.scripts = { test: 'inert' }
@@ -223,7 +223,7 @@ describe('installed update verification records', () => {
         const root = join(manifest, '..')
         const output = join(root, version, 'installer')
         await mkdir(output)
-        const name = `cantilune-${version}-win-x64.exe`
+        const name = `orsus-${version}-win-x64.exe`
         const bytes = Buffer.from('inert installer fixture, never executed')
         const installer = join(output, name)
         await writeFile(installer, bytes)

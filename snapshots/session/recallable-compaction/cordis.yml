@@ -8,4 +8,4 @@
 
 - insert:
     - id: tool-recall
-      name: '@moonweaveai/cantilune-tool-recall'
+      name: '@moonweaveai/orsus-tool-recall'

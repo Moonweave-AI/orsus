@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/mcp-memory.md
 /connect-a-third-party-memory-mcp-server:
-  en: 6376418e404e4de3
-  zh: 4c785d281b7b3b91
+  en: 4051c5ce97445e18
+  zh: a9198bf4a16103ce
 /connect-a-third-party-memory-mcp-server/what-dsh-does:
-  en: ea9b47af91d7c6d2
-  zh: 7a592ba5461625e3
+  en: 7ce1246b2771b5c6
+  zh: 75575f2585a1207a
 /connect-a-third-party-memory-mcp-server/choose-one:
   en: 257a536ce62bc959
   zh: 600ed7ccf29085e4
 /connect-a-third-party-memory-mcp-server/enable-one:
-  en: 4655ee4df53b3682
-  zh: 344948464e64dc83
+  en: bbdd6c4bf5c9f99e
+  zh: b154aff96b96fd47
 /connect-a-third-party-memory-mcp-server/provider-setup:
   en: ea88b3912a142edc
   zh: aaccbb2fb9a851a4

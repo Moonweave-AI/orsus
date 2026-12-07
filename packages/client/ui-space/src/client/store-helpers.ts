@@ -1,9 +1,9 @@
 /**
  * Pure helpers for the Space screen store.
- * @module @moonweaveai/cantilune-client-ui-space/client/store-helpers
+ * @module @moonweaveai/orsus-client-ui-space/client/store-helpers
  */
 
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SpaceBlock } from './store-types.ts'
 
 /**

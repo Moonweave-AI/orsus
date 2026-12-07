@@ -1,22 +1,22 @@
 /**
  * Durable session skill catalog and model-facing `skill` loader tool.
  *
- * @module @moonweaveai/cantilune-tool-skill
+ * @module @moonweaveai/orsus-tool-skill
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { createHash } from 'node:crypto'
-import type {} from '@moonweaveai/cantilune-mcp-client'
-import type {} from '@moonweaveai/cantilune-subprocess'
+import type {} from '@moonweaveai/orsus-mcp-client'
+import type {} from '@moonweaveai/orsus-subprocess'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import { resolveScripts, skillScriptTool, type ScriptsConfig } from './script.ts'
 
 export type { ScriptsConfig } from './script.ts'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionSeq, type UserMessage } from '@moonweaveai/cantilune-session'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionSeq, type UserMessage } from '@moonweaveai/orsus-session'
 import {
   escapeText,
   isModelInvocable,
@@ -25,7 +25,7 @@ import {
   renderSkillContent,
   type SkillInvocationSource,
   type SkillSummary,
-} from '@moonweaveai/cantilune-skill'
+} from '@moonweaveai/orsus-skill'
 
 export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
@@ -48,7 +48,7 @@ export interface SkillCatalogSource {
   readonly trust?: 'internal' | 'untrusted'
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'skill-catalog': SkillCatalogSource
   }
@@ -180,13 +180,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   })
   ctx.tools.register(skillTool)
-  ctx.tools.attestEffect(skillTool, { plugin: '@moonweaveai/cantilune-tool-skill', effect: 'read' })
+  ctx.tools.attestEffect(skillTool, { plugin: '@moonweaveai/orsus-tool-skill', effect: 'read' })
 
   const scripts = resolveScripts(config.scripts)
   if (scripts !== undefined) {
     const scriptTool = skillScriptTool(ctx, scripts)
     ctx.tools.register(scriptTool)
-    ctx.tools.attestEffect(scriptTool, { plugin: '@moonweaveai/cantilune-tool-skill', effect: 'write', kind: 'run' })
+    ctx.tools.attestEffect(scriptTool, { plugin: '@moonweaveai/orsus-tool-skill', effect: 'write', kind: 'run' })
   }
 
   // User-explicit skill invocation: a claimed user message whose first line

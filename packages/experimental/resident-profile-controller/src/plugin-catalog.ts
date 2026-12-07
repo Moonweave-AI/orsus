@@ -1,169 +1,169 @@
 /**
  * The plugins a human can grant to an agent, read from the Host's live tool registry. A plugin id is the one its
  * tool provider attests, which is the id resident tool policy compares with `pluginPermissions`.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/plugin-catalog
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller/src/plugin-catalog
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-app-boot'
-import { MCP_PLUGIN_PREFIX, type PluginPermission } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-app-boot'
+import { MCP_PLUGIN_PREFIX, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-tools'
 import { agentUnavailable } from './errors.ts'
 import { permissionPresets } from './permission-presets.ts'
-import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
+import type { LocalizedText } from '@moonweaveai/orsus-package-manifest'
 import type { AgentPluginPermission, AgentPluginView, PluginCatalog, UngrantablePlugin } from './types.ts'
 
-const MCP_CLIENT_MODULE = '@moonweaveai/cantilune-mcp-client'
+const MCP_CLIENT_MODULE = '@moonweaveai/orsus-mcp-client'
 
 /** Built-in and attested tool plugin ids recognized as grantable agent capability packages. */
 export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/cantilune-tool-fs',
-  '@moonweaveai/cantilune-tool-fs-search',
-  '@moonweaveai/cantilune-tool-str-replace-editor',
-  '@moonweaveai/cantilune-tool-working-directory',
-  '@moonweaveai/cantilune-tool-bash',
-  '@moonweaveai/cantilune-tool-bash-persistent',
-  '@moonweaveai/cantilune-tool-pwsh',
-  '@moonweaveai/cantilune-tool-pwsh-persistent',
-  '@moonweaveai/cantilune-tool-terminal',
-  '@moonweaveai/cantilune-tool-ralph',
-  '@moonweaveai/cantilune-tool-session-query',
-  '@moonweaveai/cantilune-tool-web',
-  '@moonweaveai/cantilune-tool-todo',
-  '@moonweaveai/cantilune-tool-skill',
-  '@moonweaveai/cantilune-tool-workflow',
-  '@moonweaveai/cantilune-tool-lsp',
-  '@moonweaveai/cantilune-tool-schedule',
-  '@moonweaveai/cantilune-tool-subagent',
-  '@moonweaveai/cantilune-tool-subagent-control',
-  '@moonweaveai/cantilune-tool-jobs',
-  '@moonweaveai/cantilune-tool-goal',
-  '@moonweaveai/cantilune-tool-present',
-  '@moonweaveai/cantilune-feed-collector',
-  '@moonweaveai/cantilune-mcp-resources',
-  '@moonweaveai/cantilune-experimental-workspace-domain',
-  '@moonweaveai/cantilune-experimental-tool-memory',
-  '@moonweaveai/cantilune-experimental-tool-agent-bus',
-  '@moonweaveai/cantilune-experimental-tool-agent-team',
-  '@moonweaveai/cantilune-experimental-tool-worktree',
-  '@moonweaveai/cantilune-experimental-tool-environment',
-  '@moonweaveai/cantilune-experimental-workspace-knowledge',
-  '@moonweaveai/cantilune-api-space-controller',
-  '@moonweaveai/cantilune-cua',
-  '@moonweaveai/cantilune-browser-use',
-  '@moonweaveai/cantilune-experimental-computer-use-env',
-  '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
-  '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp',
-  '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp',
-  '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
-  '@moonweaveai/cantilune-experimental-browser-use-env',
-  '@moonweaveai/cantilune-experimental-render',
-  '@moonweaveai/cantilune-experimental-evidence',
-  '@moonweaveai/cantilune-experimental-verify',
-  '@moonweaveai/cantilune-experimental-scholar',
-  '@moonweaveai/cantilune-experimental-deep-research',
-  '@moonweaveai/cantilune-experimental-research-loop',
-  '@moonweaveai/cantilune-experimental-evolve',
-  '@moonweaveai/cantilune-experimental-capability-catalog',
-  '@moonweaveai/cantilune-experimental-intervention',
-  '@moonweaveai/cantilune-experimental-pack-ai-research',
-  '@moonweaveai/cantilune-experimental-pack-science',
-  '@moonweaveai/cantilune-experimental-pack-algorithms',
-  '@moonweaveai/cantilune-experimental-pack-build',
-  '@moonweaveai/cantilune-experimental-pack-hardware',
-  '@moonweaveai/cantilune-experimental-pack-finance',
-  '@moonweaveai/cantilune-experimental-pack-design',
-  '@moonweaveai/cantilune-experimental-pack-life',
-  '@moonweaveai/cantilune-experimental-pack-systems',
+  '@moonweaveai/orsus-tool-fs',
+  '@moonweaveai/orsus-tool-fs-search',
+  '@moonweaveai/orsus-tool-str-replace-editor',
+  '@moonweaveai/orsus-tool-working-directory',
+  '@moonweaveai/orsus-tool-bash',
+  '@moonweaveai/orsus-tool-bash-persistent',
+  '@moonweaveai/orsus-tool-pwsh',
+  '@moonweaveai/orsus-tool-pwsh-persistent',
+  '@moonweaveai/orsus-tool-terminal',
+  '@moonweaveai/orsus-tool-ralph',
+  '@moonweaveai/orsus-tool-session-query',
+  '@moonweaveai/orsus-tool-web',
+  '@moonweaveai/orsus-tool-todo',
+  '@moonweaveai/orsus-tool-skill',
+  '@moonweaveai/orsus-tool-workflow',
+  '@moonweaveai/orsus-tool-lsp',
+  '@moonweaveai/orsus-tool-schedule',
+  '@moonweaveai/orsus-tool-subagent',
+  '@moonweaveai/orsus-tool-subagent-control',
+  '@moonweaveai/orsus-tool-jobs',
+  '@moonweaveai/orsus-tool-goal',
+  '@moonweaveai/orsus-tool-present',
+  '@moonweaveai/orsus-feed-collector',
+  '@moonweaveai/orsus-mcp-resources',
+  '@moonweaveai/orsus-experimental-workspace-domain',
+  '@moonweaveai/orsus-experimental-tool-memory',
+  '@moonweaveai/orsus-experimental-tool-agent-bus',
+  '@moonweaveai/orsus-experimental-tool-agent-team',
+  '@moonweaveai/orsus-experimental-tool-worktree',
+  '@moonweaveai/orsus-experimental-tool-environment',
+  '@moonweaveai/orsus-experimental-workspace-knowledge',
+  '@moonweaveai/orsus-api-space-controller',
+  '@moonweaveai/orsus-cua',
+  '@moonweaveai/orsus-browser-use',
+  '@moonweaveai/orsus-experimental-computer-use-env',
+  '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/orsus-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
+  '@moonweaveai/orsus-experimental-browser-use-env',
+  '@moonweaveai/orsus-experimental-render',
+  '@moonweaveai/orsus-experimental-evidence',
+  '@moonweaveai/orsus-experimental-verify',
+  '@moonweaveai/orsus-experimental-scholar',
+  '@moonweaveai/orsus-experimental-deep-research',
+  '@moonweaveai/orsus-experimental-research-loop',
+  '@moonweaveai/orsus-experimental-evolve',
+  '@moonweaveai/orsus-experimental-capability-catalog',
+  '@moonweaveai/orsus-experimental-intervention',
+  '@moonweaveai/orsus-experimental-pack-ai-research',
+  '@moonweaveai/orsus-experimental-pack-science',
+  '@moonweaveai/orsus-experimental-pack-algorithms',
+  '@moonweaveai/orsus-experimental-pack-build',
+  '@moonweaveai/orsus-experimental-pack-hardware',
+  '@moonweaveai/orsus-experimental-pack-finance',
+  '@moonweaveai/orsus-experimental-pack-design',
+  '@moonweaveai/orsus-experimental-pack-life',
+  '@moonweaveai/orsus-experimental-pack-systems',
 ])
 
 const SHELL_PLUGINS: readonly string[] = [
-  '@moonweaveai/cantilune-tool-bash',
-  '@moonweaveai/cantilune-tool-bash-persistent',
-  '@moonweaveai/cantilune-tool-pwsh',
-  '@moonweaveai/cantilune-tool-pwsh-persistent',
-  '@moonweaveai/cantilune-tool-jobs',
+  '@moonweaveai/orsus-tool-bash',
+  '@moonweaveai/orsus-tool-bash-persistent',
+  '@moonweaveai/orsus-tool-pwsh',
+  '@moonweaveai/orsus-tool-pwsh-persistent',
+  '@moonweaveai/orsus-tool-jobs',
 ]
 
 const BROWSER_PLUGINS: readonly string[] = [
-  '@moonweaveai/cantilune-cua',
-  '@moonweaveai/cantilune-experimental-computer-use-env',
-  '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
-  '@moonweaveai/cantilune-experimental-browser-use-env',
-  '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp',
-  '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp',
-  '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
-  '@moonweaveai/cantilune-browser-use',
+  '@moonweaveai/orsus-cua',
+  '@moonweaveai/orsus-experimental-computer-use-env',
+  '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/orsus-experimental-browser-use-env',
+  '@moonweaveai/orsus-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
+  '@moonweaveai/orsus-browser-use',
 ]
 
 const SPACES_WORK_PLUGINS: readonly string[] = [
-  '@moonweaveai/cantilune-experimental-workspace-domain',
-  '@moonweaveai/cantilune-tool-todo',
-  '@moonweaveai/cantilune-tool-goal',
+  '@moonweaveai/orsus-experimental-workspace-domain',
+  '@moonweaveai/orsus-tool-todo',
+  '@moonweaveai/orsus-tool-goal',
 ]
 
 /** Canonical mapping from UI workspace capability aliases to their underlying tool plugin ids. */
 export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> = {
   files: [
-    '@moonweaveai/cantilune-tool-fs',
-    '@moonweaveai/cantilune-tool-fs-search',
-    '@moonweaveai/cantilune-tool-str-replace-editor',
-    '@moonweaveai/cantilune-tool-working-directory',
+    '@moonweaveai/orsus-tool-fs',
+    '@moonweaveai/orsus-tool-fs-search',
+    '@moonweaveai/orsus-tool-str-replace-editor',
+    '@moonweaveai/orsus-tool-working-directory',
   ],
   content: [
-    '@moonweaveai/cantilune-experimental-workspace-domain',
-    '@moonweaveai/cantilune-api-space-controller',
-    '@moonweaveai/cantilune-experimental-workspace-knowledge',
+    '@moonweaveai/orsus-experimental-workspace-domain',
+    '@moonweaveai/orsus-api-space-controller',
+    '@moonweaveai/orsus-experimental-workspace-knowledge',
   ],
   shell: SHELL_PLUGINS,
   terminal: SHELL_PLUGINS,
   feeds: [
-    '@moonweaveai/cantilune-feed-collector',
+    '@moonweaveai/orsus-feed-collector',
   ],
   web: [
-    '@moonweaveai/cantilune-tool-web',
-    '@moonweaveai/cantilune-feed-collector',
+    '@moonweaveai/orsus-tool-web',
+    '@moonweaveai/orsus-feed-collector',
   ],
   subagents: [
-    '@moonweaveai/cantilune-tool-subagent',
-    '@moonweaveai/cantilune-tool-subagent-control',
-    '@moonweaveai/cantilune-experimental-tool-agent-team',
-    '@moonweaveai/cantilune-experimental-tool-agent-bus',
+    '@moonweaveai/orsus-tool-subagent',
+    '@moonweaveai/orsus-tool-subagent-control',
+    '@moonweaveai/orsus-experimental-tool-agent-team',
+    '@moonweaveai/orsus-experimental-tool-agent-bus',
   ],
   spaces: SPACES_WORK_PLUGINS,
   work: SPACES_WORK_PLUGINS,
   skills: [
-    '@moonweaveai/cantilune-tool-skill',
+    '@moonweaveai/orsus-tool-skill',
   ],
   mcp: [
-    '@moonweaveai/cantilune-mcp-resources',
+    '@moonweaveai/orsus-mcp-resources',
   ],
   browser: BROWSER_PLUGINS,
   'cua-browser': BROWSER_PLUGINS,
   environments: [
-    '@moonweaveai/cantilune-experimental-tool-environment',
+    '@moonweaveai/orsus-experimental-tool-environment',
   ],
   'deep-research': [
-    '@moonweaveai/cantilune-experimental-deep-research',
-    '@moonweaveai/cantilune-experimental-scholar',
+    '@moonweaveai/orsus-experimental-deep-research',
+    '@moonweaveai/orsus-experimental-scholar',
   ],
   'research-loop': [
-    '@moonweaveai/cantilune-experimental-research-loop',
-    '@moonweaveai/cantilune-experimental-evolve',
+    '@moonweaveai/orsus-experimental-research-loop',
+    '@moonweaveai/orsus-experimental-evolve',
   ],
   'verify-render': [
-    '@moonweaveai/cantilune-experimental-verify',
-    '@moonweaveai/cantilune-experimental-render',
-    '@moonweaveai/cantilune-experimental-evidence',
+    '@moonweaveai/orsus-experimental-verify',
+    '@moonweaveai/orsus-experimental-render',
+    '@moonweaveai/orsus-experimental-evidence',
   ],
   'capability-catalog': [
-    '@moonweaveai/cantilune-experimental-capability-catalog',
-    '@moonweaveai/cantilune-experimental-intervention',
+    '@moonweaveai/orsus-experimental-capability-catalog',
+    '@moonweaveai/orsus-experimental-intervention',
   ],
   calendar: [
-    '@moonweaveai/cantilune-tool-schedule',
+    '@moonweaveai/orsus-tool-schedule',
   ],
   github: [
     'mcp:github',
@@ -184,7 +184,7 @@ const PERMISSION_ORDER: readonly AgentPluginPermission[] = ['read', 'ask', 'writ
 
 /**
  * Resolve the UI workspace capability alias that owns a tool plugin id, if any.
- * @param pluginId - raw plugin id (such as `@moonweaveai/cantilune-tool-fs`).
+ * @param pluginId - raw plugin id (such as `@moonweaveai/orsus-tool-fs`).
  * @returns capability alias (such as `files`), or `undefined` when unmapped.
  */
 export function capabilityOfPlugin(pluginId: string): string | undefined {

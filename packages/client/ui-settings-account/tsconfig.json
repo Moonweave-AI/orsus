@@ -39,7 +39,7 @@
       "path": "../ui-theme/tsconfig.client.json"
     },
     {
-      "path": "../../credentials/cantilune-account"
+      "path": "../../credentials/orsus-account"
     },
     {
       "path": "../ui-settings-models"

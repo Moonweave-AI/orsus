@@ -3,17 +3,17 @@
  * arriving as emit frames on the `$events` stream, the control stream over
  * the real Connection, and Agent Context identity through the Typert registry.
  */
-import { RemoteStreamCarrierError } from '@moonweaveai/cantilune-api-gateway/client'
-import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import { isTypertOwnedValue } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteStreamCarrierError } from '@moonweaveai/orsus-api-gateway/client'
+import { ok, type RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import { isTypertOwnedValue } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, describe, expect, vi, type MockInstance } from 'vitest'
 import { ClientSessions } from '../src/client/sessions/service.ts'
 import type { SessionListValue } from '../src/types.ts'
 
-const SELF = '@moonweaveai/cantilune-api-session-controller'
+const SELF = '@moonweaveai/orsus-api-session-controller'
 const ROSTER = webApp.closure([SELF])
 const it = createClientTest({ roster: ROSTER })
 const EVENTS = '$events'

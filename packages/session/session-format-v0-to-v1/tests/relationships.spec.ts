@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatUnsupportedMigrationError } from '@moonweaveai/orsus-session-format'
 import {
   assertReleasedArtifactRelationships,
 } from '../src/index.ts'

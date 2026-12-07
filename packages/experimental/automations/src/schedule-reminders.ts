@@ -1,11 +1,11 @@
 /**
  * Inbox reminders for Schedule tasks that name participants. Schedule emits `schedule/reminder-delivered` after
  * a delivery is durable; this module posts one `reminder` item to the participants through the Inbox public API.
- * @module @moonweaveai/cantilune-experimental-automations/schedule-reminders
+ * @module @moonweaveai/orsus-experimental-automations/schedule-reminders
  */
 
-import type { NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type { ScheduleReminderDelivery } from '@moonweaveai/cantilune-schedule'
+import type { NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { ScheduleReminderDelivery } from '@moonweaveai/orsus-schedule'
 
 /** Most characters of the item title and body. */
 const ITEM_CHARS = 2000

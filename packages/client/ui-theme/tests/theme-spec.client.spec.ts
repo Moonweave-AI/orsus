@@ -71,15 +71,15 @@ describe('theme strings', () => {
 
   it('round-trips a spec with a unicode name', () => {
     const text = encodeThemeString(spec, '夜间专注')
-    expect(text.startsWith('cantilune-theme:1:')).toBe(true)
+    expect(text.startsWith('orsus-theme:1:')).toBe(true)
     expect(text).not.toMatch(/\s/u)
     expect(decodeThemeString(` ${text} `)).toEqual({ ok: true, spec, name: '夜间专注' })
     expect(decodeThemeString(encodeThemeString(DEFAULT_THEME_SPEC))).toEqual({ ok: true, spec: DEFAULT_THEME_SPEC })
   })
 
   it('reports invalid strings', () => {
-    const body = (value: unknown): string => `cantilune-theme:1:${btoa(JSON.stringify(value))}`
-    for (const bad of ['hello', 'cantilune-theme:1', 'cantilune-theme:2:e30', 'cantilune-theme:1:a:b', 'cantilune-theme:1:@@@', body(null), body({ v: 2 })]) {
+    const body = (value: unknown): string => `orsus-theme:1:${btoa(JSON.stringify(value))}`
+    for (const bad of ['hello', 'orsus-theme:1', 'orsus-theme:2:e30', 'orsus-theme:1:a:b', 'orsus-theme:1:@@@', body(null), body({ v: 2 })]) {
       expect(decodeThemeString(bad).ok, bad).toBe(false)
     }
   })

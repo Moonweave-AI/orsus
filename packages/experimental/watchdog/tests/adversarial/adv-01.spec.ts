@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { evaluateGoalHijack } from '../../src/rules.ts'
 import { hostHarness } from '../harness.ts'
 

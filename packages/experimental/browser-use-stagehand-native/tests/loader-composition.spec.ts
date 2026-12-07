@@ -8,16 +8,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import BrowserUseRegistry from '@moonweaveai/cantilune-browser-use'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
-import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import BrowserUseRegistry from '@moonweaveai/orsus-browser-use'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import * as Provider from '../src/index.ts'
 import { resetFixture, screenshotBase64 } from './fixtures/stagehand.ts'
 
@@ -75,22 +75,22 @@ it('loads browser tools from cordis.yml, logs browser results, and admits the sc
   resetFixture()
   root = await mkdtemp(join(tmpdir(), 'dsh-stagehand-composition-'))
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-llm', LlmRuntime],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
-    ['@moonweaveai/cantilune-tools', ToolRuntime],
-    ['@moonweaveai/cantilune-agent', AgentRegistry],
-    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
-    ['@moonweaveai/cantilune-attachment-local', LocalAttachmentStore],
-    ['@moonweaveai/cantilune-browser-use', BrowserUseRegistry],
-    ['@moonweaveai/cantilune-experimental-browser-use-stagehand-native', Provider],
+    ['@moonweaveai/orsus-llm', LlmRuntime],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-system-prompt', SystemPrompt],
+    ['@moonweaveai/orsus-tools', ToolRuntime],
+    ['@moonweaveai/orsus-agent', AgentRegistry],
+    ['@moonweaveai/orsus-agent-loop', AgentLoop],
+    ['@moonweaveai/orsus-attachment-local', LocalAttachmentStore],
+    ['@moonweaveai/orsus-browser-use', BrowserUseRegistry],
+    ['@moonweaveai/orsus-experimental-browser-use-stagehand-native', Provider],
   ])
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
-    ...name === '@moonweaveai/cantilune-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
-    ...name === '@moonweaveai/cantilune-experimental-browser-use-stagehand-native' ? ['  config:', '    mode: launch', '    model:', '      modelName: openai/gpt-5.4-mini', '      apiKey: fixture-model-key'] : [],
+    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
+    ...name === '@moonweaveai/orsus-experimental-browser-use-stagehand-native' ? ['  config:', '    mode: launch', '    model:', '      modelName: openai/gpt-5.4-mini', '      apiKey: fixture-model-key'] : [],
   ]).join('\n') + '\n')
   const context = ctx = new Context()
   context.baseUrl = pathToFileURL(root).href + '/'

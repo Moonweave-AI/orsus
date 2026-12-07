@@ -1,7 +1,7 @@
 /** Import dialog: validates a pasted theme string or JSON file and previews it before saving. */
 import { useMemo, useRef, useState } from 'react'
-import { Button, Dialog, Input } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, Dialog, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { decodeThemeString, generateTheme, parseThemeSpec, type ThemeSpec } from '../theme-spec.ts'
 import { ThemePreview } from './ThemePreview.tsx'
 import css from './ThemeBuilder.module.css'

@@ -3,25 +3,25 @@
  * Provider lifecycle controls tool registration and context-sensitive schema
  * wording. Every delegation starts a managed activation and returns its child
  * id; the subagent runtime owns result delivery and resource cleanup.
- * @module @moonweaveai/cantilune-tool-subagent
+ * @module @moonweaveai/orsus-tool-subagent
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { scopeChainOf, scopeOf } from '@moonweaveai/cantilune-scope'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
-import type { Agent, AgentOptions } from '@moonweaveai/cantilune-agent'
-import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
+import { scopeChainOf, scopeOf } from '@moonweaveai/orsus-scope'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
+import type { Agent, AgentOptions } from '@moonweaveai/orsus-agent'
+import { ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
 import {
   assertSubagentMaxDepth,
   delegationDepthOf,
   parentAgentOptionsForDelegation,
-} from '@moonweaveai/cantilune-subagent'
-import type { SubagentProvider } from '@moonweaveai/cantilune-subagent'
+} from '@moonweaveai/orsus-subagent'
+import type { SubagentProvider } from '@moonweaveai/orsus-subagent'
 import {
   assertAllowedModelSelection,
   hasConfiguredLlmSelection,
@@ -340,7 +340,7 @@ export async function apply(ctx: Context, config: Config, session?: Session): Pr
       const disposeTool = runtimeCtx.effect(() => {
         const unregister = runtimeCtx.tools.register(definition)
         const revokeEffect = runtimeCtx.tools.attestEffect(definition, {
-          plugin: '@moonweaveai/cantilune-tool-subagent',
+          plugin: '@moonweaveai/orsus-tool-subagent',
           effect: 'write',
         })
         delegationTools.add(definition)
@@ -412,7 +412,7 @@ export async function apply(ctx: Context, config: Config, session?: Session): Pr
   if (modelSelectionCapable && settings === undefined) {
     throw new Error(
       'tool-subagent: `modelSelectionSettings` requires '
-      + '@moonweaveai/cantilune-tool-subagent/model-selection-settings in the Host scope',
+      + '@moonweaveai/orsus-tool-subagent/model-selection-settings in the Host scope',
     )
   }
   const selectForSession = (target: Session): ModelSelectionPolicy | undefined => {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionSeq as SessionSeqType } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionSeq as SessionSeqType } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
 
 const CONFIG = { fallbackMaxWords: 8, fallbackMaxBytes: 64, maxTitleBytes: 256 }
 

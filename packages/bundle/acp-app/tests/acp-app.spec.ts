@@ -15,7 +15,7 @@ describe('dsh-acp-app bundle', () => {
       dsh?: { bundle?: { patch?: string } }
     }
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-acp')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/orsus-acp')
     const patches = yaml.load(
       readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'),
       { schema: entryListSchema },
@@ -27,10 +27,10 @@ describe('dsh-acp-app bundle', () => {
     expect(patches.find(patch => patch.id === 'hmr')).toMatchObject({ disabled: true })
     expect(patches.find(patch => patch.id === 'session-title-llm')).toMatchObject({ disabled: true })
     const rows = patches.flatMap(patch => patch.insert ?? [])
-    expect(rows.find(row => row.id === 'acp-app-startup')?.name).toBe('@moonweaveai/cantilune-acp-app')
+    expect(rows.find(row => row.id === 'acp-app-startup')?.name).toBe('@moonweaveai/orsus-acp-app')
     expect(rows.find(row => row.id === 'acp')).toMatchObject({
       inject: ['acpAppStartup'],
-      config: { provider: 'cantilune-official', model: 'deepseek-flash' },
+      config: { provider: 'orsus-official', model: 'deepseek-flash' },
     })
   })
 })

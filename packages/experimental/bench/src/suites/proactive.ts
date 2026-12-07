@@ -1,7 +1,7 @@
 /**
  * Grading vocabulary shared by the proactive-evaluation suites: the three actions a resident can take on a finding,
  * the confusion matrix over them, and precision and recall of `notify-now` against exit criterion X7.
- * @module @moonweaveai/cantilune-experimental-bench/suites/proactive
+ * @module @moonweaveai/orsus-experimental-bench/suites/proactive
  */
 
 import { BenchError } from '../errors.ts'

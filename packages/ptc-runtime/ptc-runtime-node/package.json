@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-ptc-runtime-node",
+  "name": "@moonweaveai/orsus-ptc-runtime-node",
   "description": "Node PTC execution with per-call sandboxed processes or in-memory REPL state",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/ptc-runtime/ptc-runtime-node"
   },
   "type": "module",
@@ -35,30 +35,30 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*"
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-fs-local": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-local": "workspace:*"
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-fs-local": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-sandbox-local": "workspace:*"
   }
 }

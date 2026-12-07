@@ -1,10 +1,10 @@
 /** The preference follows namespace availability and plugin disposal. */
 import { Context } from '@moonweaveai/cordis'
 import { expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 import type { UploadInjected } from '../src/client/UploadRow.tsx'
@@ -29,22 +29,22 @@ it('adds the last General row only while served and removes all contributions on
     const fiber = ctx.plugin({ inject, apply })
     await fiber.await()
     await ctx.configForms.describe().ensure()
-    const upload = () => slots.entries('settings.general.item').filter(entry => (entry.options as { id?: string }).id === 'session-log-cantilune')
+    const upload = () => slots.entries('settings.general.item').filter(entry => (entry.options as { id?: string }).id === 'session-log-orsus')
     expect(upload()).toHaveLength(0)
     const storage = slots.entries('settings.general.item').filter(entry => (entry.options as { id?: string }).id === 'session-storage')
     expect(storage).toHaveLength(1)
     expect(storage[0]!.options).toMatchObject({ order: 91 })
     expect(Object.keys(storage[0]!.inject!())).toEqual(['port'])
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [{
-      ns: 'session-log-cantilune', schema: {}, value: { enabled: true }, applies: 'live', secrets: [], revision: 1,
+      ns: 'session-log-orsus', schema: {}, value: { enabled: true }, applies: 'live', secrets: [], revision: 1,
     }] } })
-    remote.emit('settings/document-updated', ['session-log-cantilune', 1])
+    remote.emit('settings/document-updated', ['session-log-orsus', 1])
     await vi.waitFor(() => { expect(upload()).toHaveLength(1) })
-    expect(upload()[0]!.options).toMatchObject({ id: 'session-log-cantilune', order: 90 })
+    expect(upload()[0]!.options).toMatchObject({ id: 'session-log-orsus', order: 90 })
     expect(slots.entries('shell.overlay')).toHaveLength(1)
     const row = upload()[0]!
     const face = row.inject!() as UploadInjected & Record<string, unknown>
-    const form = ctx.configForms.get('session-log-cantilune')
+    const form = ctx.configForms.get('session-log-orsus')
     const set = vi.spyOn(form, 'set').mockResolvedValue(false)
     await face.setEnabled(false)
     expect(set).toHaveBeenCalledWith('enabled', false)
@@ -54,7 +54,7 @@ it('adds the last General row only while served and removes all contributions on
     toast.dismiss()
     expect(face.hooks.mutation.getSnapshot().notice).toBeNull()
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } })
-    remote.emit('settings/document-updated', ['session-log-cantilune', 2])
+    remote.emit('settings/document-updated', ['session-log-orsus', 2])
     await vi.waitFor(() => { expect(upload()).toHaveLength(0) })
     await fiber.dispose()
     expect(slots.entries('settings.general.item')).toHaveLength(0)

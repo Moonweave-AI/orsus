@@ -1,4 +1,4 @@
-use cantilune_message_store::{directory::DirectoryEntry, Message, Store};
+use orsus_message_store::{directory::DirectoryEntry, Message, Store};
 use serde_json::json;
 
 #[test]

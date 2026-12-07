@@ -1,10 +1,10 @@
 /**
  * `formal` verifier: Lean 4 (with Mathlib in the configured project), Z3, and SymPy checks run through the
  * process port, so they execute inside the Session's environment.
- * @module @moonweaveai/cantilune-experimental-verify/builtins/formal
+ * @module @moonweaveai/orsus-experimental-verify/builtins/formal
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { VerifyError } from '../errors.ts'
 import type { Command, ProcessResult } from '../ports.ts'

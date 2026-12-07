@@ -3,7 +3,7 @@ description: "实验性的本地消息流：授权归档、持久事件和只读
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-messages
+# @moonweaveai/orsus-experimental-messages
 
 [English](README.md) | 中文
 
@@ -21,7 +21,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-只在应当看到消息工具的 profile 中挂载 `@moonweaveai/cantilune-experimental-messages`。把 `home` 设为绝对路径的私有目录，把 `accountIds` 设为已授权账号，并按[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.zh.md)将 `native` 设为经过校验的可执行程序和生命周期上限。`conversationIds` 为空时允许这些账号下的全部会话。设置 `runtimeEnabled: true` 允许查询。持久化存储绝不打开明文数据库；原生启动不可用时，设置仍保持活跃，查询明确报告不可用，配置的监督器独立于浏览器连接重试。
+只在应当看到消息工具的 profile 中挂载 `@moonweaveai/orsus-experimental-messages`。把 `home` 设为绝对路径的私有目录，把 `accountIds` 设为已授权账号，并按[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.zh.md)将 `native` 设为经过校验的可执行程序和生命周期上限。`conversationIds` 为空时允许这些账号下的全部会话。设置 `runtimeEnabled: true` 允许查询。持久化存储绝不打开明文数据库；原生启动不可用时，设置仍保持活跃，查询明确报告不可用，配置的监督器独立于浏览器连接重试。
 
 微信文章信息流通过 `wechatArticleSourceId` 选择一个已配置来源，不会停用其他采集。所选来源必须存在、已启用且属于 `accountIds`；暂停的选择显示不可用，不会回退到其他账号。未指定选择器时，必须恰有一个符合条件的来源。
 
@@ -31,7 +31,7 @@ kind: "package-reference"
 
 服务在解析参数前执行固定查询白名单检查。inbox 消费、快照解密、保留期清理及未知方法均需要宿主控制权限。
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-messages)列出存储、已授权来源和原生进程限制对应的 profile 字段。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-messages)列出存储、已授权来源和原生进程限制对应的 profile 字段。
 
 在 macOS Desktop 安装包中，将可执行文件和 SHA-256 两项同时留空，即可选择经过校验的随包程序。消息服务和微信读取器可分别选择。其他环境需要提供已校验的显式路径。启动仍受现有显式配置及操作系统凭据权限约束。
 
@@ -73,11 +73,11 @@ kind: "package-reference"
 
 ### 本地 QQ 桥接
 
-可选的 `qqBridge` 配置通过私有 Unix 套接字从已授权的本地 QQ 桥接采集文本。`account` 必须属于 `accountIds`。`socket`、`intervalMs`、`requestTimeoutMs`、`responseBytes` 和 `historyPages` 限定连接、轮询和历史任务。实时轮询独立于历史扫描运行。原生日志在提交实时消息的同一事务中提交游标，桥接进程标识用于区分重启后的事件流。停用采集时会等待已接纳的原生写入完成，再释放运行时。设置页提供已配置来源的启用开关和健康状态。可选的 `launch` 配置提供已准备副本的 `executable`、`sha256`、`entry`、`entrySha256`、`stateDirectory` 和 `stopTimeoutMs`。套接字不存在或拒绝连接时，运行时校验这些文件后以受管理子进程启动副本。省略 `launch` 时，运行时重连到外部运行的副本。准备和签名副本仍属于单独的设置操作。历史分页位置与对应记录一起提交。QQ 历史同步耗尽后持久保存完成标记，后续启动不再从头遍历；最新消息补采只提交已确认序号之后的消息。未完成附件单独持久保存重试任务；已完成附件先检查原生库中的可用状态，不再重复读取缓存内容或发起下载。最近消息补齐使用独立的可续扫游标，避免较早历史的扫描进度遮蔽 Cantilune 停止期间收到的消息。手动同步唤醒历史 worker，不重启 QQ。 已安装的本地 QQ 桥接支持下载统计时，来源状态会显示汇总数据。 手动同步会唤醒历史采集任务，无需重启 QQ。桥接报告采集缺口时，宿主继续处理仍保留的实时事件并触发历史补扫。历史可能不完整，宿主在本次运行期间仍报告该缺口。
+可选的 `qqBridge` 配置通过私有 Unix 套接字从已授权的本地 QQ 桥接采集文本。`account` 必须属于 `accountIds`。`socket`、`intervalMs`、`requestTimeoutMs`、`responseBytes` 和 `historyPages` 限定连接、轮询和历史任务。实时轮询独立于历史扫描运行。原生日志在提交实时消息的同一事务中提交游标，桥接进程标识用于区分重启后的事件流。停用采集时会等待已接纳的原生写入完成，再释放运行时。设置页提供已配置来源的启用开关和健康状态。可选的 `launch` 配置提供已准备副本的 `executable`、`sha256`、`entry`、`entrySha256`、`stateDirectory` 和 `stopTimeoutMs`。套接字不存在或拒绝连接时，运行时校验这些文件后以受管理子进程启动副本。省略 `launch` 时，运行时重连到外部运行的副本。准备和签名副本仍属于单独的设置操作。历史分页位置与对应记录一起提交。QQ 历史同步耗尽后持久保存完成标记，后续启动不再从头遍历；最新消息补采只提交已确认序号之后的消息。未完成附件单独持久保存重试任务；已完成附件先检查原生库中的可用状态，不再重复读取缓存内容或发起下载。最近消息补齐使用独立的可续扫游标，避免较早历史的扫描进度遮蔽 Orsus 停止期间收到的消息。手动同步唤醒历史 worker，不重启 QQ。 已安装的本地 QQ 桥接支持下载统计时，来源状态会显示汇总数据。 手动同步会唤醒历史采集任务，无需重启 QQ。桥接报告采集缺口时，宿主继续处理仍保留的实时事件并触发历史补扫。历史可能不完整，宿主在本次运行期间仍报告该缺口。
 
 直接打开应用使用副本的[已安装桥接配置](native/qq/README.zh.md)。
 
-在 macOS 上，`qqBridge.launch.mode: "application"` 通过 LaunchServices 启动经过校验的副本。已安装的账号和状态目录必须与 profile 一致。停止采集、重载插件或退出 Cantilune 时，QQ 保持在线；重新启动采集会连接同一客户端。省略 `mode` 或选择 `"managed"` 时，仍以受管理子进程运行，随采集停止。其他操作系统不支持应用模式。
+在 macOS 上，`qqBridge.launch.mode: "application"` 通过 LaunchServices 启动经过校验的副本。已安装的账号和状态目录必须与 profile 一致。停止采集、重载插件或退出 Orsus 时，QQ 保持在线；重新启动采集会连接同一客户端。省略 `mode` 或选择 `"managed"` 时，仍以受管理子进程运行，随采集停止。其他操作系统不支持应用模式。
 
 声明 `source_checkpoint_paging` 的原生服务按账号返回受字节上限约束的进度分页。QQ 实时投递单独读取事件游标，不与历史和附件重试游标混合。大量附件重试记录不会使实时游标响应超限。原生请求被拒绝时保留错误码，单次请求拒绝本身不会触发运行时重启。
 

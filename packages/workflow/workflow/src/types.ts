@@ -3,11 +3,11 @@
  * consumes and produces, plus the fields in the `workflow/*` event payloads.
  * Types only (plus the id-brand factory), per the package convention.
  *
- * @module @moonweaveai/cantilune-workflow/types
+ * @module @moonweaveai/orsus-workflow/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Identifies one workflow run. */
 export type WorkflowRunId = Branded<'WorkflowRunId'>

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SettingsSchemaService } from '@moonweaveai/cantilune-client-ui-settings/src/client/schema.ts'
-import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
-import { ConfigFormController } from '@moonweaveai/cantilune-client-ui-settings/src/client/config-form.ts'
-import { RemoteError, TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { apply as applySettings, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
+import { SettingsSchemaService } from '@moonweaveai/orsus-client-ui-settings/src/client/schema.ts'
+import { SettingsDescribeMirror } from '@moonweaveai/orsus-client-ui-settings/src/client/settings-mirror.ts'
+import { ConfigFormController } from '@moonweaveai/orsus-client-ui-settings/src/client/config-form.ts'
+import { RemoteError, TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { apply as applySettings, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
 import { decodeWelcomeSection, WelcomeNoticeStore, type WelcomeSection } from '../src/client/welcome-store.ts'
 import {
   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE, WELCOME_NOTICE_VERSION,

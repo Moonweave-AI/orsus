@@ -10,13 +10,13 @@
 
 - insert:
     - id: acp-app-startup
-      name: '@moonweaveai/cantilune-acp-app'
+      name: '@moonweaveai/orsus-acp-app'
 
     - id: acp
-      name: '@moonweaveai/cantilune-acp'
+      name: '@moonweaveai/orsus-acp'
       inject: [acpAppStartup]
       config:
-        provider: cantilune-official
+        provider: orsus-official
         model: deepseek-flash
 
 - id: hmr

@@ -3,7 +3,7 @@ description: "Complete V3-to-V4 Session conversion and native admission: tool-ro
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-session-format-v3-to-v4
+# @moonweaveai/orsus-session-format-v3-to-v4
 
 English | [中文](README.zh.md)
 
@@ -124,8 +124,8 @@ A plugin source requires a string `plugin`, including the empty string. Conversi
 | `compact` | `compact-checkpoint` |
 | `tools-code-mode`, `tools-ptc` | `ptc-mode` |
 | `dsh-compaction-basic` | `compact-basic` |
-| `@moonweaveai/cantilune-system-prompt`, on a system-role message | `system-prompt` |
-| `@moonweaveai/cantilune-system-prompt`, on another role | `runtime-context` |
+| `@moonweaveai/orsus-system-prompt`, on a system-role message | `system-prompt` |
+| `@moonweaveai/orsus-system-prompt`, on another role | `runtime-context` |
 | Same-name first-party producers listed below | The exact plugin string |
 | Any other plugin name | `plugin:` followed by the complete original name |
 

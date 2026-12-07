@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { canonicalPath } from '@moonweaveai/cantilune-sandbox'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { WebTerminalId } from '@moonweaveai/cantilune-api-terminal-controller/types'
-import type {} from '@moonweaveai/cantilune-api-terminal-controller'
+import { canonicalPath } from '@moonweaveai/orsus-sandbox'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
+import type {} from '@moonweaveai/orsus-api-terminal-controller'
 import {
   assertFinalWorkspaceSnapshot, assertFixtureInventory, fixtureUserPrompts, launchWebScaffold, recordFixture,
   watchConsole, webSnapshotMode, type WebScaffold,

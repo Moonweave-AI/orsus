@@ -25,13 +25,13 @@ import { Zip, ZipDeflate } from 'fflate'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef,
-} from '@moonweaveai/cantilune-attachment'
-import type { SessionLineageNode, SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import { sessionFormatLogFilename } from '@moonweaveai/cantilune-session-format'
-import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@moonweaveai/cantilune-session'
-import type { SessionHandle, SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-attachment'
+import type { SessionLineageNode, SessionQueryEngine } from '@moonweaveai/orsus-session-query'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import { sessionFormatLogFilename } from '@moonweaveai/orsus-session-format'
+import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@moonweaveai/orsus-session'
+import type { SessionHandle, SessionPersistence } from '@moonweaveai/orsus-session-persistence'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
 
 /** Valid fflate DEFLATE levels accepted by session-log export. */
 export type SessionLogCompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
@@ -573,7 +573,7 @@ export async function* profileLogZipEntries(
  * @returns a stable `.zip` name carrying the UTC date.
  */
 export function profileLogZipFilename(now: Date): string {
-  return `cantilune-profile-${now.toISOString().slice(0, 10)}.zip`
+  return `orsus-profile-${now.toISOString().slice(0, 10)}.zip`
 }
 
 /**

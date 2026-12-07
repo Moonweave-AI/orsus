@@ -6,5 +6,5 @@ recording: authored
 header:
   class: duty-trigger-framing
   pin: true
-  systemPromptSource: cantilune-messages-replay
+  systemPromptSource: orsus-messages-replay
   toolSchemasSource: text-turn

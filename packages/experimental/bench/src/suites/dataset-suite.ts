@@ -1,7 +1,7 @@
 /**
  * Shared loader and suite builder of the proactive suites that read a locally provided dataset copy: one JSON object
  * per line in a file of the configured dataset directory, validated at load and mapped to the three actions.
- * @module @moonweaveai/cantilune-experimental-bench/suites/dataset-suite
+ * @module @moonweaveai/orsus-experimental-bench/suites/dataset-suite
  */
 
 import { createHash } from 'node:crypto'
@@ -36,7 +36,7 @@ export interface DatasetSuiteOptions<Row> {
   readonly image: string
   /** Upper-bound cost of one model decision in USD. */
   readonly costPerTaskUsd: number
-  /** Agent the suite runs; absent uses the default preset on `cantilune-official/cantilune-v4-flash`. */
+  /** Agent the suite runs; absent uses the default preset on `orsus-official/orsus-v4-flash`. */
   readonly preset?: AgentPreset | undefined
   /** Receives every graded decision for the run report; absent keeps none. */
   readonly ledger?: DecisionLedger | undefined
@@ -106,7 +106,7 @@ export function createDatasetSuite<Row>(options: DatasetSuiteOptions<Row>): Benc
     version: '1',
     image: options.image,
     setup: '',
-    preset: options.preset ?? { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: 'proactive-1', patches: [] },
+    preset: options.preset ?? { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: 'proactive-1', patches: [] },
     loadTasks: ({ limit, dataset }) => loadDatasetTasks(dataset, options.format, limit),
     grade: ({ context, transcript }): Promise<Grade> => Promise.resolve(
       gradeDecision({ runId: context.runId, task: context.task, answer: transcript.answer }, options.ledger),

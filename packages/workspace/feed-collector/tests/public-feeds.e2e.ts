@@ -1,7 +1,7 @@
 /** Opt-in public provider reads, retained searches, and item opens depend on upstream availability. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../src/index.ts'
 import { routes } from '../src/routes.ts'
@@ -65,7 +65,7 @@ const cases = [
   { sourceName: '携程', flow: 'F4', input: '100001406672' },
 ] as const
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('public feeds', () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('public feeds', () => {
   it.concurrent.each(cases)('reads $sourceName $flow ($input)', async ({ sourceName, flow, input }) => {
     const ctx = new Context()
     const owner = new Peer(ctx, { principal: { kind: 'owner' } })

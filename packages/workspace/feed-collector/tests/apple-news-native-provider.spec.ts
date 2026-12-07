@@ -1,6 +1,6 @@
 /** Public upstream Saved Stories fixtures exercise native decoding and revocable local OS grants. */
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink } from 'node:fs/promises'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { userInfo, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -289,7 +289,7 @@ it.skipIf(process.platform !== 'darwin')('uses only native plutil to decode the 
 })
 
 async function syntheticHome() {
-  const temporaryRoot = await mkdtemp(join(tmpdir(), 'cantilune-apple-news-fixture-'))
+  const temporaryRoot = await mkdtemp(join(tmpdir(), 'orsus-apple-news-fixture-'))
   temporary.push(temporaryRoot)
   const home = await realpath(temporaryRoot)
   vi.mocked(userInfo).mockReturnValue({ uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1,

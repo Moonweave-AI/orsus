@@ -7,8 +7,8 @@ import {
   EnvironmentError,
   EnvironmentId,
   type EnvironmentSpec,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
 import {
   AppleContainerEnvironmentProvider,
   buildCreateArgs,
@@ -94,7 +94,7 @@ describe('Apple container mount isolation and probes', () => {
       expect(mountArg).not.toContain(MACOS26_HOST.homeDir)
     }
 
-    expect(args).toContain('cantilune.egress.posture=disabled')
+    expect(args).toContain('orsus.egress.posture=disabled')
   })
 
   it('gives two environments strictly disjoint volume and socket directories and rejects symlink traps', async () => {
@@ -145,7 +145,7 @@ describe('Apple container mount isolation and probes', () => {
     await expect(
       prepareInstanceMounts(
         firstName,
-        [{ name: 'helper', mountPath: '/opt/cantilune/sub', readOnly: false }],
+        [{ name: 'helper', mountPath: '/opt/orsus/sub', readOnly: false }],
         volumesDir,
         socketsDir,
         MACOS26_HOST.homeDir,
@@ -173,7 +173,7 @@ describe('Apple container mount isolation and probes', () => {
     cli.guestFs = {
       files: {
         '/proc/1/cmdline': 'sleep\0infinity\0',
-        '/proc/9999/cmdline': 'node\0/opt/cantilune/helper\0',
+        '/proc/9999/cmdline': 'node\0/opt/orsus/helper\0',
       },
       directories: ['/workspace', '/proc'],
     }
@@ -197,7 +197,7 @@ describe('Apple container mount isolation and probes', () => {
     const probeClient = createHelperIsolationProbeClient(conn.connection)
     const report = await runIsolationProbes(probeClient, {
       hostPid: 9999,
-      hostCmdlineMarker: '/Applications/CantiluneHost',
+      hostCmdlineMarker: '/Applications/OrsusHost',
       hostHome: MACOS26_HOST.homeDir,
       otherEnvironmentVolumePath: '/other-env/workspace/secret.txt',
       forbiddenSockets: ['/var/run/docker.sock', '/run/docker.sock', '/var/run/container-xpc.sock'],

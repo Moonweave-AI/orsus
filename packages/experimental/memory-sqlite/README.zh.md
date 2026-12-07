@@ -3,7 +3,7 @@ description: "面向配置 resident 记忆存储、召回、整合与可选向�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-memory-sqlite
+# @moonweaveai/orsus-experimental-memory-sqlite
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 `ctx.memoryExtractionEvidence` 在一次读取中核验同一常驻 Agent 的片段和提取回执。它用传入的提取输入比对原始输入摘要及片段各字段，包括按顺序存放的承诺候选。核验不会读取当前事实，也不会修改记录。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-memory-sqlite'
+- name: '@moonweaveai/orsus-experimental-memory-sqlite'
   config:
     consolidationCron: '0 3 * * *'
     untrustedRecallWeight: 0.3
@@ -40,7 +40,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `dshHome` | `$DSH_HOME`，其次 `~/.dsh` | 相对 `path` 所依据的 Harness home |
+| `dshHome` | `$ORSUS_HOME`，其次 `~/.dsh` | 相对 `path` 所依据的 Harness home |
 | `path` | `memory/memory.sqlite` | 相对于 Harness home；绝对路径按原样使用；`:memory:` 把数据保存在进程内 |
 | `journalMode` | `wal` | `wal`、`delete`、`truncate` 或 `persist`；后三者适用于没有共享内存的文件系统 |
 | `untrustedRecallWeight` | `0.3` | 应用于 `untrusted` 事实分数的 [0, 1] 因子 |
@@ -58,7 +58,7 @@ kind: "package-reference"
 | `decayFloor` | `0.1` | 衰减所能达到的最低召回权重 |
 | `embedding` | 关闭 | `{ model, dimensions }` 启用向量索引；还需要由代码提供 embedder |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-memory-sqlite)列出每个字段及其 JSDoc。无法工作的取值会在插件加载时失败，且不打开任何文件：无效的 cron 规则或时区（`MEMORY_SQLITE_CONFIG`）、没有 embedder 的 `embedding`（`MEMORY_SQLITE_EMBEDDER_MISSING`），或由更新的 schema 写入的文件（`MEMORY_SQLITE_SCHEMA_NEWER`）。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-memory-sqlite)列出每个字段及其 JSDoc。无法工作的取值会在插件加载时失败，且不打开任何文件：无效的 cron 规则或时区（`MEMORY_SQLITE_CONFIG`）、没有 embedder 的 `embedding`（`MEMORY_SQLITE_EMBEDDER_MISSING`），或由更新的 schema 写入的文件（`MEMORY_SQLITE_SCHEMA_NEWER`）。
 
 embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embedder, clock }` 作为第三个构造参数传入。`clock` 接受支持一次性定时器的 `MemoryClock`，也接受共享的 [`Clock`](../../util/time/README.zh.md)。
 

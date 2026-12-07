@@ -16,16 +16,16 @@
  * redundancy. */
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import { SlotCore, StaleAuthorizationError, standardHookPropName } from '@moonweaveai/cantilune-client-ui-slots'
+import { SlotCore, StaleAuthorizationError, standardHookPropName } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   HostObservable, LiveCompositionNode, LocaleFace, OwnerOf, RegisterFactory, SlotEntryDef, SlotMap, SlotRenderer, SlotRendererHost,
   RootStandardSourceContribution, ScopedStandardSourceBinding, SlotScope, SlotScopeAdapter, SlotSpec,
   StandardSourceBinding, StoredFactory,
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
-} from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-slots'
 import { SlotAssemblyError } from './errors.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /**
      * The built-in render-tree root hole (seeded by SlotCore): the one slot the
@@ -571,7 +571,7 @@ export class SlotRegistry extends Service {
   /** Validate and atomically publish the current root contribution roster. */
   private rebuildRootBinding(): void {
     const hooks: Record<string, HostObservable<unknown>> = {}
-    const keyedHooks: Record<string, import('@moonweaveai/cantilune-client-ui-slots').KeyedStandardSource> = {}
+    const keyedHooks: Record<string, import('@moonweaveai/orsus-client-ui-slots').KeyedStandardSource> = {}
     const props: Record<string, unknown> = {}
     const finalProps = new Set<string>()
     for (const contribution of this._rootContributions) {

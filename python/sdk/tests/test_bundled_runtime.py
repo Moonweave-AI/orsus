@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from cantilune import CantiluneHarness, HarnessClient, HarnessConfig
-from cantilune.errors import JsonRpcError, TransportClosedError
-from cantilune_runtime import RUNTIME_MODE_ENV_VAR, resolve_bundled_launch_args
+from orsus import OrsusHarness, HarnessClient, HarnessConfig
+from orsus.errors import JsonRpcError, TransportClosedError
+from orsus_runtime import RUNTIME_MODE_ENV_VAR, resolve_bundled_launch_args
 
 _MODES = ("exe", "node")
 
@@ -35,10 +35,10 @@ def _client(tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch, *patches
             cwd=str(tmp_path),
             env={
                 # The lazily mounted adapter requires a key even without a model call.
-                "CANTILUNE_API_KEY": "sk-dummy-for-boot",
-                "CANTILUNE_BASE_URL": "http://127.0.0.1:9",
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_API_KEY": "sk-dummy-for-boot",
+                "ORSUS_BASE_URL": "http://127.0.0.1:9",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             request_timeout_seconds=120,
         )
@@ -50,14 +50,14 @@ def test_bundled_runtime_boots_the_sdk_profile(
     tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with _client(tmp_path, mode, monkeypatch) as client:
-        init = client.initialize(provider="cantilune-official", cwd=str(tmp_path), model="deepseek-v4-pro")
+        init = client.initialize(provider="orsus-official", cwd=str(tmp_path), model="deepseek-v4-pro")
 
     assert init.serverInfo is not None
-    assert init.serverInfo.name == "cantilune-sdk-runtime"
+    assert init.serverInfo.name == "orsus-sdk-runtime"
     profile = json.loads((tmp_path / "home" / "profiles" / "sdk" / "package.json").read_text())
-    assert (profile.get("cantilune") or profile.get("dsh"))["profile"]["bundles"] == [
-        "@moonweaveai/cantilune-base",
-        "@moonweaveai/cantilune-sdk-app",
+    assert (profile.get("orsus") or profile.get("dsh"))["profile"]["bundles"] == [
+        "@moonweaveai/orsus-base",
+        "@moonweaveai/orsus-sdk-app",
     ]
 
 
@@ -71,12 +71,12 @@ def test_python_sdk_applies_an_ordered_profile_patch(
         "id": "system-prompt",
         "config": {"persona": "Python SDK ordered patch marker."},
     }]))
-    harness = CantiluneHarness(
+    harness = OrsusHarness(
         model="deepseek-v4-pro",
         cwd=str(tmp_path),
         dsh_home=str(tmp_path / "home"),
         patches=(str(patch),),
-        env={"DSH_PERMISSION_MODE": "danger-full-access"},
+        env={"ORSUS_PERMISSION_MODE": "danger-full-access"},
         api_key="sk-dummy-for-boot",
         base_url="http://127.0.0.1:9",
         request_timeout_seconds=120,
@@ -92,15 +92,15 @@ def test_bundled_runtime_surfaces_unbundled_plugin_failure(
 ) -> None:
     patch = tmp_path / "missing.patch.yml"
     patch.write_text(json.dumps([{
-        "insert": [{"id": "missing", "name": "@moonweaveai/cantilune-does-not-exist"}],
+        "insert": [{"id": "missing", "name": "@moonweaveai/orsus-does-not-exist"}],
     }]))
 
     client = _client(tmp_path, mode, monkeypatch, patch)
     client.start()
     try:
         with pytest.raises((JsonRpcError, TransportClosedError, TimeoutError)) as excinfo:
-            client.initialize(provider="cantilune-official", cwd=str(tmp_path), model="deepseek-v4-pro")
+            client.initialize(provider="orsus-official", cwd=str(tmp_path), model="deepseek-v4-pro")
     finally:
         client.close()
 
-    assert "@moonweaveai/cantilune-does-not-exist" in str(excinfo.value)
+    assert "@moonweaveai/orsus-does-not-exist" in str(excinfo.value)

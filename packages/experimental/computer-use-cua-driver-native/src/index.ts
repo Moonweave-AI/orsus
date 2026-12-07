@@ -1,17 +1,17 @@
 /**
  * Computer use through the in-process Cua Driver native SDK and its own tools.
- * @module @moonweaveai/cantilune-experimental-computer-use-cua-driver-native
+ * @module @moonweaveai/orsus-experimental-computer-use-cua-driver-native
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
 import { z } from 'zod'
 import type { CuaDriver as NativeDriver } from '@trycua/cua-driver'
-import type {} from '@moonweaveai/cantilune-computer-use'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-computer-use'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
 
 /** Cordis plugin identity for the native Cua Driver provider. */
 export const name = 'experimental-computer-use-cua-driver-native'
@@ -31,7 +31,7 @@ const ToolCatalog = z.object({
   })),
 })
 
-/** Cantilune's function-name alphabet and maximum length are protocol constants. */
+/** Orsus's function-name alphabet and maximum length are protocol constants. */
 const TOOL_NAME = /^[A-Za-z0-9_-]{1,64}$/u
 
 const GUIDANCE = `Cua Driver native computer-use tools operate the host desktop. Discover the exact app and window, then get a fresh window snapshot before acting. Use element_token from that snapshot, or coordinates from its screenshot. A new snapshot of that window invalidates its earlier element tokens. Select either target or the legacy pid/window_id fields; do not combine them.
@@ -117,7 +117,7 @@ export async function apply(ctx: Context): Promise<void> {
       inner.tools.register(definition)
       const isRead = /^(?:get_|list_|screenshot|snapshot|read_)/.test(tool.name)
       inner.tools.attestEffect(definition, {
-        plugin: '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
+        plugin: '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
         effect: isRead ? 'read' : 'write',
       })
     }

@@ -1,11 +1,11 @@
 /**
  * The installer of `pack` entries: verifies the pack's pinned SHA-256 digest and mounts its overlay rows into the
  * requesting Agent's own preset composition only, leaving sibling Agents' presets untouched.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/pack-installer
+ * @module @moonweaveai/orsus-experimental-capability-catalog/pack-installer
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { PresetOverlay } from '@moonweaveai/cantilune-agent-preset-registry'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { installFailure } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstalledPackage } from './install-types.ts'
 import type { PresetPort } from './plugin-installer.ts'

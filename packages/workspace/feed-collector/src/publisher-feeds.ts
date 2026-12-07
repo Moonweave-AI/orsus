@@ -1,14 +1,14 @@
 /** Owner-only, ephemeral publisher feeds backed by a provisioned viewing seat. */
-import { credentialRef, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import { credentialRef, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 import { boundedFetch, FeedHttpError } from './bounded-fetch.ts'
 import type { FeedFlow, ParsedFeedItem } from './types.ts'
 
 const SEATS = {
-  ap: credentialRef('CANTILUNE_FEED_AP_SEAT'),
-  etsy: credentialRef('CANTILUNE_FEED_ETSY_SEAT'),
-  nextdoor: credentialRef('CANTILUNE_FEED_NEXTDOOR_SEAT'),
-  trustpilot: credentialRef('CANTILUNE_FEED_TRUSTPILOT_SEAT'),
-  expedia: credentialRef('CANTILUNE_FEED_EXPEDIA_SEAT'),
+  ap: credentialRef('ORSUS_FEED_AP_SEAT'),
+  etsy: credentialRef('ORSUS_FEED_ETSY_SEAT'),
+  nextdoor: credentialRef('ORSUS_FEED_NEXTDOOR_SEAT'),
+  trustpilot: credentialRef('ORSUS_FEED_TRUSTPILOT_SEAT'),
+  expedia: credentialRef('ORSUS_FEED_EXPEDIA_SEAT'),
 }
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 type Publisher = keyof typeof SEATS

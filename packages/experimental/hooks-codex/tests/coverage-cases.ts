@@ -1,22 +1,22 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync, chmodSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as HooksCodex from '@moonweaveai/cantilune-hooks-codex'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as HooksCodex from '@moonweaveai/orsus-hooks-codex'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'policy': { kind: 'policy' } & ContextFormed
   }
@@ -473,7 +473,7 @@ export function defineCoverageCases(groups: CoverageGroup | readonly CoverageGro
       const ctx = await harness(join(d, 'hooks.json'), new MockAdapter([]))
       let ran = false
       ctx.tools.register(defineContentToolFixture({ name: 'Bash', description: 'b', parameters: { command: { type: 'string' } }, async execute() { ran = true; return [{ type: 'text', text: 'x' }] } }))
-      const { ToolCallId } = await import('@moonweaveai/cantilune-llm')
+      const { ToolCallId } = await import('@moonweaveai/orsus-llm')
       const result = await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('c1'), name: 'Bash', arguments: { command: 'x' } })
       expect(ran).toBe(false) // denied
       expect(result.isError).toBe(true)
@@ -484,7 +484,7 @@ export function defineCoverageCases(groups: CoverageGroup | readonly CoverageGro
       hooks(d, { PostToolUse: [{ hooks: [{ type: 'command', command: sh(d, 'pc.sh', '#!/usr/bin/env bash\necho \'{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"x"}}\'\n') }] }] })
       const ctx = await harness(join(d, 'hooks.json'), new MockAdapter([]))
       ctx.tools.register(defineContentToolFixture({ name: 'Bash', description: 'b', parameters: { command: { type: 'string' } }, async execute() { return [{ type: 'text', text: 'ok' }] } }))
-      const { ToolCallId } = await import('@moonweaveai/cantilune-llm')
+      const { ToolCallId } = await import('@moonweaveai/orsus-llm')
       const result = await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('c1'), name: 'Bash', arguments: { command: 'x' } })
       expect(result.isError).toBeFalsy()
       expect(result.additionalContexts?.[0]?.content.some(b => b.type === 'text' && b.text === 'x')).toBe(true)
@@ -646,7 +646,7 @@ export function defineCoverageCases(groups: CoverageGroup | readonly CoverageGro
       await ctx.plugin(HooksCodex, { configPath: join(serverDir, 'hooks.json'), model: 'm' })
       ctx.llm.registerAdapter(['mock'], adapter)
       ctx.tools.register(defineContentToolFixture({ name: 'Bash', description: 'b', parameters: { command: { type: 'string' } }, async execute() { return [{ type: 'text', text: 'ok' }] } }))
-      const { SessionId } = await import('@moonweaveai/cantilune-session')
+      const { SessionId } = await import('@moonweaveai/orsus-session')
       const handle = await ctx.agents.create({ sessionId: SessionId('s1'), meta: { cwd: sessionDir }, agentOptions: { provider: 'mock', model: 'mock' } })
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
       await waitForIdle(ctx, handle.agent)

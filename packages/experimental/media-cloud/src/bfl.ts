@@ -1,14 +1,14 @@
 /**
  * Black Forest Labs FLUX provider for `ctx.media`, reached directly at `api.bfl.ai` or through fal's queue.
  * Each request submits a job, polls it, and downloads the signed result URL without the credential.
- * @module @moonweaveai/cantilune-experimental-media-cloud/bfl
+ * @module @moonweaveai/orsus-experimental-media-cloud/bfl
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import {
   MediaError, type ProviderEditRequest, type ProviderGenerateRequest,
   type ProviderImageInput, type ProviderImageOutput, type ProviderImages,
-} from '@moonweaveai/cantilune-experimental-media'
+} from '@moonweaveai/orsus-experimental-media'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import {

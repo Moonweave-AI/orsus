@@ -24,11 +24,11 @@ import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import {
   initProfile, PROFILE_TEMPLATES, removeLinkProjections, sanitizeProfile, type ProfileTemplate,
-} from '@moonweaveai/cantilune-app-boot'
+} from '@moonweaveai/orsus-app-boot'
 
-const PROJECT_NAME = '@moonweaveai/cantilune-desktop-runtime'
-const DSH_PACKAGE = '@moonweaveai/cantilune'
-const CORE_BUILD_PACKAGE = '@moonweaveai/cantilune-subprocess-local'
+const PROJECT_NAME = '@moonweaveai/orsus-desktop-runtime'
+const ORSUS_PACKAGE = '@moonweaveai/orsus'
+const CORE_BUILD_PACKAGE = '@moonweaveai/orsus-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
@@ -74,7 +74,7 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('cantilune', this.paths.profile, WEB_PROFILE.bundles))
+    return this.withLock(() => sanitizeProfile('orsus', this.paths.profile, WEB_PROFILE.bundles))
   }
 
   /**
@@ -139,7 +139,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
     private: true,
     version: '0.0.0',
     dependencies: desktopCorePackageOverrides(packageSet),
-    cantilune: { profile: { bundles: [...WEB_PROFILE.bundles] } },
+    orsus: { profile: { bundles: [...WEB_PROFILE.bundles] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
@@ -161,10 +161,10 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
     private: true,
     version: '0.0.0',
     dependencies: {
-      [DSH_PACKAGE]: release.version,
+      [ORSUS_PACKAGE]: release.version,
       [DESKTOP_HOST_PACKAGE]: release.version,
     },
-    cantilune: { profile: { bundles: [...WEB_PROFILE.bundles] } },
+    orsus: { profile: { bundles: [...WEB_PROFILE.bundles] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })

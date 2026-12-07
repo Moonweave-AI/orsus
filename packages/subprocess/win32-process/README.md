@@ -3,7 +3,7 @@ description: "Low-level Win32 process primitives for maintainers implementing or
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-win32-process
+# @moonweaveai/orsus-win32-process
 
 English | [中文](README.zh.md)
 

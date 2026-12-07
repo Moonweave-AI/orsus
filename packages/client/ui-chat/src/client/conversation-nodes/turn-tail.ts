@@ -1,10 +1,10 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-llm-retry/types'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import { deriveTurnTokenUsage } from '@moonweaveai/cantilune-token-meter/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-llm-retry/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import { deriveTurnTokenUsage } from '@moonweaveai/orsus-token-meter/client'
 import type {
   AssistantChatData, FinalAssistantChatData, TurnTailChatData,
 } from '../contract/chat-nodes.ts'
@@ -17,7 +17,7 @@ declare module '../contract/chat-nodes.ts' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
     /** Closing Assistant and footer facts derived for this completed Turn. */
     'turn-tail': TurnTailChatData

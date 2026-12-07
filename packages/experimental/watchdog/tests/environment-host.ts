@@ -2,14 +2,14 @@
 
 import { vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   EnvironmentError, EnvironmentId, ImageRef,
   type EnvironmentLifecycleEvent, type EnvironmentRecord, type EnvironmentService, type EnvironmentStats,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-environment'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import { registerAuditProducers } from '../src/audit-producers.ts'
 import { hostHarness } from './harness.ts'
 

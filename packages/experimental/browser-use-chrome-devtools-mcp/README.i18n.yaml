@@ -5,42 +5,42 @@
 /:
   en: 49dd7963da817a62
   zh: a1a62d762aacc55d
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp:
-  en: 900e1c696cb808e2
-  zh: dc713254bdf72c43
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/summary:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp:
+  en: 2fa79da00bd8d0ca
+  zh: d408d9e2164bdced
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/summary:
   en: 2860fff1092fd887
   zh: da67195905183d63
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/table-of-contents:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/table-of-contents:
   en: d152484eb41ac6b4
   zh: ea2227f28624a0e6
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/use-this-package:
-  en: 6f90338f1b889b4d
-  zh: d7c9eda86937d61b
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/understand-the-implementation:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/use-this-package:
+  en: 76095675b94e5845
+  zh: f0100a5d72d51cbe
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/understand-the-implementation:
   en: ff4974b30697f375
   zh: 5fa16612b4f30198
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/further-exploration:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/further-exploration:
   en: f97bf132ae1ff7ac
   zh: 74c01d1cbca5281a
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/model-experience:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots:
   en: 1adc972910db543b
   zh: 7a06e0d265f19499
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/what-the-model-sees:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/what-the-model-sees:
   en: 54df6ff19fe6f99b
   zh: 8749f57c37836a69
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/token-effect:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/token-effect:
   en: bc6d5d5db77d5fc3
   zh: bbbd79e4ae29675f
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/kv-cache-effect:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/model-experience/browser-tools-and-screenshots/kv-cache-effect:
   en: 86e83cc10f829b2b
   zh: c2e61c09531a5de2
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/known-limitations-and-deferred-work:
   en: dcbef985851db35b
   zh: af0fa9f178377044
-/moonweaveai-cantilune-experimental-browser-use-chrome-devtools-mcp/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-browser-use-chrome-devtools-mcp/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

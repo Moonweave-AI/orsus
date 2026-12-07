@@ -1,10 +1,10 @@
 /** Scenario services: the ComfyUI provider over its bundled templates and an in-process simulated server. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
+import { solidPng } from '@moonweaveai/orsus-experimental-media/replay'
 import {
   BUNDLED_TEMPLATE_DIRECTORY, createComfyProvider, loadTemplates, type ComfyTransport, type ComfyResponse,
-} from '@moonweaveai/cantilune-experimental-media-comfyui'
+} from '@moonweaveai/orsus-experimental-media-comfyui'
 
 export const name = 'media-comfyui-fixture'
 

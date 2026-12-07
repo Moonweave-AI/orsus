@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import { FactId } from '@moonweaveai/orsus-experimental-memory'
+import { TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'

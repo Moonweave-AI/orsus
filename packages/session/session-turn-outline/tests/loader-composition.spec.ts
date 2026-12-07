@@ -13,10 +13,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/orsus-session-turn-outline'
 
 let root: string | undefined
 let context: Context | undefined
@@ -38,9 +38,9 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-session-turn-outline', SessionTurnOutlinePlugin],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-session-turn-outline', SessionTurnOutlinePlugin],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -60,9 +60,9 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
 describe('real Loader composition', () => {
   it('loads the shipped session-turn-outline YAML shape and serves the outline', async () => {
     const loaded = await loadYaml([
-      "- name: '@moonweaveai/cantilune-session'",
-      "- name: '@moonweaveai/cantilune-session-projection'",
-      "- name: '@moonweaveai/cantilune-session-turn-outline'",
+      "- name: '@moonweaveai/orsus-session'",
+      "- name: '@moonweaveai/orsus-session-projection'",
+      "- name: '@moonweaveai/orsus-session-turn-outline'",
     ])
 
     const unloaded = [...loaded.loader.entries()]
@@ -82,7 +82,7 @@ describe('real Loader composition', () => {
       step: 1,
       message: createAssistantMessage({
         content: [{ type: 'text', text: 'composed answer' }],
-        source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       }),
     }, { surfaceOp: 'append' })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

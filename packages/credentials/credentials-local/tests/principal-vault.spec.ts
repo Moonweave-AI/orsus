@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, credentialRef } from '@moonweaveai/orsus-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 describe('LocalCredentialProvider principal vault isolation', () => {
@@ -65,7 +65,7 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     const { ctx, credentials } = await mount(file)
     const volcRef = credentialRef('VOLCENGINE_API_KEY')
     const openaiRef = credentialRef('OPENAI_API_KEY')
-    const systemKey = credentialKey('cantilune-account-platform', 'default')
+    const systemKey = credentialKey('orsus-account-platform', 'default')
     const anthropicOAuth = credentialKey('llm-pi-ai', 'anthropic')
     const openaiOAuth = credentialKey('llm-pi-ai', 'openai')
 
@@ -92,7 +92,7 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     expect(await credentials.readRecord(anthropicOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-a' } })
     expect(await credentials.describeRecord(anthropicOAuth)).toEqual({ configured: true, kind: 'grant', writable: true })
     expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
-      'cantilune-account-platform/default',
+      'orsus-account-platform/default',
       'llm-pi-ai/anthropic',
     ])
 
@@ -114,7 +114,7 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     await expect(credentials.deleteRecord(anthropicOAuth)).rejects.toThrow('Sign in required to modify credentials')
     expect(await credentials.readRecord(systemKey)).toEqual({ kind: 'grant', payload: { token: 'sys' } })
     expect((await credentials.listRecords()).map(entry => String(entry.key))).toEqual([
-      'cantilune-account-platform/default',
+      'orsus-account-platform/default',
     ])
 
     // User B signs in: sees empty vault, writes own secrets without touching User A.
@@ -126,7 +126,7 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     await credentials.modifyRecord(openaiOAuth, () => Promise.resolve({ kind: 'grant', payload: { access: 'tok-b' } }))
     expect(await credentials.resolve(volcRef)).toEqual({ value: 'user-b-volc-key', source: 'file' })
     expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
-      'cantilune-account-platform/default',
+      'orsus-account-platform/default',
       'llm-pi-ai/openai',
     ])
 

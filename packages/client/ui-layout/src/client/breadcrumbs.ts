@@ -1,5 +1,5 @@
 /** Hierarchical breadcrumb sources that panel owners derive from their current selection. */
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { MainPanelId, PanelInfo } from './service.ts'
 
 /** One level of a hierarchy, from the page down to the shown entity. */

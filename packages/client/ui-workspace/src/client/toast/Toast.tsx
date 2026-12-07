@@ -1,6 +1,6 @@
 /** One presentation Factory and the adapters for keyed Workspace notices. */
-import { IconWarningOutlineRegular, Toast } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconWarningOutlineRegular, Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ArchiveToastEntryProps, ToastEntryProps, WorkspaceToastProps } from '../contract/toast.ts'
 
 /**

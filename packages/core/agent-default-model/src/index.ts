@@ -1,17 +1,17 @@
 /**
  * Default model selection for an Agent without a session-specific selection.
  *
- * @module @moonweaveai/cantilune-agent-default-model
+ * @module @moonweaveai/orsus-agent-default-model
  */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type { Volatile } from '@moonweaveai/cordis'
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
-import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-config-editor'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
+import { ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-config-editor'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

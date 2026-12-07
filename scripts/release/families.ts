@@ -35,7 +35,7 @@ const INSTALL_SECTIONS = ['dependencies', 'optionalDependencies'] as const
 const PEER_SECTIONS = ['peerDependencies'] as const
 
 /** The workspace root manifest, which is never a release member. */
-const WORKSPACE_ROOT_PACKAGE = '@moonweaveai/cantilune-root'
+const WORKSPACE_ROOT_PACKAGE = '@moonweaveai/orsus-root'
 
 /** One peer declaration the publish order leaves unordered. */
 interface DroppedPeerEdge {
@@ -345,8 +345,8 @@ export abstract class ReleaseFamily {
 }
 
 /** Release packages and apps: one shared version across the whole family. */
-class CantiluneFamily extends ReleaseFamily {
-  readonly id = 'cantilune'
+class OrsusFamily extends ReleaseFamily {
+  readonly id = 'orsus'
   readonly patterns = [
     'packages/*/*/package.json',
     'apps/*/package.json',
@@ -366,7 +366,7 @@ class CantiluneFamily extends ReleaseFamily {
     const versions = new Set(members.map(member => member.version))
     if (versions.size !== 1) {
       const detail = members.map(member => `${member.directory}: ${member.version}`).join('\n')
-      throw new Error(`cantilune release members must share one version:\n${detail}`)
+      throw new Error(`orsus release members must share one version:\n${detail}`)
     }
   }
 
@@ -397,7 +397,7 @@ class CantiluneFamily extends ReleaseFamily {
 
   /** Publish every advertised on-demand package before the installation that offers it. */
   protected override publicationPrerequisites(member: ReleaseMember): readonly string[] {
-    return member.name === '@moonweaveai/cantilune' ? ON_DEMAND_BUNDLES : []
+    return member.name === '@moonweaveai/orsus' ? ON_DEMAND_BUNDLES : []
   }
 
   /** Require the packed DSH runtime graph to stay on the shared exact release version. */
@@ -407,7 +407,7 @@ class CantiluneFamily extends ReleaseFamily {
       const dependencies = manifest[section]
       if (dependencies === null || typeof dependencies !== 'object' || Array.isArray(dependencies)) continue
       for (const [name, range] of Object.entries(dependencies)) {
-        if (name !== '@moonweaveai/cantilune' && !name.startsWith('@moonweaveai/cantilune-')) continue
+        if (name !== '@moonweaveai/orsus' && !name.startsWith('@moonweaveai/orsus-')) continue
         if (range !== member.version) {
           throw new Error(`${member.name}: packed ${section}.${name} must equal ${member.version}, got ${String(range)}`)
         }
@@ -415,7 +415,7 @@ class CantiluneFamily extends ReleaseFamily {
     }
   }
 
-  readonly installedEntry = { packageName: '@moonweaveai/cantilune', binPath: 'lib/bin.js' }
+  readonly installedEntry = { packageName: '@moonweaveai/orsus', binPath: 'lib/bin.js' }
 }
 
 /** `vendor/*`: every package keeps its own version line, so every package has its own tag. */
@@ -467,7 +467,7 @@ class VendorFamily extends ReleaseFamily {
 
 /** Every release family this module owns, in workflow order. */
 function releaseFamilies(): readonly ReleaseFamily[] {
-  return [new CantiluneFamily(), new VendorFamily()]
+  return [new OrsusFamily(), new VendorFamily()]
 }
 
 /**
@@ -476,7 +476,7 @@ function releaseFamilies(): readonly ReleaseFamily[] {
  * @returns The family.
  */
 export function releaseFamily(id: string): ReleaseFamily {
-  const normalized = id === 'dsh' ? 'cantilune' : id
+  const normalized = id === 'dsh' ? 'orsus' : id
   const family = releaseFamilies().find(candidate => candidate.id === normalized)
   if (family === undefined) {
     const known = releaseFamilies().map(candidate => candidate.id).join(', ')

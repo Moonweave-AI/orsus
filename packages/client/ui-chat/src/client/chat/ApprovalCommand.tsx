@@ -1,6 +1,6 @@
 /** Chat-owned approval detail resolving a correlated Tool call's command or target preview. */
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-approval/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-approval/client'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import css from './ApprovalCommand.module.css'
 

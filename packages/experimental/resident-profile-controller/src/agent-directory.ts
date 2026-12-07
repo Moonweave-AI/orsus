@@ -2,14 +2,14 @@
  * Offer the organization's agents to Space as task assignees and execute the runs a person starts for them. The
  * resident registry stays the only record of an agent; Space reads these facts on each use and stores just the resident
  * id.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/agent-directory
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller/src/agent-directory
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-duty'
-import { ResidentId, TopicKey, type ResidentView } from '@moonweaveai/cantilune-experimental-resident'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { SpaceDirectoryAgent, SpaceDirectoryAgentRequest, SpaceDirectoryRunHost } from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/orsus-experimental-duty'
+import { ResidentId, TopicKey, type ResidentView } from '@moonweaveai/orsus-experimental-resident'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { SpaceDirectoryAgent, SpaceDirectoryAgentRequest, SpaceDirectoryRunHost } from '@moonweaveai/orsus-space'
 import type { AgentStatus } from './types.ts'
 
 /**
@@ -31,7 +31,7 @@ function runHost(ctx: Context): SpaceDirectoryRunHost {
       if (policy === undefined) return { withdraw: () => {}, refusal: () => undefined }
       const sessionId = SessionId(grant.sessionId)
       const withdraw = policy.admit({ sessionId, residentId: ResidentId(grant.agentId),
-        plugin: '@moonweaveai/cantilune-api-space-controller', tools: grant.tools, open: grant.open })
+        plugin: '@moonweaveai/orsus-api-space-controller', tools: grant.tools, open: grant.open })
       return {
         withdraw,
         refusal: (tool) => {

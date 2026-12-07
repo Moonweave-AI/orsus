@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatEvent,
   SessionFormatEventRun,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import {
   RELEASED_V0_EVENT_TYPES,
   releasedV1SessionFormatCodec,

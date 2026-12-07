@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import { IconSearchOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconSearchOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { searchCardModel } from '../models/search-card-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'

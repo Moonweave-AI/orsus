@@ -2,16 +2,16 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import * as watchdogPlugin from '../src/index.ts'
 import { createWatchdogPlugin, Config } from '../src/index.ts'
 import { WatchdogHostController } from '../src/controller.ts'
 import { createWatchdogHostClient } from '../src/host-client.ts'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
+import { SessionSeq } from '@moonweaveai/orsus-session'
 import { WatchdogTurnId } from '../src/types.ts'
 import { type WatchdogMethod } from '../src/types.ts'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { WatchdogHostServiceImpl } from '../src/service.ts'
 import { watchdogDomainSpec } from '../src/schema.ts'
 import { responseSchemas } from '../src/wire.ts'
@@ -30,7 +30,7 @@ async function host() {
   contexts.push(ctx)
   const clock = createFakeClock(new Date(START))
   const plugin = await ctx.plugin(createWatchdogPlugin({
-    clock, env: { DSH_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN, DSH_WATCHDOG_TOKEN_EXPIRES_AT: String(START + 5000) },
+    clock, env: { ORSUS_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN, ORSUS_WATCHDOG_TOKEN_EXPIRES_AT: String(START + 5000) },
   }), Config({ operators: ['operator'], alertRetrySeconds: 1 }))
   return { ctx, clock, plugin }
 }
@@ -128,8 +128,8 @@ it('the standalone client validates additive responses while retaining literal l
 it('loads the normal Host entry with the system clock and retries failures visibly', async () => {
   const { ctx } = await mountWatchdogTransportHost(false)
   contexts.push(ctx)
-  vi.stubEnv('DSH_WATCHDOG_TOKEN', WATCHDOG_FIXTURE_TOKEN)
-  vi.stubEnv('DSH_WATCHDOG_TOKEN_EXPIRES_AT', String(Date.now() + 60_000))
+  vi.stubEnv('ORSUS_WATCHDOG_TOKEN', WATCHDOG_FIXTURE_TOKEN)
+  vi.stubEnv('ORSUS_WATCHDOG_TOKEN_EXPIRES_AT', String(Date.now() + 60_000))
   expect(createWatchdogPlugin().name).toBe(watchdogPlugin.name)
   await ctx.plugin(watchdogPlugin, Config({}))
   expect(await ctx.watchdog.queryCapabilities()).toEqual(['deliverNotification'])

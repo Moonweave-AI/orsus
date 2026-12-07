@@ -1,7 +1,7 @@
 /** Shared modal for voice activation and unavailable recognition. */
-import { Button, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import { Button, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 import type { NS } from './locales.ts'
 
 type VoiceSetupDialogProps = PropsLocale<typeof NS>

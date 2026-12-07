@@ -3,7 +3,7 @@ description: "在 GPU 环境内运行 ComfyUI 工作流模板的媒体提供方�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-media-comfyui
+# @moonweaveai/orsus-experimental-media-comfyui
 
 [English](README.md) | 中文
 
@@ -27,15 +27,15 @@ kind: "package-reference"
 
 ### 何时选择
 
-当图像生成应在部署方自有的 GPU 上运行（容器内的 `environment-docker`，或经 `environment-ssh` 访问的机器），且成本是算力而非按张计费时，选择本包。请与 `@moonweaveai/cantilune-experimental-media` 一同挂载；环境内必须已有运行中的 ComfyUI 服务器，本包不会安装或启动它。
+当图像生成应在部署方自有的 GPU 上运行（容器内的 `environment-docker`，或经 `environment-ssh` 访问的机器），且成本是算力而非按张计费时，选择本包。请与 `@moonweaveai/orsus-experimental-media` 一同挂载；环境内必须已有运行中的 ComfyUI 服务器，本包不会安装或启动它。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-media'
+- name: '@moonweaveai/orsus-experimental-media'
   config:
     provider: comfyui
-- name: '@moonweaveai/cantilune-experimental-media-comfyui'
+- name: '@moonweaveai/orsus-experimental-media-comfyui'
   config:
     environment: env_0f6c2a1e
     port: 8188
@@ -104,7 +104,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**访问服务器。** 每个任务以 `system` 持有者租用配置的环境，在租约的 remote-helper 连接上挂载子进程运行时（宿主环境则使用其已挂载的运行时），并让每个 HTTP 请求走各自的中继进程，该进程在环境内部把标准流复制到服务器的 TCP 端口。中继仅连接所租用环境内的数字回环地址。提供方打包了 `@moonweaveai/cantilune-mcp-client` 的中继实现。关闭任务时按顺序结束所有中继进程、停止运行时、移除连接名并释放租约。中继进程在辅助程序的工作区目录中运行，宿主环境则在宿主进程目录中运行。
+**访问服务器。** 每个任务以 `system` 持有者租用配置的环境，在租约的 remote-helper 连接上挂载子进程运行时（宿主环境则使用其已挂载的运行时），并让每个 HTTP 请求走各自的中继进程，该进程在环境内部把标准流复制到服务器的 TCP 端口。中继仅连接所租用环境内的数字回环地址。提供方打包了 `@moonweaveai/orsus-mcp-client` 的中继实现。关闭任务时按顺序结束所有中继进程、停止运行时、移除连接名并释放租约。中继进程在辅助程序的工作区目录中运行，宿主环境则在宿主进程目录中运行。
 
 **任务。** 提供方用 `POST /upload/image` 以生成的名称上传每个输入图像，填充模板，用 `POST /prompt` 提交，每隔 `pollIntervalMs` 检查 `GET /history/<id>`，并用 `GET /view` 下载输出节点的每张图像。出现历史条目即表示任务结束。提供方在下载图像前检查任务状态和输出数量。任务绑定到调用的信号和提供方自己的关闭信号。上传的输入文件保留在服务器的输入目录中，因为 ComfyUI 没有删除它们的调用。
 
@@ -148,7 +148,7 @@ kind: "package-reference"
 - **上传会累积。** 编辑任务的输入图像会留在服务器的输入目录中。
 - **只有 PNG 输出且没有参考图。** 模板必须以写出 PNG 的节点结尾，模型也不声明参考图像、放大或语音。
 - **模板只验证、不执行。** 本包检查图结构和参数；节点类或模型文件是否存在，要到服务器运行工作流时才知道。
-- **GPU 测试只在所有者本地运行。** `tests/gpu.expected.e2e.ts` 需要 NVIDIA Docker Engine、带 ComfyUI 的镜像和 `CANTILUNE_EXPECTED_COMFYUI_GPU=1`。它会等待只读系统统计端点就绪，再提交工作流。`tests/fixtures` 中的交换是人工编写的 API 测试数据。三个工作流的真实录制仍待补齐。
+- **GPU 测试只在所有者本地运行。** `tests/gpu.expected.e2e.ts` 需要 NVIDIA Docker Engine、带 ComfyUI 的镜像和 `ORSUS_EXPECTED_COMFYUI_GPU=1`。它会等待只读系统统计端点就绪，再提交工作流。`tests/fixtures` 中的交换是人工编写的 API 测试数据。三个工作流的真实录制仍待补齐。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type {
   ChatConversationViewNode, ChatSnapshot,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-chat/client'
 import type {
   SessionEventLikeEntry, SessionLiveEventEntry,
-} from '@moonweaveai/cantilune-api-session-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
 import {
   ConversationNodeAssembler,
   type NodeKey,
   type ConversationNodeDefinition,
   type ConversationViewDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { inspectSystemPrompt } from '../../ui-conversation/src/client/contract/system-prompt.ts'
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
-import { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm/assistant-stream'
+import { LlmAttemptId } from '@moonweaveai/orsus-llm/brand'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
@@ -24,7 +24,7 @@ import { compactionDefinition } from '../src/client/conversation-nodes/compactio
 import { unknownFallbackDefinition } from '../src/client/conversation-nodes/fallback.ts'
 import { nextStepInboxDefinition, nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
 import { developerMessageDefinition, messageDefinition } from '../src/client/conversation-nodes/message.ts'
-import { inspectRequestPrompt } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { inspectRequestPrompt } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { requestPromptDefinition, systemMessageDefinition } from '../src/client/conversation-nodes/request-prompt.ts'
 import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
 import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'
@@ -2904,10 +2904,10 @@ describe('built-in conversation node Definitions', () => {
 
 it('retains a sign-out cancellation notice when reopening a partial turn', () => {
   const value = assembler([
-    at(7, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'cantilune-account/signed-out' } } }),
+    at(7, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'orsus-account/signed-out' } } }),
   ], true)
   expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({
-    code: 'ACCOUNT_SIGNED_OUT', message: 'Stopped because you signed out of Cantilune.',
+    code: 'ACCOUNT_SIGNED_OUT', message: 'Stopped because you signed out of Orsus.',
   })
 })
 
@@ -2916,7 +2916,7 @@ it('reports a turn closed after its process exited as a stopped turn', () => {
     at(7, 'turn/end', { turn: 1, reason: { kind: 'interrupted' } }),
   ], true)
   expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({
-    code: 'INTERRUPTED', message: 'The Cantilune process exited before this turn finished.',
+    code: 'INTERRUPTED', message: 'The Orsus process exited before this turn finished.',
   })
 })
 

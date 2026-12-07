@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Exercises Conversation persistence through the real SlotRegistry store axis. */
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import { createConversationStore } from '../src/client/stores.ts'
 
 const sid = (value: string): SessionId => value as SessionId
@@ -84,13 +84,13 @@ describe('Conversation state survives on its store seat', () => {
     const doomed = storeFor(b, 'conversation.session', reference)
     doomed.actions.setDraft('to be buried')
     doomed.actions.setView('chat')
-    expect(localStorage.getItem('cantilune.conversation.s1')).not.toBeNull()
+    expect(localStorage.getItem('orsus.conversation.s1')).not.toBeNull()
 
     reference.release()
     await b.runtime.flush()
     await b.runtime.sessions.remove('s1')
 
-    expect(localStorage.getItem('cantilune.conversation.s1')).not.toBeNull()
+    expect(localStorage.getItem('orsus.conversation.s1')).not.toBeNull()
     await b.runtime.sessions.add({ id: 's1' })
     using replacement = b.runtime.sessions.retain(sid('s1'))
     await replacement.ready

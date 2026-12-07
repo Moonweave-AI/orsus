@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { QuietField, lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ActivityEntry, EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { entryText, useAgo } from './Activity.tsx'
 import { statusLabel } from './cells.tsx'
 import { StatusIcon, Who } from './parts.tsx'

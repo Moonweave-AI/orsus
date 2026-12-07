@@ -7,7 +7,7 @@
  * a key is entered; a blank key materializes a reference-free profile for
  * provider-native authentication);
  * the collapsed 自定义设置 area carries the per-family extras (`baseURL` for
- * both families, Cantilune's id/name/context-window model catalog, and the
+ * both families, Orsus's id/name/context-window model catalog, and the
  * display name and wire protocol of a pi-ai route the adapter does not ship —
  * the two fields the create card asked that route for, editable here for the
  * same reason).
@@ -23,13 +23,13 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/cantilune-api-remotes/client'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import { Button, Select, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/orsus-api-remotes/client'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { Button, Select, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import {
-  CantiluneModelsEditor, modelDrafts, validateCantiluneModels,
-} from './CantiluneModelsEditor.tsx'
-import type { CantiluneModelsValidationFailure } from './CantiluneModelsEditor.tsx'
+  OrsusModelsEditor, modelDrafts, validateOrsusModels,
+} from './OrsusModelsEditor.tsx'
+import type { OrsusModelsValidationFailure } from './OrsusModelsEditor.tsx'
 import { apiKeyFailure } from './apiKey.ts'
 import { EditorFooter } from './EditorFooter.tsx'
 import type { EditorFooterProps } from './EditorFooter.tsx'
@@ -45,7 +45,7 @@ import { ApiKeyInput } from './ApiKeyInput.tsx'
 import styles from './ModelsSection.module.css'
 
 /** Per-adapter-family curated field sets (unknown namespaces get the hint alone). */
-type EditorLayout = 'cantilune' | 'pi-ai' | 'unknown'
+type EditorLayout = 'orsus' | 'pi-ai' | 'unknown'
 
 
 
@@ -159,7 +159,7 @@ export function pathOps(
 
 /** The editor layout the owning namespace selects. */
 function layoutOf(ns: string): EditorLayout {
-  if (ns === 'llm-cantilune') return 'cantilune'
+  if (ns === 'llm-orsus') return 'orsus'
   if (ns === 'llm-pi-ai') return 'pi-ai'
   return 'unknown'
 }
@@ -242,8 +242,8 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     [layout, props.declared, namespace, schema],
   )
   const editsReasoning = reasoningLevels.length > 0
-  const validateModels = (value: unknown): CantiluneModelsValidationFailure | ReasoningEffortsFailure | undefined =>
-    validateCantiluneModels(value) ?? (editsReasoning ? validateReasoningEfforts(value) : undefined)
+  const validateModels = (value: unknown): OrsusModelsValidationFailure | ReasoningEffortsFailure | undefined =>
+    validateOrsusModels(value) ?? (editsReasoning ? validateReasoningEfforts(value) : undefined)
   const modelFailure = validateModels(schema.getPath(draft, ['models']))
   const keyFailure = apiKeyFailure(keyDraft)
   // What a probe or a write must carry: the typed key with paste whitespace
@@ -270,7 +270,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     ...keyValue.length === 0 ? {} : { apiKey: keyValue },
   }
   useEffect(() => { setConnection(null) }, [keyValue, probeBaseURL])
-  const testCantiluneEndpoint = async () => {
+  const testOrsusEndpoint = async () => {
     if (disabled || keyFailure !== undefined) return
     setListBusy(true)
     setConnection(null)
@@ -405,9 +405,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
    * narrowed so the per-family branches below are total: an unknown namespace
    * renders the hint instead and never reaches this body.
    */
-  const curatedFields = (family: 'cantilune' | 'pi-ai'): ReactNode => {
+  const curatedFields = (family: 'orsus' | 'pi-ai'): ReactNode => {
     // What a hand-declared route names for itself and nothing else can supply.
-    // A whole-section `llm-cantilune` profile is a composition fact with no
+    // A whole-section `llm-orsus` profile is a composition fact with no
     // per-route identity for its schema to carry, hence the family test.
     const ownsIdentity = family === 'pi-ai' && props.declared === true
     const customModels = schema.getPath(draft, ['models'])
@@ -418,7 +418,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const defaultInput = schema.getPath(fallback, ['defaultInput'])
     const baseURL = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
     const endpointEnv = props.baseURLEnv ?? []
-    const endpointHint = family === 'cantilune' ? t('cantiluneEndpointHint')
+    const endpointHint = family === 'orsus' ? t('orsusEndpointHint')
       : baseURL === undefined && endpointEnv.length > 0 ? t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', ')) : undefined
     // A named reference is the only credential the adapter reads for this
     // route. Without one, a catalog route authenticates the way the directory
@@ -527,8 +527,8 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                 className={styles['input']}
                 type="text"
                 value={stringAt(draft, 'baseURL') ?? ''}
-                placeholder={family === 'cantilune'
-                  ? t('cantiluneBaseUrl')
+                placeholder={family === 'orsus'
+                  ? t('orsusBaseUrl')
                   : baseURL === undefined ? t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
                     : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
                 aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
@@ -563,14 +563,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               )
               : null}
             {/* Both families edit the same rows through the same contract; only
-                the extras differ — Cantilune's inherited capacities, pi-ai's
+                the extras differ — Orsus's inherited capacities, pi-ai's
                 endpoint interrogation. */}
-            {family === 'cantilune'
+            {family === 'orsus'
               ? (
                 <>
                   {props.testConnection && <div className={styles['connectionTest']}>
                     <Button variant="ghost" size="sm" disabled={disabled || keyFailure !== undefined}
-                      onClick={() => { void testCantiluneEndpoint() }}>{t('testConnection')}</Button>
+                      onClick={() => { void testOrsusEndpoint() }}>{t('testConnection')}</Button>
                     {connection?.connected === true && <span role="status" className={styles['savedNotice']}>
                       {t('keyTestPassed').replace('{count}', () => String(connection.count)).replace('{ms}', () => String(connection.ms))}
                     </span>}
@@ -578,7 +578,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                       {t('keyTestFailed').replace('{error}', () => connection.message)}
                     </span>}
                   </div>}
-                  <CantiluneModelsEditor
+                  <OrsusModelsEditor
                     {...catalogProps}
                     defaultContextWindow={typeof defaultContextWindow === 'number'
                       ? defaultContextWindow

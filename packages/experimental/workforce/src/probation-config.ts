@@ -1,11 +1,11 @@
 /**
  * Probation spawner settings: their validated schema and the load-time checks that do not need `ctx.environments`.
- * @module @moonweaveai/cantilune-experimental-workforce/probation-config
+ * @module @moonweaveai/orsus-experimental-workforce/probation-config
  */
 
-import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
-import { isDigestPinnedImageRef } from '@moonweaveai/cantilune-experimental-environment'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { EgressPosture } from '@moonweaveai/orsus-experimental-environment'
+import { isDigestPinnedImageRef } from '@moonweaveai/orsus-experimental-environment'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import z from '@moonweaveai/schemastery'
 
 /** Settings of the probation spawner; `enabled: false` mounts nothing. */

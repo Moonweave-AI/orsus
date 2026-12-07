@@ -1,11 +1,11 @@
 /**
  * Storage domain and record schemas for watchdog incidents and the remediation state they leave.
- * @module @moonweaveai/cantilune-experimental-watchdog/schema
+ * @module @moonweaveai/orsus-experimental-watchdog/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { WATCHDOG_REMEDIATION_ACTIONS, WatchdogIncidentId, type WatchdogIncident } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()

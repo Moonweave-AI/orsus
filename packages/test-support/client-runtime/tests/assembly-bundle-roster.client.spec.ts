@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getStaticModules } from '@moonweaveai/cantilune-client-web/src/seed.ts'
+import { getStaticModules } from '@moonweaveai/orsus-client-web/src/seed.ts'
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest'
 import { MODULES_PACKAGE } from '../src/assembly/modules.ts'
 import { WEB_PROFILE_BUNDLES, bundleRoster, webApp } from '../src/assembly/bundle-roster.ts'
@@ -14,29 +14,29 @@ function profileScope(name: string) {
 
 describe('webApp (the real web profile)', () => {
   it('composes dsh-base then dsh-web-app: unique names, inject edges on roster rows or platform seed words', () => {
-    expect(WEB_PROFILE_BUNDLES).toEqual(['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'])
+    expect(WEB_PROFILE_BUNDLES).toEqual(['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'])
     const names = webApp.rows.map(row => row.name)
     expect(new Set(names).size).toBe(names.length)
     const known = new Set([...names, ...Object.keys(getStaticModules())])
     const dangling = webApp.rows.flatMap(row => row.inject.filter(target => !known.has(target)).map(target => `${row.name} -> ${target}`))
     expect(dangling).toEqual([])
     expect(bundleRoster(WEB_PROFILE_BUNDLES, undefined, profileScope('web')).rows).toEqual(webApp.rows)
-    expect(names).not.toContain('@moonweaveai/cantilune-client-ui-sidebar-browser')
+    expect(names).not.toContain('@moonweaveai/orsus-client-ui-sidebar-browser')
     expect(bundleRoster(WEB_PROFILE_BUNDLES, undefined, profileScope('desktop')).rows.map(row => row.name))
-      .toContain('@moonweaveai/cantilune-client-ui-sidebar-browser')
+      .toContain('@moonweaveai/orsus-client-ui-sidebar-browser')
   })
 
   it('keeps browser rows with their declarations and drops Host-only, disabled, and subpath rows', () => {
     const immediate = new Set(webApp.rows.filter(row => row.immediately).map(row => row.name))
     expect(immediate.has(MODULES_PACKAGE)).toBe(true)
-    expect(immediate.has('@moonweaveai/cantilune-client-connection')).toBe(true)
-    expect(webApp.rows.find(row => row.name === '@moonweaveai/cantilune-api-gateway')?.inject)
-      .toEqual(['@moonweaveai/cantilune-typert-registry', '@moonweaveai/cantilune-client-connection'])
+    expect(immediate.has('@moonweaveai/orsus-client-connection')).toBe(true)
+    expect(webApp.rows.find(row => row.name === '@moonweaveai/orsus-api-gateway')?.inject)
+      .toEqual(['@moonweaveai/orsus-typert-registry', '@moonweaveai/orsus-client-connection'])
     const names = webApp.rows.map(row => row.name)
-    expect(names).toContain('@moonweaveai/cantilune-client-ui-settings-general')
-    expect(names).not.toContain('@moonweaveai/cantilune-llm') // Host only
-    expect(names).toContain('@moonweaveai/cantilune-client-ui-schedule')
-    expect(names).not.toContain('@moonweaveai/cantilune-web-app') // Host runtime glue, its `/startup` row is a subpath
+    expect(names).toContain('@moonweaveai/orsus-client-ui-settings-general')
+    expect(names).not.toContain('@moonweaveai/orsus-llm') // Host only
+    expect(names).toContain('@moonweaveai/orsus-client-ui-schedule')
+    expect(names).not.toContain('@moonweaveai/orsus-web-app') // Host runtime glue, its `/startup` row is a subpath
   })
 })
 

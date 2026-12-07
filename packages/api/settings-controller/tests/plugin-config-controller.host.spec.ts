@@ -1,6 +1,6 @@
 /** `pluginConfig` Remote over a real profile, Loader and configuration editor. */
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
+import { remoteMethods } from '@moonweaveai/orsus-typert-protocol'
 import PluginConfigController from '../src/plugin-config.ts'
 import { Context } from '@moonweaveai/cordis'
 import { configurationFixture } from '../../../settings/settings/tests/configuration-fixture.ts'

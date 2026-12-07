@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-gui: env-core plus Chromium, a virtual display, VNC, an Xfce desktop, input and accessibility tools, fonts, LibreOffice, Pandoc, and diagram tools.
+# orsus/env-gui: env-core plus Chromium, a virtual display, VNC, an Xfce desktop, input and accessibility tools, fonts, LibreOffice, Pandoc, and diagram tools.
 # The display, VNC, and Chromium are installed but not started; the environment service starts them on first use.
 ARG PARENT_IMAGE
 FROM ${PARENT_IMAGE}
@@ -22,7 +22,7 @@ RUN set -eu; \
 # The managed Chromium policy is part of the image: root-owned, not writable by `agent`, and on the read-only root
 # file system of a container, so no process the Agent runs can weaken it. browser-use-env only reads it.
 RUN mkdir -p /etc/chromium/policies/managed && chmod 0755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed
-COPY --chown=root:root --chmod=0444 chromium-policy.json /etc/chromium/policies/managed/cantilune-profile.json
+COPY --chown=root:root --chmod=0444 chromium-policy.json /etc/chromium/policies/managed/orsus-profile.json
 
 ENV DISPLAY=:99
 USER agent

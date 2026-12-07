@@ -68,7 +68,7 @@ export type AgentPresetSettingsKey =
 export const en: Record<AgentPresetSettingsKey, string> = {
   ...guideEn,
   builtInGroup: 'Built-in', customGroup: 'Custom',
-  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to Cantilune.',
+  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to Orsus.',
 
   seatHint: 'Choose the session preset for your new task',
   seatLocked: 'This Session uses a dedicated session preset',
@@ -89,7 +89,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
     'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
   presetCordisName: 'Creator mode',
   presetCordisDescription:
-    'Customize Cantilune through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+    'Customize Orsus through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
 
   inUse: 'New task default',
 
@@ -132,7 +132,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   'presetTool.search': 'Search files',
   cancel: 'Cancel',
   createPlugin: 'Let the agent create a plugin',
-  createPluginDescription: 'Enter Creator mode and make your own Cantilune plugin',
+  createPluginDescription: 'Enter Creator mode and make your own Orsus plugin',
   createPluginChecking: 'Checking whether Creator mode is available',
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
   createPluginMissing: 'Creator mode is not included in this configuration',
@@ -143,7 +143,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 export const zh: Record<AgentPresetSettingsKey, string> = {
   ...guideZh,
   builtInGroup: '内置', customGroup: '自定义',
-  sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 Cantilune 的能力用「创造模式」。',
+  sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 Orsus 的能力用「创造模式」。',
 
   seatHint: '选择新任务使用的会话预设',
   seatLocked: '此会话使用专用会话预设',
@@ -160,7 +160,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetMinimalName: '极简模式',
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
-  presetCordisDescription: '用对话定制 Cantilune：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+  presetCordisDescription: '用对话定制 Orsus：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
 
   inUse: '新任务默认',
 
@@ -203,7 +203,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   'presetTool.search': '搜索',
   cancel: '取消',
   createPlugin: '让 Agent 创建插件',
-  createPluginDescription: '进入创造模式，制作属于你的 Cantilune 插件',
+  createPluginDescription: '进入创造模式，制作属于你的 Orsus 插件',
   createPluginChecking: '正在确认创造模式是否可用',
   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
   createPluginMissing: '当前配置未提供创造模式',
@@ -213,5 +213,5 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
 // The resolution itself is the shared fold in `dsh-agent-preset-registry/display`,
 // re-exported here so every surface in this plugin reads one path; the
 // Settings plugin list inlines the same fold over this plugin's dictionaries.
-export { isBuiltInPreset, presetDisplayText } from '@moonweaveai/cantilune-agent-preset-registry/display'
-export type { PresetDisplaySource, PresetDisplayText } from '@moonweaveai/cantilune-agent-preset-registry/display'
+export { isBuiltInPreset, presetDisplayText } from '@moonweaveai/orsus-agent-preset-registry/display'
+export type { PresetDisplaySource, PresetDisplayText } from '@moonweaveai/orsus-agent-preset-registry/display'

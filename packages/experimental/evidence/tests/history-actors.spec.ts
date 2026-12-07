@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { EvidenceActorId, REDACTED, redactCommand, sensitiveNameMatcher, type EvidenceActor } from '../src/index.ts'
 import { ACTOR, bootEvidence, claimInput, completeRun, rejectedWith, urlSource, type BootedEvidence } from './support/harness.ts'
 

@@ -9,9 +9,9 @@ import { verifyProductUse } from './verify-product-use.ts'
 import { writeFixtureFile as write } from './fixture-file.ts'
 
 const roots: string[] = []
-const base = '@moonweaveai/cantilune-base'
-const core = '@moonweaveai/cantilune-core'
-const candidate = '@moonweaveai/cantilune-candidate'
+const base = '@moonweaveai/orsus-base'
+const core = '@moonweaveai/orsus-core'
+const candidate = '@moonweaveai/orsus-candidate'
 const candidateDir = 'packages/core/candidate'
 const profile = 'packages/boot/app-boot/src/profile.ts'
 const catalog = 'packages/boot/app-boot/src/official-bundle-packages.ts'
@@ -39,7 +39,7 @@ function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'dsh-product-use-'))
   roots.push(root)
   write(root, 'tsconfig.base.json', { compilerOptions: { moduleResolution: 'bundler', paths: {} } })
-  pkg(root, 'apps/cli', '@moonweaveai/cantilune')
+  pkg(root, 'apps/cli', '@moonweaveai/orsus')
   pkg(root, 'apps/desktop', '@fixture/desktop')
   pkg(root, 'apps/web', '@fixture/web')
   write(root, 'apps/cli/src/bin.ts', 'export {}\n')
@@ -73,7 +73,7 @@ describe('product package use', () => {
   it('rejects an orphan even when an app manifest installs it', () => {
     const root = fixture()
     pkg(root, candidateDir, candidate)
-    write(root, 'apps/cli/package.json', { name: '@moonweaveai/cantilune', dependencies: { [candidate]: '*' } })
+    write(root, 'apps/cli/package.json', { name: '@moonweaveai/orsus', dependencies: { [candidate]: '*' } })
     expect(failures(root)).toContain(`${candidateDir} (${candidate}): no product runtime use`)
     expect(failures(root, declarations())).toBe('')
   })
@@ -185,8 +185,8 @@ describe('product package use', () => {
   it('visits nested preset entries only while the preset is enabled', () => {
     const root = fixture()
     pkg(root, candidateDir, candidate)
-    pkg(root, 'packages/preset/agent-preset', '@moonweaveai/cantilune-agent-preset')
-    const entry = { id: 'preset', name: '@moonweaveai/cantilune-agent-preset', config: {
+    pkg(root, 'packages/preset/agent-preset', '@moonweaveai/orsus-agent-preset')
+    const entry = { id: 'preset', name: '@moonweaveai/orsus-agent-preset', config: {
       id: 'standard', plugins: [{ group: true, config: [{ name: candidate }] }],
     } }
     write(root, patch, [{ insert: [{ name: core }, entry] }])
@@ -197,11 +197,11 @@ describe('product package use', () => {
 
   it.each(['shipped', 'on-demand'])('keeps %s optional selection and its runtime closure separate from default use', (delivery) => {
     const root = fixture()
-    const bundle = '@moonweaveai/cantilune-experimental-feature'
+    const bundle = '@moonweaveai/orsus-experimental-feature'
     pkg(root, 'packages/experimental/feature', bundle, { dsh: { bundle: { patch: './cordis.patch.yml' } } })
     pkg(root, candidateDir, candidate)
-    pkg(root, 'packages/core/indirect', '@moonweaveai/cantilune-indirect')
-    write(root, `${candidateDir}/src/index.ts`, "import '@moonweaveai/cantilune-indirect'")
+    pkg(root, 'packages/core/indirect', '@moonweaveai/orsus-indirect')
+    write(root, `${candidateDir}/src/index.ts`, "import '@moonweaveai/orsus-indirect'")
     write(root, 'packages/experimental/feature/cordis.patch.yml', [{ insert: [{ name: candidate }] }])
     profiles(root, delivery === 'shipped' ? [bundle] : [], delivery === 'on-demand' ? [bundle] : [])
     const result = verifyProductUse(root, declarations())
@@ -212,7 +212,7 @@ describe('product package use', () => {
 
   it.each(['shipped', 'on-demand'])('does not count a %s optional patch whose target is absent', (delivery) => {
     const root = fixture()
-    const bundle = '@moonweaveai/cantilune-experimental-feature'
+    const bundle = '@moonweaveai/orsus-experimental-feature'
     pkg(root, 'packages/experimental/feature', bundle, { dsh: { bundle: { patch: './cordis.patch.yml' } } })
     pkg(root, candidateDir, candidate)
     write(root, 'packages/experimental/feature/cordis.patch.yml', [{ id: 'absent', insert: [{ name: candidate }] }])
@@ -225,14 +225,14 @@ describe('product package use', () => {
     pkg(root, candidateDir, candidate, { exports: { './remote': {
       types: './lib/typert.remote-client.d.ts', default: './lib/typert.remote-client.js',
     } } })
-    pkg(root, 'packages/core/host-only', '@moonweaveai/cantilune-host-only')
-    write(root, `${candidateDir}/src/index.ts`, "import '@moonweaveai/cantilune-host-only'")
+    pkg(root, 'packages/core/host-only', '@moonweaveai/orsus-host-only')
+    write(root, `${candidateDir}/src/index.ts`, "import '@moonweaveai/orsus-host-only'")
     write(root, 'apps/web/src/main.ts', `import '${candidate}/remote'`)
     const result = verifyProductUse(root, {})
     expect(result.defaultPackages).toContain(candidateDir)
     expect(result.defaultPackages).not.toContain('packages/core/host-only')
     expect(result.failures).toEqual([
-      'packages/core/host-only (@moonweaveai/cantilune-host-only): no product runtime use; mount it, declare its maintained role, or move it to experimental',
+      'packages/core/host-only (@moonweaveai/orsus-host-only): no product runtime use; mount it, declare its maintained role, or move it to experimental',
     ])
   })
 
@@ -260,11 +260,11 @@ describe('product package use', () => {
 
   it('follows explicit directory-picker dynamic mounts and their client face', () => {
     const root = fixture()
-    const picker = '@moonweaveai/cantilune-host-directory-picker-auto'
+    const picker = '@moonweaveai/orsus-host-directory-picker-auto'
     pkg(root, 'packages/host/directory-picker-auto', picker)
     pkg(root, candidateDir, candidate, { dsh: { client: { platform: 'web' } } })
-    pkg(root, 'packages/client/indirect', '@moonweaveai/cantilune-client-indirect')
-    write(root, `${candidateDir}/src/client.ts`, "import '@moonweaveai/cantilune-client-indirect'")
+    pkg(root, 'packages/client/indirect', '@moonweaveai/orsus-client-indirect')
+    write(root, `${candidateDir}/src/client.ts`, "import '@moonweaveai/orsus-client-indirect'")
     write(root, 'packages/host/directory-picker-auto/src/index.ts',
       `export const BACKEND_PACKAGES = { native: '${candidate}' }\nexport const SURFACE_PACKAGES = { native: '${candidate}' }\n`)
     write(root, patch, [{ insert: [{ name: core }, { name: picker }] }])
@@ -274,8 +274,8 @@ describe('product package use', () => {
   it('accepts declaration-only infrastructure and rejects missing or miscategorized policy entries', () => {
     const root = fixture()
     const directory = 'packages/util/package-manifest'
-    pkg(root, directory, '@moonweaveai/cantilune-package-manifest')
-    expect(failures(root)).toContain(`${directory} (@moonweaveai/cantilune-package-manifest): no product runtime use`)
+    pkg(root, directory, '@moonweaveai/orsus-package-manifest')
+    expect(failures(root)).toContain(`${directory} (@moonweaveai/orsus-package-manifest): no product runtime use`)
     expect(failures(root, { [directory]: { category: 'declarations', reason: 'Shared public metadata types.' } })).toBe('')
     pkg(root, candidateDir, candidate)
     expect(failures(root, declarations('declarations'))).toContain('invalid policy category declarations')
@@ -285,7 +285,7 @@ describe('product package use', () => {
   it('requires a declared Web distribution package to remain source-reachable', () => {
     const root = fixture()
     const directory = 'packages/client/web'
-    const name = '@moonweaveai/cantilune-client-web'
+    const name = '@moonweaveai/orsus-client-web'
     pkg(root, directory, name)
     const policy = { [directory]: { category: 'web-distribution', reason: 'Browser boot kernel.' } } as const
     expect(failures(root, policy)).toContain('stale web-distribution policy')

@@ -2,7 +2,7 @@
 
 [English](channels.md) | 中文
 
-渠道子系统（`ctx.channels`，由 [`@moonweaveai/cantilune-experimental-channels`](../../packages/experimental/channels/README.zh.md) 提供）把驻留智能体连接到外部聊天平台。`ChannelAdapter` 是一个会话渠道的平台侧：它验证平台签名，向服务交出与平台无关的 `InboundChannelMessage`，并发送服务已批准的文本。服务把每个发送者映射为主体，把消息转为 [duty](duty.zh.md) 触发事件，并决定出站文本是例行回复还是需要审批。本包附带 Telegram、电子邮件、企业微信（微信）、QQ 机器人、Slack 与 Discord 适配器；每个适配器除非配置启用，否则关闭。
+渠道子系统（`ctx.channels`，由 [`@moonweaveai/orsus-experimental-channels`](../../packages/experimental/channels/README.zh.md) 提供）把驻留智能体连接到外部聊天平台。`ChannelAdapter` 是一个会话渠道的平台侧：它验证平台签名，向服务交出与平台无关的 `InboundChannelMessage`，并发送服务已批准的文本。服务把每个发送者映射为主体，把消息转为 [duty](duty.zh.md) 触发事件，并决定出站文本是例行回复还是需要审批。本包附带 Telegram、电子邮件、企业微信（微信）、QQ 机器人、Slack 与 Discord 适配器；每个适配器除非配置启用，否则关闭。
 
 <a id="records-and-storage-domains"></a>
 ## 记录与存储域

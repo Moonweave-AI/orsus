@@ -4,9 +4,9 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/orsus-api-space-controller'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import { launchWebScaffold, watchConsole, selectedSessionFixture, fixtureUserPrompts, compareOrRefreshGolden, webSnapshotMode } from './scaffold.ts'
 import { openSpaceMembers, signInSpaceMember } from './space-sign-in.ts'
 import { REPO_ROOT, newEnglishPage, saveFailureShot, writeComposerDraft, connectFreshWorkspace } from './support.ts'
@@ -57,7 +57,7 @@ it('chooses existing assistant conversations A and B while retaining their separ
       session.append('assistant/message', { stream: [], turn: 1, step: 1, message: createMessage({
         role: 'assistant',
         content: [{ type: 'text', text: 'Ready.' }],
-        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
       }) }, { surfaceOp: 'append' })
       session.append('step/end', { turn: 1, step: 1 })
       session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

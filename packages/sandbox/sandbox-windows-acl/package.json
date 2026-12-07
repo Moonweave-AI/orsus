@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-sandbox-windows-acl",
-  "description": "Windows ACL write-restriction sandbox backend (restricted-token spawn with capability-SID write allowlist) for the Cantilune sandbox seam",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-sandbox-windows-acl",
+  "description": "Windows ACL write-restriction sandbox backend (restricted-token spawn with capability-SID write allowlist) for the Orsus sandbox seam",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/sandbox/sandbox-windows-acl"
   },
   "type": "module",
@@ -35,23 +35,23 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*"
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-lazy-require": "workspace:*",
-    "@moonweaveai/cantilune-win32-process": "workspace:*",
+    "@moonweaveai/orsus-lazy-require": "workspace:*",
+    "@moonweaveai/orsus-win32-process": "workspace:*",
     "koffi": "3.1.1",
     "yaml": "^2.4.2"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-pwsh-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
+    "@moonweaveai/orsus-pwsh-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox-local": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*"
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*"
   }
 }

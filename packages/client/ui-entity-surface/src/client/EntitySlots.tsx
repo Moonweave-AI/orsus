@@ -1,7 +1,7 @@
 /**
  * Polymorphic Tier 1 inline chip + Tier 2 HoverCard preview slot (`entity.chip`)
  * and Tier 3 live embed card slot (`entity.embed`).
- * @module @moonweaveai/cantilune-client-ui-entity-surface/client/EntitySlots
+ * @module @moonweaveai/orsus-client-ui-entity-surface/client/EntitySlots
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
@@ -14,7 +14,7 @@ import {
   HoverCard,
   type EntityChipProps,
   type EntityEmbedCardProps,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityRegistryService, EntityRouterService } from './registry.ts'
 
 const SKELETON_DELAY_MS = 120

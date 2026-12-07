@@ -22,9 +22,9 @@
  * @module dsh-llm-pi-ai/discovery
  */
 
-import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@moonweaveai/cantilune-llm'
-import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@moonweaveai/cantilune-llm'
-import { attributionHeaders } from '@moonweaveai/cantilune-llm'
+import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@moonweaveai/orsus-llm'
+import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@moonweaveai/orsus-llm'
+import { attributionHeaders } from '@moonweaveai/orsus-llm'
 import { catalogModels } from './catalog.ts'
 
 /**

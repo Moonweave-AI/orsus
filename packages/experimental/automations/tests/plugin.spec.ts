@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/cantilune-experimental-autonomy'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/orsus-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/orsus-space'
 import {
   apply, Config, createAutomationsPlugin, createSpacePort, fromMention, fromRecordEvent, inject, name,
   type AutomationRun, type AutomationsService,
@@ -179,7 +179,7 @@ describe('Space events drive rules', () => {
     await h.space.transitionTask(created.page.id, 'queued', 'owner')
     await h.space.transitionTask(created.page.id, 'running', 'owner')
     const agent = await h.space.upsertAgent({
-      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read',
       mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     const head = h.space.getPage(h.row)?.headRevisionId ?? ''
@@ -197,7 +197,7 @@ describe('Space events drive rules', () => {
   it('shows existing property automations and buttons as read-only rules and leaves Space to run them', async () => {
     const h = await boot()
     const agent = await h.space.upsertAgent({
-      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read',
       mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     const button = await h.space.addProperty(h.database, 'Go', 'button', 'owner', h.revision)
@@ -312,7 +312,7 @@ describe('Space port', () => {
     await port.execute('owner', { kind: 'move', pageId: created.detail ?? '', parentId: null })
     expect(port.record(created.detail ?? '')?.parentId).toBeNull()
     const agent = await h.space.upsertAgent({
-      spaceId: h.spaceId, name: 'Owner', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      spaceId: h.spaceId, name: 'Owner', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read',
       mayOwnTasks: true, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     await port.execute('owner', { kind: 'assign', pageId: task.detail ?? '', agentId: agent.id })
@@ -369,7 +369,7 @@ describe('Space port', () => {
   it('classifies a trigger on a text property as a property automation', async () => {
     const h = await boot()
     const agent = await h.space.upsertAgent({
-      spaceId: h.spaceId, name: 'A', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      spaceId: h.spaceId, name: 'A', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read',
       mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     await h.space.addTrigger(h.spaceId, h.database, h.note, agent.id)
@@ -534,7 +534,7 @@ describe('webhook and OneBot v11 HTTP routes', () => {
     }
 
     // Wrong secret returns 401.
-    expect((await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { 'x-cantilune-webhook-secret': 'nope' })).status).toBe(401)
+    expect((await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { 'x-orsus-webhook-secret': 'nope' })).status).toBe(401)
     // Valid webhook ingests and fires rule.
     const hookRes = await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', JSON.stringify({ scopePage: t.database, text: 'v1.2' }), { authorization: 'Bearer top-secret' })
     expect(hookRes).toMatchObject({ status: 200, body: { ok: true, hook: 'deploy', runs: 1 } })
@@ -542,10 +542,10 @@ describe('webhook and OneBot v11 HTTP routes', () => {
     const obRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({
       post_type: 'message', message_type: 'group', group_id: 9988, user_id: 12345, message_id: 77,
       raw_message: 'hello bot', sender: { nickname: 'Alice' }, scopePage: t.database,
-    }), { 'x-cantilune-webhook-secret': 'top-secret' })
+    }), { 'x-orsus-webhook-secret': 'top-secret' })
     expect(obRes).toMatchObject({ status: 200, body: { ok: true, runs: 1 } })
     // OneBot heartbeat is ignored cleanly.
-    const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-cantilune-webhook-secret': 'top-secret' })
+    const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-orsus-webhook-secret': 'top-secret' })
     expect(hbRes).toMatchObject({ status: 200, body: { ok: true, ignored: true } })
   })
 

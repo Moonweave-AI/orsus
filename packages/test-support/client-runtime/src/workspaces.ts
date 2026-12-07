@@ -1,10 +1,10 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { workspaceSnapshot } from './fixtures.ts'
 import type { FixtureSnapshot, Stabilizer } from './fixtures.ts'
 

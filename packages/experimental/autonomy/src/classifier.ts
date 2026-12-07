@@ -1,11 +1,11 @@
 /**
  * Action-class classification of tool calls: declared classes, dynamic
  * classifiers, and the built-in file, shell, web, and task mappings.
- * @module @moonweaveai/cantilune-experimental-autonomy/classifier
+ * @module @moonweaveai/orsus-experimental-autonomy/classifier
  */
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import { stage2ClassOf } from './action-classes.ts'
 import { shellCommandOf } from './safety-floor.ts'
 import type { ActionClass, ActionClassification, AutonomyActionClass, ClassifierCall, ToolClassifier } from './types.ts'

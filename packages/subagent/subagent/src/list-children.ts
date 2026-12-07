@@ -1,11 +1,11 @@
 /**
  * Direct-child and recursive descendant discovery from parent-owned catalogs.
  * Each catalog read releases its Session observation before the next branch.
- * @module @moonweaveai/cantilune-subagent
+ * @module @moonweaveai/orsus-subagent
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { SubagentListEntry } from './control-types.ts'
 import { SubagentError } from './error.ts'
 import type { SubagentCatalogEntry } from './projection-types.ts'
@@ -36,7 +36,7 @@ export async function listChildren(
   const query = ctx.get('sessionQuery')
   if (query === undefined) {
     throw new SubagentError(
-      'listing subagents requires the sessionQuery service (load @moonweaveai/cantilune-session-query)',
+      'listing subagents requires the sessionQuery service (load @moonweaveai/orsus-session-query)',
       'SUBAGENT_CONTROL_QUERY_UNAVAILABLE',
     )
   }
@@ -69,7 +69,7 @@ export async function listDescendants(
   const sessions = ctx.get('sessions')
   if (sessions === undefined) {
     throw new SubagentError(
-      'listing subagents requires the session store (load @moonweaveai/cantilune-session)',
+      'listing subagents requires the session store (load @moonweaveai/orsus-session)',
       'SUBAGENT_CONTROL_SESSION_STORE_UNAVAILABLE',
     )
   }

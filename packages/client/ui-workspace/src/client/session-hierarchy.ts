@@ -1,7 +1,7 @@
 /** Optional domain-owned session paths keep the sidebar independent of each domain's data model. */
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** One authorized ancestor in a contributed session path. */
 export interface SessionHierarchyGroup {

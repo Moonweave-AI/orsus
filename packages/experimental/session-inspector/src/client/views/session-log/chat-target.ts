@@ -1,7 +1,7 @@
 /** Original log coordinates submitted for target-owned Chat reveal. */
 
-import type { SessionEventLike } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { SessionEventLike } from '@moonweaveai/orsus-api-session-controller/client'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
 import type { InspectorChatTarget } from '../objects.ts'
 
 /** Original owning event and, for an Assistant child row, its selected stream chunk. */

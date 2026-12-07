@@ -1,15 +1,15 @@
 /**
  * Docker Engine API client over a Unix socket, shared by Docker, rootless Podman, OrbStack, Colima,
  * and Docker Desktop sockets. It never shells out to a CLI.
- * @module @moonweaveai/cantilune-experimental-environment-docker/engine
+ * @module @moonweaveai/orsus-experimental-environment-docker/engine
  */
 
 import { request as httpRequest } from 'node:http'
 import type { Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { abortErrorOf } from '@moonweaveai/cantilune-experimental-environment'
-import type { ExecSession } from '@moonweaveai/cantilune-remote-helper'
+import { abortErrorOf } from '@moonweaveai/orsus-experimental-environment'
+import type { ExecSession } from '@moonweaveai/orsus-remote-helper'
 import { z } from 'zod'
 import { EngineError } from './errors.ts'
 import type { ContainerState, DockerSpec, ExecOptions, ExecResult, OwnedObjects } from './types.ts'
@@ -298,12 +298,12 @@ export class EngineClient {
 
   /**
    * List the containers, networks, and volumes labeled with a name prefix.
-   * @param prefix - `cantilune.prefix` label value.
+   * @param prefix - `orsus.prefix` label value.
    * @param signal - cancels the requests.
    * @returns object names sorted within each kind.
    */
   async listOwned(prefix: string, signal?: AbortSignal): Promise<OwnedObjects> {
-    const filters = JSON.stringify({ label: [`cantilune.prefix=${prefix}`] })
+    const filters = JSON.stringify({ label: [`orsus.prefix=${prefix}`] })
     const [containers, networks, volumes] = await Promise.all([
       this.call('list containers', 'GET', '/containers/json', { query: { all: 'true', filters }, signal }),
       this.call('list networks', 'GET', '/networks', { query: { filters }, signal }),

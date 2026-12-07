@@ -4,18 +4,18 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/orsus-experimental-agent-bus'
 import {
   HumanInboxError, InboxItemId, type HumanInboxItem, type InboxChange, type InboxChangeListener, type InboxDecision,
   type InboxDecisionScope, type NewInboxItem,
-} from '@moonweaveai/cantilune-experimental-human-inbox'
-import { AutonomyError, AllowanceId, type AllowanceRecord, type GrantAllowanceRequest } from '@moonweaveai/cantilune-experimental-autonomy'
-import { ResidentId, type Charter, type MemberRef, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
-import { Config as ChatConfig, createSpaceChatPlugin } from '@moonweaveai/cantilune-experimental-space-chat'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { WorkspaceActor, WorkspaceChange } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
+} from '@moonweaveai/orsus-experimental-human-inbox'
+import { AutonomyError, AllowanceId, type AllowanceRecord, type GrantAllowanceRequest } from '@moonweaveai/orsus-experimental-autonomy'
+import { ResidentId, type Charter, type MemberRef, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
+import { Config as ChatConfig, createSpaceChatPlugin } from '@moonweaveai/orsus-experimental-space-chat'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { WorkspaceActor, WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
 import * as plugin from '../src/index.ts'
 
 /** Error the fake inbox raises. */

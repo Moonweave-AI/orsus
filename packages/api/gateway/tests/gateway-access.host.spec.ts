@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { Context, symbols } from '@moonweaveai/cordis'
-import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/cantilune-client-connection'
+import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/orsus-client-connection'
 import RemoteAccessService, {
   type RemoteAccessAction,
   type RemoteAccessBinding,
@@ -8,7 +8,7 @@ import RemoteAccessService, {
   type RemoteAccessResource,
   type RemoteAccessResourceKind,
   type RemoteAccessRole,
-} from '@moonweaveai/cantilune-api-remote-access'
+} from '@moonweaveai/orsus-api-remote-access'
 import {
   Remote,
   RemoteScope,
@@ -21,10 +21,10 @@ import {
   type TypertContext,
   type TypertLookup,
   type TypertResource,
-} from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+} from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { z } from 'zod'
-import TypertGatewayService, { type TypertRemoteEventDispatch } from '@moonweaveai/cantilune-api-gateway'
+import TypertGatewayService, { type TypertRemoteEventDispatch } from '@moonweaveai/orsus-api-gateway'
 import { callResources, eventResources } from '../src/access.ts'
 import { provideBrowserCredentials } from './browser-credentials.ts'
 import { ownerPeer, peerFor } from './peer.ts'
@@ -33,7 +33,7 @@ interface AccessAgent {
   readonly id: string
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }

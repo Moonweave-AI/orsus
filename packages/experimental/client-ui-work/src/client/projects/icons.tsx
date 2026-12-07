@@ -1,7 +1,7 @@
 /** Lucide glyphs the task views pass to kit controls, wrapped once to the kit icon convention. */
 
 import { Archive, Ban, CalendarDays, CalendarX, CircleDot, Columns3, Copy, ExternalLink, Flag, FolderKanban, GanttChartSquare, Link2, List, ListChecks, MoreHorizontal, PanelRight, Play, Plus, RefreshCw, Search, Tag, Trash2, UserRound, X, Merge, type LucideIcon } from 'lucide-react'
-import type { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { lab } from '@moonweaveai/orsus-client-ui-primitives'
 
 const wrap = (Icon: LucideIcon): lab.LabIcon => function Glyph({ size = 16 }) { return <Icon size={size} strokeWidth={1.5} aria-hidden="true" /> }
 

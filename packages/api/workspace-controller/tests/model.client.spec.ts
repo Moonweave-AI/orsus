@@ -24,9 +24,9 @@ import type {
   WorkspaceId,
   WorkspaceView,
 } from '../src/types.ts'
-import { RemoteError, type RemoteFailure, type RemoteResult, type RemoteStreamHandle } from '@moonweaveai/cantilune-typert-protocol'
-import { streamHandle } from '@moonweaveai/cantilune-remote-mock'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { RemoteError, type RemoteFailure, type RemoteResult, type RemoteStreamHandle } from '@moonweaveai/orsus-typert-protocol'
+import { streamHandle } from '@moonweaveai/orsus-remote-mock'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 const sid = (id: string): SessionId => id as SessionId
 const wid = (id: string): WorkspaceId => id as WorkspaceId

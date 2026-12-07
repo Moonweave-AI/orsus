@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   ScheduleCatalogEntry, ScheduleDeleteResult, ScheduleId, ScheduleRecord,
-} from '@moonweaveai/cantilune-schedule/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-schedule/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
 import {
   createSessionScheduleSource, selectSessionScheduleFacts,

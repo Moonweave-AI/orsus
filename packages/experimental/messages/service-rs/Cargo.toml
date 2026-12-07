@@ -1,5 +1,5 @@
 [package]
-name = "cantilune-message-store"
+name = "orsus-message-store"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"

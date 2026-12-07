@@ -4,9 +4,9 @@ import {
   BrandMark, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular, IconRightOutlineRegular,
   IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { Capture } from './Capture.tsx'
 import { CustomizeHome } from './CustomizeHome.tsx'
 import { IconEyeOff } from './icons.tsx'

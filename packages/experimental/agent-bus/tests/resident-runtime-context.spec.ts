@@ -1,8 +1,8 @@
 /** Agent Bus replies and usage through a resident's persisted model turn. */
 
 import { expect, it } from 'vitest'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, prompt, storedEvents } from '../../resident/tests/threads-fixtures.ts'

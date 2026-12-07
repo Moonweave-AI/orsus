@@ -6,12 +6,12 @@
 
 import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { UseProjection } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { InjectFace, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { UseProjection } from '@moonweaveai/orsus-api-session-controller/client'
+import type { InjectFace, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
-import type {} from '@moonweaveai/cantilune-session-stats/client'
-import type { TokenUsageProjection } from '@moonweaveai/cantilune-token-meter/client'
+import type {} from '@moonweaveai/orsus-session-stats/client'
+import type { TokenUsageProjection } from '@moonweaveai/orsus-token-meter/client'
 import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { formatTokensPerSecond } from './message-chrome.ts'

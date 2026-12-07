@@ -64,7 +64,7 @@ describe('tierExternalDeps', () => {
     }
     for (const dependency of [
       { name: 'unrelated-library', license: 'MPL-2.0' },
-      { name: '@moonweaveai/cantilune-libreoffice-kit', license: 'MPL-2.0' },
+      { name: '@moonweaveai/orsus-libreoffice-kit', license: 'MPL-2.0' },
       { name: '@deepseek-ai/libreoffice-kit-unreviewed', license: 'MPL-2.0' },
       { name: '@deepseek-ai/libreoffice-kit', license: 'GPL-3.0-only' },
       { name: '@deepseek-ai/libreoffice-kit', license: 'UNKNOWN' },
@@ -109,12 +109,12 @@ describe('tierExternalDeps', () => {
     const { manifests, names } = workspace({
       // Root tooling and test infrastructure never ship, whichever section declares them.
       'package.json': { dependencies: { 'root-runtime-looking': '^1' }, devDependencies: { 'lint-tool': '^1' } },
-      'packages/test-support/loader-smoke/package.json': { name: '@moonweaveai/cantilune-loader-smoke', dependencies: { 'smoke-helper': '^1' } },
-      'packages/test-support/client-runtime/package.json': { name: '@moonweaveai/cantilune-client-test-runtime', dependencies: { 'test-lib': '^1' } },
+      'packages/test-support/loader-smoke/package.json': { name: '@moonweaveai/orsus-loader-smoke', dependencies: { 'smoke-helper': '^1' } },
+      'packages/test-support/client-runtime/package.json': { name: '@moonweaveai/orsus-client-test-runtime', dependencies: { 'test-lib': '^1' } },
       'website/package.json': { devDependencies: { 'site-tool': '^1' } },
       // A plugin package's runtime dependency ships even when no app mounts it by default.
-      'packages/mcp/mcp-client/package.json': { name: '@moonweaveai/cantilune-mcp-client', dependencies: { 'protocol-sdk': '^1' }, devDependencies: { 'protocol-fixture-server': '^1' } },
-      'apps/cli/package.json': { name: '@moonweaveai/cantilune-cli', dependencies: { 'cli-lib': '^1', '@moonweaveai/cantilune-mcp-client': 'workspace:^' } },
+      'packages/mcp/mcp-client/package.json': { name: '@moonweaveai/orsus-mcp-client', dependencies: { 'protocol-sdk': '^1' }, devDependencies: { 'protocol-fixture-server': '^1' } },
+      'apps/cli/package.json': { name: '@moonweaveai/orsus-cli', dependencies: { 'cli-lib': '^1', '@moonweaveai/orsus-mcp-client': 'workspace:^' } },
     })
 
     expect(tierExternalDeps(manifests, names)).toEqual(new Map([
@@ -133,12 +133,12 @@ describe('tierExternalDeps', () => {
   it('keeps a package runtime when any shipping area declares it, and excludes workspace links', () => {
     const { manifests, names } = workspace({
       'package.json': { devDependencies: { shared: '^1' } },
-      'packages/interaction/tui/package.json': { name: '@moonweaveai/cantilune-tui', dependencies: { shared: '^1', '@moonweaveai/cantilune-cli': 'workspace:^' } },
-      'apps/cli/package.json': { name: '@moonweaveai/cantilune-cli' },
+      'packages/interaction/tui/package.json': { name: '@moonweaveai/orsus-tui', dependencies: { shared: '^1', '@moonweaveai/orsus-cli': 'workspace:^' } },
+      'apps/cli/package.json': { name: '@moonweaveai/orsus-cli' },
     })
 
     expect(tierExternalDeps(manifests, names).get('shared')).toBe(true)
-    expect(tierExternalDeps(manifests, names).has('@moonweaveai/cantilune-cli')).toBe(false)
+    expect(tierExternalDeps(manifests, names).has('@moonweaveai/orsus-cli')).toBe(false)
   })
 })
 
@@ -259,7 +259,7 @@ describe('parsePyprojectRequirements', () => {
       'docs = ["sphinx>=7"]',
       '',
       '[tool.hatch.build.targets.wheel]',
-      'packages = ["src/cantilune"]',
+      'packages = ["src/orsus"]',
       '',
       '[tool.pytest.ini_options]',
       'testpaths = ["tests"]',
@@ -316,11 +316,11 @@ describe('collectPythonDependencies', () => {
 
   it('excludes normalized local project names without exempting a third-party prefix', () => {
     const pyprojects = [
-      '[project]\nname = "cantilune-runtime-bin"\ndependencies = ["pydantic"]\n',
-      '[project]\nname = "cantilune-sdk"\ndependencies = ["Cantilune.Runtime_Bin", "cantilune-unrelated"]\n',
+      '[project]\nname = "orsus-runtime-bin"\ndependencies = ["pydantic"]\n',
+      '[project]\nname = "orsus-sdk"\ndependencies = ["Orsus.Runtime_Bin", "orsus-unrelated"]\n',
     ]
     expect(() => collectPythonDependencies(pyprojects)).toThrow(
-      'python dependency cantilune-unrelated is missing from PYTHON_METADATA',
+      'python dependency orsus-unrelated is missing from PYTHON_METADATA',
     )
   })
 })

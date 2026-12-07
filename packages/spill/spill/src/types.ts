@@ -1,14 +1,14 @@
 /**
  * Vocabulary for the spill storage Service Definition. Types only — the abstract service
  * lives in `./index.ts`, implementations in sibling packages
- * (`@moonweaveai/cantilune-spill-local` first).
+ * (`@moonweaveai/orsus-spill-local` first).
  *
- * @module @moonweaveai/cantilune-spill/types
+ * @module @moonweaveai/orsus-spill/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 /**
  * Opaque model-facing handle for one spilled artifact. A local backend may use a

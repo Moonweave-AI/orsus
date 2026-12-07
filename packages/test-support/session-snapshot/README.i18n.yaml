@@ -5,57 +5,57 @@
 /:
   en: 35f64a68381efbd0
   zh: dd2c508ba263d788
-/moonweaveai-cantilune-session-snapshot:
-  en: 667a27030b4a3e91
-  zh: 090b4abb0d3426ac
-/moonweaveai-cantilune-session-snapshot/summary:
+/moonweaveai-orsus-session-snapshot:
+  en: 68641515850f3254
+  zh: c1a16e5ecc74ca93
+/moonweaveai-orsus-session-snapshot/summary:
   en: 5d11e1dbbf5dd1cf
   zh: 7a54089ed26ddd8f
-/moonweaveai-cantilune-session-snapshot/table-of-contents:
+/moonweaveai-orsus-session-snapshot/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-session-snapshot/use-this-package:
+/moonweaveai-orsus-session-snapshot/use-this-package:
   en: 594ad1f3e6f02054
   zh: 7ca4f565976704be
-/moonweaveai-cantilune-session-snapshot/use-this-package/writing-a-snapshot-suite:
+/moonweaveai-orsus-session-snapshot/use-this-package/writing-a-snapshot-suite:
   en: 594634a617bc167f
   zh: 48f97319eff2a383
-/moonweaveai-cantilune-session-snapshot/use-this-package/record-replay-and-refresh:
-  en: 2bea67c686715289
-  zh: aecc6ea7b4ae5623
-/moonweaveai-cantilune-session-snapshot/use-this-package/pinning-request-headers-and-system-prompts:
+/moonweaveai-orsus-session-snapshot/use-this-package/record-replay-and-refresh:
+  en: e41b34d618cc45d7
+  zh: afa0182bd67cbfe4
+/moonweaveai-orsus-session-snapshot/use-this-package/pinning-request-headers-and-system-prompts:
   en: 6b11d5111e1a3222
   zh: de4d3889b1a5ebb4
-/moonweaveai-cantilune-session-snapshot/use-this-package/platform-and-composition-variants:
+/moonweaveai-orsus-session-snapshot/use-this-package/platform-and-composition-variants:
   en: 64666ea2894acc4a
   zh: 0e78df32bcfd3633
-/moonweaveai-cantilune-session-snapshot/use-this-package/what-can-go-wrong:
-  en: 0b03592947ca43d6
-  zh: b14a64238c4b5f80
-/moonweaveai-cantilune-session-snapshot/understand-the-implementation:
+/moonweaveai-orsus-session-snapshot/use-this-package/what-can-go-wrong:
+  en: 01bf0d3ce797ca27
+  zh: 869eae2cf5ddf295
+/moonweaveai-orsus-session-snapshot/understand-the-implementation:
   en: 18ff76b440fe40da
   zh: 4dbf2eb5f9ee98a2
-/moonweaveai-cantilune-session-snapshot/understand-the-implementation/design:
+/moonweaveai-orsus-session-snapshot/understand-the-implementation/design:
   en: 8771607f15c4f4e1
   zh: 7c2cf395f704717c
-/moonweaveai-cantilune-session-snapshot/understand-the-implementation/source-map:
+/moonweaveai-orsus-session-snapshot/understand-the-implementation/source-map:
   en: 1510b3b09c3bd553
   zh: 1931fba0891f7d65
-/moonweaveai-cantilune-session-snapshot/understand-the-implementation/data-flow:
+/moonweaveai-orsus-session-snapshot/understand-the-implementation/data-flow:
   en: a71c8ab2e78798c5
   zh: 419cebed1c023fbf
-/moonweaveai-cantilune-session-snapshot/further-exploration:
+/moonweaveai-orsus-session-snapshot/further-exploration:
   en: 84279d50373a156a
   zh: fcd600bf386f6efe
-/moonweaveai-cantilune-session-snapshot/model-experience:
+/moonweaveai-orsus-session-snapshot/model-experience:
   en: 9f12d94ab5e31ade
   zh: 7c75a17565caca1c
-/moonweaveai-cantilune-session-snapshot/model-experience/kv-cache-effect:
+/moonweaveai-orsus-session-snapshot/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
-/moonweaveai-cantilune-session-snapshot/known-limitations-and-deferred-work:
-  en: 42e871839dddaf6d
-  zh: b7ab1d313527612b
-/moonweaveai-cantilune-session-snapshot/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-session-snapshot/known-limitations-and-deferred-work:
+  en: 3f101e1a2d92eea9
+  zh: 8de8c938548c3042
+/moonweaveai-orsus-session-snapshot/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

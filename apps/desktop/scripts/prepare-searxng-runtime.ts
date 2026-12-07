@@ -5,15 +5,16 @@
  */
 
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { x as extractTar } from 'tar'
 
 /** SearXNG commit installed beside primary-runtime. */
 const SEARXNG_COMMIT = '10db664f14bc34565d4fd6ca6d846b6f932976aa'
 
-const SEARXNG_REPOSITORY = 'https://github.com/searxng/searxng.git'
+const SEARXNG_ARCHIVE_URL = `https://github.com/searxng/searxng/archive/${SEARXNG_COMMIT}.tar.gz`
 
 /**
  * Run a command and reject when it exits non-zero.
@@ -21,6 +22,7 @@ const SEARXNG_REPOSITORY = 'https://github.com/searxng/searxng.git'
  * @param args - arguments.
  * @param env - extra environment entries.
  * @param cwd - working directory.
+ * @returns Resolves when the process exits with code 0.
  */
 function run(command: string, args: readonly string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -33,6 +35,24 @@ function run(command: string, args: readonly string[], env: NodeJS.ProcessEnv, c
   })
 }
 
+async function downloadSearxngArchive(cachePath: string): Promise<string> {
+  if (existsSync(cachePath)) return cachePath
+  mkdirSync(dirname(cachePath), { recursive: true })
+  let lastError: unknown
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(SEARXNG_ARCHIVE_URL, { signal: AbortSignal.timeout(120_000) })
+      if (!response.ok) throw new Error(`HTTP ${String(response.status)} downloading ${SEARXNG_ARCHIVE_URL}`)
+      writeFileSync(cachePath, Buffer.from(await response.arrayBuffer()))
+      return cachePath
+    } catch (error) {
+      lastError = error
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 2000 * attempt))
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
+}
+
 /**
  * Install SearXNG into `<runtime>/searxng/packages` when that tree is absent.
  * A runtime built for another platform is left untouched because its interpreter cannot run here.
@@ -42,6 +62,7 @@ function run(command: string, args: readonly string[], env: NodeJS.ProcessEnv, c
  * @param runtimeRoot - directory that contains `primary-runtime`.
  * @param platform - platform recorded for that runtime.
  * @param arch - architecture recorded for that runtime.
+ * @returns Resolves once SearXNG packages are installed.
  */
 export async function prepareSearxngRuntime(runtimeRoot: string, platform: NodeJS.Platform, arch: string): Promise<void> {
   if (platform !== process.platform || arch !== process.arch) return
@@ -54,11 +75,18 @@ export async function prepareSearxngRuntime(runtimeRoot: string, platform: NodeJ
   await mkdir(packages, { recursive: true })
   const source = await mkdtemp(join(tmpdir(), 'desktop-searxng-'))
   const baseEnv = { ...process.env, PYTHONNOUSERSITE: '1' }
+  const archiveCache = join(dirname(runtimeRoot), 'downloads', `searxng-${SEARXNG_COMMIT}.tar.gz`)
   try {
-    await run('git', ['clone', '--filter=blob:none', SEARXNG_REPOSITORY, source], baseEnv)
-    await run('git', ['checkout', '--quiet', SEARXNG_COMMIT], baseEnv, source)
-    await run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check', '--target', packages, '-r',
-      join(source, 'requirements.txt')], baseEnv)
+    const archivePath = await downloadSearxngArchive(archiveCache)
+    await extractTar({ file: archivePath, cwd: source, strip: 1 })
+    const requirements = join(source, 'requirements.txt')
+    try {
+      await run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:',
+        '--target', packages, '-r', requirements], baseEnv)
+    } catch {
+      await run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check', '--prefer-binary',
+        '--target', packages, '-r', requirements], baseEnv)
+    }
     writeFileSync(join(source, 'searx', 'version_frozen.py'), [
       'VERSION_STRING = "1.0.0"',
       `VERSION_TAG = "${SEARXNG_COMMIT}"`,

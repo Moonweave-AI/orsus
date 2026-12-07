@@ -2,7 +2,7 @@
 
 [English](render.md) | 中文
 
-渲染子系统（`ctx.render`，由 [`@moonweaveai/cantilune-experimental-render`](../../packages/experimental/render/README.zh.md) 提供）在会话环境内把图表、文档与 PDF 源码转换为 PNG 或 SVG 附件，并把文件、页面、渲染结果、URL 与窗口的图像返回给模型。包 README 记录配置与限制；本页记录请求字段、执行世界与错误码。
+渲染子系统（`ctx.render`，由 [`@moonweaveai/orsus-experimental-render`](../../packages/experimental/render/README.zh.md) 提供）在会话环境内把图表、文档与 PDF 源码转换为 PNG 或 SVG 附件，并把文件、页面、渲染结果、URL 与窗口的图像返回给模型。包 README 记录配置与限制；本页记录请求字段、执行世界与错误码。
 
 ## 请求与结果
 

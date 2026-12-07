@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BenchError, type BenchTask, type TaskRunRequest } from '@moonweaveai/cantilune-experimental-bench'
+import { BenchError, type BenchTask, type TaskRunRequest } from '@moonweaveai/orsus-experimental-bench'
 import {
   buildLifePackMarketListing,
   LIFE_DUTY_IDS,
@@ -46,11 +46,11 @@ async function writeTempFiles(files: Record<string, string>): Promise<string> {
 const VALID_MANIFEST = {
   suite: 'pack-life',
   version: '2',
-  image: 'cantilune/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+  image: 'orsus/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000',
   setup: '',
   preset: {
     id: 'headless-default',
-    model: 'cantilune-official/cantilune-v4-flash',
+    model: 'orsus-official/orsus-v4-flash',
     packVersion: '0.2.1-rc.2',
     patches: [],
   },
@@ -523,14 +523,14 @@ describe('the life pack market listing descriptor', () => {
     expect(LIFE_PACK_MARKET_LISTING).toEqual(built)
     expect(LIFE_PACK_MARKET_LISTING).toMatchObject({
       schemaVersion: 1,
-      id: 'pack:@moonweaveai/cantilune-experimental-pack-life@0.2.1-rc.2',
+      id: 'pack:@moonweaveai/orsus-experimental-pack-life@0.2.1-rc.2',
       kind: 'pack',
       packName: 'life',
-      packageName: '@moonweaveai/cantilune-experimental-pack-life',
+      packageName: '@moonweaveai/orsus-experimental-pack-life',
       publisher: 'moonweaveai',
       version: '0.2.1-rc.2',
       imageDigest: `sha256:${'0'.repeat(64)}`,
-      suiteExport: '@moonweaveai/cantilune-experimental-pack-life/suite',
+      suiteExport: '@moonweaveai/orsus-experimental-pack-life/suite',
       patchPath: './cordis.patch.yml',
       skills: ['commerce-staging'],
       tools: ['ledger_import', 'ledger_review', 'commerce_checkout'],
@@ -561,7 +561,7 @@ describe('the life pack market listing descriptor', () => {
     expect(() => validatePackMarketListing({})).toThrow(expect.objectContaining({ code: 'PACK_LIFE_INVALID_MARKET' }))
     expect(() => validatePackMarketListing({ ...LIFE_PACK_MARKET_LISTING, id: 'pack:wrong@1.0.0' }))
       .toThrow(PackLifeError)
-    expect(() => validatePackMarketListing({ ...LIFE_PACK_MARKET_LISTING, image: 'cantilune/pack-life:latest' }))
+    expect(() => validatePackMarketListing({ ...LIFE_PACK_MARKET_LISTING, image: 'orsus/pack-life:latest' }))
       .toThrow(expect.objectContaining({ code: 'PACK_LIFE_INVALID_MARKET' }))
     expect(() => validatePackMarketListing({
       ...LIFE_PACK_MARKET_LISTING,
@@ -595,7 +595,7 @@ describe('the life pack market listing descriptor', () => {
       .toThrow(expect.objectContaining({ code: 'PACK_LIFE_INVALID_MARKET' }))
 
     const report = await evaluateLifePackSuite()
-    expect(() => buildLifePackMarketListing({ ...report, image: 'cantilune/pack-life:latest' }))
+    expect(() => buildLifePackMarketListing({ ...report, image: 'orsus/pack-life:latest' }))
       .toThrow(expect.objectContaining({ code: 'PACK_LIFE_INVALID_MARKET' }))
 
     // Building a listing when proactive precision/recall are undefined omits those optional fields cleanly.

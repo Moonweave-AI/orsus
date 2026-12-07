@@ -1,6 +1,6 @@
 /** Header path of a page: the page's own name after the Space root the shell shows. */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { Crumb, MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { Crumb, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 
 /**
  * Register the one-crumb path of a main panel and keep it current with the locale.

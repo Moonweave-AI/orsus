@@ -5,7 +5,7 @@ import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests
 import { plainConfig } from '../../../settings/settings/src/schema.ts'
 import {
   Config, apply,
-} from '@moonweaveai/cantilune-client-locale'
+} from '@moonweaveai/orsus-client-locale'
 
 
 describe('locale host', () => {

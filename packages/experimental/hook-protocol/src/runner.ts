@@ -3,10 +3,10 @@
  * process-group cancellation, and timeout machinery. The bridge supplies the
  * trusted stdin payload and dialect environment, then this module decodes the
  * captured outcome.
- * @module @moonweaveai/cantilune-hook-protocol/runner
+ * @module @moonweaveai/orsus-hook-protocol/runner
  */
 
-import type { ShellExecutor } from '@moonweaveai/cantilune-shell'
+import type { ShellExecutor } from '@moonweaveai/orsus-shell'
 import { parseHookOutput } from './codec.ts'
 import type { CommandHook, HookOutput } from './types.ts'
 

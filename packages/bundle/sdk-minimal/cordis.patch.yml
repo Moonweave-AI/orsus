@@ -4,45 +4,45 @@
 
 - insert:
     - id: sdk-app-startup
-      name: '@moonweaveai/cantilune-sdk-app'
+      name: '@moonweaveai/orsus-sdk-app'
       config:
         profile: sdk-minimal
 
     - id: sdk-jsonrpc-server
-      name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
+      name: '@moonweaveai/orsus-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
       config:
         maxTokensAsSuccess: false
 
-    - id: cantilune-llm-api-extensions
-      name: '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+    - id: orsus-llm-api-extensions
+      name: '@moonweaveai/orsus-llm-api-extensions'
 
-    - id: session-log-cantilune
-      name: '@moonweaveai/cantilune-session-log-cantilune'
+    - id: session-log-orsus
+      name: '@moonweaveai/orsus-session-log-orsus'
 
-    - id: plugin-package-inventory-cantilune
-      name: '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
+    - id: plugin-package-inventory-orsus
+      name: '@moonweaveai/orsus-plugin-package-inventory-orsus'
 
-    - id: llm-cantilune
-      name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+    - id: llm-orsus
+      name: '@moonweaveai/orsus-llm-orsus-api-key'
       config:
-        apiKeyEnv: CANTILUNE_API_KEY
-        defaultContextWindow: !!js Number(process.env.CANTILUNE_CONTEXT_WINDOW ?? process.env.DSH_CONTEXT_WINDOW ?? 1000000)
+        apiKeyEnv: ORSUS_API_KEY
+        defaultContextWindow: !!js Number(process.env.ORSUS_CONTEXT_WINDOW ?? process.env.ORSUS_CONTEXT_WINDOW ?? 1000000)
         streamIdleTimeoutMs: 172800000
 
     - id: sandbox
-      name: '@moonweaveai/cantilune-sandbox-local'
+      name: '@moonweaveai/orsus-sandbox-local'
 
     # Shared projection registry: sandbox-policy and terminal-bash fold
     # sandbox-mode state through its units and require it as a hard injection.
     - id: filesystem
-      name: '@moonweaveai/cantilune-fs-local'
+      name: '@moonweaveai/orsus-fs-local'
 
     - id: attachment-local
-      name: '@moonweaveai/cantilune-attachment-local'
+      name: '@moonweaveai/orsus-attachment-local'
 
     - id: tool-fs
-      name: '@moonweaveai/cantilune-tool-fs'
+      name: '@moonweaveai/orsus-tool-fs'
       config:
         read: false
         readImage: true
@@ -50,43 +50,43 @@
         edit: false
 
     - id: working-directory
-      name: '@moonweaveai/cantilune-working-directory'
+      name: '@moonweaveai/orsus-working-directory'
 
     - id: tool-working-directory
-      name: '@moonweaveai/cantilune-tool-working-directory'
+      name: '@moonweaveai/orsus-tool-working-directory'
 
     - id: session-projection
-      name: '@moonweaveai/cantilune-session-projection'
+      name: '@moonweaveai/orsus-session-projection'
 
     - id: token-meter
-      name: '@moonweaveai/cantilune-token-meter'
+      name: '@moonweaveai/orsus-token-meter'
 
     - id: compaction-basic
-      name: '@moonweaveai/cantilune-compaction-basic'
+      name: '@moonweaveai/orsus-compaction-basic'
 
     - id: image-offload
-      name: '@moonweaveai/cantilune-compaction-image-offload'
+      name: '@moonweaveai/orsus-compaction-image-offload'
 
     - id: sandbox-policy
-      name: '@moonweaveai/cantilune-sandbox-policy'
+      name: '@moonweaveai/orsus-sandbox-policy'
       config:
         mode: danger-full-access
         workspaceRoot: !!js process.cwd()
 
     - id: subprocess
-      name: '@moonweaveai/cantilune-subprocess-local'
+      name: '@moonweaveai/orsus-subprocess-local'
 
     - id: pty
-      name: '@moonweaveai/cantilune-terminal'
+      name: '@moonweaveai/orsus-terminal'
 
     - id: terminal-bash
-      name: '@moonweaveai/cantilune-terminal-bash'
+      name: '@moonweaveai/orsus-terminal-bash'
       disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
 
     - id: terminal-pwsh
-      name: '@moonweaveai/cantilune-terminal-bash'
+      name: '@moonweaveai/orsus-terminal-bash'
       disabled: !!js process.platform !== 'win32'
       config:
         shellDialect: pwsh
@@ -98,47 +98,47 @@
       name: '@moonweaveai/cordis-plugin-timer'
 
     - id: llm
-      name: '@moonweaveai/cantilune-llm'
+      name: '@moonweaveai/orsus-llm'
 
     - id: session
-      name: '@moonweaveai/cantilune-session'
+      name: '@moonweaveai/orsus-session'
 
     - id: session-title
-      name: '@moonweaveai/cantilune-session-title'
+      name: '@moonweaveai/orsus-session-title'
       config:
         fallbackMaxWords: 5
         fallbackMaxBytes: 40
         maxTitleBytes: 80
 
     - id: system-prompt
-      name: '@moonweaveai/cantilune-system-prompt'
+      name: '@moonweaveai/orsus-system-prompt'
       config:
         includeHarnessIdentity: false
         includeRuntimeContext: false
-        personaPrefix: !!js process.env.CANTILUNE_SYSTEM_PROMPT ?? process.env.DSH_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
+        personaPrefix: !!js process.env.ORSUS_SYSTEM_PROMPT ?? process.env.ORSUS_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
 
     - id: tools
-      name: '@moonweaveai/cantilune-tools'
+      name: '@moonweaveai/orsus-tools'
 
     - id: mcp-resources
-      name: '@moonweaveai/cantilune-mcp-resources'
+      name: '@moonweaveai/orsus-mcp-resources'
 
     - id: agent
-      name: '@moonweaveai/cantilune-agent'
+      name: '@moonweaveai/orsus-agent'
 
     - id: llm-retry
-      name: '@moonweaveai/cantilune-llm-retry'
+      name: '@moonweaveai/orsus-llm-retry'
 
     - id: jobs
-      name: '@moonweaveai/cantilune-jobs-local'
+      name: '@moonweaveai/orsus-jobs-local'
 
     - id: agent-loop
-      name: '@moonweaveai/cantilune-agent-loop'
+      name: '@moonweaveai/orsus-agent-loop'
       config:
         agents: []
 
     - id: persistent-bash
-      name: '@moonweaveai/cantilune-tool-bash-persistent'
+      name: '@moonweaveai/orsus-tool-bash-persistent'
       disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
@@ -152,7 +152,7 @@
           * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
 
     - id: persistent-pwsh
-      name: '@moonweaveai/cantilune-tool-pwsh-persistent'
+      name: '@moonweaveai/orsus-tool-pwsh-persistent'
       disabled: !!js process.platform !== 'win32'
       config:
         timeoutMs: 300000
@@ -166,7 +166,7 @@
           * Please run long lived commands in the background, e.g. 'Start-Job' or start a server with Start-Process.
 
     - id: sessions
-      name: '@moonweaveai/cantilune-session-persistence-jsonl'
+      name: '@moonweaveai/orsus-session-persistence-jsonl'
       config:
         root: !!js dshHomePath('sessions')
         compression: none

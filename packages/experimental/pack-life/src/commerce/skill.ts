@@ -1,10 +1,10 @@
 /**
  * Loading of the pack's Agent Skills files into skill registrations.
- * @module @moonweaveai/cantilune-experimental-pack-life/commerce/skill
+ * @module @moonweaveai/orsus-experimental-pack-life/commerce/skill
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackLifeError } from '../errors.ts'
 
 /** Name of the commerce staging skill. */

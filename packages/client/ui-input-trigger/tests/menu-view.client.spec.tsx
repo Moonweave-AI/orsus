@@ -9,13 +9,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { zh } from '../src/client/locales.ts'
 import type {
   InputTriggerCrumb, MenuState, TriggerHit,
-} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+} from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import { MenuView } from '../src/client/MenuView.tsx'
 
 const hit: TriggerHit = {

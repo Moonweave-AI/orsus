@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as replyLanguage from '../src/index.ts'
 
@@ -44,7 +44,7 @@ describe('reply-language context', () => {
     await ctx.memberPreferences.update('account-alice', { replyLanguage: 'zh' })
     await ctx.memberPreferences.update('account-bob', { replyLanguage: 'en' })
     const emitIdentity = (payload: { userId: string } | null): void => {
-      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', payload)
+      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('orsus-account/identity-changed', payload)
     }
     emitIdentity({ userId: 'alice' })
     expect(await contextText(ctx)).toContain('Simplified Chinese')

@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { projectScope, projectTabKey } from '../src/client/project.ts'
 import { api } from './space-api.ts'
@@ -16,7 +16,7 @@ const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-project-buffers-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-project-buffers-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'project')
   await mkdir(directory)

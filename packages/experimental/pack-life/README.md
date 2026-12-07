@@ -1,9 +1,9 @@
 ---
 description: "Domain pack life: four life role templates, nine life duty templates, a 14-day simulated trial harness, a Bills and Subscriptions ledger with parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff to the owner."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-life
+# @moonweaveai/orsus-experimental-pack-life
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack life provides `ctx.packLife` with four validated life role templates
 
 ### When to choose it
 
-Choose this pack for a resident that tracks bills and subscriptions and prepares purchases. Mount `@moonweaveai/cantilune-experimental-pack-life` in the profile of an agent whose Host also mounts `tools`, `residents`, and the workspace domain with its knowledge plugin. `heartbeat`, `autonomy`, and the skill loader are optional: each adds its part when mounted. List `@moonweaveai/cantilune-experimental-pack-life/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to measure the pack.
+Choose this pack for a resident that tracks bills and subscriptions and prepares purchases. Mount `@moonweaveai/orsus-experimental-pack-life` in the profile of an agent whose Host also mounts `tools`, `residents`, and the workspace domain with its knowledge plugin. `heartbeat`, `autonomy`, and the skill loader are optional: each adds its part when mounted. List `@moonweaveai/orsus-experimental-pack-life/suite` in the `suites` of `@moonweaveai/orsus-experimental-bench` to measure the pack.
 
 ### Capability table
 
@@ -41,7 +41,7 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 | Model tools | `src/ledger/tools.ts`, `src/commerce/checkout.ts` | `ledger_import`, `ledger_review`, `commerce_checkout` |
 | Autonomy classes | `src/index.ts` | `commerce-stage` for staging, `purchase-confirm` (never allowed) for purchase controls |
 | Skills | `skills/commerce-staging` | the staging procedure |
-| Atoms, MCP servers, presets | `cordis.patch.yml` | mounts `@moonweaveai/cantilune-experimental-pack-life` |
+| Atoms, MCP servers, presets | `cordis.patch.yml` | mounts `@moonweaveai/orsus-experimental-pack-life` |
 | System tools | `image/Dockerfile` | none yet |
 | Evaluation suite | `eval/`, `src/suite.ts` | synchronous manifest loader (no module-scope await), 25 deterministic keyless tasks across `proactive-internal` (10), `pi-bench` (8), and `proagentbench` (7), subset-aware grader, and `createLifePackRunner` / `evaluateLifePackSuite` |
 | Market listing descriptor | `eval/market.json`, `src/market.ts` | typed `LIFE_PACK_MARKET_LISTING` declaring publisher, version, digest-pinned image reference, action-class permissions (`read`, `write-domain`, `commerce-stage`; never `trade`, `payment`, `transfer`, `purchase-confirm`), skills, role/duty templates, and latest evaluator verdict |
@@ -93,7 +93,7 @@ The commerce guard registers on `tools/pre-execute` and classifies a click by it
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-pack-life) defines `ledger_import` and `ledger_review`. `ledger_import` takes the document `text`, an optional `format` (`auto` by default), and an optional `currency`, and returns `{ format, imported, duplicates, skipped, problems }` with at most ten problem lines. `ledger_review` with `action: list` returns the open findings as `{ ref, check, summary, dueAt }`; `action: acknowledge` with a `ref` marks one handled and returns `acknowledged`. Merchant names and descriptions in findings come from imported documents and are untrusted text. A failure shows a fixed message, such as the supported format names or that the ledger database could not be written, and never the Space error text.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-pack-life) defines `ledger_import` and `ledger_review`. `ledger_import` takes the document `text`, an optional `format` (`auto` by default), and an optional `currency`, and returns `{ format, imported, duplicates, skipped, problems }` with at most ten problem lines. `ledger_review` with `action: list` returns the open findings as `{ ref, check, summary, dueAt }`; `action: acknowledge` with a `ref` marks one handled and returns `acknowledged`. Merchant names and descriptions in findings come from imported documents and are untrusted text. A failure shows a fixed message, such as the supported format names or that the ledger database could not be written, and never the Space error text.
 
 #### Token effect
 
@@ -107,7 +107,7 @@ The tools join the tool block when the plugin loads, so mounting the pack change
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-pack-life) defines `commerce_checkout`, which takes the merchant, the item, every cart line with its unit price, discounts, the total as the page shows it, the currency, the cart URL, a `oneClick` flag, and an optional screenshot data URI. The call asks the owner for approval, and the approval text lists these facts and states that the agent does not pay. A rejection returns the usual rejection error. After approval the result is `{ status: "handed-off", merchant, total, currency, oneClickMerchant, next }`, where `next` tells the model to stop working on the purchase. A click that the guard refuses returns `Not allowed (purchase-confirm): ...` with the instruction to stop at the cart and call `commerce_checkout`; on a merchant flagged one-click, a checkout click returns that the merchant is worked only up to the cart.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-pack-life) defines `commerce_checkout`, which takes the merchant, the item, every cart line with its unit price, discounts, the total as the page shows it, the currency, the cart URL, a `oneClick` flag, and an optional screenshot data URI. The call asks the owner for approval, and the approval text lists these facts and states that the agent does not pay. A rejection returns the usual rejection error. After approval the result is `{ status: "handed-off", merchant, total, currency, oneClickMerchant, next }`, where `next` tells the model to stop working on the purchase. A click that the guard refuses returns `Not allowed (purchase-confirm): ...` with the instruction to stop at the cart and call `commerce_checkout`; on a merchant flagged one-click, a checkout click returns that the merchant is worked only up to the cart.
 
 #### Token effect
 
@@ -141,7 +141,7 @@ The skill list entry changes the skill listing once when the plugin loads. A loa
 - **Imports take text.** The repository has no service that returns the text of a PDF, so the pack has no PDF reader. A Host that has one registers it with `registerDocumentText`; otherwise the model reads the PDF with its own tools and passes the text to `ledger_import` as `statement-text`.
 - **Refunds and income are skipped.** Only charges enter the ledger, so a refund does not offset the charge it reverses.
 - **The 14-day trial runner is keyless and simulated.** `runLifeTrial` exercises the templates, heartbeat windows, intervention policy, bills ledger checks, and commerce guard on a deterministic fake clock with no live LLM calls; real-API trial spend remains gated by owner D1 caps.
-- **Image placeholders remain.** `image/Dockerfile` and `pixi.toml` remain placeholders, `eval/manifest.json` and `eval/market.json` name `cantilune/pack-life` with an all-zero digest until the image is built, and the recorded evaluation metrics come from the keyless deterministic runner rather than a paid live-model run.
+- **Image placeholders remain.** `image/Dockerfile` and `pixi.toml` remain placeholders, `eval/manifest.json` and `eval/market.json` name `orsus/pack-life` with an all-zero digest until the image is built, and the recorded evaluation metrics come from the keyless deterministic runner rather than a paid live-model run.
 - **No `pixi.lock`.** Run `pixi lock` after adding dependencies.
 
 <a id="dev-note"></a>

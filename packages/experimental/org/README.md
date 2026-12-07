@@ -3,7 +3,7 @@ description: "Organization registry of circles, roles, assignments, and integrat
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-org
+# @moonweaveai/orsus-experimental-org
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ Choose it when residents are grouped into circles with a coordinator, or when a 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-org'
+- name: '@moonweaveai/orsus-experimental-org'
   config:
     ownerPrincipal: owner
 ```

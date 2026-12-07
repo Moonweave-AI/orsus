@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import type { ChatSnapshot, UseChat } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { ChatSnapshot, UseChat } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApprovalCommand, commandOf } from '../src/client/chat/ApprovalCommand.tsx'

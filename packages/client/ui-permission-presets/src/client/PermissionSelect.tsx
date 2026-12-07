@@ -4,15 +4,15 @@ import clsx from 'clsx'
 import {
   IconChevronDownOutlineRegular, Menu, PermissionIconFullAccessRegular,
   PermissionIconReadOnlyRegular, PermissionIconWorkspaceWriteRegular, RiskConfirmation,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { MenuEntry } from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRuntime,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { PresetOption } from '@moonweaveai/cantilune-permission-presets/client'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { PresetOption } from '@moonweaveai/orsus-permission-presets/client'
 // Type-only: pulls the conversation-owned permission slot declaration and
 // the standard session projection hook into this package's Client face.
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { PermissionCatalogState } from './catalog.ts'
 import { PERMISSION_ACCESS_NS } from './locales.ts'
 import {

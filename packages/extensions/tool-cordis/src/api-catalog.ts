@@ -9,7 +9,7 @@
  * the same AST walk as docs/cordis-catalog, so this data and the rendered
  * docs cannot diverge.
  *
- * @module @moonweaveai/cantilune-tool-cordis/api-catalog
+ * @module @moonweaveai/orsus-tool-cordis/api-catalog
  */
 
 /* jscpd:ignore-start */
@@ -87,18 +87,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
     methods: [
       {
-        signature: 'isResidentRevoked(resident: import(\'@moonweaveai/cantilune-experimental-resident/types\').ResidentId): boolean',
+        signature: 'isResidentRevoked(resident: import(\'@moonweaveai/orsus-experimental-resident/types\').ResidentId): boolean',
         description: 'Read whether a resident is barred from new Bus work.',
         parameters: [{ name: 'resident', description: 'resident whose current Bus authorization is checked.' }],
         returns: 'true when offboarding revoked the resident\'s access and fresh approval has not restored it.',
       },
       {
-        signature: 'revokeResident(resident: import(\'@moonweaveai/cantilune-experimental-resident/types\').ResidentId): Promise<void>',
+        signature: 'revokeResident(resident: import(\'@moonweaveai/orsus-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Durably deny sends and delivery for a departing resident and remove thread subscriptions.',
         parameters: [{ name: 'resident', description: 'identity whose access to revoke; repeating the call is harmless.' }],
       },
       {
-        signature: 'restoreResident(resident: import(\'@moonweaveai/cantilune-experimental-resident/types\').ResidentId): Promise<void>',
+        signature: 'restoreResident(resident: import(\'@moonweaveai/orsus-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Allow newly approved bus work; historical thread subscriptions stay removed.',
         parameters: [{ name: 'resident', description: 'identity covered by a new approval verified by the caller.' }],
       },
@@ -422,7 +422,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'agents',
     summary: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain.',
-    description: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain. Agent *creation* is provided by whichever plugin implements the AgentFactory (`@moonweaveai/cantilune-agent-loop`), registered via setFactory.\n\nInitiator methods provide same-process causal attribution only. Ambient presence is neither liveness proof nor authorization; subjects and owners remain explicit, as does identity at worker, process, persistence, and wire boundaries. Returned Promise boundaries drain during teardown, except a nested lineage that starts an owning-fiber unload is excluded from its own drain.',
+    description: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain. Agent *creation* is provided by whichever plugin implements the AgentFactory (`@moonweaveai/orsus-agent-loop`), registered via setFactory.\n\nInitiator methods provide same-process causal attribution only. Ambient presence is neither liveness proof nor authorization; subjects and owners remain explicit, as does identity at worker, process, persistence, and wire boundaries. Returned Promise boundaries drain during teardown, except a nested lineage that starts an owning-fiber unload is excluded from its own drain.',
     methods: [
       {
         signature: 'currentInitiator(): Agent | undefined',
@@ -1771,229 +1771,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'cantiluneAccount',
-    summary: 'Account operations; only Host consumers can obtain a request credential.',
-    description: 'Account operations; only Host consumers can obtain a request credential.',
-    methods: [
-      {
-        signature: 'abstract getState(): Promise<AccountView>',
-        description: 'Read stored-account presence and the latest login attempt.',
-        parameters: [],
-        returns: 'a snapshot without credentials or PKCE secrets.',
-      },
-      {
-        signature: 'abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails[\'profile\'] | null>',
-        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch consumers, so they re-read getPlatformSession; repeated IDs stay silent.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'profile outcome, or null if signed out or the grant changed during the query.',
-      },
-      {
-        signature: 'abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails[\'balance\'] | null>',
-        description: 'Query Platform recharge and bonus wallet balances independently of profile data.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.',
-      },
-      {
-        signature: 'abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>',
-        description: 'Query the granted bonuses Platform has not yet recorded as displayed.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call; its language selects the server-authored message.' }],
-        returns: 'bonuses with their account, or null if signed out or the grant changed during the query.',
-      },
-      {
-        signature: 'abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>',
-        description: 'Record one displayed bonus as notified for the account it belongs to.',
-        parameters: [{ name: 'accountId', description: 'account the notification was read for; a different current account is never acknowledged.' }, { name: 'orderId', description: 'granted bonus order the user saw.' }, { name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'true once Platform records the acknowledgement; false if signed out or the account changed.',
-      },
-      {
-        signature: 'abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\'): Promise<AccountView>',
-        description: 'Join an active attempt or start browser authorization.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin, including any SSH local port.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
-        returns: 'the initial snapshot without waiting for browser approval.',
-      },
-      {
-        signature: 'register(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
-        description: 'Create an email account, then continue with the same browser grant used by startSignIn. Product features keep using that grant.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address for the new account.' }, { name: 'password', description: 'secret chosen for the new account.' }],
-        returns: 'the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.',
-      },
-      {
-        signature: 'signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
-        description: 'Check an email and password, then continue with the same browser grant used by startSignIn.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address of an existing account.' }, { name: 'password', description: 'secret for that account.' }],
-        returns: 'the login snapshot. The default service has no directory and rejects the call.',
-      },
-      {
-        signature: 'requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }>',
-        description: 'Send a private recovery code through the account provider.',
-        parameters: [{ name: '_email', description: 'account address.' }],
-        returns: 'the delay before requesting another code.',
-      },
-      {
-        signature: 'resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }>',
-        description: 'Consume a recovery code and replace the account password.',
-        parameters: [{ name: '_token', description: 'privately delivered code.' }, { name: '_password', description: 'new credential.' }],
-        returns: 'a committed reset receipt.',
-      },
-      {
-        signature: 'startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', provider: \'google\' | \'github\' | \'apple\', intent: \'login\' | \'register\'): Promise<AccountView>',
-        description: 'Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'provider', description: 'external account provider.' }, { name: 'intent', description: 'create an account, or enter an existing one.' }],
-        returns: 'the login snapshot. The default service has no provider clients and rejects the call.',
-      },
-      {
-        signature: 'abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>',
-        description: 'Cancel only the named attempt; committing attempts settle before returning.',
-        parameters: [{ name: 'id', description: 'attempt identity from this Host.' }],
-        returns: 'state after cancellation or an already-started commit.',
-      },
-      {
-        signature: 'abstract signOut(client: AccountClientMetadata): Promise<AccountView>',
-        description: 'Remove the local grant while retaining API keys; the provider revokes it in the background.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI, captured for the background revocation retries.' }],
-        returns: 'the signed-out state after local removal; remote failures never restore the grant.',
-      },
-      {
-        signature: 'abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>',
-        description: 'Subscribe to snapshots including a complete initial state.',
-        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }, { name: 'includeIdentityChanges', description: 'also notify when cached Platform identity changes; defaults to false.' }],
-        returns: 'complete snapshots as account state changes.',
-      },
-      {
-        signature: 'abstract resolveToken(url: string): Promise<string | undefined>',
-        description: 'Resolve a credential only for the inference origin allowed by the provider.',
-        parameters: [{ name: 'url', description: 'actual request destination or API base URL.' }],
-        returns: 'stored token, or undefined for other origins or a signed-out account.',
-      },
-      {
-        signature: 'abstract rejectToken(token: string): Promise<void>',
-        description: 'Remove an inference-rejected token only while it still matches the stored login.',
-        parameters: [{ name: 'token', description: 'token captured by the rejected inference request.' }],
-        returns: 'after matching credentials are removed and the expiry notification is emitted.',
-      },
-      {
-        signature: 'abstract getPlatformSession(): Promise<PlatformSession | null>',
-        description: 'Read credentials for the configured Platform origin, bound to their issuing environment, and pair them with the account ID from the last successful profile read; no profile request is made.',
-        parameters: [],
-        returns: 'a Host-only snapshot, or null while signed out or when the credential changed during the read.',
-      },
-      {
-        signature: 'abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>',
-        description: 'Read existing login identity without creating a device or returning credentials.',
-        parameters: [],
-        returns: 'optional device/account identifiers and the provider\'s OS version string.',
-      },
-      {
-        signature: 'configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>',
-        description: 'Persist or clear a runtime OAuth client registration for Google or GitHub.',
-        parameters: [{ name: 'input', description: 'provider and OAuth client credentials.' }],
-        returns: 'updated client-safe account state reflecting provider readiness.',
-      },
-      {
-        signature: 'signInWithVerifiedToken(provider: \'google\' | \'github\', token: string): Promise<AccountView>',
-        description: 'Verify a Google or GitHub access token live against the provider API and sign in the verified identity.',
-        parameters: [{ name: 'provider', description: 'external provider that issued the token.' }, { name: 'token', description: 'live access token or personal access token to verify.' }],
-        returns: 'updated account state after admitting the verified identity.',
-      },
-      {
-        signature: 'startDeviceFlow(provider: \'github\', clientId?: string): Promise<AccountView>',
-        description: 'Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.',
-        parameters: [{ name: 'provider', description: 'external provider supporting device authorization.' }, { name: 'clientId', description: 'optional GitHub OAuth app client id override.' }],
-        returns: 'account state carrying the active device code prompt.',
-      },
-      {
-        signature: 'getActiveIdentity(): Promise<ActiveAccountIdentity | null>',
-        description: 'Read the currently active verified account identity for Host-side isolation.',
-        parameters: [],
-        returns: 'active verified identity, or null when signed out.',
-      },
-      {
-        signature: 'hasRegisteredAccounts(): Promise<boolean>',
-        description: 'Check whether at least one account has been registered on this Host.',
-        parameters: [],
-        returns: 'true when the local account directory holds any registered account.',
-      },
-      {
-        signature: 'principalScope?(): string | null',
-        description: 'Read the active principal scope for credential and settings isolation.',
-        parameters: [],
-        returns: '`\'account-<userId>\'` while signed in, `\'signed-out\'` when accounts exist with none active, or `null` in legacy local-owner mode.',
-      },
-      {
-        signature: 'sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
-        description: 'Sessions the signed-in person may see. The default keeps every session.',
-        parameters: [{ name: 'ids', description: 'session ids being listed.' }],
-        returns: 'the visible subset.',
-      },
-      {
-        signature: 'noteSession(_id: string): Promise<void>',
-        description: 'Remember which account created a session. The default records nothing.',
-        parameters: [{ name: '_id', description: 'new session id.' }],
-      },
-      {
-        signature: 'workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
-        description: 'Workspaces the signed-in person may see. The default keeps every workspace.',
-        parameters: [{ name: 'ids', description: 'workspace ids being listed.' }],
-        returns: 'the visible subset.',
-      },
-      {
-        signature: 'noteWorkspace(_id: string): Promise<void>',
-        description: 'Remember which account created or attached a workspace. The default records nothing.',
-        parameters: [{ name: '_id', description: 'workspace id.' }],
-      },
-      {
-        signature: 'updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails[\'profile\'] | null>',
-        description: 'Change the Cantilune display name or picture without changing the bound provider account.',
-        parameters: [{ name: '_name', description: 'replacement name, or null to show the provider name again.' }, { name: '_avatar', description: 'data URL, null to show the provider picture, or undefined to leave the picture.' }],
-        returns: 'the profile after the change, or null when nobody is signed in.',
-      },
-    ],
-  },
-  {
-    key: 'cantiluneLlmApiExtensions',
-    summary: 'Registry of independently owned top-level fields for official Cantilune requests.',
-    description: 'Registry of independently owned top-level fields for official Cantilune requests.',
-    methods: [
-      {
-        signature: 'register<K extends keyof CantiluneLlmApiExtensionMap>( field: K, provider: CantiluneLlmApiExtensionProvider<CantiluneLlmApiExtensionMap[K]>, ): () => Promise<void>',
-        description: 'Register the sole provider of one top-level request field. Registration is effect-scoped.',
-        parameters: [{ name: 'field', description: 'declaration-merged field owned by the provider.' }, { name: 'provider', description: 'request-time field preparation and optional acceptance behavior.' }],
-        returns: 'disposer that releases the field.',
-      },
-      {
-        signature: 'async prepare(request: CantiluneLlmApiExtensionRequest): Promise<PreparedCantiluneLlmApiExtensions>',
-        description: 'Prepare every currently registered field from one immutable base request. A provider whose preparation throws, or whose value cannot be cloned, is omitted from this request; the first such failure per field is logged. Only cancellation rejects. Field values are cloned and frozen; providers retain no mutable alias to the outgoing request.',
-        parameters: [{ name: 'request', description: 'exact serialized request facts before extension fields.' }],
-        returns: 'detached fields and their idempotent joint acceptance transaction.',
-      },
-    ],
-  },
-  {
-    key: 'cantiluneTools',
-    summary: 'Own native group availability independently from each authenticated Agent scope.',
-    description: 'Own native group availability independently from each authenticated Agent scope. Group providers are ordinary Loader plugins; they contribute no global tools.',
-    methods: [
-      {
-        signature: 'register(group: CantiluneToolGroup): () => Promise<void>',
-        description: 'Activate one group for existing and future selected Agent installations. Provider disposal removes its tools from every live installation.',
-        parameters: [{ name: 'group', description: 'Unique semantic group owned by the calling plugin.' }],
-        returns: 'Provider-owned disposer that withdraws that group.',
-      },
-      {
-        signature: 'groups(): readonly CantiluneToolGroup[]',
-        description: 'Read currently active providers in semantic group order.',
-        parameters: [],
-        returns: 'Groups whose Loader-owned provider is active.',
-      },
-      {
-        signature: 'install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS, audit?: CantiluneOperationAudit): () => Promise<void>',
-        description: 'Install active selected groups for one authenticated Agent. Disabled groups stay absent; subsequent provider enablement or HMR updates this same scope. Callers must dispose the installation before releasing its trusted callbacks.',
-        parameters: [{ name: 'agent', description: 'Exact Agent owning all tool registrations and cleanup.' }, { name: 'execution', description: 'Trusted application operations retaining current authorization.' }, { name: 'groups', description: 'Explicit selected groups; omission selects all four providers.' }, { name: 'audit', description: 'ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.' }],
-        returns: 'Agent-owned disposer removing this installation and its registrations.',
-      },
-    ],
-  },
-  {
     key: 'capabilities',
     summary: 'Service mounted on `ctx.capabilities`.',
     description: 'Service mounted on `ctx.capabilities`.',
@@ -2181,7 +1958,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'graph(): WebBootGraph',
         description: 'Current composed entry graph (stable object between changes).',
         parameters: [],
-        returns: 'the graph served as `window.__DSH_BOOT__`.',
+        returns: 'the graph served as `window.__ORSUS_BOOT__`.',
       },
       {
         signature: 'clientPath(id: string): string | undefined',
@@ -2977,7 +2754,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'egress',
     summary: 'Service interface mounted on `ctx.egress`.',
-    description: 'Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/cantilune-experimental-environment-docker`\'s `EgressSeam` directly.',
+    description: 'Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/orsus-experimental-environment-docker`\'s `EgressSeam` directly.',
     methods: [
       {
         signature: 'resolve(request: EgressPolicyRequest): ResolvedEgressPolicy',
@@ -3087,7 +2864,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'scan(text: string): EntityRefMatch[]',
-        description: 'Scan text using all registered prefix rules alongside `cantilune://` (and legacy `dsh://`) URIs, Markdown links, and wikilinks.',
+        description: 'Scan text using all registered prefix rules alongside `orsus://` (and legacy `orsus://`) URIs, Markdown links, and wikilinks.',
         parameters: [{ name: 'text', description: 'prose or Markdown document.' }],
         returns: 'lossless non-overlapping matches.',
       },
@@ -3099,13 +2876,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'parseUri(raw: string): ParsedEntityUri | undefined',
-        description: 'Parse one `cantilune://<kind>/<id>` (or legacy `dsh://`) URI.',
+        description: 'Parse one `orsus://<kind>/<id>` (or legacy `orsus://`) URI.',
         parameters: [{ name: 'raw', description: 'raw URI string.' }],
         returns: 'parsed components, or undefined when invalid.',
       },
       {
         signature: 'formatUri(ref: Pick<EntityRef, \'kind\' | \'id\' | \'spaceId\' | \'anchor\'>): string',
-        description: 'Format one canonical `cantilune://<kind>/<id>` URI.',
+        description: 'Format one canonical `orsus://<kind>/<id>` URI.',
         parameters: [{ name: 'ref', description: 'entity target fields.' }],
         returns: 'canonical URI string.',
       },
@@ -4704,7 +4481,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.',
     methods: [
       {
-        signature: 'revokeResident(resident: import(\'@moonweaveai/cantilune-experimental-resident/types\').ResidentId): Promise<void>',
+        signature: 'revokeResident(resident: import(\'@moonweaveai/orsus-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Expire every open decision authored by a departing resident and retain its audit. Repetition is harmless; settlement wakes approval waiters as rejected.',
         parameters: [{ name: 'resident', description: 'author whose pending approval, draft, requisition and proposal to revoke.' }],
       },
@@ -5989,7 +5766,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'detached original producer observations; no source root or working-version authority is granted.',
       },
       {
-        signature: 'async recordEvidenceRead(sessionId: string, observation: NativeReadObservation, call: CantiluneCallContext, readIndex: number): Promise<NativeReviewReadId>',
+        signature: 'async recordEvidenceRead(sessionId: string, observation: NativeReadObservation, call: OrsusCallContext, readIndex: number): Promise<NativeReviewReadId>',
         description: 'Record metadata from a successful exact read by the actual independently authorized reviewer Session. Validation obtains fresh synchronous authority after the queue wait; the scope ends before durable persistence.',
         parameters: [{ name: 'sessionId', description: 'trusted tool caller, never a producer identity supplied by model arguments.' }, { name: 'observation', description: 'returned source metadata and optional exact capture, without content bytes.' }, { name: 'call', description: 'committed tool-call identity and tool name supplied by the execution pipeline.' }, { name: 'readIndex', description: 'position within this tool call\'s successful source reads.' }],
         returns: 'stable read identity; replay requires identical observed facts and never changes the candidate.',
@@ -6013,7 +5790,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Fixed readable revision.',
       },
       {
-        signature: 'async decideForSession(sessionId: string, args: CantiluneArguments<\'reviewDecide\'>, signal: AbortSignal): Promise<JsonValue>',
+        signature: 'async decideForSession(sessionId: string, args: OrsusArguments<\'reviewDecide\'>, signal: AbortSignal): Promise<JsonValue>',
         description: 'Commit a decision only from its exact independent reviewer Session and fixed evidence. Valid findings persist independently of execution budgets and never dispatch a producer.',
         parameters: [{ name: 'sessionId', description: 'Actual calling Session, never supplied by model JSON.' }, { name: 'args', description: 'Validated decision, current task revision, and structured findings.' }, { name: 'signal', description: 'Calling tool cancellation.' }],
         returns: 'Decision and retained review identity.',
@@ -6391,6 +6168,229 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'decision to read.' }],
         returns: 'the decision, or `undefined` when none has that id.',
         throws: ['OrgClosed when the registry is shutting down.'],
+      },
+    ],
+  },
+  {
+    key: 'orsusAccount',
+    summary: 'Account operations; only Host consumers can obtain a request credential.',
+    description: 'Account operations; only Host consumers can obtain a request credential.',
+    methods: [
+      {
+        signature: 'abstract getState(): Promise<AccountView>',
+        description: 'Read stored-account presence and the latest login attempt.',
+        parameters: [],
+        returns: 'a snapshot without credentials or PKCE secrets.',
+      },
+      {
+        signature: 'abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails[\'profile\'] | null>',
+        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch consumers, so they re-read getPlatformSession; repeated IDs stay silent.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'profile outcome, or null if signed out or the grant changed during the query.',
+      },
+      {
+        signature: 'abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails[\'balance\'] | null>',
+        description: 'Query Platform recharge and bonus wallet balances independently of profile data.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.',
+      },
+      {
+        signature: 'abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>',
+        description: 'Query the granted bonuses Platform has not yet recorded as displayed.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call; its language selects the server-authored message.' }],
+        returns: 'bonuses with their account, or null if signed out or the grant changed during the query.',
+      },
+      {
+        signature: 'abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>',
+        description: 'Record one displayed bonus as notified for the account it belongs to.',
+        parameters: [{ name: 'accountId', description: 'account the notification was read for; a different current account is never acknowledged.' }, { name: 'orderId', description: 'granted bonus order the user saw.' }, { name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'true once Platform records the acknowledgement; false if signed out or the account changed.',
+      },
+      {
+        signature: 'abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\'): Promise<AccountView>',
+        description: 'Join an active attempt or start browser authorization.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin, including any SSH local port.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
+        returns: 'the initial snapshot without waiting for browser approval.',
+      },
+      {
+        signature: 'register(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
+        description: 'Create an email account, then continue with the same browser grant used by startSignIn. Product features keep using that grant.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address for the new account.' }, { name: 'password', description: 'secret chosen for the new account.' }],
+        returns: 'the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.',
+      },
+      {
+        signature: 'signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
+        description: 'Check an email and password, then continue with the same browser grant used by startSignIn.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address of an existing account.' }, { name: 'password', description: 'secret for that account.' }],
+        returns: 'the login snapshot. The default service has no directory and rejects the call.',
+      },
+      {
+        signature: 'requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }>',
+        description: 'Send a private recovery code through the account provider.',
+        parameters: [{ name: '_email', description: 'account address.' }],
+        returns: 'the delay before requesting another code.',
+      },
+      {
+        signature: 'resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }>',
+        description: 'Consume a recovery code and replace the account password.',
+        parameters: [{ name: '_token', description: 'privately delivered code.' }, { name: '_password', description: 'new credential.' }],
+        returns: 'a committed reset receipt.',
+      },
+      {
+        signature: 'startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', provider: \'google\' | \'github\' | \'apple\', intent: \'login\' | \'register\'): Promise<AccountView>',
+        description: 'Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'provider', description: 'external account provider.' }, { name: 'intent', description: 'create an account, or enter an existing one.' }],
+        returns: 'the login snapshot. The default service has no provider clients and rejects the call.',
+      },
+      {
+        signature: 'abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>',
+        description: 'Cancel only the named attempt; committing attempts settle before returning.',
+        parameters: [{ name: 'id', description: 'attempt identity from this Host.' }],
+        returns: 'state after cancellation or an already-started commit.',
+      },
+      {
+        signature: 'abstract signOut(client: AccountClientMetadata): Promise<AccountView>',
+        description: 'Remove the local grant while retaining API keys; the provider revokes it in the background.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI, captured for the background revocation retries.' }],
+        returns: 'the signed-out state after local removal; remote failures never restore the grant.',
+      },
+      {
+        signature: 'abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>',
+        description: 'Subscribe to snapshots including a complete initial state.',
+        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }, { name: 'includeIdentityChanges', description: 'also notify when cached Platform identity changes; defaults to false.' }],
+        returns: 'complete snapshots as account state changes.',
+      },
+      {
+        signature: 'abstract resolveToken(url: string): Promise<string | undefined>',
+        description: 'Resolve a credential only for the inference origin allowed by the provider.',
+        parameters: [{ name: 'url', description: 'actual request destination or API base URL.' }],
+        returns: 'stored token, or undefined for other origins or a signed-out account.',
+      },
+      {
+        signature: 'abstract rejectToken(token: string): Promise<void>',
+        description: 'Remove an inference-rejected token only while it still matches the stored login.',
+        parameters: [{ name: 'token', description: 'token captured by the rejected inference request.' }],
+        returns: 'after matching credentials are removed and the expiry notification is emitted.',
+      },
+      {
+        signature: 'abstract getPlatformSession(): Promise<PlatformSession | null>',
+        description: 'Read credentials for the configured Platform origin, bound to their issuing environment, and pair them with the account ID from the last successful profile read; no profile request is made.',
+        parameters: [],
+        returns: 'a Host-only snapshot, or null while signed out or when the credential changed during the read.',
+      },
+      {
+        signature: 'abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>',
+        description: 'Read existing login identity without creating a device or returning credentials.',
+        parameters: [],
+        returns: 'optional device/account identifiers and the provider\'s OS version string.',
+      },
+      {
+        signature: 'configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>',
+        description: 'Persist or clear a runtime OAuth client registration for Google or GitHub.',
+        parameters: [{ name: 'input', description: 'provider and OAuth client credentials.' }],
+        returns: 'updated client-safe account state reflecting provider readiness.',
+      },
+      {
+        signature: 'signInWithVerifiedToken(provider: \'google\' | \'github\', token: string): Promise<AccountView>',
+        description: 'Verify a Google or GitHub access token live against the provider API and sign in the verified identity.',
+        parameters: [{ name: 'provider', description: 'external provider that issued the token.' }, { name: 'token', description: 'live access token or personal access token to verify.' }],
+        returns: 'updated account state after admitting the verified identity.',
+      },
+      {
+        signature: 'startDeviceFlow(provider: \'github\', clientId?: string): Promise<AccountView>',
+        description: 'Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.',
+        parameters: [{ name: 'provider', description: 'external provider supporting device authorization.' }, { name: 'clientId', description: 'optional GitHub OAuth app client id override.' }],
+        returns: 'account state carrying the active device code prompt.',
+      },
+      {
+        signature: 'getActiveIdentity(): Promise<ActiveAccountIdentity | null>',
+        description: 'Read the currently active verified account identity for Host-side isolation.',
+        parameters: [],
+        returns: 'active verified identity, or null when signed out.',
+      },
+      {
+        signature: 'hasRegisteredAccounts(): Promise<boolean>',
+        description: 'Check whether at least one account has been registered on this Host.',
+        parameters: [],
+        returns: 'true when the local account directory holds any registered account.',
+      },
+      {
+        signature: 'principalScope?(): string | null',
+        description: 'Read the active principal scope for credential and settings isolation.',
+        parameters: [],
+        returns: '`\'account-<userId>\'` while signed in, `\'signed-out\'` when accounts exist with none active, or `null` in legacy local-owner mode.',
+      },
+      {
+        signature: 'sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
+        description: 'Sessions the signed-in person may see. The default keeps every session.',
+        parameters: [{ name: 'ids', description: 'session ids being listed.' }],
+        returns: 'the visible subset.',
+      },
+      {
+        signature: 'noteSession(_id: string): Promise<void>',
+        description: 'Remember which account created a session. The default records nothing.',
+        parameters: [{ name: '_id', description: 'new session id.' }],
+      },
+      {
+        signature: 'workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
+        description: 'Workspaces the signed-in person may see. The default keeps every workspace.',
+        parameters: [{ name: 'ids', description: 'workspace ids being listed.' }],
+        returns: 'the visible subset.',
+      },
+      {
+        signature: 'noteWorkspace(_id: string): Promise<void>',
+        description: 'Remember which account created or attached a workspace. The default records nothing.',
+        parameters: [{ name: '_id', description: 'workspace id.' }],
+      },
+      {
+        signature: 'updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails[\'profile\'] | null>',
+        description: 'Change the Orsus display name or picture without changing the bound provider account.',
+        parameters: [{ name: '_name', description: 'replacement name, or null to show the provider name again.' }, { name: '_avatar', description: 'data URL, null to show the provider picture, or undefined to leave the picture.' }],
+        returns: 'the profile after the change, or null when nobody is signed in.',
+      },
+    ],
+  },
+  {
+    key: 'orsusLlmApiExtensions',
+    summary: 'Registry of independently owned top-level fields for official Orsus requests.',
+    description: 'Registry of independently owned top-level fields for official Orsus requests.',
+    methods: [
+      {
+        signature: 'register<K extends keyof OrsusLlmApiExtensionMap>( field: K, provider: OrsusLlmApiExtensionProvider<OrsusLlmApiExtensionMap[K]>, ): () => Promise<void>',
+        description: 'Register the sole provider of one top-level request field. Registration is effect-scoped.',
+        parameters: [{ name: 'field', description: 'declaration-merged field owned by the provider.' }, { name: 'provider', description: 'request-time field preparation and optional acceptance behavior.' }],
+        returns: 'disposer that releases the field.',
+      },
+      {
+        signature: 'async prepare(request: OrsusLlmApiExtensionRequest): Promise<PreparedOrsusLlmApiExtensions>',
+        description: 'Prepare every currently registered field from one immutable base request. A provider whose preparation throws, or whose value cannot be cloned, is omitted from this request; the first such failure per field is logged. Only cancellation rejects. Field values are cloned and frozen; providers retain no mutable alias to the outgoing request.',
+        parameters: [{ name: 'request', description: 'exact serialized request facts before extension fields.' }],
+        returns: 'detached fields and their idempotent joint acceptance transaction.',
+      },
+    ],
+  },
+  {
+    key: 'orsusTools',
+    summary: 'Own native group availability independently from each authenticated Agent scope.',
+    description: 'Own native group availability independently from each authenticated Agent scope. Group providers are ordinary Loader plugins; they contribute no global tools.',
+    methods: [
+      {
+        signature: 'register(group: OrsusToolGroup): () => Promise<void>',
+        description: 'Activate one group for existing and future selected Agent installations. Provider disposal removes its tools from every live installation.',
+        parameters: [{ name: 'group', description: 'Unique semantic group owned by the calling plugin.' }],
+        returns: 'Provider-owned disposer that withdraws that group.',
+      },
+      {
+        signature: 'groups(): readonly OrsusToolGroup[]',
+        description: 'Read currently active providers in semantic group order.',
+        parameters: [],
+        returns: 'Groups whose Loader-owned provider is active.',
+      },
+      {
+        signature: 'install(agent: Agent, execution: OrsusExecution, groups: readonly OrsusToolGroup[] = GROUPS, audit?: OrsusOperationAudit): () => Promise<void>',
+        description: 'Install active selected groups for one authenticated Agent. Disabled groups stay absent; subsequent provider enablement or HMR updates this same scope. Callers must dispose the installation before releasing its trusted callbacks.',
+        parameters: [{ name: 'agent', description: 'Exact Agent owning all tool registrations and cleanup.' }, { name: 'execution', description: 'Trusted application operations retaining current authorization.' }, { name: 'groups', description: 'Explicit selected groups; omission selects all four providers.' }, { name: 'audit', description: 'ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.' }],
+        returns: 'Agent-owned disposer removing this installation and its registrations.',
       },
     ],
   },
@@ -6830,7 +6830,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'readonly telemetryDisabledEnv: string | undefined',
-        description: 'Launch-time DSH_TELEMETRY_DISABLED value; any non-empty value opts out.',
+        description: 'Launch-time ORSUS_TELEMETRY_DISABLED value; any non-empty value opts out.',
         parameters: [],
       },
     ],
@@ -8951,8 +8951,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'shellEnv',
-    summary: 'Registry (`ctx.shellEnv`) for trusted, per-execution `DSH_*` variables.',
-    description: 'Registry (`ctx.shellEnv`) for trusted, per-execution `DSH_*` variables. The namespace is rebuilt for every model shell call: ambient `DSH_*` values are discarded by the executor, then the registry\'s current snapshot is injected. Built-in shell facts remain owned by the registry itself while plugins can register additional, enumerable facts with effect-scoped disposal.',
+    summary: 'Registry (`ctx.shellEnv`) for trusted, per-execution `ORSUS_*` variables.',
+    description: 'Registry (`ctx.shellEnv`) for trusted, per-execution `ORSUS_*` variables. The namespace is rebuilt for every model shell call: ambient `ORSUS_*` values are discarded by the executor, then the registry\'s current snapshot is injected. Built-in shell facts remain owned by the registry itself while plugins can register additional, enumerable facts with effect-scoped disposal.',
     methods: [
       {
         signature: 'register(contributor: BashEnvContributor): () => void',
@@ -8962,7 +8962,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'collect(execution: ToolExecution): DshEnvironment',
-        description: 'Build the trusted `DSH_*` snapshot for one shell tool execution.',
+        description: 'Build the trusted `ORSUS_*` snapshot for one shell tool execution.',
         parameters: [{ name: 'execution', description: 'the current tool execution.' }],
         returns: 'an immutable environment overlay containing built-ins and current contributions.',
       },
@@ -9848,7 +9848,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'sessionId', description: 'existing producer Session; the project owner rechecks authorization before continuation.' }],
       },
       {
-        signature: 'async continueExecution(sessionId: string, message: import(\'@moonweaveai/cantilune-llm\').UserMessage): Promise<void>',
+        signature: 'async continueExecution(sessionId: string, message: import(\'@moonweaveai/orsus-llm\').UserMessage): Promise<void>',
         description: 'Continue an explicitly authorized retained execution through its native owner.',
         parameters: [{ name: 'sessionId', description: 'Existing execution identity.' }, { name: 'message', description: 'Durable continuation instruction from the owning project or reviewer.' }],
       },
@@ -12079,7 +12079,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'resolveDirSync(spaceId: string, options: ResolveSpaceDirSyncOptions = {}): string | undefined',
-        description: 'Synchronously resolve a Space\'s root directory. Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.',
+        description: 'Synchronously resolve a Space\'s root directory. Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under `$ORSUS_HOME/workspaces/<spaceId>` when `createIfMissing` is true.',
         parameters: [{ name: 'spaceId', description: 'Space identifier.' }, { name: 'options', description: 'optional fallback creation flag.' }],
         returns: 'canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.',
       },
@@ -13312,7 +13312,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'getAdvertisedUrl(): string',
-        description: 'The URL this GUI advertises, also used for `DSH_WEB_URL` and the startup URL line.',
+        description: 'The URL this GUI advertises, also used for `ORSUS_WEB_URL` and the startup URL line.',
         parameters: [],
         returns: 'the configured `publicUrl`, otherwise the listener origin.',
       },
@@ -14099,7 +14099,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/assistant-stream\'(this: Scoped<Agent>, payload: { agent: Agent; frame: AssistantStreamFrame }): void',
     summary: 'Process-local assistant-stream publication.',
     description: 'Process-local assistant-stream publication. Chunk frames are transient; the loop appends one final v2 `assistant/message` or `assistant/attempt` with the same stream before a committed end frame.',
-    parameters: [{ name: 'payload', description: '.frame - one ordered start, chunk, or end publication. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.frame - one ordered start, chunk, or end publication. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/created',
@@ -14107,7 +14107,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/created\'(this: Scoped<Agent>, payload: { agent: Agent; source: SessionStartSource; signal?: AbortSignal }): undefined | Promise<undefined>',
     summary: 'An entered agent is ready for per-agent initialization after factory setup.',
     description: 'An entered agent is ready for per-agent initialization after factory setup. Listeners run in order and are awaited before creation resolves. AgentLoop holds queued input until all listeners finish. A throw or rejection fails creation and skips later listeners. Disposal retains the scope and session until dispatch settles; listeners must not await agent.whenIdle() or their own owner\'s disposal.',
-    parameters: [{ name: 'payload', description: '.signal - factory initialization cancellation signal, when provided. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - factory initialization cancellation signal, when provided. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/disposed',
@@ -14115,7 +14115,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/disposed\'(this: Scoped<Agent>, payload: { agent: Agent }): void',
     summary: 'An agent left the registry; AgentLoop emits this after driver quiescence and scoped-registration unwind, but before session detachment.',
     description: 'An agent left the registry; AgentLoop emits this after driver quiescence and scoped-registration unwind, but before session detachment. Custom registry users own their driver-ordering contract.',
-    parameters: [{ name: 'payload', description: '.agent - the exact agent removed from the registry. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.agent - the exact agent removed from the registry. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/error',
@@ -14123,7 +14123,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/error\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; error: unknown }): void',
     summary: 'A step or turn errored.',
     description: 'A step or turn errored. The machine reports a failure here even when the error has no in-turn position for a durable record.',
-    parameters: [{ name: 'payload', description: '.error - the failure, verbatim. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.error - the failure, verbatim. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/claimed',
@@ -14131,7 +14131,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/claimed\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage; turn: number }): void',
     summary: 'One message left the inbox inside its open turn.',
     description: 'One message left the inbox inside its open turn. If the proposed step is rejected, the claimed message ends here: it is neither discarded nor re-emitted as a user/message, and the turn closes without a step.',
-    parameters: [{ name: 'payload', description: '.turn - the owning turn. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.turn - the owning turn. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/discarded',
@@ -14139,7 +14139,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/discarded\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage }): void',
     summary: 'One message was discarded from the live inbox.',
     description: 'One message was discarded from the live inbox.',
-    parameters: [{ name: 'payload', description: '.message - the discarded message. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.message - the discarded message. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/inserted',
@@ -14147,7 +14147,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/inserted\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage }): void',
     summary: 'One message entered the live inbox.',
     description: 'One message entered the live inbox.',
-    parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/pre-step',
@@ -14155,7 +14155,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/pre-step\'(this: Scoped<Agent>, payload: { agent: Agent; messages: UserMessage[]; turn: number; step: number; signal: AbortSignal }, next: () => Promise<PreStepDecision>): Promise<PreStepDecision>',
     summary: 'Reject a proposed step or replace the messages that enter it.',
     description: 'Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s cancellation signal. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s cancellation signal. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/request',
@@ -14163,7 +14163,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/request\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; signal: AbortSignal }, next: () => Promise<LlmCallConfig>): Promise<LlmCallConfig>',
     summary: 'Replace the frozen call configuration.',
     description: 'Replace the frozen call configuration. `await next()` yields the config the machine would use (agent options on the first request, the logged header afterwards); return a replacement to switch. On step admission, this runs after assembly and `step/start`, before the system prompt and accepted user batch are committed. Cancellation here or during subsequent `prepareCall()` resolution commits neither. The prepared call capability governs prompt admission. Model-visible content must use logged channels; this waterfall cannot mutate messages.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/request-error',
@@ -14171,7 +14171,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/request-error\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; provider: string; failure: LlmFailure; retryPolicy: ResolvedRetryPolicy | undefined; signal: AbortSignal }, next: () => Promise<RequestErrorAction>): Promise<RequestErrorAction>',
     summary: 'Handle one failed model-request attempt before the loop retries or closes its step.',
     description: 'Handle one failed model-request attempt before the loop retries or closes its step. A listener returns `{ kind: \'retry\' }` without calling `next()` when it owns recovery, or calls `next()` to delegate. The default `undefined` leaves the failure terminal.',
-    parameters: [{ name: 'payload', description: '.signal - the turn abort signal. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the turn abort signal. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/status',
@@ -14179,7 +14179,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/status\'(this: Scoped<Agent>, payload: { agent: Agent; status: AgentStatus }): void',
     summary: 'Agent status changed (`idle` ⇄ `running`).',
     description: 'Agent status changed (`idle` ⇄ `running`). A waking delivery enters `running` synchronously after reserving cancellation; `idle` means no driver remains scheduled or active.',
-    parameters: [{ name: 'payload', description: '.status - the status just entered (the transition\'s destination). Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.status - the status just entered (the transition\'s destination). Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/turn-stopping',
@@ -14187,7 +14187,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/turn-stopping\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): Promise<void> | void',
     summary: 'The turn is about to close: the model owes no response (no live tool calls, no fresh steering).',
     description: 'The turn is about to close: the model owes no response (no live tool calls, no fresh steering). Awaited before the boundary commits — a listener that objects steers (`agent.steer(...)`) and the machine re-reads its inbox: fresh steering runs another step, none closes the turn. Data decides, so listener order cannot change the outcome. The inverse control (stop a tool loop early) is data too: a tool result carrying `concludesTurn` ends the turn at its step. The conclusion never short-circuits already-submitted next-step work: same-step `additionalContexts` or racing steering still runs, and the turn closes only when that inbox drains.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'api-session/activity',
@@ -14250,7 +14250,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'approval/request\'( this: Scoped<Agent>, req: ApprovalRequestEvent, next: () => Promise<ApprovalOutcome>, ): Promise<ApprovalOutcome>',
     summary: 'Ask composed answerers for one decision.',
-    description: 'Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'req', description: 'pending approval request.' }],
   },
   {
@@ -14284,38 +14284,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft or held as an inbox approval without running.',
     description: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft or held as an inbox approval without running. Observers must not block: the tool denial does not wait for them.',
     parameters: [{ name: 'residentId', description: 'resident that attempted the send.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the drafted external-send tool.' }],
-  },
-  {
-    name: 'cantilune-account/identity-changed',
-    mode: 'emit',
-    signature: '\'cantilune-account/identity-changed\'(identity: ActiveAccountIdentity | null): void',
-    summary: 'Active verified account identity changed after sign-in, switch, profile edit, or sign-out.',
-    description: 'Active verified account identity changed after sign-in, switch, profile edit, or sign-out.',
-    parameters: [{ name: 'identity', description: 'active verified account identity, or null when signed out.' }],
-  },
-  {
-    name: 'cantilune-account/model-sign-in-required',
-    mode: 'emit',
-    signature: '\'cantilune-account/model-sign-in-required\'(): void',
-    summary: 'An account model request requires the user to sign in.',
-    description: 'An account model request requires the user to sign in.',
-    parameters: [],
-  },
-  {
-    name: 'cantilune-account/session-expired',
-    mode: 'emit',
-    signature: '\'cantilune-account/session-expired\'(): void',
-    summary: 'Server rejection removed the current account credential; this notification is not replayed.',
-    description: 'Server rejection removed the current account credential; this notification is not replayed.',
-    parameters: [],
-  },
-  {
-    name: 'cantilune-account/signed-out',
-    mode: 'emit',
-    signature: '\'cantilune-account/signed-out\'(): void',
-    summary: 'Local grant removal has completed.',
-    description: 'Local grant removal has completed.',
-    parameters: [],
   },
   {
     name: 'commands/change',
@@ -14528,9 +14496,9 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'goal/changed',
     mode: 'emit',
-    signature: '\'goal/changed\'(this: import(\'@moonweaveai/cantilune-scope\').Scoped<Agent>, payload: { agent: Agent; change: GoalChanged }): void',
+    signature: '\'goal/changed\'(this: import(\'@moonweaveai/orsus-scope\').Scoped<Agent>, payload: { agent: Agent; change: GoalChanged }): void',
     summary: 'Goal mutation accepted by one live agent.',
-    description: 'Goal mutation accepted by one live agent. The matching `goal/change` session event has already committed. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Goal mutation accepted by one live agent. The matching `goal/change` session event has already committed. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
   },
   {
@@ -14578,7 +14546,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'mcp/task-input\'( this: Scoped<Agent>, request: McpTaskInputRequest, next: () => Promise<McpTaskInputClaim>, ): Promise<McpTaskInputClaim>',
     summary: 'Route an MCP task\'s mid-task input request in an unattended turn to an inbox provider with a single-shot continuation.',
-    description: 'Route an MCP task\'s mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: \'queued\' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Route an MCP task\'s mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: \'queued\' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'request', description: 'mid-task input request carrying questions, signal, and continuation.' }],
   },
   {
@@ -14588,6 +14556,38 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'One member\'s preferences changed durably.',
     description: 'One member\'s preferences changed durably.',
     parameters: [{ name: 'change', description: 'member and new revision; clients re-read through the Remote.' }],
+  },
+  {
+    name: 'orsus-account/identity-changed',
+    mode: 'emit',
+    signature: '\'orsus-account/identity-changed\'(identity: ActiveAccountIdentity | null): void',
+    summary: 'Active verified account identity changed after sign-in, switch, profile edit, or sign-out.',
+    description: 'Active verified account identity changed after sign-in, switch, profile edit, or sign-out.',
+    parameters: [{ name: 'identity', description: 'active verified account identity, or null when signed out.' }],
+  },
+  {
+    name: 'orsus-account/model-sign-in-required',
+    mode: 'emit',
+    signature: '\'orsus-account/model-sign-in-required\'(): void',
+    summary: 'An account model request requires the user to sign in.',
+    description: 'An account model request requires the user to sign in.',
+    parameters: [],
+  },
+  {
+    name: 'orsus-account/session-expired',
+    mode: 'emit',
+    signature: '\'orsus-account/session-expired\'(): void',
+    summary: 'Server rejection removed the current account credential; this notification is not replayed.',
+    description: 'Server rejection removed the current account credential; this notification is not replayed.',
+    parameters: [],
+  },
+  {
+    name: 'orsus-account/signed-out',
+    mode: 'emit',
+    signature: '\'orsus-account/signed-out\'(): void',
+    summary: 'Local grant removal has completed.',
+    description: 'Local grant removal has completed.',
+    parameters: [],
   },
   {
     name: 'permission-presets/catalog-changed',
@@ -14666,7 +14666,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/created\'(this: Scoped<Session>, session: Session): void',
     summary: 'Creation announcement during session publication.',
-    description: 'Creation announcement during session publication. A synchronous throw vetoes and rolls back with a paired disposal; detach requested during dispatch is deferred. A returned-promise rejection is logged but cannot retroactively veto this synchronous boundary. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only sessions entered through that agent\'s context.',
+    description: 'Creation announcement during session publication. A synchronous throw vetoes and rolls back with a paired disposal; detach requested during dispatch is deferred. A returned-promise rejection is logged but cannot retroactively veto this synchronous boundary. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only sessions entered through that agent\'s context.',
     parameters: [{ name: 'session', description: 'the session just entered and announced.' }],
   },
   {
@@ -14674,7 +14674,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/disposed\'(this: Scoped<Session>, session: Session): void',
     summary: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin.',
-    description: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin. Listener failures are logged and contained. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`) reuses the owner scope.',
+    description: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin. Listener failures are logged and contained. Scope-filtered dispatch (`@moonweaveai/orsus-scope`) reuses the owner scope.',
     parameters: [{ name: 'session', description: 'the session that is no longer live in the store.' }],
   },
   {
@@ -14682,7 +14682,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/event\'(this: Scoped<Session>, session: Session, event: SessionEvent): void',
     summary: 'Post-commit, fire-and-forget append feed.',
-    description: 'Post-commit, fire-and-forget append feed. The listener snapshot resolves before the log push, but callbacks run after it; observer failures are logged and contained without making the committed append fail. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only events from sessions entered through that agent\'s context.',
+    description: 'Post-commit, fire-and-forget append feed. The listener snapshot resolves before the log push, but callbacks run after it; observer failures are logged and contained without making the committed append fail. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only events from sessions entered through that agent\'s context.',
     parameters: [{ name: 'session', description: 'the session whose log grew.' }, { name: 'event', description: 'the appended event, exactly as recorded.' }],
   },
   {
@@ -14690,7 +14690,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'parallel',
     signature: '\'session/flush\'(this: Scoped<Session>, session: Session): Promise<void> | void',
     summary: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto.',
-    description: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`) reuses the session\'s owner scope.',
+    description: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto. Scope-filtered dispatch (`@moonweaveai/orsus-scope`) reuses the session\'s owner scope.',
     parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
   },
   {
@@ -14810,7 +14810,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'system-prompt/assemble\'(this: Scoped<SystemPrompt>, assembly: PromptAssembly, context: AssembleContext, next: () => Promise<PromptAssembly>): Promise<PromptAssembly>',
     summary: 'Expert waterfall over the assembled sections, contexts, tools, and variables.',
-    description: 'Expert waterfall over the assembled sections, contexts, tools, and variables. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): scoped listeners receive only that scope\'s assemblies. The returned value is authoritative. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope\'s system prompt.',
+    description: 'Expert waterfall over the assembled sections, contexts, tools, and variables. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): scoped listeners receive only that scope\'s assemblies. The returned value is authoritative. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope\'s system prompt.',
     parameters: [{ name: 'assembly', description: 'the mutable assembly built from registered providers.' }, { name: 'context', description: 'the caller\'s per-assembly context.' }],
   },
   {
@@ -14834,7 +14834,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/execute\'(this: Scoped<ToolRuntime>, exec: ToolDispatchExecution, next: () => Promise<ToolExecutionResult>): Promise<ToolExecutionResult>',
     summary: 'Around-dispatch waterfall for timeout, retry, or metrics.',
-    description: 'Around-dispatch waterfall for timeout, retry, or metrics. `next()` returns a normalized result; wrappers may change only `exec.signal`, while call identity remains immutable. The registry re-fuses the original caller signal before the body, so replacement cannot detach caller cancellation; wrappers must still restore their signal and reach quiescence. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Around-dispatch waterfall for timeout, retry, or metrics. `next()` returns a normalized result; wrappers may change only `exec.signal`, while call identity remains immutable. The registry re-fuses the original caller signal before the body, so replacement cannot detach caller cancellation; wrappers must still restore their signal and reach quiescence. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the allowed call about to dispatch (name, parsed arguments, caller agent, signal).' }],
   },
   {
@@ -14842,7 +14842,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/post-execute\'(this: Scoped<ToolRuntime>, exec: ToolExecution, result: Readonly<ToolExecutionResult>, next: () => Promise<PostToolDecision>): Promise<PostToolDecision>',
     summary: 'Accept, replace, enrich, or block a normalized dispatch result.',
-    description: 'Accept, replace, enrich, or block a normalized dispatch result. `next()` accepts it unchanged; thrown tools still reach this waterfall as errors. Async listeners must observe `exec.signal`; after they settle, caller cancellation replaces only a successful accepted outcome with the code selected by whether the tool body was invoked. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Accept, replace, enrich, or block a normalized dispatch result. `next()` accepts it unchanged; thrown tools still reach this waterfall as errors. Async listeners must observe `exec.signal`; after they settle, caller cancellation replaces only a successful accepted outcome with the code selected by whether the tool body was invoked. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the call that just ran (name, parsed arguments, caller agent).' }, { name: 'result', description: 'the dispatch outcome a listener may accept, replace, or block.' }],
   },
   {
@@ -14850,7 +14850,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/pre-execute\'(this: Scoped<ToolRuntime>, exec: ToolExecution, next: () => Promise<PreToolDecision>): Promise<PreToolDecision>',
     summary: 'Allow, deny, cancel, or ask before dispatch.',
-    description: 'Allow, deny, cancel, or ask before dispatch. `next()` delegates to allow; `cancel` selects the canonical pre-dispatch cancellation result, and missing approval support turns `ask` into denial. Async gates must observe `exec.signal`; the registry rechecks cancellation after they settle but never abandons their promise. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Allow, deny, cancel, or ask before dispatch. `next()` delegates to allow; `cancel` selects the canonical pre-dispatch cancellation result, and missing approval support turns `ask` into denial. Async gates must observe `exec.signal`; the registry rechecks cancellation after they settle but never abandons their promise. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the pending call (name, parsed arguments, caller agent).' }],
   },
   {
@@ -14858,7 +14858,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/ptc-dispatch-log\'(this: Scoped<ToolRuntime>, dispatch: PtcDispatchLog, next: () => Promise<ContentBlock[]>): Promise<ContentBlock[]>',
     summary: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event.',
-    description: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event. `next()` keeps the content unchanged; a listener may return replacement blocks (e.g. the spill policy\'s preview + locator for an oversized text result). Only the logged copy is affected — the program already received the complete value, and the model sees neither. A throwing listener is contained: the bridge falls back to logging the original settled content. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent\'s dispatches.',
+    description: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event. `next()` keeps the content unchanged; a listener may return replacement blocks (e.g. the spill policy\'s preview + locator for an oversized text result). Only the logged copy is affected — the program already received the complete value, and the model sees neither. A throwing listener is contained: the bridge falls back to logging the original settled content. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent\'s dispatches.',
     parameters: [{ name: 'dispatch', description: 'the parent execution, sub-call identity, and the settled content to log.' }],
   },
   {
@@ -14866,7 +14866,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'tools/result\'(this: Scoped<ToolRuntime>, exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): undefined',
     summary: 'Observe the frozen, lossless-JSON final outcome.',
-    description: 'Observe the frozen, lossless-JSON final outcome. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): keyed by `exec.agent`.',
+    description: 'Observe the frozen, lossless-JSON final outcome. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): keyed by `exec.agent`.',
     parameters: [{ name: 'exec', description: 'the execution object that traversed the pipeline.' }, { name: 'result', description: 'a deep-frozen snapshot of the final returned result.' }],
   },
   {
@@ -14882,7 +14882,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'user-questions/request\'( this: Scoped<Agent>, request: AskUserQuestionRequestEvent, next: () => Promise<AskUserQuestionAnswer>, ): Promise<AskUserQuestionAnswer>',
     summary: 'Ask composed answerers for structured user input.',
-    description: 'Ask composed answerers for structured user input. Return an answer to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Ask composed answerers for structured user input. Return an answer to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'request', description: 'pending user-question request.' }],
   },
   {
@@ -16372,46 +16372,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CandidateStatus',
     declaration: 'export type CandidateStatus = \'accepted\' | \'rejected-correctness\' | \'rejected-unstable\' | \'rejected-patch\';',
-  },
-  {
-    name: 'CantiluneArguments',
-    declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
-  },
-  {
-    name: 'CantiluneCallContext',
-    declaration: 'export type CantiluneCallContext = Pick<ToolRunContext, \'callId\' | \'name\' | \'agent\'>;',
-  },
-  {
-    name: 'CantiluneExecution',
-    declaration: 'export type CantiluneExecution = {\n    [K in CantiluneOperation]: (args: CantiluneArguments<K>, signal: AbortSignal, call?: CantiluneCallContext) => Promise<JsonValue>;\n};',
-  },
-  {
-    name: 'CantiluneLlmApiExtensionMap',
-    declaration: 'export interface CantiluneLlmApiExtensionMap {\n}',
-  },
-  {
-    name: 'CantiluneLlmApiExtensionProvider',
-    declaration: 'export interface CantiluneLlmApiExtensionProvider<T extends CantiluneLlmApiJson> {\n    prepare(request: CantiluneLlmApiExtensionRequest): PreparedCantiluneLlmApiExtension<T> | undefined | Promise<PreparedCantiluneLlmApiExtension<T> | undefined>;\n}',
-  },
-  {
-    name: 'CantiluneLlmApiExtensionRequest',
-    declaration: 'export interface CantiluneLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, CantiluneLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly signal: AbortSignal;\n}',
-  },
-  {
-    name: 'CantiluneLlmApiJson',
-    declaration: 'export type CantiluneLlmApiJson = null | boolean | number | string | CantiluneLlmApiJson[] | {\n    [key: string]: CantiluneLlmApiJson;\n};',
-  },
-  {
-    name: 'CantiluneOperation',
-    declaration: 'export type CantiluneOperation = keyof typeof parameters;',
-  },
-  {
-    name: 'CantiluneOperationAudit',
-    declaration: 'export interface CantiluneOperationAudit {\n    record(entry: OperationAuditEntry): Promise<void>;\n    failed(error: unknown, entry: OperationAuditEntry): void;\n}',
-  },
-  {
-    name: 'CantiluneToolGroup',
-    declaration: 'export type CantiluneToolGroup = \'space\' | \'content\' | \'work\' | \'agency\';',
   },
   {
     name: 'CapabilityEntry',
@@ -17923,7 +17883,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DshEnvironmentKey',
-    declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+    declaration: 'export type DshEnvironmentKey = `${typeof ORSUS_ENV_PREFIX}${string}`;',
   },
   {
     name: 'DshPermissionsManifest',
@@ -20419,7 +20379,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MarketEngines',
-    declaration: 'export interface MarketEngines {\n    readonly cantilune?: string;\n    readonly dsh?: string;\n    readonly os?: readonly string[];\n}',
+    declaration: 'export interface MarketEngines {\n    readonly orsus?: string;\n    readonly dsh?: string;\n    readonly os?: readonly string[];\n}',
   },
   {
     name: 'MarketIndexMetadata',
@@ -21322,6 +21282,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface OrgMemberIdentity {\n    readonly residentId?: string;\n    readonly displayName?: string;\n    readonly roleTitle?: string;\n    readonly teamId?: string;\n    readonly teamName?: string;\n    readonly ownerId?: string;\n    readonly avatarSeed?: string;\n}',
   },
   {
+    name: 'OrsusArguments',
+    declaration: 'export type OrsusArguments<K extends OrsusOperation> = InferArgs<(typeof parameters)[K]>;',
+  },
+  {
+    name: 'OrsusCallContext',
+    declaration: 'export type OrsusCallContext = Pick<ToolRunContext, \'callId\' | \'name\' | \'agent\'>;',
+  },
+  {
+    name: 'OrsusExecution',
+    declaration: 'export type OrsusExecution = {\n    [K in OrsusOperation]: (args: OrsusArguments<K>, signal: AbortSignal, call?: OrsusCallContext) => Promise<JsonValue>;\n};',
+  },
+  {
+    name: 'OrsusLlmApiExtensionMap',
+    declaration: 'export interface OrsusLlmApiExtensionMap {\n}',
+  },
+  {
+    name: 'OrsusLlmApiExtensionProvider',
+    declaration: 'export interface OrsusLlmApiExtensionProvider<T extends OrsusLlmApiJson> {\n    prepare(request: OrsusLlmApiExtensionRequest): PreparedOrsusLlmApiExtension<T> | undefined | Promise<PreparedOrsusLlmApiExtension<T> | undefined>;\n}',
+  },
+  {
+    name: 'OrsusLlmApiExtensionRequest',
+    declaration: 'export interface OrsusLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, OrsusLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'OrsusLlmApiJson',
+    declaration: 'export type OrsusLlmApiJson = null | boolean | number | string | OrsusLlmApiJson[] | {\n    [key: string]: OrsusLlmApiJson;\n};',
+  },
+  {
+    name: 'OrsusOperation',
+    declaration: 'export type OrsusOperation = keyof typeof parameters;',
+  },
+  {
+    name: 'OrsusOperationAudit',
+    declaration: 'export interface OrsusOperationAudit {\n    record(entry: OperationAuditEntry): Promise<void>;\n    failed(error: unknown, entry: OperationAuditEntry): void;\n}',
+  },
+  {
+    name: 'OrsusToolGroup',
+    declaration: 'export type OrsusToolGroup = \'space\' | \'content\' | \'work\' | \'agency\';',
+  },
+  {
     name: 'OTelEventRecord',
     declaration: 'export interface OTelEventRecord {\n    eventName: string;\n    body: string;\n    timestamp: number;\n    severityNumber?: SeverityNumber;\n    attributes?: Record<string, OTelEventScalar | Record<string, OTelEventScalar>>;\n}',
   },
@@ -21379,7 +21379,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PaidTranslationProvider',
-    declaration: 'export type PaidTranslationProvider = \'cantilune-account\' | \'cantilune-official\';',
+    declaration: 'export type PaidTranslationProvider = \'orsus-account\' | \'orsus-official\';',
   },
   {
     name: 'PaidTranslationSpec',
@@ -21646,16 +21646,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PreparedAdapterCall {\n    readonly model: LlmResolvedModelInfo;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
   {
-    name: 'PreparedCantiluneLlmApiExtension',
-    declaration: 'export interface PreparedCantiluneLlmApiExtension<T extends CantiluneLlmApiJson> {\n    readonly value: T;\n    accept?(): void | Promise<void>;\n}',
-  },
-  {
-    name: 'PreparedCantiluneLlmApiExtensions',
-    declaration: 'export interface PreparedCantiluneLlmApiExtensions {\n    readonly fields: Readonly<Partial<CantiluneLlmApiExtensionMap>>;\n    accept(): Promise<void>;\n}',
-  },
-  {
     name: 'PreparedLlmCall',
     declaration: 'export interface PreparedLlmCall {\n    readonly config: LlmCallConfig;\n    readonly retryPolicy: ResolvedRetryPolicy;\n    readonly context?: LlmModelContext;\n    readonly inputModalities?: readonly ModelModality[];\n    readonly systemPromptUpdate?: SystemPromptUpdate;\n    readonly toolUpdate?: ToolUpdate;\n    readonly adapterDefaults: LlmCallConfigAdapterDefaults;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
+  },
+  {
+    name: 'PreparedOrsusLlmApiExtension',
+    declaration: 'export interface PreparedOrsusLlmApiExtension<T extends OrsusLlmApiJson> {\n    readonly value: T;\n    accept?(): void | Promise<void>;\n}',
+  },
+  {
+    name: 'PreparedOrsusLlmApiExtensions',
+    declaration: 'export interface PreparedOrsusLlmApiExtensions {\n    readonly fields: Readonly<Partial<OrsusLlmApiExtensionMap>>;\n    accept(): Promise<void>;\n}',
   },
   {
     name: 'PreparedReferencedMessage',

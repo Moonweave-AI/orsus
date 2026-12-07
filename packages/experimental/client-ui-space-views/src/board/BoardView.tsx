@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
-import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/cantilune-space/types'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
+import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/orsus-space/types'
 import { MemberAvatar } from '../member/MemberAvatar.tsx'
 import { BOARD_NS, type SpaceBoardKey } from './locales.ts'
 import {
@@ -162,7 +162,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
 
   const onCardDragStart = (event: DragEvent<HTMLDivElement>, cardId: string): void => {
     event.dataTransfer.setData('text/plain', cardId)
-    event.dataTransfer.setData('application/x-cantilune-card', cardId)
+    event.dataTransfer.setData('application/x-orsus-card', cardId)
     event.dataTransfer.effectAllowed = 'move'
     setDraggingCardId(cardId)
   }
@@ -176,7 +176,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
   const onColumnDrop = (event: DragEvent<HTMLDivElement>, targetColKey: string): void => {
     event.preventDefault()
     setDragOverColumn(null)
-    const cardId = event.dataTransfer.getData('application/x-cantilune-card') || event.dataTransfer.getData('text/plain')
+    const cardId = event.dataTransfer.getData('application/x-orsus-card') || event.dataTransfer.getData('text/plain')
     if (!cardId || onCell === undefined) return
     if (!isEditableColumnProperty(columnBy, properties)) return
 
@@ -189,7 +189,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
   const onMemberDrop = (event: DragEvent<HTMLButtonElement>, member: BoardMemberOption): void => {
     event.preventDefault()
     setDragOverMember(null)
-    const cardId = event.dataTransfer.getData('application/x-cantilune-card') || event.dataTransfer.getData('text/plain')
+    const cardId = event.dataTransfer.getData('application/x-orsus-card') || event.dataTransfer.getData('text/plain')
     if (!cardId || onCell === undefined) return
 
     const memberProp = properties.find(p => p.type === 'member')

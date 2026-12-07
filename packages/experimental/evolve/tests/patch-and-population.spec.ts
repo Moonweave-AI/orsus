@@ -1,4 +1,4 @@
-import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
+import { hashContent } from '@moonweaveai/orsus-experimental-evidence'
 import { describe, expect, it } from 'vitest'
 import {
   CandidateId,

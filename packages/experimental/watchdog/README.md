@@ -3,7 +3,7 @@ description: "Independent watchdog for resident work: a separate monitor process
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-watchdog
+# @moonweaveai/orsus-experimental-watchdog
 
 English | [中文](README.zh.md)
 
@@ -27,10 +27,10 @@ The watchdog watches resident work from outside the Host process. A monitor proc
 
 ### Mount the Host side
 
-Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. Set `DSH_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `DSH_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
+Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. Set `ORSUS_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `ORSUS_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-watchdog'
+- name: '@moonweaveai/orsus-experimental-watchdog'
   config:
     externalSendTools: [send_email]
 ```
@@ -41,8 +41,8 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 | `alertRetrySeconds` | `60` | Positive integer seconds between pending alert retries. |
 | `holdReasonMaxChars` | `500` | Integer from 1 to 2000: the longest reason, in characters, stored as the hold of a suspended environment. The reason is first stored by the audit stream with credential values and Host paths redacted. |
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
-| `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
+| `tokenEnv` | `ORSUS_WATCHDOG_TOKEN` | Uppercase `ORSUS_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
+| `tokenExpiresAtEnv` | `ORSUS_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
 | `auditEgressAllows` | `true` | Whether allowed egress requests are written to the human inbox audit stream, so it records every egress decision; set `false` to keep only denials and policy changes, which are always written. |
 
 ### Host-side bus loop detector
@@ -70,7 +70,7 @@ The bus has its own protections: an exact repeated directed edge and an exhauste
 
 ### Run the monitor
 
-The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/cantilune-experimental-watchdog/monitor`, which injects no Host service.
+The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/orsus-experimental-watchdog/monitor`, which injects no Host service.
 
 | Field | Default | Rule |
 |---|---|---|
@@ -83,7 +83,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `restartOnHeartbeatTimeout` | `false` | Send the monitor process `SIGTERM` after an outage so its supervisor restarts it. |
 | `hostUrl` | `http://127.0.0.1:3080` | Loopback origin of the Host Gateway. |
 | `requestTimeoutSeconds` | `10` | Deadline of one Host request. |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the same credential as the Host. |
+| `tokenEnv` | `ORSUS_WATCHDOG_TOKEN` | Uppercase `ORSUS_WATCHDOG_` variable holding the same credential as the Host. |
 | `environmentChecks` | `true` | Watch environments for the four rules below; needs a Host with `ctx.environments`. |
 | `suspendEnvironments` | `true` | A tripped environment rule suspends the environment; when `false`, or when the Host cannot suspend, it only raises an alert. |
 | `environmentWindowMinutes` | `10` | Window of the restart and egress counts, 1–1440. |

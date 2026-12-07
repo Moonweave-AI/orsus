@@ -4,17 +4,17 @@ import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AttachmentStore, { AttachmentError } from '@moonweaveai/cantilune-attachment'
-import type { MessageId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import AttachmentStore, { AttachmentError } from '@moonweaveai/orsus-attachment'
+import type { MessageId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import SubagentRuntime, {
   SubagentError,
   type SubagentPromptRequestId,
-} from '@moonweaveai/cantilune-subagent'
-import { deliverSubagentPrompt, type HostPromptDeliverer } from '@moonweaveai/cantilune-subagent/internal'
-import type { PeerId, Principal, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-subagent'
+import { deliverSubagentPrompt, type HostPromptDeliverer } from '@moonweaveai/orsus-subagent/internal'
+import type { PeerId, Principal, RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }

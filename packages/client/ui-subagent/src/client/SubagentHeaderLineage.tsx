@@ -3,16 +3,16 @@ import { createPortal } from 'react-dom'
 import {
   type SessionProjectionMap, type SessionSummary,
   type SessionProjectionSnapshot,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { NS } from './locales.ts'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-token-meter/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-token-meter/client'
 import css from './SubagentHeaderLineage.module.css'
 
 type SubagentCatalogSnapshot = Omit<SessionProjectionSnapshot, 'values' | 'state'> & {

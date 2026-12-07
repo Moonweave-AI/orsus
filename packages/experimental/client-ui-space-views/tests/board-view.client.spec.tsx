@@ -2,10 +2,10 @@
 /** Board renderer: columns, swimlanes, WIP limits, drag-drop column change, member assignment, windowing, and slot registration. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotTestRuntime, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
-import { databaseSystemFields, type SpaceMemberRef, type SpaceResidentId } from '@moonweaveai/cantilune-space/types'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotTestRuntime, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
+import { databaseSystemFields, type SpaceMemberRef, type SpaceResidentId } from '@moonweaveai/orsus-space/types'
 import { registerViews as applyHost } from '../src/client/views.ts'
 import { BoardView, type BoardViewProps } from '../src/board/BoardView.tsx'
 import css from '../src/board/BoardView.module.css'
@@ -197,7 +197,7 @@ describe('BoardView', () => {
     render(<BoardView {...make({ onCell })} />)
     const card = screen.getByText('Second Task').closest('[role="article"]')!
     const dataTransfer = createDataTransfer({
-      'application/x-cantilune-card': 'b',
+      'application/x-orsus-card': 'b',
       'text/plain': 'b',
     })
 
@@ -227,7 +227,7 @@ describe('BoardView', () => {
     const onCell = vi.fn(async () => false)
     render(<BoardView {...make({ onCell })} />)
 
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'b' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'b' })
 
     const doneCol = screen.getByRole('region', { name: 'Board view' })
       .querySelector('[data-column-key="Done"] [data-card-list="true"]')
@@ -248,7 +248,7 @@ describe('BoardView', () => {
     const onCell = vi.fn(async () => true)
     render(<BoardView {...make({ onCell })} />)
 
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'a' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })
 
     // Drag onto human Alice
     const humanTarget = screen.getByRole('button', { name: 'Assigned to Alice' })
@@ -338,14 +338,14 @@ describe('BoardView', () => {
     const backendCol = screen.getByRole('region', { name: 'Board view' })
       .querySelector('[data-column-key="Backend"] [data-card-list="true"]')!
 
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'x' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'x' })
     await act(async () => {
       fireEvent.drop(backendCol, { dataTransfer })
     })
     expect(onCell).toHaveBeenCalledWith('x', 'cat', 'Backend', 'Frontend')
 
     // Drop card z with no existing cell value (prev is null)
-    const dataTransferZ = createDataTransfer({ 'application/x-cantilune-card': 'z' })
+    const dataTransferZ = createDataTransfer({ 'application/x-orsus-card': 'z' })
     await act(async () => {
       fireEvent.drop(backendCol, { dataTransfer: dataTransferZ })
     })
@@ -359,7 +359,7 @@ describe('BoardView', () => {
     fireEvent.change(columnSelect, { target: { value: databaseSystemFields.status } })
 
     const dropTarget = screen.getByRole('region', { name: 'Board view' }).querySelector('[data-card-list="true"]')!
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'a' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })
     await act(async () => {
       fireEvent.drop(dropTarget, { dataTransfer })
     })
@@ -406,7 +406,7 @@ describe('BoardView', () => {
     const onCell = vi.fn().mockRejectedValue(new Error('Network error'))
     render(<BoardView {...make({ onCell })} />)
 
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'b' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'b' })
     const doneCol = screen.getByRole('region', { name: 'Board view' })
       .querySelector('[data-column-key="Done"] [data-card-list="true"]')!
     await act(async () => {
@@ -430,7 +430,7 @@ describe('BoardView', () => {
     expect(screen.getByText('Plain Human')).toBeTruthy()
 
     const humanBtn = screen.getByRole('button', { name: 'Assigned to Plain Human' })
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'a' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })
     await act(async () => {
       fireEvent.drop(humanBtn, { dataTransfer })
     })
@@ -445,7 +445,7 @@ describe('BoardView', () => {
     const { unmount } = render(<BoardView {...make({ properties: personProps, onCell })} />)
 
     const humanBtn = screen.getByRole('button', { name: 'Assigned to Alice' })
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'a' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })
     await act(async () => {
       fireEvent.drop(humanBtn, { dataTransfer })
     })
@@ -495,7 +495,7 @@ describe('BoardView', () => {
     expect(onCell).not.toHaveBeenCalled()
 
     // Dropping card 'a' (already Done) onto Done column
-    const sameTransfer = createDataTransfer({ 'application/x-cantilune-card': 'a' })
+    const sameTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })
     await act(async () => {
       fireEvent.drop(doneCol, { dataTransfer: sameTransfer })
     })
@@ -511,7 +511,7 @@ describe('BoardView', () => {
 
     // Assign and dismiss notice
     const humanBtn = screen.getByRole('button', { name: 'Assigned to Alice' })
-    const dataTransfer = createDataTransfer({ 'application/x-cantilune-card': 'x' })
+    const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'x' })
     await act(async () => {
       fireEvent.drop(humanBtn, { dataTransfer })
     })

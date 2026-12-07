@@ -1,11 +1,11 @@
 /**
  * Browser-safe vocabulary of the workspace domain: branded ids, the action `Result`, entity patches, activity entries,
  * and the `ctx.workspaceDomain` Service Definition. Nothing here imports a Host package.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/types
+ * @module @moonweaveai/orsus-experimental-workspace-domain/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Id of one entity of any registered kind. */
 export type EntityId = Branded<'WorkspaceEntityId'>
@@ -167,7 +167,7 @@ export interface EntitySummary {
   readonly icon?: string | undefined
   /** Optional status tone for chip/card accents. */
   readonly statusTone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | undefined
-  /** Canonical `dsh://<kind>/<id>` URI. */
+  /** Canonical `orsus://<kind>/<id>` URI. */
   readonly href: string
 }
 
@@ -189,7 +189,7 @@ export interface KindDescriptor {
   /**
    * Project one entity record into a human-readable {@link EntitySummary}.
    * @param entity - entity returned by `list` or `get`.
-   * @returns human-readable summary with canonical `dsh://` href.
+   * @returns human-readable summary with canonical `orsus://` href.
    */
   summarize(entity: WorkspaceEntity): EntitySummary
   /**

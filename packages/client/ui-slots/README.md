@@ -3,7 +3,7 @@ description: "Slot registry pure core for the dsh web client: ordinary extension
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-client-ui-slots
+# @moonweaveai/orsus-client-ui-slots
 
 English | [中文](README.zh.md)
 

@@ -3,8 +3,8 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
-import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
+import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/orsus-experimental-environment'
+import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,
@@ -21,7 +21,7 @@ import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
 import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
 
-const NAME = 'cantilune-env_1'
+const NAME = 'orsus-env_1'
 
 let engine: FakeEngine
 let root: string
@@ -68,12 +68,12 @@ function fakeEgress(overrides: FakeEgressOverrides = {}): FakeEgress {
         if (failure !== undefined) return Promise.reject(failure)
         return Promise.resolve({
           env: overrides.env ?? { HTTPS_PROXY: 'http://127.0.0.1:3128' },
-          extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
-          mounts: overrides.mounts ?? [{ source: '/host/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+          extraHosts: ['gateway.orsus.internal:127.0.0.1'],
+          mounts: overrides.mounts ?? [{ source: '/host/egress/abc', target: '/run/orsus-egress', readOnly: true }],
           connect: () => { throw new Error('unused') },
           relays: overrides.relays ?? [
-            { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
-            { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+            { kind: 'tcp', port: 3128, socket: '/run/orsus-egress/p.sock' },
+            { kind: 'dns', port: 5353, socket: '/run/orsus-egress/d.sock' },
           ],
           release: () => {
             releases.count++
@@ -201,11 +201,11 @@ describe('create', () => {
   it('creates an internal network, scoped volumes, a private socket directory, and a stopped container', async () => {
     const result = await provider.create(specFor(), ENV_ID)
     expect(result).toEqual({ instanceId: NAME, workspacePath: '/workspace' })
-    expect(engine.networks.get('cantilune-net-env_1')?.body).toMatchObject({ Internal: true, Labels: { 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' } })
-    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+    expect(engine.networks.get('orsus-net-env_1')?.body).toMatchObject({ Internal: true, Labels: { 'orsus.prefix': 'orsus', 'orsus.environment': 'env_1' } })
+    expect([...engine.volumes.keys()]).toEqual(['orsus-vol-env_1-workspace'])
     const container = engine.containers.get(NAME)
     expect(container?.running).toBe(false)
-    expect(container?.body.HostConfig).toMatchObject({ Privileged: false, NetworkMode: 'cantilune-net-env_1', CapDrop: ['ALL'], ReadonlyRootfs: true })
+    expect(container?.body.HostConfig).toMatchObject({ Privileged: false, NetworkMode: 'orsus-net-env_1', CapDrop: ['ALL'], ReadonlyRootfs: true })
     expect((await stat(root)).mode & 0o777).toBe(0o700)
     expect((await stat(socketDirectoryOf(root, ENV_ID))).mode & 0o777).toBe(0o700)
     expect(engine.pulls).toEqual([])
@@ -293,18 +293,18 @@ describe('create', () => {
     const gated = build({ egress: egress.seam })
     await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
     expect(egress.attaches).toEqual([
-      { environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } },
+      { environmentId: ENV_ID, networkName: 'orsus-net-env_1', policy: { posture: 'strict' } },
     ])
     const body = engine.containers.get(NAME)?.body
     expect(body).toMatchObject({
       Env: ['HTTPS_PROXY=http://127.0.0.1:3128'],
-      Cmd: ['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'],
+      Cmd: ['node', '/opt/orsus/egress-relay.mjs', 'tcp:3128=/run/orsus-egress/p.sock', 'dns:5353=/run/orsus-egress/d.sock'],
     })
     expect(body?.HostConfig).toMatchObject({
-      Mounts: [{ Type: 'volume' }, { Type: 'bind', Target: '/run/cantilune-helper' }, { Type: 'bind', Source: '/host/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true }],
+      Mounts: [{ Type: 'volume' }, { Type: 'bind', Target: '/run/orsus-helper' }, { Type: 'bind', Source: '/host/egress/abc', Target: '/run/orsus-egress', ReadOnly: true }],
     })
     expect(egress.releases.count).toBe(0)
-    expect(engine.requests.some(request => request.method === 'GET' && request.path === '/networks/cantilune-net-env_1')).toBe(false)
+    expect(engine.requests.some(request => request.method === 'GET' && request.path === '/networks/orsus-net-env_1')).toBe(false)
   })
 
   it('fails before creating any object when the posture needs egress and no gateway is available', async () => {
@@ -365,7 +365,7 @@ describe('admin-only data streams', () => {
     type HostConfig = { Mounts: { Type: string; Target: string }[]; Tmpfs: Record<string, string> }
     const hostConfig = engine.containers.get(NAME)?.body.HostConfig as HostConfig
     expect(hostConfig.Mounts.filter(mount => mount.Type === 'bind')).toEqual([])
-    expect(hostConfig.Tmpfs['/run/cantilune-helper']).toContain('mode=1777')
+    expect(hostConfig.Tmpfs['/run/orsus-helper']).toContain('mode=1777')
     await expect(stat(join(root, 'never-created'))).rejects.toThrow('ENOENT')
     await adminOnly.remove(NAME, false)
     await expect(stat(join(root, 'never-created'))).rejects.toThrow('ENOENT')
@@ -380,8 +380,8 @@ describe('admin-only data streams', () => {
     expect(helpers.clients.at(-1)?.transport.kind).toBe('exec-stdio')
     const sockets = build()
     await sockets.create(specFor(), EnvironmentId('env_2'))
-    await sockets.start('cantilune-env_2')
-    await sockets.connect('cantilune-env_2')
+    await sockets.start('orsus-env_2')
+    await sockets.connect('orsus-env_2')
     expect(helpers.clients.at(-1)?.transport).toBeInstanceOf(ExecStdioTransport)
   })
 })
@@ -508,7 +508,7 @@ describe('connect', () => {
     expect(connection.transport).toBe('exec-stdio')
     await expect(connection.connection.ready).resolves.toMatchObject({ protocol: SSH_PROTOCOL_VERSION, hash: HELPER_HASH })
     await expect(connection.connection.request('hello', {}, z.unknown())).resolves.toEqual({ method: 'hello', params: {} })
-    expect(connection.connection.ptcLaunch).toEqual({ kind: 'embedded', executable: '/opt/cantilune/helper' })
+    expect(connection.connection.ptcLaunch).toEqual({ kind: 'embedded', executable: '/opt/orsus/helper' })
     await connection.close()
     await connection.close()
     await expectCode(Promise.resolve().then(() => connection.connection.request('hello', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
@@ -521,7 +521,7 @@ describe('connect', () => {
     const instanceId = await running()
     await provider.connect(instanceId)
     const read = [...engine.execs.values()].find(exec => exec.cmd[0] === 'cat')
-    expect(read).toMatchObject({ cmd: ['cat', '/opt/cantilune/helper.sha256'] })
+    expect(read).toMatchObject({ cmd: ['cat', '/opt/orsus/helper.sha256'] })
     expect(read?.body).not.toHaveProperty('User')
   })
 
@@ -531,9 +531,9 @@ describe('connect', () => {
       return {
         ready: opened.then(() => ({
           protocol: SSH_PROTOCOL_VERSION, hash: HELPER_HASH, kind: 'executable' as const, platform: 'linux', nodeVersion: 'v22.0.0',
-          executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+          executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
         })),
-        ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+        ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
         request: () => Promise.reject(new Error('unused')),
         connectStream: () => Promise.reject(new Error('unused')),
         dispose: () => transport.close(),
@@ -542,7 +542,7 @@ describe('connect', () => {
     const wired = build({ factory: viaTransport })
     const instanceId = await running(wired)
     const connection = await wired.connect(instanceId)
-    const helper = [...engine.execs.values()].find(exec => exec.cmd[0] === '/opt/cantilune/helper')
+    const helper = [...engine.execs.values()].find(exec => exec.cmd[0] === '/opt/orsus/helper')
     expect(helper?.body).toMatchObject({ AttachStdin: true, Env: ['NODE_OPTIONS=--disable-sigusr1'] })
     await wired.stop(instanceId)
     await expectCode(Promise.resolve().then(() => helperConnection(connection).connection.request('x', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
@@ -727,12 +727,12 @@ describe('GPU environments', () => {
 })
 
 describe('default workspace volume', () => {
-  const DEFAULT = 'cantilune-vol-env_1-workspace-default'
+  const DEFAULT = 'orsus-vol-env_1-workspace-default'
   const bare = () => specFor({ volumes: [] })
 
   it('creates a labelled volume when the specification names none, keeps it on suspend, and removes it with the environment', async () => {
     const instanceId = (await provider.create(bare(), ENV_ID)).instanceId
-    expect(engine.volumes.get(DEFAULT)?.labels).toEqual({ 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' })
+    expect(engine.volumes.get(DEFAULT)?.labels).toEqual({ 'orsus.prefix': 'orsus', 'orsus.environment': 'env_1' })
     expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Mounts: [{ Type: 'volume', Source: DEFAULT, Target: '/workspace' }, { Type: 'bind' }] })
     await provider.start(instanceId)
     await provider.stop(instanceId)
@@ -747,13 +747,13 @@ describe('default workspace volume', () => {
     expect(engine.volumes.size).toBe(0)
     await disabled.remove(NAME, false)
     await provider.create(specFor(), ENV_ID)
-    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+    expect([...engine.volumes.keys()]).toEqual(['orsus-vol-env_1-workspace'])
   })
 
   it('creates the volume for an environment reconfigured without volumes', async () => {
     const instanceId = await created()
     await provider.reconfigure(instanceId, bare())
-    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-vol-env_1-workspace', DEFAULT])
+    expect([...engine.volumes.keys()].sort()).toEqual(['orsus-vol-env_1-workspace', DEFAULT])
     expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Mounts: [{ Source: DEFAULT, Target: '/workspace' }, { Type: 'bind' }] })
   })
 })
@@ -769,27 +769,27 @@ describe('owner volumes', () => {
     const first = (await provider.create(ownerSpec(), ENV_ID)).instanceId
     const second = (await provider.create(ownerSpec(), OTHER_ID)).instanceId
     expect([...engine.volumes.keys()].sort()).toEqual([
-      'cantilune-ovol-cache.o-resident-0123456789abcdef',
-      'cantilune-vol-env_1-workspace',
-      'cantilune-vol-env_2-workspace',
+      'orsus-ovol-cache.o-resident-0123456789abcdef',
+      'orsus-vol-env_1-workspace',
+      'orsus-vol-env_2-workspace',
     ])
     await provider.remove(first, false)
-    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef', 'cantilune-vol-env_2-workspace'])
+    expect([...engine.volumes.keys()].sort()).toEqual(['orsus-ovol-cache.o-resident-0123456789abcdef', 'orsus-vol-env_2-workspace'])
     await provider.remove(second, false)
-    expect([...engine.volumes.keys()]).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef'])
+    expect([...engine.volumes.keys()]).toEqual(['orsus-ovol-cache.o-resident-0123456789abcdef'])
   })
 
   it('does not remove a shared volume when a creation fails', async () => {
     await provider.create(ownerSpec(), ENV_ID)
     engine.rules.push({ match: request => request.path === '/containers/create', status: 500 })
     await expectCode(provider.create(ownerSpec(), OTHER_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef', 'cantilune-vol-env_1-workspace'])
+    expect([...engine.volumes.keys()].sort()).toEqual(['orsus-ovol-cache.o-resident-0123456789abcdef', 'orsus-vol-env_1-workspace'])
   })
 
   it('creates a shared volume added by reconfigure under its owner name', async () => {
     const instanceId = await created()
     await provider.reconfigure(instanceId, ownerSpec())
-    expect(engine.volumes.get('cantilune-ovol-cache.o-resident-0123456789abcdef')?.labels).toEqual({ 'cantilune.prefix': 'cantilune' })
+    expect(engine.volumes.get('orsus-ovol-cache.o-resident-0123456789abcdef')?.labels).toEqual({ 'orsus.prefix': 'orsus' })
   })
 })
 
@@ -802,7 +802,7 @@ describe('reconfigure', () => {
     })
     await provider.reconfigure(instanceId, next)
     expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Memory: 2048 * 1024 * 1024, NanoCpus: 4_000_000_000 })
-    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-vol-env_1-cache', 'cantilune-vol-env_1-workspace'])
+    expect([...engine.volumes.keys()].sort()).toEqual(['orsus-vol-env_1-cache', 'orsus-vol-env_1-workspace'])
     await provider.start(instanceId)
   })
 
@@ -810,7 +810,7 @@ describe('reconfigure', () => {
     const egress = fakeEgress()
     const gated = build({ egress: egress.seam })
     const instanceId = await created(gated)
-    const other = `cantilune/env-gui@sha256:${'c'.repeat(64)}`
+    const other = `orsus/env-gui@sha256:${'c'.repeat(64)}`
     await gated.reconfigure(instanceId, specFor({ image: ImageRef(other) }))
     expect(engine.pulls).toEqual([other])
     expect(egress.releases.count).toBe(1)
@@ -850,7 +850,7 @@ describe('remove', () => {
     const instanceId = await created()
     await provider.remove(instanceId, true)
     expect(engine.containers.size + engine.networks.size).toBe(0)
-    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+    expect([...engine.volumes.keys()]).toEqual(['orsus-vol-env_1-workspace'])
   })
 
   it('closes handles, releases the helper, and stops a running container before removing it', async () => {
@@ -915,8 +915,8 @@ describe('inventory and teardown', () => {
     await created()
     await expect(provider.listOwned()).resolves.toEqual({
       containers: [NAME],
-      networks: ['cantilune-net-env_1'],
-      volumes: ['cantilune-vol-env_1-workspace'],
+      networks: ['orsus-net-env_1'],
+      volumes: ['orsus-vol-env_1-workspace'],
     })
     engine.rules.push({ match: request => request.path === '/networks', status: 500 })
     await expectCode(provider.listOwned(), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
@@ -969,7 +969,7 @@ describe('inventory and teardown', () => {
       const restarted = await persisted(egress)
       restarted.hydrate(NAME, ENV_ID, strict(), true)
       await vi.waitFor(() => { expect(egress.attaches).toHaveLength(2) })
-      expect(egress.attaches[1]).toEqual({ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } })
+      expect(egress.attaches[1]).toEqual({ environmentId: ENV_ID, networkName: 'orsus-net-env_1', policy: { posture: 'strict' } })
       await restarted.connect(NAME)
       expect(engine.containers.get(NAME)?.running).toBe(true)
       expect(egress.attaches).toHaveLength(2)

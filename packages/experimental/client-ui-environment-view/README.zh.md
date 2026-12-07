@@ -3,7 +3,7 @@ description: "在右侧边栏观看 Agent 的隔离浏览器或桌面，并接�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-environment-view
+# @moonweaveai/orsus-experimental-client-ui-environment-view
 
 [English](README.md) | 中文
 

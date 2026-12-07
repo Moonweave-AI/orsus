@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
-import SkillRegistry, { type SkillReviewDecision, type SkillReviewRecord } from '@moonweaveai/cantilune-skill'
+import SkillRegistry, { type SkillReviewDecision, type SkillReviewRecord } from '@moonweaveai/orsus-skill'
 import * as SkillFileSystem from '../src/index.ts'
 import { DigestCache, ReviewLedger, digestSkillDirectory, snapshotSkillDirectory } from '../src/third-party.ts'
 

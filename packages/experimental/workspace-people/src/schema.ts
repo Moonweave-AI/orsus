@@ -2,13 +2,13 @@
  * Durable rows of the people kinds: one revision counter per entity whose owner keeps no revision of its own, the
  * invitation of each member invited through `inviteMember`, the profile fields of a person, the expired connectors, and
  * the stored skills and credential inventory, and the purged retired agents.
- * @module @moonweaveai/cantilune-experimental-workspace-people/schema
+ * @module @moonweaveai/orsus-experimental-workspace-people/schema
  */
 
 import { z } from 'zod'
-import { normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/cantilune-experimental-resident'
-import type { KvMigration, KvMutation, KvSnapshot } from '@moonweaveai/cantilune-storage'
-import { defineDomain, domainTable, scopedKey } from '@moonweaveai/cantilune-storage-domain'
+import { normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/orsus-experimental-resident'
+import type { KvMigration, KvMutation, KvSnapshot } from '@moonweaveai/orsus-storage'
+import { defineDomain, domainTable, scopedKey } from '@moonweaveai/orsus-storage-domain'
 
 const spaceIdSchema = z.string().min(1).max(120)
 

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-file-reference-local",
+  "name": "@moonweaveai/orsus-file-reference-local",
   "description": "Local-filesystem ctx.fileReferences provider with bounded fuzzy indexes",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/context/file-reference-local"
   },
   "type": "module",
@@ -37,21 +37,21 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-file-reference": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-file-reference": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-file-reference": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-file-reference": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-working-directory": "workspace:*",
-    "@moonweaveai/cantilune-fs-local": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-fs-local": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*"
   }
 }

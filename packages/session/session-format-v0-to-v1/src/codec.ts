@@ -3,7 +3,7 @@ import {
   sessionFormatCount,
   sessionFormatSafeInteger,
   snapshotSessionFormatJson,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatArtifactDecoder,
   SessionFormatCodec,
@@ -14,7 +14,7 @@ import type {
   SessionFormatJsonValue,
   SessionFormatMigrationContext,
   SessionFormatRecovery,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import { assertReleasedSessionFormatHeader } from './validation.ts'
 import { assertReleasedV0Keys, releasedV0Record } from './validation-helpers.ts'
 

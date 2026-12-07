@@ -1,5 +1,5 @@
 //! Feature-gated source fixture, never included in normal releases.
-use cantilune_message_store::{
+use orsus_message_store::{
     wechat::{ScanConfig, ScanFrame},
     write_frame, Message,
 };
@@ -9,7 +9,7 @@ fn main() {
     let config: ScanConfig = serde_json::from_str(&args[1]).unwrap();
     let behavior = std::fs::read_to_string(config.root.join("behavior")).unwrap_or_default();
     if behavior == "encrypted-wechat" {
-        cantilune_message_store::wechat::stream_fixture(
+        orsus_message_store::wechat::stream_fixture(
             args[1].as_bytes(),
             &mut std::io::stdout().lock(),
             |_identity, salt| match salt {

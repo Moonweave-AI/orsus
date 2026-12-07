@@ -5,7 +5,7 @@
  *
  * Naming contract (see the mcp-client Agent Note "Naming invariants"): every MCP tool
  * has the stable identity `(serverName, rawName)`; the model-facing public name
- * is `mcp__<serverName>__<rawName>`, normalized to the Cantilune function-name
+ * is `mcp__<serverName>__<rawName>`, normalized to the Orsus function-name
  * constraints. The raw name is only ever sent on the wire (`tools/call`); the
  * public name is never parsed to recover it.
  *
@@ -16,15 +16,15 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { specTypeSchemas, type Client, type ImageContent } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
-import { isImageAdmissionError } from '@moonweaveai/cantilune-attachment'
-import type { AttachmentStore, ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/cantilune-attachment'
-import type { JobId } from '@moonweaveai/cantilune-jobs'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import { assertSupportedJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { JsonSchemaNode } from '@moonweaveai/cantilune-tools'
+import { isImageAdmissionError } from '@moonweaveai/orsus-attachment'
+import type { AttachmentStore, ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/orsus-attachment'
+import type { JobId } from '@moonweaveai/orsus-jobs'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import { assertSupportedJsonSchema } from '@moonweaveai/orsus-tools'
+import type { JsonSchemaNode } from '@moonweaveai/orsus-tools'
 import { TASKS_EXTENSION, type McpCallOutcome, type TaskController } from './tasks.ts'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
@@ -53,12 +53,12 @@ export interface McpBackgroundResult {
 }
 
 /**
- * Cantilune function-name contract: at most 64 characters. Wire-protocol
+ * Orsus function-name contract: at most 64 characters. Wire-protocol
  * constant, not configuration.
  */
 const MAX_PUBLIC_NAME_LENGTH = 64
 
-/** Cantilune function-name contract: only `[A-Za-z0-9_-]` is allowed. */
+/** Orsus function-name contract: only `[A-Za-z0-9_-]` is allowed. */
 const INVALID_NAME_CHARS = /[^A-Za-z0-9_-]/g
 
 /** Hex chars of the SHA-256 identity hash appended on lossy normalization. */
@@ -83,7 +83,7 @@ const CANONICAL_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9
  *
  * Deterministic pure function of `(serverName, rawName)`: the clean case is
  * `mcp__<serverName>__<rawName>` verbatim. When character replacement or
- * truncation to the Cantilune function-name contract (64 chars,
+ * truncation to the Orsus function-name contract (64 chars,
  * `[A-Za-z0-9_-]`) changes the name, a 12-hex-char SHA-256 hash of the
  * identity is appended so distinct MCP identities never collapse into the
  * same public name.

@@ -1,6 +1,6 @@
 /** Fixed V3 event vocabulary and namespaced historical opaque events. */
 
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
 
 // This historical list must not inherit additions or removals from the current Session event list.
 /* jscpd:ignore-start */

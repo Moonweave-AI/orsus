@@ -5,9 +5,9 @@ import { request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 import { Config, resolveEgressSpec } from '../src/config.ts'
 import { gitConfigEnv } from '../src/service.ts'
 import {
@@ -390,7 +390,7 @@ describe('git remotes through the credential gateway', () => {
       const { attachment, address } = await attach(harness, 'env-real-git')
       gatewaySocketPath = address.socketPath
 
-      // Pass attachment.env through the real scrubbedParentEnv() used by /opt/cantilune/helper before invoking git.
+      // Pass attachment.env through the real scrubbedParentEnv() used by /opt/orsus/helper before invoking git.
       const previousEnv = new Map<string, string | undefined>()
       let scrubbed: Record<string, string>
       try {

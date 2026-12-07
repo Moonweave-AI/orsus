@@ -1,6 +1,6 @@
 /** Pure list model: settings, cells, filtering, sorting, grouping, subtasks, and windowing. */
 import { describe, expect, it } from 'vitest'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
 import {
   availableColumns, buildList, cellContext, cellText, fieldValue, indexValues, initialColumns, isField, listSettings,
   type ListBuildInput, type ListProperty, type ListSourceView,

@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { isJsonValue } from '@moonweaveai/cantilune-util-values'
-import { parameterSchemaSpecToJsonSchema, validateArgs } from '@moonweaveai/cantilune-tools'
-import type { ParameterPropertySpec, ParameterSchemaSpec, ValueSchemaSpec } from '@moonweaveai/cantilune-tools'
+import { isJsonValue } from '@moonweaveai/orsus-util-values'
+import { parameterSchemaSpecToJsonSchema, validateArgs } from '@moonweaveai/orsus-tools'
+import type { ParameterPropertySpec, ParameterSchemaSpec, ValueSchemaSpec } from '@moonweaveai/orsus-tools'
 
 /** Remove parameter-only requiredness before nesting a schema as an array item. */
 function asValueSchema(prop: ParameterPropertySpec): ValueSchemaSpec {

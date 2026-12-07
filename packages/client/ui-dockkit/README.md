@@ -3,7 +3,7 @@ description: "Docking layout kit for the dsh web client: a split tree of tabbed 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-dockkit
+# @moonweaveai/orsus-client-ui-dockkit
 
 English | [中文](README.zh.md)
 

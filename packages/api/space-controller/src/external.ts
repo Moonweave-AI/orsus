@@ -1,8 +1,8 @@
 /** Retrieve external page content through the configured Web provider before committing a revision. */
 import { createHash } from 'node:crypto'
-import { WebError, type WebRuntime } from '@moonweaveai/cantilune-web'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import { SpaceStateError, SpaceRevisionConflictError } from '@moonweaveai/cantilune-space'
+import { WebError, type WebRuntime } from '@moonweaveai/orsus-web'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import { SpaceStateError, SpaceRevisionConflictError } from '@moonweaveai/orsus-space'
 
 /**
  * Refresh an external page without trusting caller-supplied content or digests.

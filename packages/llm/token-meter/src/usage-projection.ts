@@ -3,11 +3,11 @@
  */
 
 import { z } from 'zod'
-import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-llm-retry/types'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-llm-retry/types'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import type { ContextPressureProjection, TokenUsageProjection } from './projection.ts'
 import { foldSurfaceProjection } from './surface-projection.ts'
 
@@ -85,7 +85,7 @@ function usageOf(event: SessionEvent): TokenUsage | undefined {
   return lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     tokenUsage: TokenUsageState
     contextPressure: ContextPressureState

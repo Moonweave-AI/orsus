@@ -3,14 +3,14 @@
  * persistent profile and a managed policy that saves no cards, payment addresses, or passwords. Each Agent gets one
  * browser context in that browser and a Host loopback CDP endpoint confined to it, which the browser-use providers
  * attach to.
- * @module @moonweaveai/cantilune-experimental-browser-use-env
+ * @module @moonweaveai/orsus-experimental-browser-use-env
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionResources } from '@moonweaveai/cantilune-experimental-browser-use-runtime'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionResources } from '@moonweaveai/orsus-experimental-browser-use-runtime'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { BrowserPool } from './browsers.ts'
 import { Config, resolveConfig } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
@@ -19,7 +19,7 @@ import { socketProbeOpener, type ProbeOpener } from './takeover-probe.ts'
 import { isTakeoverSummarySeam, TakeoverRecorder } from './takeover-summary.ts'
 import { registerBrowserTools } from './tools.ts'
 import { leasedWorldOpener, type WorldOpener } from './world.ts'
-import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-environment'
 
 export { BROWSER_ENV_PLUGIN, registerBrowserTools } from './tools.ts'
 

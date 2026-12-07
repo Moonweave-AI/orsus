@@ -1,11 +1,11 @@
 /**
  * Brief routine: once a day per human, at the human's configured local time, posts one `brief` item that
  * lists everything the interruption gate held back.
- * @module @moonweaveai/cantilune-experimental-duty/interruption-brief
+ * @module @moonweaveai/orsus-experimental-duty/interruption-brief
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
-import type { PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { InterruptionGate } from './interruption-gate.ts'
 import { InterruptionError } from './interruption-errors.ts'
 import { localTime, localTimePassed, nextLocalOccurrence, type InterruptionConfig } from './interruption-score.ts'

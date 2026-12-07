@@ -12,14 +12,14 @@ import tempfile
 
 
 QQ_BUNDLE = "com.tencent.qq"
-BRIDGE_BUNDLE = "ai.moonweave.cantilune.qqbridge"
+BRIDGE_BUNDLE = "ai.moonweave.orsus.qqbridge"
 SUPPORTED_BUILD = ("7.0.3", "54395")
 APP_ENTRY = "./application.asar/app_launcher/index.js"
-BRIDGE_ENTRY = "cantilune-probe.cjs"
+BRIDGE_ENTRY = "orsus-probe.cjs"
 PACKAGE_PATH = "Contents/Resources/app/package.json"
 ARCHIVE_PATH = "Contents/Resources/app/application.asar"
 ENTRY_PATH = f"Contents/Resources/app/{BRIDGE_ENTRY}"
-BOOTSTRAP_PATH = "Contents/Resources/app/cantilune-bridge.json"
+BOOTSTRAP_PATH = "Contents/Resources/app/orsus-bridge.json"
 EXECUTABLE_PATH = "Contents/MacOS/QQ"
 
 
@@ -122,7 +122,7 @@ def prepare(source, output, state, account, stop_timeout_ms, expected=None):
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     if state.resolve() != state or state.stat().st_uid != os.getuid() or state.stat().st_mode & 0o077:
         raise ValueError("The bridge state directory must be private and owned by the current user.")
-    with tempfile.TemporaryDirectory(prefix=".cantilune-qq-", dir=output.parent) as staging:
+    with tempfile.TemporaryDirectory(prefix=".orsus-qq-", dir=output.parent) as staging:
         app = Path(staging) / output.name
         run("/usr/bin/ditto", str(source), str(app))
         app.chmod(0o700)

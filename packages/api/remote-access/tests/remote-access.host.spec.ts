@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import TypertGatewayService from '@moonweaveai/cantilune-api-gateway'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
+import TypertGatewayService from '@moonweaveai/orsus-api-gateway'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
 import {
   Remote,
   TypertRemoteService,
@@ -11,8 +11,8 @@ import {
   type PrincipalMap,
   type RemoteInvocation,
   type TypertResource,
-} from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+} from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import RemoteAccessService, {
   REMOTE_ACCESS_SNAPSHOT_KEY,
   type RemoteAccessBinding,
@@ -26,7 +26,7 @@ import RemoteAccessService, {
   type RemoteAccessRole,
 } from '../src/index.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }
@@ -397,7 +397,7 @@ describe('first snapshots', () => {
       type: 'baseline', owner: false, grants: [{ resource: GLOBAL, actions: ['notes/read', 'notes/rooms', 'notes/write'] }],
     })
     expect(access.snapshotFor(CREW)).toEqual({ type: 'baseline', owner: false, grants: [] })
-    expect(REMOTE_ACCESS_SNAPSHOT_KEY).toBe('__DSH_REMOTE_ACCESS__')
+    expect(REMOTE_ACCESS_SNAPSHOT_KEY).toBe('__ORSUS_REMOTE_ACCESS__')
   })
 
   it('injects the owner baseline into every index the webServer renders', async () => {
@@ -410,7 +410,7 @@ describe('first snapshots', () => {
     expect(render()).toEqual([])
     ctx.provide('webServer', {} as Context['webServer'])
     await vi.waitFor(() => {
-      expect(render()).toEqual([{ kind: 'global', name: '__DSH_REMOTE_ACCESS__', value: { type: 'baseline', owner: true } }])
+      expect(render()).toEqual([{ kind: 'global', name: '__ORSUS_REMOTE_ACCESS__', value: { type: 'baseline', owner: true } }])
     })
   })
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { leasedWorldOpener } from '../src/world.ts'
 import { fakeHelper, mountEnvironment, newContext } from './support/environment.ts'
 

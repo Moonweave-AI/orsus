@@ -1,5 +1,5 @@
 /** Serializes native runtime replacement and reads against one accepted configuration snapshot. */
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { captureHealth, qqHealth } from './capture-health.ts'
 import type { CaptureSnapshot, NativeMessageEpoch, WeChatSourceConfig } from './capture-types.ts'
 import { MessageError } from './errors.ts'

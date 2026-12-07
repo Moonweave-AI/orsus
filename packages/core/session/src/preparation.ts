@@ -1,6 +1,6 @@
 /**
  * Ownership of one unpublished Session before registry publication.
- * @module @moonweaveai/cantilune-session/preparation
+ * @module @moonweaveai/orsus-session/preparation
  */
 
 import type { Session } from './index.ts'

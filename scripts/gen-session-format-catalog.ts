@@ -38,7 +38,7 @@ interface RawManifest {
   readonly dependencies?: Readonly<Record<string, unknown>>
   readonly peerDependencies?: Readonly<Record<string, unknown>>
   readonly devDependencies?: Readonly<Record<string, unknown>>
-  readonly cantilune?: {
+  readonly orsus?: {
     readonly sessionFormatMigration?: Readonly<Record<string, unknown>>
   }
   readonly dsh?: {
@@ -90,9 +90,9 @@ export function collectSessionFormatMigrations(
   for (const discovered of globSync('packages/session/session-format-v*-to-v*/package.json', { cwd: scanRoot }).sort()) {
     const rel = discovered.replaceAll('\\', '/')
     const manifest = readJson(resolve(scanRoot, rel))
-    const metadata = (manifest.cantilune ?? manifest.dsh)?.sessionFormatMigration
+    const metadata = (manifest.orsus ?? manifest.dsh)?.sessionFormatMigration
     if (metadata === undefined) {
-      throw new Error(`gen-session-format-catalog: ${rel} lacks cantilune.sessionFormatMigration`)
+      throw new Error(`gen-session-format-catalog: ${rel} lacks orsus.sessionFormatMigration`)
     }
     const allowed: ReadonlySet<string> = new Set<keyof SessionFormatMigrationDeclaration>([
       'from', 'to', 'export', 'migration', 'sourceCodec', 'targetCodec',
@@ -104,7 +104,7 @@ export function collectSessionFormatMigrations(
     const from = safeVersion(metadata['from'], `${rel} from`)
     const to = safeVersion(metadata['to'], `${rel} to`)
     if (to !== from + 1) throw new Error(`gen-session-format-catalog: ${rel} must declare adjacent v${from}->v${from + 1}`)
-    const expectedPackageName = `@moonweaveai/cantilune-session-format-v${from}-to-v${to}`
+    const expectedPackageName = `@moonweaveai/orsus-session-format-v${from}-to-v${to}`
     if (packageName !== expectedPackageName) {
       throw new Error(`gen-session-format-catalog: ${rel} name must be ${expectedPackageName}`)
     }
@@ -137,11 +137,11 @@ export function collectSessionFormatMigrations(
     throw new Error(`gen-session-format-catalog: migration inventory does not end exactly at current v${currentVersion}`)
   }
   const catalog = readJson(resolve(scanRoot, 'packages/session/session-format-catalog/package.json'))
-  if (catalog.dependencies?.['@moonweaveai/cantilune-session'] !== undefined
-    || catalog.peerDependencies?.['@moonweaveai/cantilune-session'] === undefined
-    || catalog.devDependencies?.['@moonweaveai/cantilune-session'] === undefined) {
+  if (catalog.dependencies?.['@moonweaveai/orsus-session'] !== undefined
+    || catalog.peerDependencies?.['@moonweaveai/orsus-session'] === undefined
+    || catalog.devDependencies?.['@moonweaveai/orsus-session'] === undefined) {
     throw new Error(
-      'gen-session-format-catalog: catalog must share @moonweaveai/cantilune-session through peer + dev dependencies',
+      'gen-session-format-catalog: catalog must share @moonweaveai/orsus-session through peer + dev dependencies',
     )
   }
   for (const [index, declaration] of declarations.entries()) {
@@ -204,9 +204,9 @@ export function renderSessionFormatCatalog(
     ' * The direct imports make historical readability independent of mounted plugins.',
     ' */',
     '',
-    "import { KNOWN_SESSION_EVENT_TYPES } from '@moonweaveai/cantilune-session'",
-    "import { createSessionFormatCatalog } from '@moonweaveai/cantilune-session-format'",
-    "import type { SessionFormatCatalogOptions } from '@moonweaveai/cantilune-session-format'",
+    "import { KNOWN_SESSION_EVENT_TYPES } from '@moonweaveai/orsus-session'",
+    "import { createSessionFormatCatalog } from '@moonweaveai/orsus-session-format'",
+    "import type { SessionFormatCatalogOptions } from '@moonweaveai/orsus-session-format'",
     "import { validateInstalledCurrentSessionArtifact, validateInstalledCurrentSessionHeader } from './current.ts'",
     ...imports,
     '',

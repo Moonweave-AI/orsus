@@ -1,12 +1,12 @@
 #![cfg(feature = "native-test-fixtures")]
-use cantilune_message_store::{read_frame, write_frame};
+use orsus_message_store::{read_frame, write_frame};
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
 
 #[test]
 fn native_stdio_process_scope_and_restart() {
-    if std::env::var("CANTILUNE_TEST_NATIVE_CREDENTIALS").as_deref() != Ok("1") {
-        eprintln!("native sidecar test requires CANTILUNE_TEST_NATIVE_CREDENTIALS=1");
+    if std::env::var("ORSUS_TEST_NATIVE_CREDENTIALS").as_deref() != Ok("1") {
+        eprintln!("native sidecar test requires ORSUS_TEST_NATIVE_CREDENTIALS=1");
         return;
     }
     let home = tempfile::tempdir().unwrap();

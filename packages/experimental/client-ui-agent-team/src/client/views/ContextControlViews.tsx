@@ -6,8 +6,8 @@ import type {
   SwarmSpanKind,
   SwarmSpanSnapshot,
   TeamTaskView,
-} from '@moonweaveai/cantilune-experimental-agent-team/client'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-experimental-agent-team/client'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TeamKey } from '../locales.ts'
 import { resolveSwarmAgent, type SwarmAgentNode, type SwarmViewModel } from '../swarm-data.ts'
 import { formatCubicBezier, type SwarmViewProps } from './LiveFlowViews.tsx'

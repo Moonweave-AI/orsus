@@ -1,7 +1,7 @@
 /** Remote form operations over real Cordis profile configuration. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { remoteErrorOf, remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
+import { remoteErrorOf, remoteMethods } from '@moonweaveai/orsus-typert-protocol'
 import SettingsController from '../src/index.ts'
 import { configurationFixture } from '../../../settings/settings/tests/configuration-fixture.ts'
 

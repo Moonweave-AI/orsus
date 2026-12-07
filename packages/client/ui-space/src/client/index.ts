@@ -5,34 +5,34 @@
 import { singularKeys, withSingular } from './plural.ts'
 import { bindFormatLocale } from './format-locale.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-space-controller/types'
-import type {} from '@moonweaveai/cantilune-api-space-controller/remote'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type { ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-space-controller/types'
+import type {} from '@moonweaveai/orsus-api-space-controller/remote'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
 import { deriveWorkspaceSpaceScope, sameWorkspaceSpaceScope } from './space-scope.ts'
 import { viewRendererKindsSource } from './view-renderer-kinds.ts'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
 import { insertTeamCollaborationReference, selectSpaceConversationContext, conversationContextSurface } from './team-collaboration.ts'
 import { createTeamConversation } from './team-conversation.ts'
-import { teamMembers } from '@moonweaveai/cantilune-space/types'
+import { teamMembers } from '@moonweaveai/orsus-space/types'
 import { teamResourceProvider } from './team-resource.ts'
 import { projectGraphResourceProvider } from './project-graph-resource.ts'
 import { projectGraphFileReference } from './project-graph-presentation.ts'
-import type { DataReference } from '@moonweaveai/cantilune-data-tree/types'
-import type {} from '@moonweaveai/cantilune-client-resources/client'
+import type { DataReference } from '@moonweaveai/orsus-data-tree/types'
+import type {} from '@moonweaveai/orsus-client-resources/client'
 import { SpaceRootCrumb, SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
 import { FILES_PANEL_ID } from './files-panel.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { SpaceCardPeek } from './SpaceCardPeek.tsx'
 import type { SpaceDocsPort } from './SpaceDocsAccess.tsx'
 import { readSpaceTaskPeekId, SPACE_TASK_PEEK, spaceTask, spaceTaskCrumbs, spaceTaskPeekId, type SpaceTaskPeekTab } from './task-peek.ts'
@@ -54,20 +54,20 @@ import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAcces
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
-import type { HostObservable, InjectFace } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ModelCatalog } from '@moonweaveai/cantilune-api-remotes/client'
-import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/cantilune-permission-presets/client'
-import type {} from '@moonweaveai/cantilune-client-ui-permission-presets/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type {} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
-import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { HostObservable, InjectFace } from '@moonweaveai/orsus-client-ui-slots'
+import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
+import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/orsus-permission-presets/client'
+import type {} from '@moonweaveai/orsus-client-ui-permission-presets/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type {} from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
+import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
 import { createSpaceReferenceSource, workspaceReferenceRule } from './conversation-references.ts'
 import { SpaceConversationReference, SpaceReferenceFeedback } from './SpaceConversationReference.tsx'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
 
 export type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
@@ -136,7 +136,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Space page copy. */
     space: SpaceKey
@@ -560,7 +560,7 @@ export function apply(ctx: ClientContext): void {
     if (!result.ok) throw new Error(result.error.message)
     return result.value
   }
-  const openSession = (sessionId: string, seq?: number, source?: import('@moonweaveai/cantilune-client-ui-layout/client').NavigationDestination): void => {
+  const openSession = (sessionId: string, seq?: number, source?: import('@moonweaveai/orsus-client-ui-layout/client').NavigationDestination): void => {
     if (seq !== undefined) ctx.chatNavigation.openMessage(sessionId as SessionId, seq as SessionSeq)
     else if (source === undefined) ctx.uiWorkspace.openSession(sessionId as SessionId)
     else ctx.uiWorkspace.openSession(sessionId as SessionId, { source })
@@ -983,7 +983,7 @@ export type SpaceInjected = InjectFace<{
    * @returns the release disposer, or undefined when the current occupant refuses to leave.
    */
   claimDock: (requestClose: () => boolean) => (() => void) | undefined
-  navigationTrail?: Pick<import('@moonweaveai/cantilune-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
+  navigationTrail?: Pick<import('@moonweaveai/orsus-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
   finishWorkCreation?: (id: number, restore: boolean) => void
   startProjectPlanning?: (request: { projectId: string; agentId: string; requestId: string }) => Promise<{ sessionId: string }>
   startTaskPlanning?: (request: {
@@ -1010,7 +1010,7 @@ export type SpaceInjected = InjectFace<{
   /** Provide authenticated sharing commands for the given document. */
   publicLinks?: (pageId: string) => PublicLinkActions | undefined
   openPage: (pageId: string) => void
-  openSession: (sessionId: string, seq?: number, source?: import('@moonweaveai/cantilune-client-ui-layout/client').NavigationDestination) => void
+  openSession: (sessionId: string, seq?: number, source?: import('@moonweaveai/orsus-client-ui-layout/client').NavigationDestination) => void
   /** Open an existing task Session or the retained assistant through the right sidebar. */
   openTeamCollaboration: (sessionId?: string) => Promise<void>
   resolveContentReference: (reference: SpaceContentReference, signal?: AbortSignal) => Promise<SpaceResolvedContentReference>

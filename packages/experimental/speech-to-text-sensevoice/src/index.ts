@@ -1,9 +1,9 @@
 /** Optional local SenseVoice provider; activation performs no downloads or model loading. */
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-speech-to-text'
-import type {} from '@moonweaveai/cantilune-subprocess'
-import type { SpeechProviderId } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
+import type {} from '@moonweaveai/orsus-experimental-speech-to-text'
+import type {} from '@moonweaveai/orsus-subprocess'
+import type { SpeechProviderId } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import { Config } from './config.ts'
 import { SenseVoiceWorker } from './recognizer.ts'
 import { languages } from './input.ts'

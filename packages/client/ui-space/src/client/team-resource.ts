@@ -1,10 +1,10 @@
 /** Permission-filtered Teams queries through the shared client resource lifecycle. */
-import type { ResourceProvider, ResourceSnapshot } from '@moonweaveai/cantilune-client-resources/client'
+import type { ResourceProvider, ResourceSnapshot } from '@moonweaveai/orsus-client-resources/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { TeamOverview, SpaceReviewState, SpaceProjectExecutionState, SpaceTaskRunMetrics } from '@moonweaveai/cantilune-api-space-controller/types'
-import type { TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivityPage, TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/cantilune-space/types'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { TeamOverview, SpaceReviewState, SpaceProjectExecutionState, SpaceTaskRunMetrics } from '@moonweaveai/orsus-api-space-controller/types'
+import type { TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivityPage, TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/orsus-space/types'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 
 type TeamResource = { readonly kind: 'overview'; readonly value: TeamOverview }
   | { readonly kind: 'tasks'; readonly value: TeamTaskPage }
@@ -18,7 +18,7 @@ type TeamResource = { readonly kind: 'overview'; readonly value: TeamOverview }
   | { readonly kind: 'verification-history'; readonly value: VerificationHistory }
   | { readonly kind: 'reference-sources'; readonly value: readonly ReferenceSourceGroup[] }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface ResourceProtocolMap { /** Teams views filtered for the current person. */ team: TeamResource }
 }
 

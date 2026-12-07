@@ -3,7 +3,7 @@ description: "The shared hook rules behind the Claude Code and Codex bridges —
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-hook-protocol
+# @moonweaveai/orsus-hook-protocol
 
 English | [中文](README.zh.md)
 

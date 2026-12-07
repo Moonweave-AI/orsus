@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import {
   confirmLinuxManager,
   LinuxScopeNotStartedError,
@@ -249,7 +249,7 @@ describe('Linux native capability selection', () => {
   })
 
   it('confirms the user manager from a listening socket before querying systemctl', () => {
-    const runtime = mkdtempSync(join(tmpdir(), 'dsh-runtime-'))
+    const runtime = mkdtempSync(join(tmpdir(), 'orsus-runtime-'))
     directories.push(runtime)
     const socket = join(runtime, 'systemd', 'private')
     const table = join(runtime, 'unix')

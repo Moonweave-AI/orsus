@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** Closing pages retains actual focus through layout replacement without stealing another input owner. */
 import { afterEach, expect, it } from 'vitest'
-import type { PaneId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { PaneId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { closeWithPaneFocus, openWithPaneFocus } from '../src/client/shell/close-focus.ts'
 
 const session = 'closing-session' as SessionId

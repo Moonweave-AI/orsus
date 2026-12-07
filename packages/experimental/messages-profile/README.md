@@ -3,7 +3,7 @@ kind: package-bundle
 description: Optional message runtime and browser configuration profile layer.
 ---
 
-# @moonweaveai/cantilune-experimental-messages-profile
+# @moonweaveai/orsus-experimental-messages-profile
 
 English | [中文](README.zh.md)
 

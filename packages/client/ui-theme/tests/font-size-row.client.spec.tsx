@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** FontSizeRow behavior: value display, arrow clicks drive setFontSize,
  * bound-value arrows disable, display follows the store mirror. */
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
 import { FontSizeRow } from '../src/client/FontSizeRow.tsx'
 import type { FontSizeRowComponentProps } from '../src/client/FontSizeRow.tsx'
 import { createFontRowStore } from '../src/client/settings-store.ts'

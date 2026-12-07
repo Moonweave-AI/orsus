@@ -81,7 +81,7 @@ pub fn install(
         if entry
             .file_name()
             .to_string_lossy()
-            .starts_with("cantilune-provider-stage-")
+            .starts_with("orsus-provider-stage-")
             && entry.file_type()?.is_dir()
         {
             fs::remove_dir_all(entry.path())?;
@@ -92,7 +92,7 @@ pub fn install(
         return verify(&destination, artifact);
     }
     let stage = tempfile::Builder::new()
-        .prefix("cantilune-provider-stage-")
+        .prefix("orsus-provider-stage-")
         .tempdir_in(root)?;
     let download = stage.path().join("archive");
     let response = ureq::AgentBuilder::new()
@@ -136,7 +136,7 @@ pub fn install(
     };
     let installation = unpack(&unpacked, reader, artifact, limits)?;
     let metadata = serde_json::to_vec(&installation).map_err(|_| Error::Record)?;
-    let manifest_path = unpacked.join("cantilune-provider.json");
+    let manifest_path = unpacked.join("orsus-provider.json");
     let mut manifest = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -212,7 +212,7 @@ fn unpack(
             }
             return Err(Error::Provider);
         }
-        if relative == "cantilune-provider.json" {
+        if relative == "orsus-provider.json" {
             return Err(Error::Provider);
         }
         let target = root.join(&relative);
@@ -253,7 +253,7 @@ pub fn verify(root: &Path, expected: &Artifact) -> Result<Installation, Error> {
         return Err(Error::Provider);
     }
     let manifest: Installation =
-        serde_json::from_slice(&fs::read(root.join("cantilune-provider.json"))?)
+        serde_json::from_slice(&fs::read(root.join("orsus-provider.json"))?)
             .map_err(|_| Error::Provider)?;
     if manifest.artifact.sha256 != expected.sha256
         || manifest.artifact.id != expected.id
@@ -354,7 +354,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            root.path().join("cantilune-provider.json"),
+            root.path().join("orsus-provider.json"),
             serde_json::to_vec(&manifest).unwrap(),
         )
         .unwrap();

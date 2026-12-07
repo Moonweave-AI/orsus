@@ -1,7 +1,7 @@
 /**
  * Content identity for workspace instruction duplicate suppression.
  *
- * @module @moonweaveai/cantilune-agent-instructions/digest
+ * @module @moonweaveai/orsus-agent-instructions/digest
  */
 
 import { createHash } from 'node:crypto'

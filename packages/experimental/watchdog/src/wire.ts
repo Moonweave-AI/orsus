@@ -1,13 +1,13 @@
 /**
  * JSON validation for watchdog control-interface requests and responses.
- * @module @moonweaveai/cantilune-experimental-watchdog/wire
+ * @module @moonweaveai/orsus-experimental-watchdog/wire
  */
 
 import { z } from 'zod'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   WATCHDOG_LEDGER_LIMIT,
   WATCHDOG_REMEDIATION_ACTIONS,

@@ -1,8 +1,8 @@
 /** One MCP app: loads its HTML document and runs it in the sandboxed iframe behind the message bridge. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { McpAppCallResult, McpAppResourceView } from '../types.ts'
 import { AppBridge } from './bridge.ts'
 import type { McpAppEntry } from './node.ts'
@@ -65,7 +65,7 @@ export function McpApp({ entry, actions, t }: { entry: McpAppEntry; actions: Mcp
     const bridge = new AppBridge({
       listener: window,
       frame: () => frame.current?.contentWindow,
-      hostInfo: { name: 'cantilune', version: hostVersion },
+      hostInfo: { name: 'orsus', version: hostVersion },
       callTool: (name, args, signal) => actions.callTool(entry, name, args, signal),
       toolResult: () => entry.resultText === undefined ? [] : [{ type: 'text', text: entry.resultText }],
       resize: setRequestedHeight,

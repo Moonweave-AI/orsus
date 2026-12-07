@@ -19,13 +19,13 @@ function lockfile() {
   const lock = {
     lockfileVersion: 3,
     packages: {
-      '': { dependencies: { '@moonweaveai/cantilune': 'latest' } },
-      'node_modules/@moonweaveai/cantilune': {
+      '': { dependencies: { '@moonweaveai/orsus': 'latest' } },
+      'node_modules/@moonweaveai/orsus': {
         version: '1.0.0', dependencies: { library: '^2.0.0', alias: 'npm:original@1.0.0' },
         optionalDependencies: { unavailable: '1.0.0' },
       },
       'node_modules/library': { version: '1.0.0' },
-      'node_modules/@moonweaveai/cantilune/node_modules/library': { version: '2.0.0', dependencies: { plugin: '*' } },
+      'node_modules/@moonweaveai/orsus/node_modules/library': { version: '2.0.0', dependencies: { plugin: '*' } },
       'node_modules/alias': { name: 'original', version: '1.0.0' },
       'node_modules/plugin': {
         version: '1.0.0', dependencies: { library: '^1.0.0' }, peerDependencies: { peer: '*' },
@@ -76,8 +76,8 @@ describe('published npm dependency catalog', () => {
     expect(() => collectDependencies({ lockfileVersion: 2 })).toThrow('lockfileVersion 3')
     expect(() => collectDependencies({ lockfileVersion: 3, packages: {} })).toThrow('consumer must be an object')
     const input = lockfile()
-    input.packages[''].dependencies['@moonweaveai/cantilune'] = 'next'
-    expect(() => collectDependencies(input)).toThrow('must request only @moonweaveai/cantilune@latest')
+    input.packages[''].dependencies['@moonweaveai/orsus'] = 'next'
+    expect(() => collectDependencies(input)).toThrow('must request only @moonweaveai/orsus@latest')
     const missing = lockfile()
     Reflect.deleteProperty(missing.packages, 'node_modules/alias')
     expect(() => collectDependencies(missing)).toThrow('missing direct dependency alias')

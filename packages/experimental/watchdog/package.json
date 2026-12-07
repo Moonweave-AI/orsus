@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-watchdog",
+  "name": "@moonweaveai/orsus-experimental-watchdog",
   "description": "Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/watchdog"
   },
   "type": "module",
@@ -35,76 +35,76 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-sdk-client": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-sdk-client": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-query": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-api-remote-access": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-duty": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-query": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-agent": {
+    "@moonweaveai/orsus-agent": {
       "optional": true
     },
-    "@moonweaveai/cantilune-api-remote-access": {
+    "@moonweaveai/orsus-api-remote-access": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-agent-bus": {
+    "@moonweaveai/orsus-experimental-agent-bus": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-autonomy": {
+    "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-duty": {
+    "@moonweaveai/orsus-experimental-duty": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-environment": {
+    "@moonweaveai/orsus-experimental-environment": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-environment-egress": {
+    "@moonweaveai/orsus-experimental-environment-egress": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-human-inbox": {
+    "@moonweaveai/orsus-experimental-human-inbox": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-query": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-api-remote-access": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-duty": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-query": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

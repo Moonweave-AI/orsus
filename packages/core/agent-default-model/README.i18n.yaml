@@ -5,48 +5,48 @@
 /:
   en: eaf7d3ea3e52ddfd
   zh: 34028b95d994f15d
-/moonweaveai-cantilune-agent-default-model:
-  en: 5224e9860844e81b
-  zh: 1eac1c4e0c2fc945
-/moonweaveai-cantilune-agent-default-model/summary:
+/moonweaveai-orsus-agent-default-model:
+  en: 5a109d063ff44e6f
+  zh: 5d1526650921045c
+/moonweaveai-orsus-agent-default-model/summary:
   en: bf59a0974610ef81
   zh: 451b967a5d2be7f1
-/moonweaveai-cantilune-agent-default-model/table-of-contents:
+/moonweaveai-orsus-agent-default-model/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-agent-default-model/use-this-package:
+/moonweaveai-orsus-agent-default-model/use-this-package:
   en: 426a019d26019bc7
   zh: 89e57948e3ed9cf8
-/moonweaveai-cantilune-agent-default-model/use-this-package/configure-the-default:
-  en: fdf8aaaf5251b185
-  zh: 407fbde9d62eb0a9
-/moonweaveai-cantilune-agent-default-model/use-this-package/read-and-change-the-default:
+/moonweaveai-orsus-agent-default-model/use-this-package/configure-the-default:
+  en: b77a2fe1a8d6c9af
+  zh: 6ae29103e92c4abd
+/moonweaveai-orsus-agent-default-model/use-this-package/read-and-change-the-default:
   en: ac8d6b1bb815aa3b
   zh: 00f9b11356e1e63a
-/moonweaveai-cantilune-agent-default-model/understand-the-implementation:
+/moonweaveai-orsus-agent-default-model/understand-the-implementation:
   en: 592af7e68423bd1c
   zh: a509b637f2a14687
-/moonweaveai-cantilune-agent-default-model/understand-the-implementation/design-concept:
+/moonweaveai-orsus-agent-default-model/understand-the-implementation/design-concept:
   en: 9ff35825ebe9200d
   zh: 613ebd35df840aea
-/moonweaveai-cantilune-agent-default-model/understand-the-implementation/source-map:
+/moonweaveai-orsus-agent-default-model/understand-the-implementation/source-map:
   en: 77dbcd572cb3de7b
   zh: 20650cab1af57220
-/moonweaveai-cantilune-agent-default-model/understand-the-implementation/behavior-notes:
+/moonweaveai-orsus-agent-default-model/understand-the-implementation/behavior-notes:
   en: 82a433fa05760420
   zh: d4459d6a631143cf
-/moonweaveai-cantilune-agent-default-model/further-exploration:
-  en: f2abb8cbdffd93b0
-  zh: e91241cd36c14cea
-/moonweaveai-cantilune-agent-default-model/model-experience:
+/moonweaveai-orsus-agent-default-model/further-exploration:
+  en: a1946c1dcd8d801c
+  zh: bd2a3a057e76abb2
+/moonweaveai-orsus-agent-default-model/model-experience:
   en: 1550007294eab687
   zh: 39e797cb0ca691d7
-/moonweaveai-cantilune-agent-default-model/model-experience/kv-cache-effect:
+/moonweaveai-orsus-agent-default-model/model-experience/kv-cache-effect:
   en: 814ad1a657587419
   zh: 5c1968a55beb1af4
-/moonweaveai-cantilune-agent-default-model/known-limitations-and-deferred-work:
+/moonweaveai-orsus-agent-default-model/known-limitations-and-deferred-work:
   en: 3d41fadae2c3e40b
   zh: 52dcf7e4ea6a5e45
-/moonweaveai-cantilune-agent-default-model/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-agent-default-model/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

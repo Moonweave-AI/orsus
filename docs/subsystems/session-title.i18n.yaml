@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/session-title.md
 /session-titles:
-  en: be9fda1956250a10
-  zh: e4a7aa23b232090e
+  en: 689e34cb726b435f
+  zh: e6311a5e8e4692f3
 /session-titles/durable-title-state:
   en: c6be2d86647daa6f
   zh: fb259d9fb4738f39

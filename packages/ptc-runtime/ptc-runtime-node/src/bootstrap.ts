@@ -1,6 +1,6 @@
 /**
  * Program evaluation, output capture, and host binding proxies over the process channel.
- * @module @moonweaveai/cantilune-ptc-runtime-node/src/bootstrap
+ * @module @moonweaveai/orsus-ptc-runtime-node/src/bootstrap
  */
 
 import { inspect } from 'node:util'

@@ -4,9 +4,9 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createConnection, type Socket } from 'node:net'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { PendingOperations, awaitConnected } from '@moonweaveai/cantilune-remote-helper'
-import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { PendingOperations, awaitConnected } from '@moonweaveai/orsus-remote-helper'
+import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 
 /** Validated deployment settings required by {@link SshTransport}. */
 export interface SshTransportConfig {

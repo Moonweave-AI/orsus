@@ -5,33 +5,33 @@
 /:
   en: 762e73b0443c26bf
   zh: cd9c445ffecd2c6d
-/moonweaveai-cantilune-experimental-client-ui-files:
-  en: 6ce3871abe19a8d4
-  zh: 8b0f07d3ee1f83e7
-/moonweaveai-cantilune-experimental-client-ui-files/summary:
+/moonweaveai-orsus-experimental-client-ui-files:
+  en: 41070542dd02c67e
+  zh: 123d19664ae038f3
+/moonweaveai-orsus-experimental-client-ui-files/summary:
   en: 62b0a45b3dafdd89
   zh: daf30420f3df89e5
-/moonweaveai-cantilune-experimental-client-ui-files/table-of-contents:
+/moonweaveai-orsus-experimental-client-ui-files/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-client-ui-files/use-this-package:
+/moonweaveai-orsus-experimental-client-ui-files/use-this-package:
   en: 2368365297a62599
   zh: 1726421cf8670c3e
-/moonweaveai-cantilune-experimental-client-ui-files/understand-the-implementation:
+/moonweaveai-orsus-experimental-client-ui-files/understand-the-implementation:
   en: 64a949ef75f40524
   zh: d17c003bff686dba
-/moonweaveai-cantilune-experimental-client-ui-files/further-exploration:
+/moonweaveai-orsus-experimental-client-ui-files/further-exploration:
   en: c6fec5a454bb86c3
   zh: 4d71c5b249ea0704
-/moonweaveai-cantilune-experimental-client-ui-files/model-experience:
+/moonweaveai-orsus-experimental-client-ui-files/model-experience:
   en: bcfd691c6ad06813
   zh: faf2967ff82b6a36
-/moonweaveai-cantilune-experimental-client-ui-files/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-client-ui-files/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 173d6d7020e6aae1
-/moonweaveai-cantilune-experimental-client-ui-files/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-client-ui-files/known-limitations-and-deferred-work:
   en: 36f2b2e8ce5bb26d
   zh: f1e0054db7da1c08
-/moonweaveai-cantilune-experimental-client-ui-files/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-client-ui-files/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

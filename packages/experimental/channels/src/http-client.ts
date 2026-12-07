@@ -1,6 +1,6 @@
 /**
  * The default {@link ChannelHttpClient}: Node's `fetch`.
- * @module @moonweaveai/cantilune-experimental-channels/http-client
+ * @module @moonweaveai/orsus-experimental-channels/http-client
  */
 
 import type { ChannelHttpClient } from './types.ts'

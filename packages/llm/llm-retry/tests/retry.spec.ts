@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
-import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '@moonweaveai/cantilune-llm'
+import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '@moonweaveai/orsus-llm'
 import type {
   AlwaysRetryPolicyConfig,
   BackoffConfig,
@@ -10,16 +10,16 @@ import type {
   ResolvedRetryPolicy,
   RetryPolicyConfig,
   StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session'
-import type { LlmRetryEventData } from '@moonweaveai/cantilune-llm-retry/types'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, RequestErrorAction } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+} from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/orsus-session'
+import type { LlmRetryEventData } from '@moonweaveai/orsus-llm-retry/types'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, RequestErrorAction } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import * as retry from '../src/index.ts'
 
 type ScriptEntry = Error | Iterable<StreamChunk> | AsyncIterable<StreamChunk>
@@ -83,7 +83,7 @@ function textResponse(text: string): StreamChunk[] {
 /**
  * A degenerate empty provider completion as an error finish chunk. Both
  * adapters emit this shape and the EMPTY_RESPONSE code (the field the policy
- * routes on); the message text here is the cantilune adapter's phrasing (pi-ai
+ * routes on); the message text here is the orsus adapter's phrasing (pi-ai
  * qualifies it with the model name).
  */
 function emptyCompletion(): StreamChunk[] {

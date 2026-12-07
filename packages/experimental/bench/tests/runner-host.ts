@@ -4,21 +4,21 @@ import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
-import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as EnvironmentConfig, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '@moonweaveai/cantilune-experimental-environment'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
-import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import type { SessionEventSearchPage, SessionSearchHit, SessionSearchPage } from '@moonweaveai/cantilune-session-query'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
+import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as EnvironmentConfig, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '@moonweaveai/orsus-experimental-environment'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
+import SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import type { SessionEventSearchPage, SessionSearchHit, SessionSearchPage } from '@moonweaveai/orsus-session-query'
 import { createFakeProvider, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import { BenchRunId, Config, createBenchPlugin, type BenchSuite, type ConfigInput } from '../src/index.ts'
 import { fakeHelper, type Helper, type HelperScript } from './helper.ts'
@@ -93,7 +93,7 @@ export async function runnerHost(options: RunnerHostOptions = {}): Promise<Runne
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '' } })
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   const model = new ScriptedModel()
-  ctx.llm.registerAdapter(['cantilune-official'], model)
+  ctx.llm.registerAdapter(['orsus-official'], model)
   const helpers: Helper[] = []
   if (options.withAgents !== false) {
     await ctx.plugin(LocalFileSystem, { cwd: root })

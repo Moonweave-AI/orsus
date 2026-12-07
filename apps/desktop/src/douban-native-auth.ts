@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { BrowserWindow, session, type Session } from 'electron'
 import {
   DOUBAN_NATIVE_CALLBACK, isDoubanNativeAuthorizationUrl, parseDoubanNativeCallback,
-} from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+} from '@moonweaveai/orsus-feed-collector/desktop-provider'
 
 const LOGIN_ORIGINS = ['https://www.douban.com', 'https://accounts.douban.com']
 

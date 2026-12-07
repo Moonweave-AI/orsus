@@ -2,17 +2,17 @@
  * Model-facing foreground Ralph loop over the workflow and subagent seams. A
  * fixed script starts one fresh structured-output child per round, carrying
  * only the immutable objective and the previous bounded handoff between them.
- * @module @moonweaveai/cantilune-tool-ralph
+ * @module @moonweaveai/orsus-tool-ralph
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { SubagentProvider } from '@moonweaveai/cantilune-subagent'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { ToolCallView, ToolResultView } from '@moonweaveai/cantilune-tools'
-import type { WorkflowResult, WorkflowRun } from '@moonweaveai/cantilune-workflow'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { SubagentProvider } from '@moonweaveai/orsus-subagent'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { ToolCallView, ToolResultView } from '@moonweaveai/orsus-tools'
+import type { WorkflowResult, WorkflowRun } from '@moonweaveai/orsus-workflow'
 
 export const name = 'tool-ralph'
 export const inject = ['tools', 'workflowEngine', 'subagents', 'systemPrompt']
@@ -475,5 +475,5 @@ export function apply(ctx: Context, config: Config): void {
     presentResult,
   })
   ctx.tools.register(ralphTool)
-  ctx.tools.attestEffect(ralphTool, { plugin: '@moonweaveai/cantilune-tool-ralph', effect: 'write' })
+  ctx.tools.attestEffect(ralphTool, { plugin: '@moonweaveai/orsus-tool-ralph', effect: 'write' })
 }

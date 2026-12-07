@@ -1,5 +1,5 @@
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { describe, expect, it } from 'vitest'
 import type { StartedToolCall, ToolCallBlock } from '../src/client/contract/snapshot.ts'
 import {

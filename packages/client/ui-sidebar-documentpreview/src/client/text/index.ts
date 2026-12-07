@@ -5,7 +5,7 @@ import type { DocumentPreviewDefinition } from '../document/registry.ts'
 import { TextBody } from './TextBody.tsx'
 
 /** Stable plain-text implementation identity within this package. */
-export const PLAIN_BODY_ID = '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/text'
+export const PLAIN_BODY_ID = '@moonweaveai/orsus-client-ui-sidebar-documentpreview/text'
 
 /**
  * Describe the plain-text fallback.

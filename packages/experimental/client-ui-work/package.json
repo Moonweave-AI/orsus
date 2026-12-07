@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-client-ui-work",
+  "name": "@moonweaveai/orsus-experimental-client-ui-work",
   "description": "Web Projects and Calendar pages on the workspace store: task and project lists, week and month calendar, and their create, delete, and undo actions",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/client-ui-work"
   },
   "type": "module",
@@ -25,17 +25,17 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-entity-surface",
-        "@moonweaveai/cantilune-client-ui-layout",
-        "@moonweaveai/cantilune-client-ui-primitives",
-        "@moonweaveai/cantilune-client-ui-renderer",
-        "@moonweaveai/cantilune-client-ui-sidebar",
-        "@moonweaveai/cantilune-client-ui-space",
-        "@moonweaveai/cantilune-experimental-client-workspace-store"
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-entity-surface",
+        "@moonweaveai/orsus-client-ui-layout",
+        "@moonweaveai/orsus-client-ui-primitives",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-sidebar",
+        "@moonweaveai/orsus-client-ui-space",
+        "@moonweaveai/orsus-experimental-client-workspace-store"
       ],
       "platform": "web"
     }
@@ -50,22 +50,22 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-entity-surface": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-sidebar": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
-    "@moonweaveai/cantilune-experimental-client-workspace-store": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-entity-surface": "workspace:*",
+    "@moonweaveai/orsus-client-ui-layout": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-ui-space": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",
     "react": "^18.2.0",

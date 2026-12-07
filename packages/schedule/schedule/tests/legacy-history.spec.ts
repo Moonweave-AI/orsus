@@ -3,8 +3,8 @@
  * `schedule/change` stream is unreadable.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { harness } from './harness.ts'
 
 const tests: Awaited<ReturnType<typeof harness>>[] = []

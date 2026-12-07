@@ -9,6 +9,7 @@ interface WorkflowStep {
   if?: string
   uses?: string
   run?: string
+  shell?: string
   with?: Record<string, unknown>
   'continue-on-error'?: boolean
 }
@@ -45,6 +46,7 @@ const workflow = yaml.load(
   }
   permissions: Record<string, string>
   concurrency: { group: string; 'cancel-in-progress': boolean }
+  env: Record<string, string>
   jobs: Record<string, WorkflowJob>
 }
 
@@ -59,9 +61,10 @@ describe('release-desktop workflow', () => {
       group: 'release-desktop-${{ github.ref }}',
       'cancel-in-progress': false,
     })
+    expect(workflow.env.NODE_OPTIONS).toContain('--max-old-space-size=8192')
   })
 
-  it('verifies tag-to-manifest version alignment and prerelease detection in preflight', () => {
+  it('verifies tag-to-manifest version alignment and builds shared core artifacts once in preflight', () => {
     const preflight = workflow.jobs.preflight
     expect(preflight).toBeDefined()
     expect(preflight!['runs-on']).toBe('ubuntu-24.04')
@@ -72,9 +75,15 @@ describe('release-desktop workflow', () => {
     expect(verifyStep?.run).toContain('package.json')
     expect(verifyStep?.run).toContain('apps/desktop/package.json')
     expect(verifyStep?.run).toContain('prerelease=true')
+
+    const coreBuildStep = preflight!.steps.find(step => step.run?.includes('build:artifacts --profile official'))
+    expect(coreBuildStep?.run).toContain('release:pack --family orsus')
+    expect(coreBuildStep?.run).toContain('core-build-archive.mjs pack')
+    const uploadStep = preflight!.steps.find(step => step.uses === 'actions/upload-artifact@v7.0.1')
+    expect(uploadStep?.with?.name).toBe('orsus-core-build')
   })
 
-  it('builds all 6 native platform targets with fail-fast disabled and unsigned fallback', () => {
+  it('fans out across all 6 native platform targets using prebuilt core, fast smoke, and native pwsh on Windows', () => {
     const build = workflow.jobs.build
     expect(build).toBeDefined()
     expect(build!.needs).toBe('preflight')
@@ -93,14 +102,31 @@ describe('release-desktop workflow', () => {
     expect(checkout?.with).toMatchObject({ 'persist-credentials': false, clean: true })
     expect(build!.steps.some(step => step.uses === 'pnpm/action-setup@v5.0.0')).toBe(true)
     expect(build!.steps.some(step => step.uses === 'actions/setup-node@v7.0.0' && step.with?.['node-version'] === '24')).toBe(true)
+    expect(build!.steps.some(step => step.uses === 'actions/download-artifact@v8.0.1' && step.with?.name === 'orsus-core-build')).toBe(true)
     expect(build!.steps.some(step => step.uses === 'actions/upload-artifact@v7.0.1')).toBe(true)
+
+    for (const step of build!.steps) {
+      if (typeof step.run === 'string' && step.if?.includes("runner.os == 'Windows'")) {
+        expect(step.shell, step.name).toBe('pwsh')
+      }
+      if (typeof step.run === 'string' && step.if?.includes("matrix.platform == 'win32'")) {
+        expect(step.shell, step.name).toBe('pwsh')
+      }
+      if (typeof step.run === 'string' && step.if === undefined) {
+        expect(step.shell, step.name).not.toBe('bash')
+      }
+    }
+
     const macStep = build!.steps.find(step => step.name === 'Package macOS Desktop')
     expect(macStep?.run).toContain('--skip-notarization')
     expect(macStep?.run).toContain(':unsigned')
+    expect(macStep?.run).toContain('--prebuilt-core --fast-smoke')
     const winStep = build!.steps.find(step => step.name === 'Package Windows Desktop')
     expect(winStep?.run).toContain(':unsigned')
+    expect(winStep?.run).toContain('--prebuilt-core --fast-smoke')
     const linuxStep = build!.steps.find(step => step.name === 'Package Linux Desktop')
     expect(linuxStep?.run).toContain(':unsigned')
+    expect(linuxStep?.run).toContain('--prebuilt-core --fast-smoke')
   })
 
   it('verifies all 14 assets, writes SHA256SUMS.txt, and publishes prereleases with scoped permissions', () => {
@@ -123,10 +149,10 @@ describe('release-desktop workflow', () => {
       'linux-arm64.AppImage', 'linux-arm64.deb', 'linux-arm64.tar.gz',
     ]
     for (const suffix of expectedAssets) {
-      expect(verifyStep?.run).toContain(`cantilune-\${VERSION}-${suffix}`)
+      expect(verifyStep?.run).toContain(`orsus-\${VERSION}-${suffix}`)
     }
     const shaStep = release!.steps.find(step => step.run?.includes('SHA256SUMS.txt'))
-    expect(shaStep?.run).toContain('sha256sum cantilune-* | sort -k2 > SHA256SUMS.txt')
+    expect(shaStep?.run).toContain('sha256sum orsus-* | sort -k2 > SHA256SUMS.txt')
     const attestStep = release!.steps.find(step => step.uses?.startsWith('actions/attest-build-'))
     expect(attestStep?.['continue-on-error']).toBe(true)
     const publishStep = release!.steps.find(step => step.name === 'Publish GitHub Release')

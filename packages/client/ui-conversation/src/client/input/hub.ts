@@ -4,18 +4,18 @@
  * catalog subscription. Saved drafts enter the model before the first lookup
  * returns; Session-scope disposal releases the shell and its resources.
  */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
-import type { ModelSelectionProjection } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { PlanProjection } from '@moonweaveai/cantilune-plan-mode/types'
-import type { GoalProjection } from '@moonweaveai/cantilune-goal/types'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
+import type { ModelSelectionProjection } from '@moonweaveai/orsus-api-session-controller/types'
+import type { PlanProjection } from '@moonweaveai/orsus-plan-mode/types'
+import type { GoalProjection } from '@moonweaveai/orsus-goal/types'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ISessions, SessionBinding, SessionFace,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, DraftInitializationOptions, DraftInitializationResult, InputTriggerController,
   SessionInputResolver, SessionInput, SubmitOutcome,

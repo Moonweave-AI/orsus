@@ -3,9 +3,9 @@
  * resident runs bash, a terminal, a browser (browser-use-env) and a virtual desktop (computer-use-env) through its
  * real binding, and the cross-environment checks show that none of them observes another's files, processes,
  * cookies or windows. It also starts the image's on-demand GUI services through the production process launcher.
- * No model is called. Skips unless a Docker Engine answers and `DSH_ENV_IMAGE` names a digest-pinned `env-gui` image
- * (set `DSH_ENV_DOCKER_SOCKET` for a non-default socket, `DSH_ENV_E2E_ROOT` to a directory the Engine can bind-mount, and
- * `DSH_ENV_E2E_PREFIX` to a name prefix that no other run on the same Engine uses; the run removes every object with it).
+ * No model is called. Skips unless a Docker Engine answers and `ORSUS_ENV_IMAGE` names a digest-pinned `env-gui` image
+ * (set `ORSUS_ENV_DOCKER_SOCKET` for a non-default socket, `ORSUS_ENV_E2E_ROOT` to a directory the Engine can bind-mount, and
+ * `ORSUS_ENV_E2E_PREFIX` to a name prefix that no other run on the same Engine uses; the run removes every object with it).
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -18,34 +18,34 @@ import { chromium, type Browser } from 'playwright-core'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
-import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SandboxedFileSystem from '@moonweaveai/cantilune-fs-sandbox'
-import LocalSandboxProvider from '@moonweaveai/cantilune-sandbox-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
-import SandboxBashExecutor from '@moonweaveai/cantilune-bash-sandbox'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import TerminalSessionService from '@moonweaveai/cantilune-terminal'
-import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
+import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SandboxedFileSystem from '@moonweaveai/orsus-fs-sandbox'
+import LocalSandboxProvider from '@moonweaveai/orsus-sandbox-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
+import SandboxBashExecutor from '@moonweaveai/orsus-bash-sandbox'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import TerminalSessionService from '@moonweaveai/orsus-terminal'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import { SessionId } from '@moonweaveai/orsus-session'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import { Config as DockerConfig, createEnvironmentDockerPlugin, EngineClient } from '../../../environment-docker/src/index.ts'
 import { Config as BrowserConfig, createBrowserEnvironmentPlugin } from '../../../browser-use-env/src/index.ts'
 import { Config as DesktopConfig, createComputerEnvironmentPlugin } from '../../../computer-use-env/src/index.ts'
 import { loadCatalog } from '../../../environment-images/src/index.ts'
 import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig, ImageRef, type EnvironmentId } from '../../src/index.ts'
 
-const SOCKET = process.env.DSH_ENV_DOCKER_SOCKET ?? (process.env.DOCKER_HOST?.startsWith('unix://') === true ? process.env.DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
-const IMAGE = process.env.DSH_ENV_IMAGE
-const SOCKET_ROOT = process.env.DSH_ENV_E2E_ROOT ?? tmpdir()
-const PREFIX = process.env.DSH_ENV_E2E_PREFIX ?? 'dshg1fix8'
+const SOCKET = process.env.ORSUS_ENV_DOCKER_SOCKET ?? (process.env.DOCKER_HOST?.startsWith('unix://') === true ? process.env.DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
+const IMAGE = process.env.ORSUS_ENV_IMAGE
+const SOCKET_ROOT = process.env.ORSUS_ENV_E2E_ROOT ?? tmpdir()
+const PREFIX = process.env.ORSUS_ENV_E2E_PREFIX ?? 'dshg1fix8'
 const RESIDENTS = 4
 const SITE_PORT = 8765
 const CATALOG = fileURLToPath(new URL('../../../environment-images/images/images.json', import.meta.url))
@@ -67,7 +67,7 @@ const marker = (index: number, kind: string): string => `probe-${kind}-${String(
 const sleepArg = (index: number): string => String(424200 + index)
 const residents = [...Array(RESIDENTS).keys()]
 
-describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${answers ? '' : ' (skipped: set DSH_ENV_IMAGE to an env-gui image and start a Docker Engine)'}`, () => {
+describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${answers ? '' : ' (skipped: set ORSUS_ENV_IMAGE to an env-gui image and start a Docker Engine)'}`, () => {
   let ctx: Context
   let hostWorkspace: string
   const bound: Resident[] = []
@@ -123,7 +123,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       await read('processes', 'for f in /proc/[0-9]*/cmdline; do p=${f%/cmdline}; printf "%s " "${p#/proc/}"; tr "\\0\\n" "  " < "$f" 2>/dev/null | cut -c1-120; echo; done | grep -E "^[0-9]+ ."'),
       await read('memory and pids (current, limit, events)', 'cd /sys/fs/cgroup && cat memory.current memory.max memory.events pids.current pids.max pids.events'),
       await read('X locks and sockets', 'ls -la /tmp/.X*-lock /tmp/.X11-unix'),
-      await read('desktop runtime directory', 'ls -la /tmp/cantilune-desktop'),
+      await read('desktop runtime directory', 'ls -la /tmp/orsus-desktop'),
       await read('display probe', 'DISPLAY=:99 xdotool getdisplaygeometry'),
       await read('window names', 'for w in $(DISPLAY=:99 xdotool search --name "."); do DISPLAY=:99 xdotool getwindowname $w; done | sort | uniq -c'),
       `--- environment GUI services\n${JSON.stringify(ctx.environments.guiStatus(id))}`,
@@ -162,9 +162,9 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(AgentPresets, { default: 'standard' })
     await ctx.agentPresets.register({ id: 'standard', plugins: [
-      { id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs' },
-      { id: 'tool-bash', name: '@moonweaveai/cantilune-tool-bash' },
-      { id: 'tool-terminal', name: '@moonweaveai/cantilune-tool-terminal' },
+      { id: 'tool-fs', name: '@moonweaveai/orsus-tool-fs' },
+      { id: 'tool-bash', name: '@moonweaveai/orsus-tool-bash' },
+      { id: 'tool-terminal', name: '@moonweaveai/orsus-tool-terminal' },
     ] })
     // Capacity is explicit: exactly the four residents fit by count, and four 1536 MiB environments fit by memory.
     await ctx.plugin(createEnvironmentPlugin({ clock: systemClock, hostWorkspacePath: () => hostWorkspace }), Config({
@@ -321,7 +321,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       // window title carries the resident's marker; the typed-path route through the location bar is unreliable.
       // The command joins the desktop's session bus and runtime directory (computer-use-env's default `runtimeDir`), so
       // the running file manager opens the window and the accessibility registry lists it under the same application.
-      const desktop = '/tmp/cantilune-desktop'
+      const desktop = '/tmp/orsus-desktop'
       await bash(index, `DISPLAY=:99 XDG_RUNTIME_DIR=${desktop} DBUS_SESSION_BUS_ADDRESS=unix:path=${desktop}/bus HOME=${desktop}/home setsid thunar ${folder} >/dev/null 2>&1 < /dev/null &`)
       await waitFor('the marker folder', async () => (await state().catch(() => '')).includes(`${marker(index, 'screen')} - Thunar`))
         .catch((error: unknown) => { throw new Error(`${String(error)}\napplication ${JSON.stringify(app)}, last accessibility tree of the application (window lines):\n${lastTree.split('\n').filter(line => /application|frame|window/u.test(line)).join('\n')}`) })
@@ -355,7 +355,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
 
   it('installs the managed Chromium policy where Chromium reads it', async () => {
     const policy = await outOfBand(0, 'ls /etc/chromium/policies/managed')
-    expect(policy).toContain('cantilune-profile.json')
+    expect(policy).toContain('orsus-profile.json')
   })
 
   it('starts the on-demand GUI services with the shipped catalog arguments', async () => {

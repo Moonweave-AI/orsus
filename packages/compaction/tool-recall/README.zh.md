@@ -3,7 +3,7 @@ description: "面向智能体开发者的模型侧 history_recall 工具说明�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-recall
+# @moonweaveai/orsus-tool-recall
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 ### 最小可用组合
 
 ```yaml
-- name: '@moonweaveai/cantilune-tool-recall'
+- name: '@moonweaveai/orsus-tool-recall'
 ```
 
 ### 配置
@@ -41,7 +41,7 @@ kind: "package-reference"
 | `maxSegments` | `50` | 单次列表最多显示的历史段数，最新的在最后 |
 | `previewChars` | `160` | 列表中每个历史段摘要显示的最大字符数 |
 
-每个字段都必须是正的安全整数，否则插件在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-tool-recall)是完整来源。
+每个字段都必须是正的安全整数，否则插件在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-tool-recall)是完整来源。
 
 ### 模型可以做什么
 
@@ -91,7 +91,7 @@ kind: "package-reference"
 - [compaction 接缝](../compaction/README.zh.md)——本工具所暴露编号对应的 `compaction/*` 事件。
 - [compaction-basic](../compaction-basic/README.zh.md)——产生历史段的后端。
 - [压缩子系统参考](../../../docs/subsystems/compaction.zh.md#segment-recall)——召回词汇与结果。
-- [生成的工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-tool-recall)——模型看到的 schema。
+- [生成的工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-tool-recall)——模型看到的 schema。
 
 -----
 
@@ -102,7 +102,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-模型看到生成的 [`history_recall` schema](../../../docs/tool-catalog.zh.md#moonweaveaidsh-tool-recall)：可选的 `id` 字符串和可选的 `offset` 整数。描述说明不带参数调用即列出被压缩的历史段。
+模型看到生成的 [`history_recall` schema](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-tool-recall)：可选的 `id` 字符串和可选的 `offset` 整数。描述说明不带参数调用即列出被压缩的历史段。
 
 #### Token 影响
 

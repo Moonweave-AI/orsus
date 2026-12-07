@@ -6,7 +6,7 @@ import { createServer as createNetServer, type Server as NetServer, type Socket 
 import { join } from 'node:path'
 import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { createServer as createTlsServer, type Server as TlsServer } from 'node:tls'
-import { ImageRef } from '@moonweaveai/cantilune-experimental-environment'
+import { ImageRef } from '@moonweaveai/orsus-experimental-environment'
 import {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   RemoteOperationError,
@@ -14,7 +14,7 @@ import {
   SSH_STREAM_TLS_OPTIONS,
   SshRpcPeer,
   type ExecSession,
-} from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-remote-helper'
 import type {
   AppleContainerCliRunner,
   AppleContainerHostInfo,
@@ -23,7 +23,7 @@ import type {
 } from '../src/index.ts'
 
 export const FAKE_HELPER_HASH = 'a'.repeat(64)
-export const TEST_IMAGE = ImageRef(`cantilune/env-core@sha256:${'b'.repeat(64)}`)
+export const TEST_IMAGE = ImageRef(`orsus/env-core@sha256:${'b'.repeat(64)}`)
 
 export const MACOS26_HOST: AppleContainerHostInfo = {
   platform: 'darwin',
@@ -65,7 +65,7 @@ export function serveFakeHelper(input: Readable, output: Writable, config: FakeH
           kind: config.launchKind ?? 'executable',
           platform: 'linux',
           nodeVersion: 'v22.0.0',
-          executable: '/opt/cantilune/helper',
+          executable: '/opt/orsus/helper',
           root: config.root,
           workspace: '/workspace',
           ...(config.bootstrapHash === undefined ? {} : { bootstrapHash: config.bootstrapHash }),

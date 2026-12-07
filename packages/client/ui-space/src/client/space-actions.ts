@@ -1,6 +1,6 @@
 /**
  * Binds the Space screen store commands for presentation components.
- * @module @moonweaveai/cantilune-client-ui-space/client/space-actions
+ * @module @moonweaveai/orsus-client-ui-space/client/space-actions
  */
 
 import type { SpaceActions, SpaceScreenStore } from './store.ts'

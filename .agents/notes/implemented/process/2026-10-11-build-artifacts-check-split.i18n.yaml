@@ -15,23 +15,23 @@
   en: 174241330463841d
   zh: 7fe361c07e634053
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/steps-and-dependencies:
-  en: c67c82501206b56f
-  zh: 4b86e8ca653959c6
+  en: 3d4e9d70df4e6911
+  zh: 3560aecf6a7182bd
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/scheduling-failure-and-output:
-  en: 4b324f92307d3691
-  zh: e0cf4411a747f7e5
+  en: cd83a9994981c7d0
+  zh: 1ffb838fff93192c
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/callers:
   en: 55c55eea07fdb459
   zh: ab78cdfa4d04a5e7
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/measurements:
-  en: b3a753ac2aab6073
-  zh: 19cbd0e32751896f
+  en: 180d2f99609cd505
+  zh: b9579429c22c91be
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/completeness-and-lossless-evidence:
-  en: 3cd40e0db9a2c89a
-  zh: 3f708be239779d0a
+  en: 7dfc9bf42d2cef66
+  zh: cc81cf27cf7a9574
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/intentional-trade-offs-not-lossless:
-  en: 14370bc5b54e1278
-  zh: 7ac933092d3e9954
+  en: cb7cc9d147461a5e
+  zh: 2e0b7d7f5997b4ce
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/alternatives-considered:
   en: 54905b912d17c74e
   zh: 86a298004c8024e3

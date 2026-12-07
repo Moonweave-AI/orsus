@@ -2,10 +2,10 @@
  * Owner-local expected test against a real GPU environment. It never runs by default: it needs an NVIDIA Docker Engine
  * and these variables, and otherwise skips.
  *
- * - `CANTILUNE_EXPECTED_COMFYUI_GPU=1` opts in.
- * - `DSH_ENV_COMFYUI_IMAGE` names a digest-pinned image that holds the environment helper, `node`, a ComfyUI server that
+ * - `ORSUS_EXPECTED_COMFYUI_GPU=1` opts in.
+ * - `ORSUS_ENV_COMFYUI_IMAGE` names a digest-pinned image that holds the environment helper, `node`, a ComfyUI server that
  *   its entrypoint starts on port 8188, and the checkpoints the bundled templates name.
- * - `DSH_ENV_DOCKER_SOCKET` overrides the Engine socket.
+ * - `ORSUS_ENV_DOCKER_SOCKET` overrides the Engine socket.
  */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,19 +13,19 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as EnvironmentConfig, ImageRef, createEnvironmentPlugin } from '@moonweaveai/cantilune-experimental-environment'
-import { Config as DockerConfig, EngineClient, createEnvironmentDockerPlugin } from '@moonweaveai/cantilune-experimental-environment-docker'
-import { apply as applyMedia, Config as MediaConfig } from '@moonweaveai/cantilune-experimental-media'
-import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as EnvironmentConfig, ImageRef, createEnvironmentPlugin } from '@moonweaveai/orsus-experimental-environment'
+import { Config as DockerConfig, EngineClient, createEnvironmentDockerPlugin } from '@moonweaveai/orsus-experimental-environment-docker'
+import { apply as applyMedia, Config as MediaConfig } from '@moonweaveai/orsus-experimental-media'
+import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import { Config, apply, leasedWorldOpener, relayChannelOpener } from '../src/index.ts'
 import { MemoryAttachments } from './support/attachments.ts'
 import { runWhenComfyuiReady } from './support/ready.ts'
 
-const IMAGE = process.env.DSH_ENV_COMFYUI_IMAGE
-const OPT_IN = process.env.CANTILUNE_EXPECTED_COMFYUI_GPU === '1' && IMAGE !== undefined
-const SOCKET = process.env.DSH_ENV_DOCKER_SOCKET ?? '/var/run/docker.sock'
+const IMAGE = process.env.ORSUS_ENV_COMFYUI_IMAGE
+const OPT_IN = process.env.ORSUS_EXPECTED_COMFYUI_GPU === '1' && IMAGE !== undefined
+const SOCKET = process.env.ORSUS_ENV_DOCKER_SOCKET ?? '/var/run/docker.sock'
 const PREFIX = `dshcomfy-${Math.random().toString(36).slice(2, 10)}`
 
 describe.skipIf(!OPT_IN)('ComfyUI in a GPU environment', () => {

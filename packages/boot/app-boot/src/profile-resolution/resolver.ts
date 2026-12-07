@@ -9,7 +9,7 @@ import type { ModuleLoaderV1, ModuleLoaderV2, ResolveResult } from '@moonweaveai
 import { imports as resolvePackageImports, type Package as ResolvePackageManifest } from 'resolve.exports'
 import type { RuntimeResolutionEntry, RuntimeResolution } from '../profile.ts'
 
-const WORKER_RESOLUTION_KEY = '@moonweaveai/cantilune-app-boot/profile-resolution'
+const WORKER_RESOLUTION_KEY = '@moonweaveai/orsus-app-boot/profile-resolution'
 const EMPTY_ATTRIBUTES: ImportAttributes = Object.freeze({})
 
 interface CommonJsParent {

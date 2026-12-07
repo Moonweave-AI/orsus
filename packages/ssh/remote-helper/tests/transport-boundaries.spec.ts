@@ -62,7 +62,7 @@ describe.skipIf(process.platform === 'win32')('exec-stdio boundaries', () => {
   it('resolves explicit defaults and rejects invalid settings at load', () => {
     const openExec = async (): Promise<ExecSession> => idleSession().session
     expect(resolveExecStdioTransportConfig({ openExec, socketDirectory: '/srv/sockets/', requestTimeoutMs: 1000 }))
-      .toMatchObject({ socketDirectory: '/srv/sockets', guestSocketDirectory: '/run/cantilune-helper' })
+      .toMatchObject({ socketDirectory: '/srv/sockets', guestSocketDirectory: '/run/orsus-helper' })
     expect(resolveExecStdioTransportConfig({ openExec, socketDirectory: '/s', guestSocketDirectory: '/mnt/h/', requestTimeoutMs: 1 }).guestSocketDirectory).toBe('/mnt/h')
     expect(() => resolveExecStdioTransportConfig({ openExec, socketDirectory: 'relative', requestTimeoutMs: 1000 })).toThrow('absolute host path')
     expect(() => resolveExecStdioTransportConfig({ openExec, socketDirectory: '/', requestTimeoutMs: 1000 })).toThrow('other than "/"')
@@ -73,8 +73,8 @@ describe.skipIf(process.platform === 'win32')('exec-stdio boundaries', () => {
 
   it('maps guest socket paths and refuses anything outside the shared directory', () => {
     const spec = resolveExecStdioTransportConfig({ openExec: async () => idleSession().session, socketDirectory: '/host/dir', requestTimeoutMs: 1000 })
-    expect(hostSocketPath(spec, '/run/cantilune-helper/a/s1')).toBe('/host/dir/a/s1')
-    for (const bad of ['/run/cantilune-helper', '/run/other/s1', '/run/cantilune-helper/../etc/s1', '/run/cantilune-helper//s1', '/run/cantilune-helper/./s1', '/run/cantilune-helper/s\0']) {
+    expect(hostSocketPath(spec, '/run/orsus-helper/a/s1')).toBe('/host/dir/a/s1')
+    for (const bad of ['/run/orsus-helper', '/run/other/s1', '/run/orsus-helper/../etc/s1', '/run/orsus-helper//s1', '/run/orsus-helper/./s1', '/run/orsus-helper/s\0']) {
       expect(() => hostSocketPath(spec, bad)).toThrow('stream path')
     }
   })
@@ -96,18 +96,18 @@ describe.skipIf(process.platform === 'win32')('exec-stdio boundaries', () => {
     }))
     onTestFinished(async () => { await transport.close() })
     const channel = await transport.open()
-    await expect(channel.openStream({ path: '/run/cantilune-helper/link/s', capability })).rejects.toThrow('outside the shared socket directory')
-    await expect(channel.openStream({ path: '/run/cantilune-helper/file', capability })).rejects.toThrow('not a Unix socket')
-    await expect(channel.openStream({ path: '/run/cantilune-helper/wide/s', capability })).rejects.toThrow('group- or world-writable')
+    await expect(channel.openStream({ path: '/run/orsus-helper/link/s', capability })).rejects.toThrow('outside the shared socket directory')
+    await expect(channel.openStream({ path: '/run/orsus-helper/file', capability })).rejects.toThrow('not a Unix socket')
+    await expect(channel.openStream({ path: '/run/orsus-helper/wide/s', capability })).rejects.toThrow('group- or world-writable')
 
-    const missingError = await channel.openStream({ path: '/run/cantilune-helper/missing', capability }).catch((error: unknown) => error)
+    const missingError = await channel.openStream({ path: '/run/orsus-helper/missing', capability }).catch((error: unknown) => error)
     expect(missingError).toBeInstanceOf(RemoteHelperTransportError)
     expect((missingError as Error).message).not.toContain(directory)
-    expect((missingError as Error).message).toContain('/run/cantilune-helper/missing')
+    expect((missingError as Error).message).toContain('/run/orsus-helper/missing')
 
     await chmod(directory, 0o777)
     onTestFinished(async () => { await chmod(directory, 0o700).catch(() => {}) })
-    await expect(channel.openStream({ path: '/run/cantilune-helper/wide/s', capability })).rejects.toThrow('group- or world-writable')
+    await expect(channel.openStream({ path: '/run/orsus-helper/wide/s', capability })).rejects.toThrow('group- or world-writable')
   })
 
   it('opens one channel per instance, rejects pre-closed or pre-aborted open, and keeps close quiescent during in-flight open', async () => {
@@ -198,7 +198,7 @@ describe.skipIf(process.platform === 'win32')('exec-stdio boundaries', () => {
     onTestFinished(async () => { await live.close() })
     const channel = await live.open(openSignalController.signal)
     openSignalController.abort(new Error('open timeout fired late'))
-    const socket = await channel.openStream({ path: '/run/cantilune-helper/live', capability })
+    const socket = await channel.openStream({ path: '/run/orsus-helper/live', capability })
     expect(socket.destroyed).toBe(false)
     socket.destroy()
   })

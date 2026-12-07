@@ -1,6 +1,6 @@
 /** Workbench presentation facts: task tones, saved views, project progress, participants, and dates. */
 import { expect, it } from 'vitest'
-import type { ProjectOverview, TeamTask } from '@moonweaveai/cantilune-space/types'
+import type { ProjectOverview, TeamTask } from '@moonweaveai/orsus-space/types'
 import { TASK_VIEWS, healthTone, inTaskView, nextMilestone, participantAvatars, projectRatio, relativeTime, ringTone, taskTimeline,
   taskTone } from '../src/client/team-view.ts'
 

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runInNewContext } from 'node:vm'
 import type { IPage } from '@jackwener/opencli/types'
-import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
 import { openCliFeedDescriptors, readOpenCliFeed, runFeedCommand } from '../src/feed-adapters.ts'
 import { FeedAuthRequiredError, type FeedCommand } from '../src/feed-descriptor.ts'
 import { wave4D06Feeds } from '../src/feed-sources/wave4/d06.ts'
@@ -571,12 +571,12 @@ it('requires the current 1688 account endpoint to confirm the cookie holder', as
   const cookies = source?.commands.F2?.authCookies
   if (!cookies?.verifyActor) throw new Error('Missing 1688 account endpoint')
   const upstream = vi.fn<typeof fetch>().mockResolvedValueOnce(
-    new Response('cantiluneFeedActor({"success":true,"model":{"userId":"42042","loginId":"fixture"}});'),
-  ).mockResolvedValueOnce(new Response('cantiluneFeedActor({"success":false,"msgCode":"BASE-SYS-UNKNOWN_ERROR"})'))
+    new Response('orsusFeedActor({"success":true,"model":{"userId":"42042","loginId":"fixture"}});'),
+  ).mockResolvedValueOnce(new Response('orsusFeedActor({"success":false,"msgCode":"BASE-SYS-UNKNOWN_ERROR"})'))
     .mockResolvedValueOnce(new Response('otherCallback({"success":true,"model":{"userId":"42042"}})'))
   await expect(cookies.verifyActor(upstream, cookies.url)).resolves.toBe('42042')
   const request = upstream.mock.calls[0]?.[0]
-  expect((request instanceof Request ? request.url : request?.toString())).toBe('https://gobuy.1688.com/pc/base/account?callback=cantiluneFeedActor')
+  expect((request instanceof Request ? request.url : request?.toString())).toBe('https://gobuy.1688.com/pc/base/account?callback=orsusFeedActor')
   await expect(cookies.verifyActor(upstream, cookies.url)).rejects.toThrow('did not verify the current account')
   await expect(cookies.verifyActor(upstream, cookies.url)).rejects.toThrow('did not verify the current account')
 })

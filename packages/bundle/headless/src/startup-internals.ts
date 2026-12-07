@@ -1,7 +1,7 @@
 /**
  * Process facts the startup provider reads, kept out of the `./startup` entry
  * so substituting them in tests adds no public package API.
- * @module @moonweaveai/cantilune-headless/startup-internals
+ * @module @moonweaveai/orsus-headless/startup-internals
  */
 
 /** Process facts the provider reads; tests substitute them. */

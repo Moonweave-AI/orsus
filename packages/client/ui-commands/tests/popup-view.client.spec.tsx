@@ -15,8 +15,8 @@ import type { SelectOption } from '../src/client/contract.ts'
 import type { PopupSpec, TokenSegment } from '../src/client/popup.ts'
 import { PopupSelectController } from '../src/client/popup.ts'
 import { PopupSelectView } from '../src/client/PopupSelectView.tsx'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { zh } from '../src/client/locales.ts'
 
 // The framework-injected t seat, stubbed over the zh dictionaries (the default locale).
@@ -82,7 +82,7 @@ describe('PopupSelectView', () => {
     const alpha = { name: 'alpha', label: 'Alpha provider' }
     const beta = { name: 'beta', label: 'Beta provider' }
     const options: SelectOption[] = [
-      { id: 'a-deep', label: 'Cantilune Flash', group: alpha },
+      { id: 'a-deep', label: 'Orsus Flash', group: alpha },
       { id: 'b-flash', label: 'Flash Beta', group: beta },
       { id: 'a-prefix', label: 'Flash Lite', group: alpha, active: true },
       { id: 'other', label: 'Unmatched', group: { name: 'other', label: 'Other provider' } },
@@ -91,9 +91,9 @@ describe('PopupSelectView', () => {
     const { search } = await mountOpen({ searchMode: 'fuzzy-label', options: () => Promise.resolve(options), onSelect })
     expect(screen.getAllByRole('group').map(group => group.querySelector('[data-menu-group-heading]')?.textContent))
       .toEqual(['Alpha provider', 'Beta provider', 'Other provider'])
-    expect(rowLabels()).toEqual(['Cantilune Flash', 'Flash Lite', 'Flash Beta', 'Unmatched'])
+    expect(rowLabels()).toEqual(['Orsus Flash', 'Flash Lite', 'Flash Beta', 'Unmatched'])
     fireEvent.change(search, { target: { value: 'flash' } })
-    expect(rowLabels()).toEqual(['Flash Lite', 'Cantilune Flash', 'Flash Beta'])
+    expect(rowLabels()).toEqual(['Flash Lite', 'Orsus Flash', 'Flash Beta'])
     expect(screen.queryByRole('group', { name: 'Other provider' })).toBeNull()
     expect(document.activeElement).toBe(search)
     fireEvent.keyDown(search, { key: 'ArrowUp' })

@@ -1,6 +1,6 @@
 /** Owner-local Kugou Standard account, with short-lived QR attempts and private credentials. */
 import { randomBytes } from 'node:crypto'
-import { credentialKey, type CredentialProvider, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialProvider, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import qrcode from 'qrcode-generator'
 import { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'

@@ -3,7 +3,7 @@
  * implementation of `ctx.memory` ranks and filters facts identically.
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { MemoryError } from './errors.ts'
 import type { MemoryActor, MemoryFact, MemoryItem, RecallQuery, RecallSpec, Trust } from './types.ts'
 

@@ -6,6 +6,6 @@ head:
       content: 0; url=./guide/quickstart
 ---
 
-# Cantilune
+# Orsus
 
 English | [中文](index.zh.md)

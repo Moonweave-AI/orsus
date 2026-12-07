@@ -1,5 +1,5 @@
-/** Ordered head/tail retention of text and indivisible images. @module @moonweaveai/cantilune-spill-policy/retention */
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+/** Ordered head/tail retention of text and indivisible images. @module @moonweaveai/orsus-spill-policy/retention */
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 
 /** Content whose text can be split and whose images must remain whole. */
 export type RetainableBlock = Extract<ContentBlock, { type: 'text' | 'image' }>

@@ -3,80 +3,80 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/acp/acp/README.md
 /:
-  en: 119b6956dc7a1bc2
-  zh: 85a2c6d9edfb733e
-/moonweaveai-cantilune-acp:
-  en: 43372f91c0cbd41b
-  zh: b6e4c073ee98072b
-/moonweaveai-cantilune-acp/summary:
-  en: f8b207f7a79b6c9d
-  zh: c868b9102122ce51
-/moonweaveai-cantilune-acp/table-of-contents:
+  en: ff9c97ed09f9a952
+  zh: a5aaf0b10cc0742c
+/moonweaveai-orsus-acp:
+  en: d745085ed0840962
+  zh: 8ce8a530c0cee79f
+/moonweaveai-orsus-acp/summary:
+  en: 3a9d504f7d3f640e
+  zh: 0b5c049e2273f745
+/moonweaveai-orsus-acp/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-acp/use-this-package:
+/moonweaveai-orsus-acp/use-this-package:
   en: 014a5573a8c05663
   zh: e45302786655eea5
-/moonweaveai-cantilune-acp/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-acp/use-this-package/when-to-choose-it:
   en: c3f5f144daf83157
   zh: a65a64842fd35bef
-/moonweaveai-cantilune-acp/use-this-package/minimal-configuration:
-  en: 804abf79ff32dd10
-  zh: b48a758cdcde1f19
-/moonweaveai-cantilune-acp/use-this-package/start-a-server:
-  en: 5dae20af080960e1
-  zh: 40c738448b790247
-/moonweaveai-cantilune-acp/use-this-package/protocol-contract:
+/moonweaveai-orsus-acp/use-this-package/minimal-configuration:
+  en: e712fbb3e9058887
+  zh: b57618064b49d62f
+/moonweaveai-orsus-acp/use-this-package/start-a-server:
+  en: 2fad2b4f02360f82
+  zh: 53ac705d2dc2d0a2
+/moonweaveai-orsus-acp/use-this-package/protocol-contract:
   en: 29099e63f9a173c6
   zh: 80d98e87f442d335
-/moonweaveai-cantilune-acp/understand-the-implementation:
+/moonweaveai-orsus-acp/understand-the-implementation:
   en: ea8afe89dbdd1934
   zh: 6567979f92f34afd
-/moonweaveai-cantilune-acp/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-acp/understand-the-implementation/design-philosophy:
   en: ad90a93d87b6caa4
   zh: d7e90af3ea7a678c
-/moonweaveai-cantilune-acp/understand-the-implementation/source-map:
+/moonweaveai-orsus-acp/understand-the-implementation/source-map:
   en: 9f85ae4ecdb5d022
   zh: dc2b911360768b9e
-/moonweaveai-cantilune-acp/understand-the-implementation/admission-and-prompt-settlement:
+/moonweaveai-orsus-acp/understand-the-implementation/admission-and-prompt-settlement:
   en: 6485d449b5945b4a
   zh: 90e56a9b410c9c42
-/moonweaveai-cantilune-acp/understand-the-implementation/teardown-and-connection-ownership:
+/moonweaveai-orsus-acp/understand-the-implementation/teardown-and-connection-ownership:
   en: 7e2be6a9e211d4d6
   zh: 3ba8482d3231b9d0
-/moonweaveai-cantilune-acp/further-exploration:
+/moonweaveai-orsus-acp/further-exploration:
   en: 8238535f032b31c9
   zh: c97975bfaf6eac4f
-/moonweaveai-cantilune-acp/model-experience:
+/moonweaveai-orsus-acp/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-acp/model-experience/prompt-content:
+/moonweaveai-orsus-acp/model-experience/prompt-content:
   en: 7fca865c9895801f
   zh: 78a0ab12c0bb0499
-/moonweaveai-cantilune-acp/model-experience/prompt-content/what-the-model-sees:
+/moonweaveai-orsus-acp/model-experience/prompt-content/what-the-model-sees:
   en: e3adbb072da5ff1d
   zh: 0af2105dd9e171d3
-/moonweaveai-cantilune-acp/model-experience/prompt-content/token-effect:
+/moonweaveai-orsus-acp/model-experience/prompt-content/token-effect:
   en: 93b8f76c67bef353
   zh: 354fa2dca0804f72
-/moonweaveai-cantilune-acp/model-experience/prompt-content/kv-cache-effect:
+/moonweaveai-orsus-acp/model-experience/prompt-content/kv-cache-effect:
   en: 54946b64b26a3171
   zh: 09550292ccfb36b0
-/moonweaveai-cantilune-acp/model-experience/permission-decisions:
+/moonweaveai-orsus-acp/model-experience/permission-decisions:
   en: 2e6d83c846a3a5e1
   zh: 8d4339c26f3d8f68
-/moonweaveai-cantilune-acp/model-experience/permission-decisions/what-the-model-sees:
+/moonweaveai-orsus-acp/model-experience/permission-decisions/what-the-model-sees:
   en: 87b55e04137085c3
   zh: cdba4acf2e38b872
-/moonweaveai-cantilune-acp/model-experience/permission-decisions/token-effect:
+/moonweaveai-orsus-acp/model-experience/permission-decisions/token-effect:
   en: bd0ded535cbedb19
   zh: 47bcaa76827f88f2
-/moonweaveai-cantilune-acp/model-experience/permission-decisions/kv-cache-effect:
+/moonweaveai-orsus-acp/model-experience/permission-decisions/kv-cache-effect:
   en: 83120763a07c4b72
   zh: 6a1a181dc4da869d
-/moonweaveai-cantilune-acp/known-limitations-and-deferred-work:
+/moonweaveai-orsus-acp/known-limitations-and-deferred-work:
   en: da83c6d3b9604f74
   zh: d93d6f6d418bebdc
-/moonweaveai-cantilune-acp/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-acp/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,8 +1,8 @@
 /** Member appearance without a document or matchMedia (node run of the client tree). */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { ThemeRuntime, type ThemeSettings } from '@moonweaveai/cantilune-client-ui-theme/client'
+import { stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { ThemeRuntime, type ThemeSettings } from '@moonweaveai/orsus-client-ui-theme/client'
 import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
 
 describe('ThemeRuntime member appearance outside a browser', () => {

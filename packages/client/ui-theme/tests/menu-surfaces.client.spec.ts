@@ -15,7 +15,7 @@ function menuViolations(source: string): string[] {
   const importedMenus = new Set<string>()
   for (const statement of ast.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
-      || statement.moduleSpecifier.text !== '@moonweaveai/cantilune-client-ui-primitives' || statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue
+      || statement.moduleSpecifier.text !== '@moonweaveai/orsus-client-ui-primitives' || statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue
     const bindings = statement.importClause?.namedBindings
     if (bindings !== undefined && ts.isNamedImports(bindings)) {
       for (const binding of bindings.elements) {
@@ -73,7 +73,7 @@ describe('shared menu material', () => {
     expect(menuViolations('<section><div role="listbox" /></section>')).toEqual(['listbox'])
     expect(menuViolations('<MenuSurface role="menu" />')).toEqual([])
     expect(menuViolations('<MenuSurface><div role="listbox" /></MenuSurface>')).toEqual([])
-    expect(menuViolations('import { Menu as SharedMenu } from "@moonweaveai/cantilune-client-ui-primitives"; <SharedMenu><div role="listbox" /></SharedMenu>')).toEqual([])
+    expect(menuViolations('import { Menu as SharedMenu } from "@moonweaveai/orsus-client-ui-primitives"; <SharedMenu><div role="listbox" /></SharedMenu>')).toEqual([])
     expect(menuViolations('<Menu><div role="listbox" /></Menu>')).toEqual(['listbox'])
     expect(menuViolations('import { Menu } from "./local-menu.tsx"; <Menu><div role="listbox" /></Menu>')).toEqual(['listbox'])
   })

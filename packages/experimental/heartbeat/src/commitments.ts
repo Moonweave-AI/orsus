@@ -1,10 +1,10 @@
 /**
  * `check` agenda provider over a resident's due commitments.
- * @module @moonweaveai/cantilune-experimental-heartbeat/commitments
+ * @module @moonweaveai/orsus-experimental-heartbeat/commitments
  */
 
-import type { AgendaProvider } from '@moonweaveai/cantilune-experimental-duty'
-import type { CommitmentLedger } from '@moonweaveai/cantilune-experimental-resident'
+import type { AgendaProvider } from '@moonweaveai/orsus-experimental-duty'
+import type { CommitmentLedger } from '@moonweaveai/orsus-experimental-resident'
 
 /**
  * Build a provider that lists open commitments due within the next 24 hours, overdue ones included.

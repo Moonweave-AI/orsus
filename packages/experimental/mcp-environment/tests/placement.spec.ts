@@ -2,19 +2,19 @@
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import {
   Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig, type EnvironmentProvider,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { z } from 'zod'
 import McpEnvironmentPlacement, { McpPlacementError } from '../src/index.ts'
 import { provideBindingServices } from '../../environment/tests/support.ts'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 const PROCESS_ID = 'a7b17d9c-5ebf-40d8-9e82-3d1ddae8517b'
 
 interface Helper extends HelperConnection {
@@ -28,16 +28,16 @@ function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
   void finished.promise.catch(() => {})
   const hello: Helper['ready'] = Promise.resolve({
     protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
-    executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+    executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
   })
   let reads = 0
   return {
     calls,
     get ready() { return options.failAfterReads !== undefined && reads++ >= options.failAfterReads ? Promise.reject(new Error('helper refused')) : hello },
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: <T>(method: string, _params: unknown, schema: z.ZodType<T>): Promise<T> => {
       calls.push(method)
-      const endpoint = { path: '/run/cantilune-helper/s', capability: '0'.repeat(64) }
+      const endpoint = { path: '/run/orsus-helper/s', capability: '0'.repeat(64) }
       switch (method) {
         case 'process.prepare': return Promise.resolve(schema.parse({ id: PROCESS_ID, streams: { stdin: endpoint, stdout: endpoint, stderr: endpoint } }))
         case 'process.start': return Promise.resolve(schema.parse({}))

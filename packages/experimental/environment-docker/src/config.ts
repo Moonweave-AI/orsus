@@ -1,12 +1,12 @@
 /**
  * Deployment configuration of the Docker-compatible environment provider: schema and load-time
  * resolution into explicit settings.
- * @module @moonweaveai/cantilune-experimental-environment-docker/config
+ * @module @moonweaveai/orsus-experimental-environment-docker/config
  */
 
 import { isAbsolute, join, parse, resolve } from 'node:path'
-import { volumeMountPathProblem } from '@moonweaveai/cantilune-experimental-environment'
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
+import { volumeMountPathProblem } from '@moonweaveai/orsus-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
 import z from '@moonweaveai/schemastery'
 import { socketRootLengthProblem } from './socket-directory.ts'
 import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
@@ -18,7 +18,7 @@ const MAX_TIMER_MS = 2_147_483_647
 /** Oldest Engine API minor version the provider's request bodies require (`1.41`). */
 export const MIN_API_MINOR = 41
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-docker`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
   /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
   socketPath: string
@@ -36,7 +36,7 @@ export interface Config {
   dataStreams: DataStreams | ''
   /**
    * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
-   * `<home>/.cantilune/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
+   * `<home>/.orsus/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
    * must be absolute, owner-only (`0700`) when it exists, have an existing parent, and be short enough that the
    * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
@@ -124,10 +124,10 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   socketPath: z.string().default(''),
   apiVersion: z.string().default(''),
-  namePrefix: z.string().default('cantilune'),
+  namePrefix: z.string().default('orsus'),
   dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
   socketRoot: z.string().default(''),
-  relayCommand: z.array(z.string()).default(['node', '/opt/cantilune/egress-relay.mjs']),
+  relayCommand: z.array(z.string()).default(['node', '/opt/orsus/egress-relay.mjs']),
   egressTunnelMaxStreams: z.number().step(1).default(64),
   egressTunnelWindowBytes: z.number().step(1).default(64 * 1024),
   egressTunnelRestarts: z.number().step(1).default(3),
@@ -136,8 +136,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   workspacePath: z.string().default('/workspace'),
   workspaceVolume: z.boolean().default(true),
   workspaceVolumePath: z.string().default('/workspace'),
-  helperPath: z.string().default('/opt/cantilune/helper'),
-  helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
+  helperPath: z.string().default('/opt/orsus/helper'),
+  helperIntegrityPath: z.string().default('/opt/orsus/helper.sha256'),
   bridgeRuntime: z.string().default('node'),
   streamLingerMs: z.number().step(1).default(3000),
   rootlessDaemon: z.union([z.const('any'), z.const('require')]).default('any'),
@@ -293,7 +293,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
   const socketRoot = hostAbsolutePath(
     'socketRoot',
-    config.socketRoot !== '' ? config.socketRoot : join(host.homeDir, '.cantilune', 'environment-sockets'),
+    config.socketRoot !== '' ? config.socketRoot : join(host.homeDir, '.orsus', 'environment-sockets'),
   )
   const dataStreams = config.dataStreams !== '' ? config.dataStreams : host.platform === 'linux' ? 'sockets' : 'admin-only'
   if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')

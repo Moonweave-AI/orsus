@@ -1,7 +1,7 @@
 /** Retained AP articles bind canonical metadata to a distinct StoryPage UUID through bounded native detail reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { AP_MOST_READ_API } from '../../src/platform-batches/wave7/ap-native-ranking.ts'

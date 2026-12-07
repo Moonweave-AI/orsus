@@ -3,7 +3,7 @@ description: "MCP client bridge for deployments and maintainers choosing, config
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-mcp-client
+# @moonweaveai/orsus-mcp-client
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
 
 ```yaml
 - id: mcp-github
-  name: '@moonweaveai/cantilune-mcp-client'
+  name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: github
     transport: stdio
@@ -43,7 +43,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
       GITHUB_TOKEN: !!js process.env.GITHUB_TOKEN
 
 - id: mcp-web
-  name: '@moonweaveai/cantilune-mcp-client'
+  name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: web
     transport: streamable-http
@@ -74,7 +74,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `relayCommand` | `node` | Environment placement, streamable-http: executable inside the environment that runs the port-forward relay |
 | `maxForwardedConnections` | `16` | Environment placement, streamable-http: most simultaneously open forwarded connections |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-mcp-client) is the exhaustive source for every accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-mcp-client) is the exhaustive source for every accepted field.
 
 After startup, the server's tools appear as `mcp__<serverName>__<tool>` — try a prompt that uses one. If the initial connection fails, the harness still starts but no tools from that server appear, and an error is logged. Setting `failOnStartupError: true` rejects plugin activation; [app-boot's startup policy](../../boot/app-boot/README.md) still permits an optional MCP entry to fail without aborting the harness.
 
@@ -102,7 +102,7 @@ When a server connection drops — for example a local server process crashes �
 
 ### Servers inside an environment
 
-Set `placement: environment` on an Agent-scoped entry to run the server inside the environment bound to its Agent, with `@moonweaveai/cantilune-experimental-mcp-environment` mounted as the provider. A stdio server starts through the environment's subprocess runtime and is visible only there; `env` becomes the process environment inside the environment, and the Host environment is not forwarded. A streamable-http server must already listen on loopback inside the environment (`url` host `127.0.0.1`, `localhost`, or `[::1]`, scheme `http`); each connection runs through a relay process started there, so nothing listens on the Host. The entry fails at load without a provider, without an owning Agent scope, with `oauth`, or with a non-loopback URL. The server connects after its Agent is bound, and rebinding makes it reconnect inside the new environment. `testMcpServer` reports a draft with this placement as not testable.
+Set `placement: environment` on an Agent-scoped entry to run the server inside the environment bound to its Agent, with `@moonweaveai/orsus-experimental-mcp-environment` mounted as the provider. A stdio server starts through the environment's subprocess runtime and is visible only there; `env` becomes the process environment inside the environment, and the Host environment is not forwarded. A streamable-http server must already listen on loopback inside the environment (`url` host `127.0.0.1`, `localhost`, or `[::1]`, scheme `http`); each connection runs through a relay process started there, so nothing listens on the Host. The entry fails at load without a provider, without an owning Agent scope, with `oauth`, or with a non-loopback URL. The server connects after its Agent is bound, and rebinding makes it reconnect inside the new environment. `testMcpServer` reports a draft with this placement as not testable.
 
 The package root exports `RelayTunnel` for Host consumers that need a TCP stream to an environment-local service. The consumer closes the tunnel before releasing its subprocess runtime.
 
@@ -162,7 +162,7 @@ The client declares only elicitation and the Tasks extension; Roots, Sampling an
 
 ### Environment scrubbing (stdio)
 
-The child environment starts from the subprocess seam's `scrubbedParentEnv()` — ambient names matching `/KEY|PASSWORD|SECRET|TOKEN/i` and ambient `DSH_*` names are dropped — and the configured `env` merges on top, so explicit overrides survive. The MCP SDK owns the actual spawn; this package shares the scrub definition, not the spawn path.
+The child environment starts from the subprocess seam's `scrubbedParentEnv()` — ambient names matching `/KEY|PASSWORD|SECRET|TOKEN/i` and ambient `ORSUS_*` names are dropped — and the configured `env` merges on top, so explicit overrides survive. The MCP SDK owns the actual spawn; this package shares the scrub definition, not the spawn path.
 
 </details>
 
@@ -177,7 +177,7 @@ Read these pages when the package-level contract is not enough. They move from t
 - [historical MCP client plugin Agent Note](../../../.agents/notes/archived/feature/2026-07-07-mcp-client-plugin.md) — the naming invariants, discovery and execution design, alternatives, and consequences.
 - [Canonical tool output contract reference](../../core/tools/README.md) — how MCP results map into the canonical tool-output contract.
 - [Third-party memory MCP guide](../../../docs/user/guide/mcp-memory.md) — three memory-server overlays using this package.
-- [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-mcp-client) — every accepted config field and its source declaration.
+- [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-mcp-client) — every accepted config field and its source declaration.
 
 -----
 

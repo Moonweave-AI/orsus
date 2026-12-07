@@ -1,9 +1,9 @@
 /** Model-facing discovery of LLM routes available to child Agents. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type LlmRuntime from '@moonweaveai/cantilune-llm'
-import type { LlmProviderInfo } from '@moonweaveai/cantilune-llm'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import type LlmRuntime from '@moonweaveai/orsus-llm'
+import type { LlmProviderInfo } from '@moonweaveai/orsus-llm'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import type { ModelSelectionPolicy } from './model-selection.ts'
 
 interface ListSubagentModelsRequest {
@@ -111,5 +111,5 @@ export function registerListSubagentModels(ctx: Context, policy: ModelSelectionP
     },
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-subagent', effect: 'read' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-subagent', effect: 'read' })
 }

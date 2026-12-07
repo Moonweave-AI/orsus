@@ -2,7 +2,7 @@
  * OpenTelemetry OTLP JSON trace incident analyzer: parses OTLP trace exports and detects latency anomalies,
  * error cascades, retry storms, and root-cause failing leaf spans, producing structured findings and evidence
  * claim drafts.
- * @module @moonweaveai/cantilune-experimental-pack-systems/traces/analyzer
+ * @module @moonweaveai/orsus-experimental-pack-systems/traces/analyzer
  */
 
 import { createHash } from 'node:crypto'

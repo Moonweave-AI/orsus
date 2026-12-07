@@ -2,10 +2,10 @@ import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
-import type {} from '@moonweaveai/cantilune-tools/types'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
+import type {} from '@moonweaveai/orsus-tools/types'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type { ChatNode, ToolChatData } from '../contract/chat-nodes.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode, contextLocation } from './common.ts'
 

@@ -1,8 +1,8 @@
 /** A native Jike topic hot response survives Desktop normalization and Host retained search/read. */
 import { runInNewContext } from 'node:vm'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { JSDOM } from 'jsdom'
 import { expect, it, vi } from 'vitest'
 import { openCliFeedDescriptors, runFeedCommand } from '../../../../../apps/desktop/src/feed-adapters.ts'

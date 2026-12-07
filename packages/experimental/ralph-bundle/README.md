@@ -3,7 +3,7 @@ description: "Run explicitly requested repeated work with fresh agents."
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-ralph-bundle
+# @moonweaveai/orsus-experimental-ralph-bundle
 
 English | [中文](README.zh.md)
 

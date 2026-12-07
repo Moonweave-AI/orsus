@@ -1,7 +1,7 @@
 /** Contend for extraction jobs through the real resident storage and Agent factory. */
 
-import SqliteMemory from '@moonweaveai/cantilune-experimental-memory-sqlite'
-import { ExtractionId } from '@moonweaveai/cantilune-experimental-memory'
+import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { ExtractionId } from '@moonweaveai/orsus-experimental-memory'
 import { expect, it, vi } from 'vitest'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { TopicKey } from '../src/index.ts'
@@ -132,7 +132,7 @@ it('disposes a prepared maintenance Agent if its queued job changed before the a
 
 it('retains explicit single-valued predicate metadata from extraction output', async () => {
   const { parseExtractionOutput } = await import('../src/episodes.ts')
-  const { SessionId, SessionSeq } = await import('@moonweaveai/cantilune-session')
+  const { SessionId, SessionSeq } = await import('@moonweaveai/orsus-session')
   const { ResidentId } = await import('../src/index.ts')
   const result = parseExtractionOutput({
     id: ExtractionId('metadata'), resident: ResidentId('ada'), session: SessionId('work'),

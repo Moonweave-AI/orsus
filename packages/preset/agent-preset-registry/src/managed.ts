@@ -20,9 +20,9 @@ export const managedPresetSchema = z.array(z.object({
 export function managedDefinition(preset: ManagedAgentPreset): PresetDefinition {
   const read = preset.tools.includes('read'), edit = preset.tools.includes('edit')
   const plugins: PresetDefinition['plugins'][number][] = []
-  if (read || edit) plugins.push({ id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs',
+  if (read || edit) plugins.push({ id: 'tool-fs', name: '@moonweaveai/orsus-tool-fs',
     config: { read, readImage: read, write: edit, edit } })
-  if (preset.tools.includes('search')) plugins.push({ id: 'tool-fs-search', name: '@moonweaveai/cantilune-tool-fs-search',
+  if (preset.tools.includes('search')) plugins.push({ id: 'tool-fs-search', name: '@moonweaveai/orsus-tool-fs-search',
     config: { sampleOverCapGlobResults: false } })
   return { id: preset.id, name: preset.name, description: preset.description, plugins }
 }

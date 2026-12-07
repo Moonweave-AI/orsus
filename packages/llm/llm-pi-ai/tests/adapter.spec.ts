@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
-import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/orsus-attachment'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -8,11 +8,11 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/cantilune-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@moonweaveai/cantilune-llm'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
-import { PiAiAdapter } from '@moonweaveai/cantilune-llm-pi-ai'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+} from '@moonweaveai/orsus-attachment'
+import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@moonweaveai/orsus-llm'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
+import { PiAiAdapter } from '@moonweaveai/orsus-llm-pi-ai'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { DEFAULT_MAX_REQUEST_IMAGE_BYTES, resolveProfiles } from '../src/config.ts'
 import { memoryAuth } from './auth-double.ts'
@@ -81,7 +81,7 @@ describe('PiAiAdapter provider routing', () => {
       model: 'deepseek-flash',
       messages: [createUserMessage({
         content: [{ type: 'text', text: 'hi' }],
-        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
       })],
     })
     expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
@@ -320,7 +320,7 @@ describe('PiAiAdapter provider routing', () => {
       model: 'gpt-4.1',
       messages: [createUserMessage({
         content: [{ type: 'image', attachment: ref }],
-        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
       })],
     })
 
@@ -974,7 +974,7 @@ describe('provider profile lifecycle', () => {
       model: 'deepseek-v4-pro',
       messages: [createUserMessage({
         content: [{ type: 'image', attachment: IMAGE_REF }],
-        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
       })],
     })).rejects.toMatchObject({
       code: 'UNSUPPORTED_CONTENT',
@@ -985,7 +985,7 @@ describe('provider profile lifecycle', () => {
       model: 'gpt-4.1',
       messages: [createUserMessage({
         content: [{ type: 'image', attachment: IMAGE_REF }],
-        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
       })],
     })).rejects.toMatchObject({ code: 'UNSUPPORTED_CONTENT' })
     await expect(drain({

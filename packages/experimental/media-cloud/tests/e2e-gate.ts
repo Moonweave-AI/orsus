@@ -1,11 +1,11 @@
 /**
- * Gate of the real-API suites. They spend money, so they run only when `CANTILUNE_MEDIA_CLOUD_E2E=1` is set
+ * Gate of the real-API suites. They spend money, so they run only when `ORSUS_MEDIA_CLOUD_E2E=1` is set
  * and the provider's key is present in the environment.
  * @module
  */
 
 /** Environment variable that opts in to the paid suites. */
-export const OPT_IN = 'CANTILUNE_MEDIA_CLOUD_E2E'
+export const OPT_IN = 'ORSUS_MEDIA_CLOUD_E2E'
 
 /**
  * Decide whether a real-API suite runs.

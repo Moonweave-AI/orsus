@@ -1,12 +1,12 @@
 /**
  * Production data sources of the trace graders: Sessions through `ctx.sessionQuery`, and ratings of delivered
  * notifications through `ctx.intervention`.
- * @module @moonweaveai/cantilune-experimental-bench/traces/sources
+ * @module @moonweaveai/orsus-experimental-bench/traces/sources
  */
 
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { InterventionService, NotificationRecord } from '@moonweaveai/cantilune-experimental-intervention/types'
-import type { SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { InterventionService, NotificationRecord } from '@moonweaveai/orsus-experimental-intervention/types'
+import type { SessionQueryEngine } from '@moonweaveai/orsus-session-query'
 import type { DeliveredNotification, NotificationFeedbackSource, TraceSessionSource } from './types.ts'
 
 /**

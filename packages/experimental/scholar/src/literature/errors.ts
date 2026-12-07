@@ -1,9 +1,9 @@
 /**
  * Typed failures of the literature funnel.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/errors
+ * @module @moonweaveai/orsus-experimental-scholar/literature/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable machine-routable failure codes of the funnel.

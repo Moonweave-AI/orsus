@@ -1,9 +1,9 @@
 /** Stored lifecycle records keep refusing residents after a restart, with no process that can advance them. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { CircleId } from '@moonweaveai/cantilune-experimental-org'
-import { TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { CircleId } from '@moonweaveai/orsus-experimental-org'
+import { TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import * as workforcePlugin from '../src/index.ts'

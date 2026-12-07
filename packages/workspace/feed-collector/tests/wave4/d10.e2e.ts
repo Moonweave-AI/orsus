@@ -1,7 +1,7 @@
 /** Opt-in live checks for the registered Host search and retained item detail paths. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
@@ -13,7 +13,7 @@ const abstractHeading: unknown = expect.stringMatching(/## Abstract/i)
 const paperTitle: unknown = expect.stringMatching(/Multi-Head Attention/i)
 const express: unknown = expect.stringMatching(/Express/i)
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Kaggle public search and topic detail', () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('Kaggle public search and topic detail', () => {
   it('searches the native dataset catalog and reads a retained topic using the Host collector', async () => {
     const ctx = new Context()
     const owner = new Peer(ctx, { principal: { kind: 'owner' } })
@@ -46,7 +46,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Kaggle public search 
   })
 })
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('official provider recovery', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('official provider recovery', { retry: 0 }, () => {
   it.each([
     { sourceName: '魔搭ModelScope', flow: 'F4', expected: /#1 · \d+ downloads/, url: /^https:\/\/modelscope\.cn\/models\// },
     { sourceName: 'GitLab', flow: 'F4', expected: /#1 · \d+ stars · public GitLab\.com projects/, url: /^https:\/\/gitlab\.com\// },
@@ -90,7 +90,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('official provider rec
   })
 })
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('selected developer and research subscriptions', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('selected developer and research subscriptions', { retry: 0 }, () => {
   it.each([
     { name: 'Figshare', selection: '8793057', url: /^https:\/\/rs\.figshare\.com\/articles\//,
       summary: { origin: 'native', text: anyString } },
@@ -128,7 +128,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('selected developer an
   })
 })
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Hugging Face public resource and native read', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('Hugging Face public resource and native read', { retry: 0 }, () => {
   it('reads a selected Hub discussion and searches and reads available paper bodies', async () => {
     const ctx = new Context()
     const owner = new Peer(ctx, { principal: { kind: 'owner' } })
@@ -169,7 +169,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Hugging Face public r
   })
 })
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Papers with Code successor native read', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('Papers with Code successor native read', { retry: 0 }, () => {
   it('reads a selected author, uses keyword search, and reads a converted paper', async () => {
     const ctx = new Context()
     const owner = new Peer(ctx, { principal: { kind: 'owner' } })
@@ -203,7 +203,7 @@ describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('Papers with Code succ
   })
 })
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('GitHub public native read', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('GitHub public native read', { retry: 0 }, () => {
   it('reads a GitHub README and a public issue body via native search results', async () => {
     const ctx = new Context()
     const owner = new Peer(ctx, { principal: { kind: 'owner' } })

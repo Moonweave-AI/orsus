@@ -4,12 +4,12 @@
  * and `latex-claim-consistency`, renders and inspects every PDF page with `render('pdf-page')`
  * and `look`, dispatches the four reviewer subagents, records every finding as `review` nodes
  * in the campaign graph, and stops once all configured thresholds pass or `polishMaxRounds` ends.
- * @module @moonweaveai/cantilune-experimental-research-loop/manuscript/pipeline
+ * @module @moonweaveai/orsus-experimental-research-loop/manuscript/pipeline
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ClaimId, EvidenceActor, EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
-import type { LookResult, RenderResult, RenderService } from '@moonweaveai/cantilune-experimental-render'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ClaimId, EvidenceActor, EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import type { LookResult, RenderResult, RenderService } from '@moonweaveai/orsus-experimental-render'
 import {
   Config as VerifyConfig,
   latexClaimsVerifier,
@@ -21,11 +21,11 @@ import {
   type VerdictStatus,
   type VerifierRuntime,
   type VerifierService,
-} from '@moonweaveai/cantilune-experimental-verify'
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-experimental-verify'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResearchLoopSettings } from '../config.ts'
 import { ResearchLoopError } from '../errors.ts'
 import {

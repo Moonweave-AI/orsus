@@ -2,7 +2,7 @@
 /** Deep coverage for Peek, PeekParts (Subtasks, RelationsEditor, TaskRunCard, TaskComments, TaskAttachments), and TimelineView. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { NewProjectDialog } from '../src/client/projects/Flows.tsx'
 import { Peek } from '../src/client/projects/Peek.tsx'
 import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from '../src/client/projects/PeekParts.tsx'

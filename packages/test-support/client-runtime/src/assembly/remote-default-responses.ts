@@ -4,9 +4,9 @@
  * The comment above each row names the plugin that calls it; endpoints boot
  * never touches stay absent so a new call fails loud. `$events` is built into
  * `RemoteMock`.
- * @module @moonweaveai/cantilune-client-test-runtime/src/assembly/remote-default-responses
+ * @module @moonweaveai/orsus-client-test-runtime/src/assembly/remote-default-responses
  */
-import { ok, openStream, type RemoteTable } from '@moonweaveai/cantilune-remote-mock'
+import { ok, openStream, type RemoteTable } from '@moonweaveai/orsus-remote-mock'
 
 /** Default responses of the boot-time Remote endpoints; a spec loads it first and layers its own table on top. */
 export const remoteDefaultResponses: RemoteTable = {
@@ -19,7 +19,7 @@ export const remoteDefaultResponses: RemoteTable = {
     'settings/describe': ok({ writable: true, hasDocument: false, namespaces: [] }),
     // ui-model-selection `ModelDirectoryResolver` constructor.
     'session/modelCatalog': ok({
-      default: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      default: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       routableProviders: [],
       groups: [],
       failures: [],
@@ -30,7 +30,7 @@ export const remoteDefaultResponses: RemoteTable = {
     'dynamicCordisRunner/syncInspectManifest': ok(null),
     // ui-cordis inventory at apply and on `connection/reset`.
     'dynamicCordisRunner/inventory': ok([]),
-    // ui-settings-cantilune-tools reads native plugin status at apply and on `connection/reset`.
+    // ui-settings-workspace-tools reads native plugin status at apply and on `connection/reset`.
     'pluginInventory/list': ok({ entries: [] }),
     // ui-space refreshes its empty catalog and session hierarchy at apply and on `connection/reset`.
     'space/listSpaces': ok({ spaces: [] }),

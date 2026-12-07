@@ -2,15 +2,15 @@
  * Render service (`ctx.render`) and model tools `render` and `look`: diagrams, charts, documents, and PDF pages
  * rendered inside the Session's environment and returned as PNG or SVG attachments, and images of files, pages,
  * render results, and windows returned to the model, with the `check-your-visual-work` skill that ties them into a loop.
- * @module @moonweaveai/cantilune-experimental-render
+ * @module @moonweaveai/orsus-experimental-render
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-attachment'
-import type {} from '@moonweaveai/cantilune-computer-use'
-import type {} from '@moonweaveai/cantilune-experimental-browser-use-env'
-import type {} from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-attachment'
+import type {} from '@moonweaveai/orsus-computer-use'
+import type {} from '@moonweaveai/orsus-experimental-browser-use-env'
+import type {} from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-tools'
 import { resolveSettings } from './config.ts'
 import type { Config } from './config.ts'
 import { RenderServiceImpl } from './service.ts'
@@ -109,9 +109,9 @@ export function apply(ctx: Context, config: Config): void {
     const renderTool = createRenderTool(service)
     const lookTool = createLookTool(service)
     yield ctx.tools.register(renderTool)
-    yield ctx.tools.attestEffect(renderTool, { plugin: '@moonweaveai/cantilune-experimental-render', effect: 'write' })
+    yield ctx.tools.attestEffect(renderTool, { plugin: '@moonweaveai/orsus-experimental-render', effect: 'write' })
     yield ctx.tools.register(lookTool)
-    yield ctx.tools.attestEffect(lookTool, { plugin: '@moonweaveai/cantilune-experimental-render', effect: 'read' })
+    yield ctx.tools.attestEffect(lookTool, { plugin: '@moonweaveai/orsus-experimental-render', effect: 'read' })
   }, 'render.service')
   ctx.inject(['skills'], (scope) => {
     scope.effect(() => scope.skills.register(visualCheckSkill(settings.look)), 'render.skill')

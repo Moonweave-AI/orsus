@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Config } from '@moonweaveai/cantilune-terminal-bash/src/config.ts'
-import { resolveConfig, validateConfig } from '@moonweaveai/cantilune-terminal-bash/src/config.ts'
+import type { Config } from '@moonweaveai/orsus-terminal-bash/src/config.ts'
+import { resolveConfig, validateConfig } from '@moonweaveai/orsus-terminal-bash/src/config.ts'
 
 function config(overrides: Partial<Config> = {}): Config {
   return {

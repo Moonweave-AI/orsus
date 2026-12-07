@@ -1,10 +1,10 @@
 /** Explicit message destinations retained until their Chat view is mounted. */
 import { Service, type Context } from '@moonweaveai/cordis'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ChatNode, ChatConversationViewNode } from './contract/chat-nodes.ts'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 /** One replaceable request to reveal an exact logged message. */
 export interface ChatMessageDestination {

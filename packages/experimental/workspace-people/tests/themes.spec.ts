@@ -1,6 +1,6 @@
 /** Theme actions over the per-member preferences. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -21,7 +21,7 @@ describe('themes', () => {
     const { act, domain, human, owner, member } = await fixture()
     const builtins = domain.query('theme', {}, human(owner)).items
     expect(builtins.map(row => row.id)).toEqual([
-      'cantilune-dark', 'cantilune-light', 'dark', 'ink', 'light', 'nord-dark', 'nord-light', 'oled', 'paper', 'warm',
+      'orsus-dark', 'orsus-light', 'dark', 'ink', 'light', 'nord-dark', 'nord-light', 'oled', 'paper', 'warm',
     ])
     expect(builtins.filter(row => row['active'] === true).map(row => row.id)).toEqual(['light'])
     const saved = await act('saveTheme', { name: 'Late focus', base: 'dark', accent: 5, density: 'compact' }, human(owner))

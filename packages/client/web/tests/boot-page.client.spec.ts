@@ -14,7 +14,7 @@ describe('BootPage', () => {
   it('draws the loading skeleton before any plugin state arrives', () => {
     const { el } = mount()
     expect(el.firstElementChild?.getAttribute('data-dsh-boot')).toBe('')
-    expect(el.textContent).toContain('CANTILUNE')
+    expect(el.textContent).toContain('ORSUS')
     expect(el.textContent).toContain('Loading plugins…')
   })
 
@@ -35,11 +35,11 @@ describe('BootPage', () => {
 
   it('lists failed entries', () => {
     const { el, page } = mount()
-    page.setState('@moonweaveai/cantilune-client-ui-layout', 'failed')
+    page.setState('@moonweaveai/orsus-client-ui-layout', 'failed')
     page.setState('ok', 'active')
-    page.setState('@moonweaveai/cantilune-client-ui-tool', 'failed')
-    expect(el.textContent).toContain('@moonweaveai/cantilune-client-ui-layout')
-    expect(el.textContent).toContain('@moonweaveai/cantilune-client-ui-tool')
+    page.setState('@moonweaveai/orsus-client-ui-tool', 'failed')
+    expect(el.textContent).toContain('@moonweaveai/orsus-client-ui-layout')
+    expect(el.textContent).toContain('@moonweaveai/orsus-client-ui-tool')
     expect(el.textContent).not.toContain('ok')
     expect(el.textContent).not.toContain('Loading plugins…')
   })

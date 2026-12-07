@@ -1,21 +1,21 @@
 # Keyless replay counterpart: the failed search remains real; only the
 # conversation model adapter is replaced by replay.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 contextWindow: 1000000
                 defaultMaxTokens: 256000
                 reasoningEfforts: ['off', 'low', 'high', 'max']
@@ -35,8 +35,8 @@
       name: './web-search-error-fixture.mjs'
 
 - insert:
-    - id: web-search-cantilune
-      name: '@moonweaveai/cantilune-web-search-cantilune'
+    - id: web-search-orsus
+      name: '@moonweaveai/orsus-web-search-orsus'
       config:
         apiKey: snapshot-key
         # The fixture maps this recorded authority to its OS-assigned listener.
@@ -45,4 +45,4 @@
 # The base bundle pins the SearXNG provider; this scenario searches through the provider above.
 - id: web
   config:
-    searchProvider: cantilune-official
+    searchProvider: orsus-official

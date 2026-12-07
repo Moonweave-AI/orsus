@@ -1,12 +1,12 @@
 import { nativeGraphCapabilities } from './native-graph.ts'
-/** Current work-set authority for semantic Cantilune tools. @module dsh-api-space-controller/native */
+/** Current work-set authority for semantic Orsus tools. @module dsh-api-space-controller/native */
 import type { Context } from '@moonweaveai/cordis'
-import { ContentCapabilityError, createContentCapabilities, createNativeProjectExecution, createNativeWorkExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import type { CantiluneExecution, ContentCapabilityContext, NativeWorkContext } from '@moonweaveai/cantilune-cantilune-tools'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
-import type { WorkSetRecord } from '@moonweaveai/cantilune-space/types'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import { ContentCapabilityError, createContentCapabilities, createNativeProjectExecution, createNativeWorkExecution } from '@moonweaveai/orsus-workspace-tools'
+import type { OrsusExecution, ContentCapabilityContext, NativeWorkContext } from '@moonweaveai/orsus-workspace-tools'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { WorkSetRecord } from '@moonweaveai/orsus-space/types'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 import { intersectPreset } from './gates.ts'
 import { nativeReadObserver } from './native-read-observation.ts'
 import { nativeDataAccess, nativeDataCapabilities, nativeDataReferenceReadable, type NativeDataAuthority } from './native-data.ts'
@@ -33,7 +33,7 @@ export interface NativeSessionScope {
 export function nativeSessionCapabilities(ctx: Context, registry: SpaceRegistry, current: () => NativeSessionScope,
   submitCurrentAttempt: NonNullable<NativeWorkContext['submitCurrentAttempt']>,
   onOutput: NonNullable<ContentCapabilityContext['onOutput']>, session: Session): {
-  execution: Omit<CantiluneExecution, 'agentDispatch' | 'agentObserve' | 'agentControl' | 'artifactSubmit' | 'teamQuery' | 'teamApply' | 'activityUndo' | 'reviewRequest' | 'projectRun'>
+  execution: Omit<OrsusExecution, 'agentDispatch' | 'agentObserve' | 'agentControl' | 'artifactSubmit' | 'teamQuery' | 'teamApply' | 'activityUndo' | 'reviewRequest' | 'projectRun'>
   authority: ContentCapabilityContext
   assertMutation: () => void
   verifyDataEvidence: NonNullable<NativeWorkContext['verifyDataEvidence']>

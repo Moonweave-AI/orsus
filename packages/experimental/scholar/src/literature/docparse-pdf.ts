@@ -4,14 +4,14 @@
  * docparse workspace, invokes configured engines in fallback order (Docling -> MinerU -> GROBID by
  * default), validates the returned manifest summary, and parses `document.md` into an
  * {@link ExtractedPaper}.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/docparse-pdf
+ * @module @moonweaveai/orsus-experimental-scholar/literature/docparse-pdf
  */
 
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ToolRuntime } from '@moonweaveai/cantilune-tools'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ToolRuntime } from '@moonweaveai/orsus-tools'
 import { z } from 'zod'
 import { LiteratureError, failureCode } from './errors.ts'
 import type { ExtractedFloat, ExtractedPaper, ExtractedSection, ExtractionRoute, PdfExtractor } from './types.ts'
@@ -23,7 +23,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 export const DOCPARSE_TOOL_NAME = 'parse_document'
 
 /** Manifest `kind` field emitted by S2-10 `docparse-mcp-server.mjs`. */
-export const DOCPARSE_MANIFEST_KIND = 'cantilune.parsed-document'
+export const DOCPARSE_MANIFEST_KIND = 'orsus.parsed-document'
 
 /** Manifest `version` field emitted by S2-10 `docparse-mcp-server.mjs`. */
 export const DOCPARSE_MANIFEST_VERSION = 1

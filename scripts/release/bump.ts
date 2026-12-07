@@ -360,7 +360,7 @@ function main(): void {
     },
     allowPositionals: true,
   })
-  if (values.family === undefined) throw new Error('usage: bump.ts --family <cantilune|vendor> [version]')
+  if (values.family === undefined) throw new Error('usage: bump.ts --family <orsus|vendor> [version]')
 
   const family = releaseFamily(values.family)
   const root = process.cwd()
@@ -369,11 +369,11 @@ function main(): void {
 
   let planned: PlannedVersion[]
   let sharedVersion: string | undefined
-  if (family.id === 'cantilune') {
+  if (family.id === 'orsus') {
     const request = positionals[0]
-    if (request === undefined) throw new Error('usage: release:cantilune <major|minor|patch|x.y.z>')
+    if (request === undefined) throw new Error('usage: release:orsus <major|minor|patch|x.y.z>')
     if (values.prerelease !== undefined) {
-      throw new Error('release:cantilune takes the prerelease in its version argument, as in 0.3.0-beta.1')
+      throw new Error('release:orsus takes the prerelease in its version argument, as in 0.3.0-beta.1')
     }
     const shared = planShared(family, root, members, request)
     planned = shared.planned

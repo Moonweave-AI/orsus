@@ -1,8 +1,8 @@
 /** Authoritative Schedule queries and deletion for Session and Host catalogs. */
 
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ScheduleDeleteResult, ScheduleId, ScheduleRecord } from '@moonweaveai/cantilune-schedule/client'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { ScheduleDeleteResult, ScheduleId, ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
 
 /** How one deletion settled; the wiring reports it as a transient notice. */
 export type CatalogDeleteOutcome = 'deleted' | 'failed' | 'pending'

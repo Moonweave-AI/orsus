@@ -4,7 +4,7 @@
 
 - insert:
     - id: render
-      name: '@moonweaveai/cantilune-experimental-render'
+      name: '@moonweaveai/orsus-experimental-render'
       config:
         world: realm
         renderers:

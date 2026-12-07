@@ -5,57 +5,57 @@
 /:
   en: ce32f58ec51489e8
   zh: d12c4665bd72e452
-/moonweaveai-cantilune-fs-local:
-  en: 5f62f50634d0206a
-  zh: a7c3cb4d21d87cb9
-/moonweaveai-cantilune-fs-local/summary:
+/moonweaveai-orsus-fs-local:
+  en: fbc5ac864da39119
+  zh: 2d076f80bcbf05b6
+/moonweaveai-orsus-fs-local/summary:
   en: 50148e0873cff07b
   zh: e2b9014755eb7351
-/moonweaveai-cantilune-fs-local/table-of-contents:
+/moonweaveai-orsus-fs-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-fs-local/use-this-package:
+/moonweaveai-orsus-fs-local/use-this-package:
   en: c49313aeb4737eca
   zh: 7b80272bbf8404e3
-/moonweaveai-cantilune-fs-local/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-fs-local/use-this-package/when-to-choose-it:
   en: 1bceab0cdb2e8f8e
   zh: 7d14d0c1ad90e9e2
-/moonweaveai-cantilune-fs-local/use-this-package/minimal-configuration:
-  en: 4efa6589aade772f
-  zh: a5048b8718326755
-/moonweaveai-cantilune-fs-local/use-this-package/what-you-can-do:
+/moonweaveai-orsus-fs-local/use-this-package/minimal-configuration:
+  en: 52aff39d850edc43
+  zh: ee03edfa9dbf48a9
+/moonweaveai-orsus-fs-local/use-this-package/what-you-can-do:
   en: cff37f0ccf4cff2a
   zh: d26ce57570880789
-/moonweaveai-cantilune-fs-local/understand-the-implementation:
+/moonweaveai-orsus-fs-local/understand-the-implementation:
   en: 6ffc93e09381bd3d
   zh: 57c3192c26a080ef
-/moonweaveai-cantilune-fs-local/understand-the-implementation/design-concept:
+/moonweaveai-orsus-fs-local/understand-the-implementation/design-concept:
   en: 197876fc5f05cdc3
   zh: a6e7a9eb921d394b
-/moonweaveai-cantilune-fs-local/understand-the-implementation/source-map:
+/moonweaveai-orsus-fs-local/understand-the-implementation/source-map:
   en: e69aa171af80b6b4
   zh: 5ebf652092c70aad
-/moonweaveai-cantilune-fs-local/understand-the-implementation/write-path:
+/moonweaveai-orsus-fs-local/understand-the-implementation/write-path:
   en: eefa5c3b69af4614
   zh: d5ac6b2e14efe268
-/moonweaveai-cantilune-fs-local/understand-the-implementation/edit-path:
+/moonweaveai-orsus-fs-local/understand-the-implementation/edit-path:
   en: 1e130ab16c931821
   zh: b3690b8e13292027
-/moonweaveai-cantilune-fs-local/understand-the-implementation/ownership-and-invariants:
+/moonweaveai-orsus-fs-local/understand-the-implementation/ownership-and-invariants:
   en: f094e3ea30517cb4
   zh: b213bb41b7a0201d
-/moonweaveai-cantilune-fs-local/further-exploration:
+/moonweaveai-orsus-fs-local/further-exploration:
   en: 876ca2a87a361f41
   zh: d2855979b1d2bda9
-/moonweaveai-cantilune-fs-local/model-experience:
+/moonweaveai-orsus-fs-local/model-experience:
   en: 72536bc0452cccaa
   zh: 298f94b78e8364f4
-/moonweaveai-cantilune-fs-local/model-experience/kv-cache-effect:
+/moonweaveai-orsus-fs-local/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: 0857e9b4dd363e0a
-/moonweaveai-cantilune-fs-local/known-limitations-and-deferred-work:
+/moonweaveai-orsus-fs-local/known-limitations-and-deferred-work:
   en: 653e3d81d6a5f82d
   zh: 633f47afeb0da9ba
-/moonweaveai-cantilune-fs-local/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-fs-local/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -2,7 +2,7 @@
 /** Deep coverage for ListView and ProjectsPage interactions, keyboard navigation, bulk ops, views, and menus. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { ListView, type GroupBy } from '../src/client/projects/ListView.tsx'
 import { WorkProvider, buildModel, type WorkModel } from '../src/client/projects/model.tsx'

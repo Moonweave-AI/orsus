@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, AgentStatus } from '@moonweaveai/cantilune-agent'
-import CommandRuntime from '@moonweaveai/cantilune-commands'
-import GoalService from '@moonweaveai/cantilune-goal'
-import type { GoalRef } from '@moonweaveai/cantilune-goal'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as commandGoal from '@moonweaveai/cantilune-command-goal'
-import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, AgentStatus } from '@moonweaveai/orsus-agent'
+import CommandRuntime from '@moonweaveai/orsus-commands'
+import GoalService from '@moonweaveai/orsus-goal'
+import type { GoalRef } from '@moonweaveai/orsus-goal'
+import SessionStore, { Session, SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as commandGoal from '@moonweaveai/orsus-command-goal'
+import { createInboxStub } from '@moonweaveai/orsus-agent-loop-testkit'
 
 interface Harness {
   readonly ctx: Context
@@ -88,7 +88,7 @@ function ref(goal: NonNullable<ReturnType<GoalService['get']>>): GoalRef {
   return { id: goal.id, revision: goal.revision }
 }
 
-describe('@moonweaveai/cantilune-command-goal registration', () => {
+describe('@moonweaveai/orsus-command-goal registration', () => {
   it('registers one global command with Loader-safe exports and disposes it', async () => {
     const test = await harness()
     expect(commandGoal.name).toBe('command-goal')
@@ -98,7 +98,7 @@ describe('@moonweaveai/cantilune-command-goal registration', () => {
     expect(loader.unwrapExports(commandGoal)).toBe(commandGoal)
 
     expect(test.ctx.commands.list(test.agent)).toContainEqual({
-      definitionId: '@moonweaveai/cantilune-command-goal',
+      definitionId: '@moonweaveai/orsus-command-goal',
       name: 'goal',
       description: 'Set or view the goal for a long-running task',
       input: { hint: '[<objective>|clear|edit <objective>|pause|resume]', attachments: true },

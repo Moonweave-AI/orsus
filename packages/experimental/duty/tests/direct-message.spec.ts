@@ -2,14 +2,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionStore, { SessionId, type Session } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import { createMessage, createUserMessage, type TokenUsage, type UserMessage } from '@moonweaveai/cantilune-llm'
-import { DutyId, ResidentId, type Charter, type CronWindow, type DutySpec, type TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { MemoryItem, MemoryService } from '@moonweaveai/cantilune-experimental-memory'
-import type { ResidentControlService, ResidentService, ResidentThreadRecord } from '@moonweaveai/cantilune-experimental-resident'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionStore, { SessionId, type Session } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import { createMessage, createUserMessage, type TokenUsage, type UserMessage } from '@moonweaveai/orsus-llm'
+import { DutyId, ResidentId, type Charter, type CronWindow, type DutySpec, type TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
+import type { MemoryItem, MemoryService } from '@moonweaveai/orsus-experimental-memory'
+import type { ResidentControlService, ResidentService, ResidentThreadRecord } from '@moonweaveai/orsus-experimental-resident'
 import {
   Config, createDutyPlugin, TriggerEventId, type DirectMessage, type DutyServiceImpl,
 } from '../src/index.ts'

@@ -2,15 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
 import SessionStore, { SessionLogOffset,
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   type SessionEvent,
   type SessionHeader,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 import SessionPersistence, {
   SessionAlreadyExistsError,
   SessionHandleClosedError,
@@ -20,7 +20,7 @@ import SessionPersistence, {
   type SessionAccess,
   type SessionHandle,
   type SessionPersistenceSnapshot,
-} from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-session-persistence'
 import MessageFeedbackService from '../src/index.ts'
 
 export interface MessageFixture {

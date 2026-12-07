@@ -1,8 +1,8 @@
 /** Serialized maintenance admission and durable self-summaries for resident identity. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentOptions } from '@moonweaveai/cantilune-agent'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Agent, AgentOptions } from '@moonweaveai/orsus-agent'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { ResidentArchived, ResidentInputInvalid, ResidentNotFound, ResidentThreadsClosed } from './errors.ts'
 import { residentRecordSchema, type residentDomainSpec } from './schema.ts'
 import type { ResidentThreads } from './threads.ts'

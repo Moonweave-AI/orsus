@@ -2,13 +2,13 @@
  * Host-facing environment interfaces: providers, live connections, leases, and the
  * `ctx.environments` service contract. These reference Host capability and remote-helper
  * types, so Client programs import `./types.ts` instead.
- * @module @moonweaveai/cantilune-experimental-environment/host-types
+ * @module @moonweaveai/orsus-experimental-environment/host-types
  */
 
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import type { SandboxProvider } from '@moonweaveai/cantilune-sandbox'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
+import type { SandboxProvider } from '@moonweaveai/orsus-sandbox'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type {
   EnvironmentId,
   EnvironmentInputLeaseToken,
@@ -65,7 +65,7 @@ export interface HostEnvironmentProviders {
  * Live connection returned by {@link EnvironmentProvider.connect}.
  *
  * Isolated providers return a `'remote-helper'` connection carrying the transport-agnostic
- * `@moonweaveai/cantilune-remote-helper` connection that remote filesystem, subprocess, sandbox, and PTC
+ * `@moonweaveai/orsus-remote-helper` connection that remote filesystem, subprocess, sandbox, and PTC
  * providers consume; the built-in `'host'` provider returns a `'host'` connection carrying the
  * local Host capability providers.
  */
@@ -216,7 +216,7 @@ export interface EnvironmentLease {
 }
 
 /**
- * Supplies the on-demand services an image declares. `@moonweaveai/cantilune-experimental-environment-images` registers
+ * Supplies the on-demand services an image declares. `@moonweaveai/orsus-experimental-environment-images` registers
  * its catalog as one source.
  */
 export interface EnvironmentLazyServiceSource {

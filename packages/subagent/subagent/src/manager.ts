@@ -3,22 +3,22 @@
  * One child lock orders input acceptance and closure; one activation map owns
  * capacity, parent relationships, and resource release across all providers.
  *
- * @module @moonweaveai/cantilune-subagent/manager
+ * @module @moonweaveai/orsus-subagent/manager
  */
 
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentOptions, CreateAgentOptions } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { ReasoningEffortId, contentHasImage, createUserMessage, errorChain } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
-import { SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionId, SessionEvent, UserMessage } from '@moonweaveai/cantilune-session'
-import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
-import type { SessionObservation, SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { Agent, AgentOptions, CreateAgentOptions } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { ReasoningEffortId, contentHasImage, createUserMessage, errorChain } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/orsus-llm'
+import { SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionId, SessionEvent, UserMessage } from '@moonweaveai/orsus-session'
+import type { SessionPersistence } from '@moonweaveai/orsus-session-persistence'
+import type { SessionObservation, SessionQueryEngine } from '@moonweaveai/orsus-session-query'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 import {
   appendDelegatedPolicyOverrides, applyChildComposition, captureDelegatedPolicyOverrides,
   childSessionMeta, resolveChildAgentOptions, resolveChildDepth,
@@ -1472,7 +1472,7 @@ export class SubagentManager {
     const query = this.ctx.get('sessionQuery')
     if (query === undefined) {
       throw new SubagentError(
-        'continuable subagents require session query (load @moonweaveai/cantilune-session-query)',
+        'continuable subagents require session query (load @moonweaveai/orsus-session-query)',
         'CONTINUATION_UNAVAILABLE',
       )
     }

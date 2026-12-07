@@ -16,15 +16,15 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/cantilune-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+} from '@moonweaveai/orsus-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import * as codex from '../src/index.ts'
 import type { CodexPermissionMode } from '../src/run.ts'
 import {

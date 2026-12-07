@@ -5,57 +5,57 @@
 /:
   en: 4b8ba0a939fdf9d4
   zh: 8b8ddab7cef0f022
-/moonweaveai-cantilune-web-search-exa:
-  en: 9df59a8959b4e4c4
-  zh: e3d7dfebb20ab4ae
-/moonweaveai-cantilune-web-search-exa/summary:
+/moonweaveai-orsus-web-search-exa:
+  en: 5a0dfc85cde7052a
+  zh: c185f3866a54caf5
+/moonweaveai-orsus-web-search-exa/summary:
   en: 0cd54ea674cbf9ff
   zh: 62214ad882ff0e44
-/moonweaveai-cantilune-web-search-exa/table-of-contents:
+/moonweaveai-orsus-web-search-exa/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-web-search-exa/use-this-package:
+/moonweaveai-orsus-web-search-exa/use-this-package:
   en: 44ecd69ae3a9e8d3
   zh: b5f26aa1580f90fc
-/moonweaveai-cantilune-web-search-exa/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-web-search-exa/use-this-package/when-to-choose-it:
   en: d33f61122c271792
   zh: e097094e69b3f425
-/moonweaveai-cantilune-web-search-exa/use-this-package/minimal-configuration:
-  en: d21cea903b0c9be2
-  zh: e8b234eced0ae8e6
-/moonweaveai-cantilune-web-search-exa/use-this-package/what-a-search-returns:
+/moonweaveai-orsus-web-search-exa/use-this-package/minimal-configuration:
+  en: 2036fdd177c9cc17
+  zh: 8655c5cfa6298e97
+/moonweaveai-orsus-web-search-exa/use-this-package/what-a-search-returns:
   en: 72c9eb8a1563bfd6
   zh: 26f7069376a74090
-/moonweaveai-cantilune-web-search-exa/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-web-search-exa/use-this-package/failures-and-recovery:
   en: 5740595fa2cebf20
   zh: 7316e46e09d8ad9f
-/moonweaveai-cantilune-web-search-exa/understand-the-implementation:
+/moonweaveai-orsus-web-search-exa/understand-the-implementation:
   en: 9842c69ad3636bb3
   zh: 3cdc3f816cbdd0cb
-/moonweaveai-cantilune-web-search-exa/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-web-search-exa/understand-the-implementation/design-philosophy:
   en: 341f17a367eca5b0
   zh: ca3a4e4b4956892d
-/moonweaveai-cantilune-web-search-exa/understand-the-implementation/source-map:
+/moonweaveai-orsus-web-search-exa/understand-the-implementation/source-map:
   en: ca70cbf87a47c506
   zh: bb440072bbd6a478
-/moonweaveai-cantilune-web-search-exa/understand-the-implementation/request-and-mapping-flow:
+/moonweaveai-orsus-web-search-exa/understand-the-implementation/request-and-mapping-flow:
   en: 1fe92c2ad0408273
   zh: cc8c573e0accc8dc
-/moonweaveai-cantilune-web-search-exa/further-exploration:
-  en: 6d8fc24836649180
-  zh: 89e78ea37c34f416
-/moonweaveai-cantilune-web-search-exa/model-experience:
+/moonweaveai-orsus-web-search-exa/further-exploration:
+  en: a76597c2d865045a
+  zh: e651fa48bda4dbc5
+/moonweaveai-orsus-web-search-exa/model-experience:
   en: b1b5d9c71a0b07b4
   zh: 2802bef7723b6bf4
-/moonweaveai-cantilune-web-search-exa/model-experience/kv-cache-effect:
+/moonweaveai-orsus-web-search-exa/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: d75d48f485447a74
-/moonweaveai-cantilune-web-search-exa/known-limitations-and-deferred-work:
+/moonweaveai-orsus-web-search-exa/known-limitations-and-deferred-work:
   en: 24860838d1b7462e
   zh: 4eb921101d89c877
-/moonweaveai-cantilune-web-search-exa/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-web-search-exa/known-limitations-and-deferred-work/dev-note:
   en: 7f775cc79dbce94b
   zh: 12b8f68f9e7c48ca
-/moonweaveai-cantilune-web-search-exa/known-limitations-and-deferred-work/dev-note/future-wider-exa-control-surface:
+/moonweaveai-orsus-web-search-exa/known-limitations-and-deferred-work/dev-note/future-wider-exa-control-surface:
   en: 7a6c72d34be40225
   zh: b525946646a9f856

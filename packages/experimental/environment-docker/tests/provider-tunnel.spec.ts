@@ -16,9 +16,9 @@ import { FakeEngine, frame, type FakeExec } from './support/fake-engine.ts'
 import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
 
-const NAME = 'cantilune-env_1'
-const PROXY = '/run/cantilune-egress/p.sock'
-const DNS = '/run/cantilune-egress/d.sock'
+const NAME = 'orsus-env_1'
+const PROXY = '/run/orsus-egress/p.sock'
+const DNS = '/run/orsus-egress/d.sock'
 
 /** One relay exec the fake Engine started, as seen from the container side. */
 interface RelayExec {
@@ -78,8 +78,8 @@ function attachment(withRelays = true): FakeAttachment {
   const releases = { count: 0 }
   const attached: EgressAttachment = {
     env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
-    extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
-    mounts: [{ source: '/host/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+    extraHosts: ['gateway.orsus.internal:127.0.0.1'],
+    mounts: [{ source: '/host/egress/abc', target: '/run/orsus-egress', readOnly: true }],
     relays: withRelays ? [{ kind: 'tcp', port: 3128, socket: PROXY }, { kind: 'dns', port: 5353, socket: DNS }] : [],
     // The pass-through writes back what it receives, standing in for an echoing egress listener.
     connect: (socket) => {
@@ -139,7 +139,7 @@ describe('egress tunnel', () => {
   it('starts the relay exec with the configured limits and routes, and reaches the egress listener for each stream', async () => {
     const { egress } = await started({ egressTunnelMaxStreams: 8, egressTunnelWindowBytes: 32_768 })
     expect(relays).toHaveLength(1)
-    expect(relays[0]?.cmd).toEqual(['node', '/opt/cantilune/egress-relay.mjs', '--tunnel', '--max-streams=8', '--window=32768', `tcp:3128=${PROXY}`, `dns:5353=${DNS}`])
+    expect(relays[0]?.cmd).toEqual(['node', '/opt/orsus/egress-relay.mjs', '--tunnel', '--max-streams=8', '--window=32768', `tcp:3128=${PROXY}`, `dns:5353=${DNS}`])
     open(0, 1, 1)
     await vi.waitFor(() => { expect(egress.connects).toEqual([DNS]) })
     fromContainer(0, FRAME.DATA, 1, Buffer.from('ping'))
@@ -184,7 +184,7 @@ describe('egress tunnel', () => {
 
     const sockets = build(attachment().seam, { dataStreams: 'sockets' })
     await sockets.create(strict(), ENV_ID.replace('1', '2') as typeof ENV_ID)
-    await sockets.start('cantilune-env_2')
+    await sockets.start('orsus-env_2')
     expect(relays).toHaveLength(0)
   })
 

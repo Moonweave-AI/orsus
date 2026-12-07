@@ -18,7 +18,7 @@
       "path": "../../llm/llm"
     },
     {
-      "path": "../../llm/llm-cantilune-api-key"
+      "path": "../../llm/llm-orsus-api-key"
     },
     {
       "path": "../../core/agent"

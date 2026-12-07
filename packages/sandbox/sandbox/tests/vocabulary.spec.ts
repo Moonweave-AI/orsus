@@ -8,8 +8,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SANDBOX_UNAVAILABLE, SandboxProvider, SandboxUnavailableError } from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv } from '@moonweaveai/cantilune-sandbox'
+import { SANDBOX_UNAVAILABLE, SandboxProvider, SandboxUnavailableError } from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv } from '@moonweaveai/orsus-sandbox'
 
 describe('SandboxUnavailableError', () => {
   it('carries the structured { name, code } identity consumers key on', () => {

@@ -3,7 +3,7 @@ description: "Trajectory view for the dsh web client: a turn-aware event ledger 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-trajectory
+# @moonweaveai/orsus-client-ui-trajectory
 
 English | [中文](README.zh.md)
 

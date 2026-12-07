@@ -4,7 +4,7 @@ import {
   ConfirmDialog, IconArchiveOutlineRegular, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
   IconCopyOutlineRegular, IconEllipsisOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular,
   IconTrashOutlineRegular, IconWarningOutlineRegular, QuietArea, QuietField, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
 import { IconCircleDot } from './icons.tsx'
 import {

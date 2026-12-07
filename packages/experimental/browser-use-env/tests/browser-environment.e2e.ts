@@ -1,6 +1,6 @@
 /**
  * Two Agents browse one fixture site inside one container Chromium with different cookies. Skips without a Docker
- * engine. Runs in a digest-pinned Chromium image by default; when `DSH_ENV_IMAGE` names an `env-gui` image it runs in
+ * engine. Runs in a digest-pinned Chromium image by default; when `ORSUS_ENV_IMAGE` names an `env-gui` image it runs in
  * that image the way the Docker provider does (read-only root, tmpfs `/tmp`, writable `/workspace` volume, image-carried
  * policy). Uses labelled containers and volumes and removes everything it creates.
  */
@@ -10,21 +10,21 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright-core'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/cantilune-experimental-environment'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/orsus-experimental-environment'
 import { Config, createBrowserEnvironmentPlugin, PROFILE_POLICY } from '../src/index.ts'
 import { docker, dockerAvailable, dockerExecRuntime, dockerWriteFile, E2E_LABEL } from './support/docker-exec.ts'
 
-const GUI_IMAGE = process.env.DSH_ENV_IMAGE
+const GUI_IMAGE = process.env.ORSUS_ENV_IMAGE
 const IMAGE = GUI_IMAGE ?? 'zenika/alpine-chrome@sha256:01212524dac7a050b2abd4637f615d4c3ea4a2ccceca2ee0410d4806378abcf8'
 const CHROMIUM = GUI_IMAGE === undefined ? 'chromium-browser' : 'chromium'
 const FIXTURE = fileURLToPath(new URL('./support/fixture-server.mjs', import.meta.url))
 const FIXTURE_PORT = 8765
-const POLICY = '/etc/chromium/policies/managed/cantilune-profile.json'
+const POLICY = '/etc/chromium/policies/managed/orsus-profile.json'
 const run = randomUUID().slice(0, 8)
-const containerName = `cantilune-s2-1-${run}`
+const containerName = `orsus-s2-1-${run}`
 const volumeName = `${containerName}-workspace`
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {

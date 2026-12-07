@@ -7,7 +7,7 @@ import Lsp, {
   type LspProvider,
   type LspProviderQuery,
   type LspQueryResult,
-} from '@moonweaveai/cantilune-lsp'
+} from '@moonweaveai/orsus-lsp'
 
 /** A scripted provider that records the queries it receives. */
 function makeProvider(

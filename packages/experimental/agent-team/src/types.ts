@@ -1,9 +1,9 @@
 /** Public Agent Teams identities, durable records, and service request values. */
 
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { ContentBlock } from '@moonweaveai/orsus-llm/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Identifies the implicit team rooted at one top-level Session. */
 export type TeamId = Branded<'TeamId'>
@@ -283,7 +283,7 @@ export interface TeamProjection {
   readonly failure?: string
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Durable roster and non-deleted task board of the Team rooted at the projected Session. */
     agentTeam: TeamProjection
@@ -308,7 +308,7 @@ export interface TeamMessageSource {
   readonly senderName: string
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'team-message': TeamMessageSource
   }
@@ -468,7 +468,7 @@ export interface QueryTeamMemoryRequest {
   readonly limit?: number
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /** Whole teammate lifecycle value, stored only in the Team Lead Session. */
     'team/member': { version: 2; teamId: TeamId; member: TeamMemberSnapshot }

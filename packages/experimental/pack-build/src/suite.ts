@@ -2,7 +2,7 @@
  * Evaluation suite of the build pack, loaded synchronously from `eval/manifest.json` (zero top-level `await`)
  * with a deterministic keyless grader covering BIM-Edit / BIBIMBAP-style IFC tasks, IFC schema validation,
  * code-CAD dimension and constraint checks, and professional-seal refusal.
- * @module @moonweaveai/cantilune-experimental-pack-build/suite
+ * @module @moonweaveai/orsus-experimental-pack-build/suite
  */
 
 import { readFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ import {
   type GradeInput,
   type PackEvalManifest,
   type PackSuite,
-} from '@moonweaveai/cantilune-experimental-bench'
+} from '@moonweaveai/orsus-experimental-bench'
 import { Config, resolveConfig } from './config.ts'
 import { checkBuildingCompliance } from './compliance/checker.ts'
 import { parseIfc } from './ifc/parser.ts'

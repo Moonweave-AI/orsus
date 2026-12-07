@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-plan-mode",
+  "name": "@moonweaveai/orsus-plan-mode",
   "description": "Logged per-agent plan mode with deployment guidance, a direct slash command, and a user-reviewed exit",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/plan/plan-mode"
   },
   "type": "module",
@@ -38,37 +38,37 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-commands": {
+    "@moonweaveai/orsus-commands": {
       "optional": true
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
     "zod": "4.4.3"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop": "workspace:*",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*"
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*"
   }
 }

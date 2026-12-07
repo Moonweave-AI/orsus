@@ -12,7 +12,7 @@ import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts
 import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot, writeComposerDraft } from './support.ts'
 
 const BUNDLE_DIR = fileURLToPath(new URL('../../../packages/experimental/badge-skill-bundle', import.meta.url))
-const BUNDLE = '@moonweaveai/cantilune-experimental-badge-skill-bundle'
+const BUNDLE = '@moonweaveai/orsus-experimental-badge-skill-bundle'
 const GLOBAL_SKILL = 'dsh-global-skill'
 
 describe('web e2e: the slash menu follows plugin switches', () => {
@@ -59,14 +59,14 @@ describe('web e2e: the slash menu follows plugin switches', () => {
 
   /**
    * Retype the query in the open Session and read whether the badge skill is listed.
-   * @returns whether the menu lists `dsh-badge` beside the global skill.
+   * @returns whether the menu lists `orsus-badge` beside the global skill.
    */
   async function badgeListed(): Promise<boolean> {
     await writeComposerDraft(page, page.locator('[data-composer-input]').first(), '/dsh-')
     const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
     // The skill source answers with one list, so the global entry marks a settled skill group.
     await menu.getByRole('option', { name: new RegExp(`^${GLOBAL_SKILL} `) }).waitFor({ timeout: 10_000 })
-    return await menu.getByRole('option', { name: /^dsh-badge / }).count() === 1
+    return await menu.getByRole('option', { name: /^orsus-badge / }).count() === 1
   }
 
   /**

@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.scholar`.
- * @module @moonweaveai/cantilune-experimental-scholar/errors
+ * @module @moonweaveai/orsus-experimental-scholar/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import type { ScholarSource } from './ids.ts'
 
 /**

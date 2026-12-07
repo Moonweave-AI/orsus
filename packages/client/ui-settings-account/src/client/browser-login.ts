@@ -1,5 +1,5 @@
 /** Browser tab ownership for one UI-initiated authorization attempt. */
-import type { AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 
 /** Keeps a preopened browser tab separate from Host authorization state. */
 export class BrowserLogin {

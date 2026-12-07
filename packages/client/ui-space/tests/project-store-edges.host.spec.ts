@@ -1,6 +1,6 @@
 /** Project move following when the Space screen changes under a rename or has no open workbench. */
 import { expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { ProjectStore } from '../src/client/project-store.ts'
 import type { SpaceApi, SpaceScreen } from '../src/client/store-types.ts'
 

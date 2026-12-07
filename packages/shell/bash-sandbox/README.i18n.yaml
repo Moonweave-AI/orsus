@@ -5,93 +5,93 @@
 /:
   en: 2d1caa2e6179218a
   zh: 0b51a5dbda727ffa
-/moonweaveai-cantilune-bash-sandbox:
-  en: 3b4ba848c2338a55
-  zh: cc4807e58e9f39fa
-/moonweaveai-cantilune-bash-sandbox/summary:
+/moonweaveai-orsus-bash-sandbox:
+  en: 24f576348165c9ef
+  zh: d303d1a3be324676
+/moonweaveai-orsus-bash-sandbox/summary:
   en: 37a0fcab18f972c0
   zh: f7b4222e646e7050
-/moonweaveai-cantilune-bash-sandbox/table-of-contents:
+/moonweaveai-orsus-bash-sandbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-bash-sandbox/use-this-package:
+/moonweaveai-orsus-bash-sandbox/use-this-package:
   en: bd59d09bee36362c
   zh: 7086c8268e7517d5
-/moonweaveai-cantilune-bash-sandbox/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-bash-sandbox/use-this-package/when-to-choose-it:
   en: af387f23325c1435
   zh: 7a160aca5edd657e
-/moonweaveai-cantilune-bash-sandbox/use-this-package/modes-and-file-effects:
+/moonweaveai-orsus-bash-sandbox/use-this-package/modes-and-file-effects:
   en: bc096fe6f8eb54cd
   zh: 1a3e3122ca40b0e5
-/moonweaveai-cantilune-bash-sandbox/use-this-package/minimal-configuration:
-  en: bc0e7d9acc2f5296
-  zh: a27b3848247931ab
-/moonweaveai-cantilune-bash-sandbox/use-this-package/denials-are-result-facts:
+/moonweaveai-orsus-bash-sandbox/use-this-package/minimal-configuration:
+  en: be501958471847f3
+  zh: 2e9ed8d55d2e480f
+/moonweaveai-orsus-bash-sandbox/use-this-package/denials-are-result-facts:
   en: a10127c3fb2869ef
   zh: 17908b572ddb5507
-/moonweaveai-cantilune-bash-sandbox/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-bash-sandbox/use-this-package/failures-and-recovery:
   en: 0d5b6818c3dad919
   zh: cd0357477c0726c3
-/moonweaveai-cantilune-bash-sandbox/understand-the-implementation:
+/moonweaveai-orsus-bash-sandbox/understand-the-implementation:
   en: 05e2abe4a25886fd
   zh: 9240b331c45ac81e
-/moonweaveai-cantilune-bash-sandbox/understand-the-implementation/design-concept:
+/moonweaveai-orsus-bash-sandbox/understand-the-implementation/design-concept:
   en: e1b1ac62e94ce535
   zh: 5fa7a0353fbf777d
-/moonweaveai-cantilune-bash-sandbox/understand-the-implementation/source-map:
+/moonweaveai-orsus-bash-sandbox/understand-the-implementation/source-map:
   en: 8963005b41bfc3c6
   zh: 7df1436563c10a19
-/moonweaveai-cantilune-bash-sandbox/understand-the-implementation/main-flow:
+/moonweaveai-orsus-bash-sandbox/understand-the-implementation/main-flow:
   en: 731878f592fa79c6
   zh: 3187f4c6907a13c2
-/moonweaveai-cantilune-bash-sandbox/understand-the-implementation/invariants:
+/moonweaveai-orsus-bash-sandbox/understand-the-implementation/invariants:
   en: 0b6c6d7e216e1d23
   zh: 15f94cfccf4fa242
-/moonweaveai-cantilune-bash-sandbox/further-exploration:
+/moonweaveai-orsus-bash-sandbox/further-exploration:
   en: 0e4585dbb92a0290
   zh: 4f08980a15991c4c
-/moonweaveai-cantilune-bash-sandbox/model-experience:
+/moonweaveai-orsus-bash-sandbox/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-schema-indirectly:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-schema-indirectly:
   en: 8e3df84fdcaeee60
   zh: 25ad519340c6c232
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-schema-indirectly/what-the-model-sees:
-  en: 455905a0eb4df83e
-  zh: 3dc4b5e183c30dc4
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-schema-indirectly/token-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-schema-indirectly/what-the-model-sees:
+  en: cb555851ab89c80a
+  zh: 7c52b0e8f6cfd3e1
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-schema-indirectly/token-effect:
   en: 2278530f1f9e93b2
   zh: 86e2a20746ce3f3c
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-schema-indirectly/kv-cache-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-schema-indirectly/kv-cache-effect:
   en: d25d46a61dc2b0c1
   zh: e1deea6d70be4691
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-result-indirectly:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-result-indirectly:
   en: ba37fed04252f1eb
   zh: 0e91d66334ec17c3
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-result-indirectly/what-the-model-sees:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-result-indirectly/what-the-model-sees:
   en: 6b86ae2b3b41e8b2
   zh: 825a446625a1d594
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-result-indirectly/token-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-result-indirectly/token-effect:
   en: b06db71c69ceaf8c
   zh: e0b8230b993c93cc
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-result-indirectly/kv-cache-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-result-indirectly/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: f681f89596f500f5
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-error-indirectly:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-error-indirectly:
   en: 8e6caeadd596ea8f
   zh: fe525ddc52b2d711
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-error-indirectly/what-the-model-sees:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-error-indirectly/what-the-model-sees:
   en: 74fcc73436adbb3b
   zh: ae1387cf44c6ecb8
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-error-indirectly/token-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-error-indirectly/token-effect:
   en: 8f514efe94edfa8a
   zh: 8a7ae8a2bdb4c01a
-/moonweaveai-cantilune-bash-sandbox/model-experience/bash-tool-error-indirectly/kv-cache-effect:
+/moonweaveai-orsus-bash-sandbox/model-experience/bash-tool-error-indirectly/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: f681f89596f500f5
-/moonweaveai-cantilune-bash-sandbox/known-limitations-and-deferred-work:
+/moonweaveai-orsus-bash-sandbox/known-limitations-and-deferred-work:
   en: 056f7e09b6ad03f9
   zh: 2996d78fbe0c70e1
-/moonweaveai-cantilune-bash-sandbox/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-bash-sandbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

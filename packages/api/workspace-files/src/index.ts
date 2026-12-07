@@ -22,13 +22,13 @@
 import { posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-fs'
-import type { FsDirEntry, FsInfo, FsPathInfo, FsTarget } from '@moonweaveai/cantilune-fs'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type {} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-persistence'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-fs'
+import type { FsDirEntry, FsInfo, FsPathInfo, FsTarget } from '@moonweaveai/orsus-fs'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type {} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-persistence'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@moonweaveai/orsus-typert-protocol'
 import { WorkspaceChangeFeed } from './changes.ts'
 import type {
   WorkspaceByteRange,
@@ -59,7 +59,7 @@ export interface WorkspaceFileScope {
   readonly workspaceRoot: string
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertLookupMap {
     /** Resolve a Session id to its workspace root without loading its event body or activating an Agent. */
     workspaceFileScope: TypertLookup<WorkspaceFileScope, SessionId>
@@ -204,8 +204,8 @@ export class WorkspaceFiles extends TypertRemoteService {
         parameter: 'workspaceFileScope',
         wire: 'workspaceFileScopeId',
         resource: 'session',
-        hostTypeSymbol: '@moonweaveai/cantilune-api-workspace-files#WorkspaceFileScope',
-        wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
+        hostTypeSymbol: '@moonweaveai/orsus-api-workspace-files#WorkspaceFileScope',
+        wireTypeSymbol: '@moonweaveai/orsus-session/types#SessionId',
         resolve: async (sessionId) => {
           const live = scope.sessions.get(sessionId)?.header
           const stored = live === undefined

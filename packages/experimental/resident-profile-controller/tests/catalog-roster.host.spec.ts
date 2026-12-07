@@ -27,13 +27,13 @@ describe('plugin catalog classification', () => {
     },
     loader: {
       entries: () => [
-        { disabled: true, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 'off' } } },
+        { disabled: true, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: 'off' } } },
         { disabled: false, options: { name: 'another', config: { serverName: 'no' } } },
-        { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: null } },
-        { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: '' } } },
-        { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 7 } } },
-        { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 'linear' } } },
-        { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 'search' } } },
+        { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: null } },
+        { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: '' } } },
+        { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: 7 } } },
+        { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: 'linear' } } },
+        { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: 'search' } } },
       ],
     },
   })
@@ -99,21 +99,21 @@ describe('plugin catalog classification', () => {
           : [{ name: 'view' }],
         get: (name: string) => ({ name }),
         attestedEffect: (definition: { name: string }) => definition.name === 'global_pack_tool'
-          ? { plugin: '@moonweaveai/cantilune-experimental-pack-science', effect: 'write', intrinsic: false }
+          ? { plugin: '@moonweaveai/orsus-experimental-pack-science', effect: 'write', intrinsic: false }
           : tools[definition.name],
       },
       pluginManager: {
         listPluginTools: () => [
-          { name: 'finance_fetch', plugin: '@moonweaveai/cantilune-experimental-pack-finance', effect: 'read' },
+          { name: 'finance_fetch', plugin: '@moonweaveai/orsus-experimental-pack-finance', effect: 'read' },
         ],
       },
       workspacePeopleConnectors: () => new Set(['penpot']),
     }), 'resident', [])
 
-    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/cantilune-experimental-pack-science')).toBe(true)
-    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/cantilune-experimental-pack-finance')).toBe(true)
-    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/cantilune-experimental-pack-science')
-    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/cantilune-experimental-pack-finance')
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-experimental-pack-science')).toBe(true)
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-experimental-pack-finance')).toBe(true)
+    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/orsus-experimental-pack-science')
+    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/orsus-experimental-pack-finance')
     expect(configuredMcpServers(context({
       workspacePeopleConnectors: () => new Set(['penpot']),
       mcpResources: { list: () => [{ name: 'github' }] },

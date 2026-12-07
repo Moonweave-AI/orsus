@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/orsus-attachment'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -9,10 +9,10 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/cantilune-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+} from '@moonweaveai/orsus-attachment'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { Message, ToolSchema } from '@moonweaveai/orsus-llm'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
 import type { PiAiReplayResponse } from '../src/replay.ts'
 import { assemble, type AssembledResult } from './assemble.ts'
 
@@ -25,18 +25,18 @@ interface ProviderCase {
   headers?: Record<string, string>
 }
 
-const openAIBaseURL = process.env.DSH_PI_AI_OPENAI_BASE_URL
+const openAIBaseURL = process.env.ORSUS_PI_AI_OPENAI_BASE_URL
 const azureOpenAIKey = process.env.AZURE_OPENAI_API_KEY
-// Strictly ANTHROPIC_*: the Cantilune endpoint does not serve the anthropic-messages
-// protocol, so falling back to CANTILUNE_API_KEY turns the keyless skip into a 404.
+// Strictly ANTHROPIC_*: the Orsus endpoint does not serve the anthropic-messages
+// protocol, so falling back to ORSUS_API_KEY turns the keyless skip into a 404.
 const anthropicApiKey = process.env.ANTHROPIC_API_KEY
-const anthropicBaseURL = process.env.DSH_PI_AI_ANTHROPIC_BASE_URL
+const anthropicBaseURL = process.env.ORSUS_PI_AI_ANTHROPIC_BASE_URL
 
 const providerCases: ProviderCase[] = [
   {
     provider: 'openai',
     api: 'openai-responses',
-    model: process.env.DSH_PI_AI_OPENAI_MODEL ?? 'gpt-5.5',
+    model: process.env.ORSUS_PI_AI_OPENAI_MODEL ?? 'gpt-5.5',
     ...azureOpenAIKey
       ? { apiKey: azureOpenAIKey, headers: { 'api-key': azureOpenAIKey, Authorization: '' } }
       : {},
@@ -45,7 +45,7 @@ const providerCases: ProviderCase[] = [
   {
     provider: 'anthropic',
     api: 'anthropic-messages',
-    model: process.env.DSH_PI_AI_ANTHROPIC_MODEL ?? 'claude-opus-4-8',
+    model: process.env.ORSUS_PI_AI_ANTHROPIC_MODEL ?? 'claude-opus-4-8',
     ...anthropicApiKey === undefined ? {} : { apiKey: anthropicApiKey },
     ...anthropicBaseURL === undefined ? {} : { baseURL: anthropicBaseURL },
   },
@@ -121,7 +121,7 @@ afterEach(async () => {
 function ask(text: string): Message[] {
   return [createUserMessage({
     content: [{ type: 'text', text }],
-    source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+    source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
   })]
 }
 
@@ -249,7 +249,7 @@ for (const profile of providerCases) {
                 },
                 { type: 'image', attachment: ref },
               ],
-              source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+              source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
             })],
             maxTokens: 256,
           })

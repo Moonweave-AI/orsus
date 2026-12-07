@@ -1,8 +1,8 @@
 /** Anonymous CMS search on an exact selected WordPress installation. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 

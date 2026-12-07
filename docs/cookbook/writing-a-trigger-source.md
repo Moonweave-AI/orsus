@@ -23,7 +23,7 @@ A trigger source turns an external occurrence into a `TriggerEvent` for [duty ad
 ## Event rules
 
 - Set `kind` to the true source, because admission assigns `trust` from `kind` and verified author identity and a producer's claim can only lower it: `webhook`, `feed`, `channel`, `connector`, `page`, and unknown kinds are `untrusted`; `heartbeat`, `schedule`, `space-event`, and `automation` are capped at `internal` (`capAtInternal`: `verified` lowers to `internal`, `untrusted` stays `untrusted`); `owner` and `chat` items carrying a branded `TriggerPrincipalId` in `principal` keep up to their claimed trust (including `verified`) only when active-owner verification succeeds through mounted Host services (`spaceRegistry`, `resolveLocalSpaceOwner`, or `org`) or `DutyServiceOptions.isOwnerPrincipal`, and otherwise fail closed to `untrusted`; `chat` items without `principal` that carry `authorResident` for an active, non-archived peer resident are capped at `internal`, and all other `chat` items are `untrusted`.
-- Normalize external-event sources (webhook, channel, connector, feed) through `createCloudEventParser` from `@moonweaveai/cantilune-experimental-duty`: it builds the CloudEvents 1.0 envelope, the `untrusted` trigger, and a `dedupeKey` of `[type, source, id]`.
+- Normalize external-event sources (webhook, channel, connector, feed) through `createCloudEventParser` from `@moonweaveai/orsus-experimental-duty`: it builds the CloudEvents 1.0 envelope, the `untrusted` trigger, and a `dedupeKey` of `[type, source, id]`.
 - Make `dedupeKey` stable across redelivery of the same occurrence, so admission drops the duplicate.
 - Add `targets` only when the occurrence names residents, such as a mention; admission otherwise routes by the duties' trigger specs.
 - Use `topicHint` for the thread topic key.
@@ -31,4 +31,4 @@ A trigger source turns an external occurrence into a `TriggerEvent` for [duty ad
 
 ## Test it
 
-Pass a fake clock (`createFakeClock` from `@moonweaveai/cantilune-agent-loop-testkit`) and an injected `random`, advance the clock, and assert the emitted events and the stop disposer. Assert that stopping clears every timer and subscription. Use recorded provider payloads for webhook adapters.
+Pass a fake clock (`createFakeClock` from `@moonweaveai/orsus-agent-loop-testkit`) and an injected `random`, advance the clock, and assert the emitted events and the stop disposer. Assert that stopping clears every timer and subscription. Use recorded provider payloads for webhook adapters.

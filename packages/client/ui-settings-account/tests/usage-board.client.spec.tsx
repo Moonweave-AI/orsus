@@ -8,18 +8,18 @@ import type { UsageReport } from '../src/client/usage-view.ts'
 const t = (key: AccountKey) => en[key]
 const report: UsageReport = {
   points: [{
-    time: Date.now() - 3_600_000, sessionId: 'chat', parentId: '', title: 'Chat', model: 'cantilune',
+    time: Date.now() - 3_600_000, sessionId: 'chat', parentId: '', title: 'Chat', model: 'orsus',
     output: 2, plugin: 3, skill: 1, reasoning: 4, cacheRead: 5, cacheMiss: 6,
   }, {
-    time: Date.now() - 3_600_000, sessionId: 'scout', parentId: 'chat', title: 'Scout', model: 'cantilune',
+    time: Date.now() - 3_600_000, sessionId: 'scout', parentId: 'chat', title: 'Scout', model: 'orsus',
     output: 1, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0,
   }, {
-    time: Date.now() - 3_600_000, sessionId: 'zero', parentId: '', title: 'Zero', model: 'cantilune',
+    time: Date.now() - 3_600_000, sessionId: 'zero', parentId: '', title: 'Zero', model: 'orsus',
     output: 0, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0,
   }],
   calls: [{ time: Date.now() - 3_600_000, name: 'read', kind: 'plugin' }, { time: Date.now() - 3_600_000, name: 'skill', kind: 'skill' }],
   messages: [
-    { time: Date.now() - 3_600_000, model: 'cantilune', cache: 'hit', role: 'assistant' },
+    { time: Date.now() - 3_600_000, model: 'orsus', cache: 'hit', role: 'assistant' },
     { time: Date.now() - 3_600_000, model: '', cache: 'miss', role: 'user' },
   ],
 }

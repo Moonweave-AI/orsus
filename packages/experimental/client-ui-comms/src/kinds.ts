@@ -1,14 +1,14 @@
 /**
  * Entity types of the communication kinds as the workspace store caches them. Importing this module merges the kinds
  * into `WorkspaceKinds`, so `store.act`, `selectKind('group')`, and the other store methods are typed for them.
- * @module @moonweaveai/cantilune-experimental-client-ui-comms/kinds
+ * @module @moonweaveai/orsus-experimental-client-ui-comms/kinds
  */
 
-import type { EntityBase } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type {
   AllowanceFields, CheckpointFields, GroupActiveWave, GroupFields, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase,
   GroupWaveStatus, GroupWaveStepView, InboxFields, MessageFields, PersonFields, SessionFields,
-} from '@moonweaveai/cantilune-experimental-workspace-comms/types'
+} from '@moonweaveai/orsus-experimental-workspace-comms/types'
 
 export type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView }
 
@@ -34,7 +34,7 @@ export interface CheckpointEntity extends EntityBase, CheckpointFields {}
 /** One `person` entity, owned by the people area once it lands. */
 export interface PersonEntity extends EntityBase, PersonFields {}
 
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     group: GroupEntity
     message: MessageEntity

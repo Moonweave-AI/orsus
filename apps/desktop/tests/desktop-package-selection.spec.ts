@@ -80,7 +80,7 @@ it('resolves an old locally retained package with publishRequested=false without
       target: 'mac-arm64' as const, preset: 'test' as const, productVersion: '1.0.0', version: '1.0.0',
       testReleaseId: 'b'.repeat(32), publishRequested: false, qualification: 'notarized' as const }
     await retainDesktopRelease(join(root, 'releases'), source, [file])
-    const env = { GITHUB_REPOSITORY: 'owner/repo', RUNNER_NAME: 'mini', DSH_PACKAGING_CONFIG_DIR: join(root, 'packaging'),
+    const env = { GITHUB_REPOSITORY: 'owner/repo', RUNNER_NAME: 'mini', ORSUS_PACKAGING_CONFIG_DIR: join(root, 'packaging'),
       DESKTOP_PACKAGE_SELECTION: JSON.stringify(selection) }
     const apiCalls: string[] = []
     const api = (path: string) => {
@@ -109,10 +109,10 @@ it('resolves an old locally retained package with publishRequested=false without
       if (path.includes('/compare/')) throw new Error('branch deleted or missing')
       return api(path)
     })).rejects.toThrow(/branch deleted/u)
-    tagged.source.sourceRef = 'dsh-v1.0.0'
+    tagged.source.sourceRef = 'orsus-v1.0.0'
     await writeFile(manifestPath, JSON.stringify(tagged))
-    expect(await resolveRetainedDesktopPublication(env, api)).toMatchObject({ sourceRef: 'dsh-v1.0.0' })
-    await expect(resolveRetainedDesktopPublication(env, path => path.endsWith('/commits/refs%2Ftags%2Fdsh-v1.0.0') ? { sha: 'c'.repeat(40) } : api(path)))
+    expect(await resolveRetainedDesktopPublication(env, api)).toMatchObject({ sourceRef: 'orsus-v1.0.0' })
+    await expect(resolveRetainedDesktopPublication(env, path => path.endsWith('/commits/refs%2Ftags%2Forsus-v1.0.0') ? { sha: 'c'.repeat(40) } : api(path)))
       .rejects.toThrow(/source tag changed/u)
     await writeFile(manifestPath, original)
     await writeFile(join(root, 'releases/42/2/installer.dmg'), 'changed')

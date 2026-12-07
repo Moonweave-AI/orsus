@@ -1,6 +1,6 @@
 /** Extraction of MCP Apps HTML resources from MCP tool results. */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { McpAppMimeType } from './types.ts'
 
 /** Content type of an MCP Apps HTML document. */

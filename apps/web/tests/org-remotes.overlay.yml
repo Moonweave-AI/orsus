@@ -1,24 +1,24 @@
 - insert:
     - id: org-test-resident
-      name: '@moonweaveai/cantilune-experimental-resident'
+      name: '@moonweaveai/orsus-experimental-resident'
     - id: org-test-inbox
-      name: '@moonweaveai/cantilune-experimental-human-inbox'
+      name: '@moonweaveai/orsus-experimental-human-inbox'
     - id: org-test-space-peer
-      name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+      name: '@moonweaveai/orsus-experimental-space-peer-auth'
     - id: org-test-inbox-pages
-      name: '@moonweaveai/cantilune-experimental-client-ui-home-inbox'
+      name: '@moonweaveai/orsus-experimental-client-ui-home-inbox'
     - id: org-test-organization
-      name: '@moonweaveai/cantilune-experimental-org'
+      name: '@moonweaveai/orsus-experimental-org'
       config: { ownerPrincipal: owner }
     - id: org-test-bus
-      name: '@moonweaveai/cantilune-experimental-agent-bus'
+      name: '@moonweaveai/orsus-experimental-agent-bus'
     - id: org-test-chat
-      name: '@moonweaveai/cantilune-experimental-space-chat'
+      name: '@moonweaveai/orsus-experimental-space-chat'
     - id: org-test-workforce
-      name: '@moonweaveai/cantilune-experimental-workforce'
+      name: '@moonweaveai/orsus-experimental-workforce'
     - id: org-test-objectives
-      name: '@moonweaveai/cantilune-experimental-objectives'
+      name: '@moonweaveai/orsus-experimental-objectives'
     - id: org-test-automations
-      name: '@moonweaveai/cantilune-experimental-automations'
+      name: '@moonweaveai/orsus-experimental-automations'
     - id: org-test-goals-pages
-      name: '@moonweaveai/cantilune-experimental-client-ui-goals-dashboards'
+      name: '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'

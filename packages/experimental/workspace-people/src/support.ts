@@ -1,20 +1,20 @@
 /**
  * Helpers shared by the people kinds: revision counters, failure translation, and the entity references that cross
  * kinds (a person as an organization member, the manager gate).
- * @module @moonweaveai/cantilune-experimental-workspace-people/support
+ * @module @moonweaveai/orsus-experimental-workspace-people/support
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { scopedKey, scopedTable, scopedTxTable, type Domain, type KvTable } from '@moonweaveai/cantilune-storage-domain'
-import { MemberPreferencesError } from '@moonweaveai/cantilune-member-preferences'
-import { OrgError, type MemberRef } from '@moonweaveai/cantilune-experimental-org'
-import { ResidentId, normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/cantilune-experimental-resident'
-import { DocsStateError, SpaceStateError } from '@moonweaveai/cantilune-space'
+import { scopedKey, scopedTable, scopedTxTable, type Domain, type KvTable } from '@moonweaveai/orsus-storage-domain'
+import { MemberPreferencesError } from '@moonweaveai/orsus-member-preferences'
+import { OrgError, type MemberRef } from '@moonweaveai/orsus-experimental-org'
+import { ResidentId, normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/orsus-experimental-resident'
+import { DocsStateError, SpaceStateError } from '@moonweaveai/orsus-space'
 import {
   EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
   type EntityFilter, type EntityPage, type EntityPatch, type EntityRef, type EntityRefResolution, type EntitySummary,
   type I18nParam, type KindAdapter, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { peopleDomainSpec } from './schema.ts'
 
 /** The open storage domain of the people kinds. */
@@ -275,13 +275,13 @@ const OPAQUE_PREFIX_RE = /^(?:res|usr|spc|tm|rl|skl|crd|plg|thm|ses|msg)[_-][0-9
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 
 /**
- * Format a canonical `cantilune://<kind>/<id>` entity URI without extra runtime package imports.
+ * Format a canonical `orsus://<kind>/<id>` entity URI without extra runtime package imports.
  * @param kind - entity kind name.
  * @param id - entity identifier.
  * @returns canonical URI string.
  */
 export function entityHref(kind: string, id: string): string {
-  return `cantilune://${kind}/${encodeURIComponent(id)}`
+  return `orsus://${kind}/${encodeURIComponent(id)}`
 }
 
 /**
@@ -299,7 +299,7 @@ export function humanTitle(candidate: unknown, entityId: string, fallback: strin
 }
 
 /**
- * Resolve a reference query against visible entities by exact id, `cantilune://` (or legacy `dsh://`) URI, extra keys, or title match.
+ * Resolve a reference query against visible entities by exact id, `orsus://` (or legacy `orsus://`) URI, extra keys, or title match.
  * @param kind - entity kind name.
  * @param entities - visible entities of that kind.
  * @param summarize - summary projector for matching entities.
@@ -321,7 +321,7 @@ export function resolveFromEntities(
   const trimmed = query.trim()
   if (trimmed === '') return { status: 'none' }
   const kinds = [kind, ...(options?.altKinds ?? [])]
-  const prefixes = kinds.flatMap(k => [`cantilune://${k}/`, `dsh://${k}/`])
+  const prefixes = kinds.flatMap(k => [`orsus://${k}/`, `cantilune://${k}/`, `dsh://${k}/`])
   let normalized = trimmed
   for (const prefix of prefixes) {
     if (trimmed.startsWith(prefix)) {

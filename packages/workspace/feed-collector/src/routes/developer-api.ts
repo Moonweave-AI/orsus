@@ -1,5 +1,5 @@
 /** Public developer platform update listings. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
 import { recordOrEmpty as object } from '../value-readers.ts'

@@ -3,10 +3,10 @@
  * Only command hooks run; other hook types are returned as skipped so the
  * bridge can warn. Plugin-root and project-directory substitutions are applied
  * to commands at parse time.
- * @module @moonweaveai/cantilune-hooks-claude-code/config
+ * @module @moonweaveai/orsus-hooks-claude-code/config
  */
 
-import { matcherDiagnostic, type MatcherGroup } from '@moonweaveai/cantilune-hook-protocol'
+import { matcherDiagnostic, type MatcherGroup } from '@moonweaveai/orsus-hook-protocol'
 
 const CLAUDE_EVENTS = [
   'SessionStart',

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/scholar.md
 /scholar-service:
-  en: c4d6c816cb9d8b7f
-  zh: 0ad3403a0ad2fdc5
+  en: 7f273480aebc9ac5
+  zh: 11508643a7078dc0
 /scholar-service/sources-and-operations:
   en: b9706fffe5a452e5
   zh: 6fd0b9a3cdba2fed
@@ -12,8 +12,8 @@
   en: 93e3e07bbe277328
   zh: 1c2fbaeca16c7f8b
 /scholar-service/polite-pool-and-rate-limits:
-  en: 2735a02cbce7948f
-  zh: cbbf39432219ac76
+  en: adf6d3c42f353e93
+  zh: c12d48de5b436011
 /scholar-service/cache:
   en: 713d246c32021ea2
   zh: 29975b5ea49c0928
@@ -24,14 +24,14 @@
   en: 23818d4fa96740e4
   zh: 7978639a2db549b6
 /scholar-service/mcp-server:
-  en: 346bee4370870160
-  zh: 1be6e0d43d97e22c
+  en: c66d89cb9a5ded3d
+  zh: fc59a32772a31707
 /scholar-service/zotero-connector:
   en: 31374b990d4c1905
   zh: 2082595570243f22
 /scholar-service/literature-funnel:
-  en: 0c0c08db58c716d0
-  zh: addda834ee0eb58c
+  en: ca8ce9bbb0571768
+  zh: ddb79bebf8253620
 /scholar-service/error-codes:
   en: 6a71547cabc04ff3
   zh: 8a575ec19837e12d

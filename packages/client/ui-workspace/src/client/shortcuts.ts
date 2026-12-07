@@ -1,10 +1,10 @@
 /** Workspace command registration and browser-owned opening requests. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionForkError } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ShortcutCommand, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionForkError } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ShortcutCommand, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { UiWorkspace } from './navigation.ts'
 
 /** Transient requests consumed by the existing workspace browser. */

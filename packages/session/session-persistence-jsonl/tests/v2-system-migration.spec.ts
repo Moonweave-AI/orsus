@@ -1,10 +1,10 @@
-import { freezeMessage, MessageId } from '@moonweaveai/cantilune-llm'
+import { freezeMessage, MessageId } from '@moonweaveai/orsus-llm'
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { SessionFormatUnsupportedError } from '@moonweaveai/cantilune-session-persistence'
-import type { SessionHandle } from '@moonweaveai/cantilune-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { SessionFormatUnsupportedError } from '@moonweaveai/orsus-session-persistence'
+import type { SessionHandle } from '@moonweaveai/orsus-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -17,7 +17,7 @@ let root: string
 const contexts: Context[] = []
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'dsh-v2-system-migration-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-v2-system-migration-'))
 })
 
 afterEach(async () => {

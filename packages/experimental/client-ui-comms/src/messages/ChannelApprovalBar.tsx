@@ -1,7 +1,7 @@
 /**
  * Inline channel permission approval bar rendered directly above the Messages composer so users can approve
  * or deny a channel Resident's pending tool/capability requests without leaving the conversation.
- * @module @moonweaveai/cantilune-experimental-client-ui-comms/messages/ChannelApprovalBar
+ * @module @moonweaveai/orsus-experimental-client-ui-comms/messages/ChannelApprovalBar
  */
 
 import { useMemo, type ReactNode } from 'react'

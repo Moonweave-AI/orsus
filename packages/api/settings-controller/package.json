@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-api-settings-controller",
+  "name": "@moonweaveai/orsus-api-settings-controller",
   "description": "Remote owner for the configuration surfaces over the settings-domain seams",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/api/settings-controller"
   },
   "type": "module",
@@ -51,28 +51,28 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-config-editor": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-mcp-resources": "workspace:*",
-    "@moonweaveai/cantilune-member-preferences": "workspace:*",
-    "@moonweaveai/cantilune-native-command": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-settings": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-config-editor": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-mcp-resources": "workspace:*",
+    "@moonweaveai/orsus-member-preferences": "workspace:*",
+    "@moonweaveai/orsus-native-command": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-config-editor": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-mcp-resources": "workspace:*",
-    "@moonweaveai/cantilune-member-preferences": "workspace:*",
-    "@moonweaveai/cantilune-native-command": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-settings": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-config-editor": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-mcp-resources": "workspace:*",
+    "@moonweaveai/orsus-member-preferences": "workspace:*",
+    "@moonweaveai/orsus-native-command": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   }
 }

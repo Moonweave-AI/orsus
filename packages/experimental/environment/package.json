@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-environment",
+  "name": "@moonweaveai/orsus-experimental-environment",
   "description": "Persistent, isolated agent environments, host provider, reference-counted leases, host capacity limits, and Agent binding",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/environment"
   },
   "type": "module",
@@ -44,91 +44,91 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-util-crypto": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-bash-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-experimental-budget": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-fs-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-ptc-runtime-node": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-terminal": "workspace:*",
-    "@moonweaveai/cantilune-terminal-bash": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-working-directory": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-bash-sandbox": "workspace:*",
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-experimental-budget": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-fs-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime-node": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-sandbox-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-terminal": "workspace:*",
+    "@moonweaveai/orsus-terminal-bash": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-agent-preset-registry": {
+    "@moonweaveai/orsus-agent-preset-registry": {
       "optional": true
     },
-    "@moonweaveai/cantilune-bash-sandbox": {
+    "@moonweaveai/orsus-bash-sandbox": {
       "optional": true
     },
-    "@moonweaveai/cantilune-commands": {
+    "@moonweaveai/orsus-commands": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-budget": {
+    "@moonweaveai/orsus-experimental-budget": {
       "optional": true
     },
-    "@moonweaveai/cantilune-fs": {
+    "@moonweaveai/orsus-fs": {
       "optional": true
     },
-    "@moonweaveai/cantilune-fs-remote-helper": {
+    "@moonweaveai/orsus-fs-remote-helper": {
       "optional": true
     },
-    "@moonweaveai/cantilune-ptc-runtime": {
+    "@moonweaveai/orsus-ptc-runtime": {
       "optional": true
     },
-    "@moonweaveai/cantilune-ptc-runtime-node": {
+    "@moonweaveai/orsus-ptc-runtime-node": {
       "optional": true
     },
-    "@moonweaveai/cantilune-sandbox": {
+    "@moonweaveai/orsus-sandbox": {
       "optional": true
     },
-    "@moonweaveai/cantilune-sandbox-policy": {
+    "@moonweaveai/orsus-sandbox-policy": {
       "optional": true
     },
-    "@moonweaveai/cantilune-sandbox-remote-helper": {
+    "@moonweaveai/orsus-sandbox-remote-helper": {
       "optional": true
     },
-    "@moonweaveai/cantilune-subprocess": {
+    "@moonweaveai/orsus-subprocess": {
       "optional": true
     },
-    "@moonweaveai/cantilune-subprocess-remote-helper": {
+    "@moonweaveai/orsus-subprocess-remote-helper": {
       "optional": true
     },
-    "@moonweaveai/cantilune-terminal": {
+    "@moonweaveai/orsus-terminal": {
       "optional": true
     },
-    "@moonweaveai/cantilune-terminal-bash": {
+    "@moonweaveai/orsus-terminal-bash": {
       "optional": true
     },
-    "@moonweaveai/cantilune-tools": {
+    "@moonweaveai/orsus-tools": {
       "optional": true
     },
-    "@moonweaveai/cantilune-working-directory": {
+    "@moonweaveai/orsus-working-directory": {
       "optional": true
     }
   },
@@ -136,44 +136,44 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-group": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-bash-local": "workspace:*",
-    "@moonweaveai/cantilune-bash-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-computer-use": "workspace:*",
-    "@moonweaveai/cantilune-experimental-budget": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-fs-local": "workspace:*",
-    "@moonweaveai/cantilune-fs-observation-policy": "workspace:*",
-    "@moonweaveai/cantilune-fs-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-fs-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-ptc-runtime-node": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-shell-env": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-terminal": "workspace:*",
-    "@moonweaveai/cantilune-terminal-bash": "workspace:*",
-    "@moonweaveai/cantilune-tool-bash": "workspace:*",
-    "@moonweaveai/cantilune-tool-fs": "workspace:*",
-    "@moonweaveai/cantilune-tool-terminal": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-working-directory": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-bash-local": "workspace:*",
+    "@moonweaveai/orsus-bash-sandbox": "workspace:*",
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-computer-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-budget": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-fs-local": "workspace:*",
+    "@moonweaveai/orsus-fs-observation-policy": "workspace:*",
+    "@moonweaveai/orsus-fs-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-fs-sandbox": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime-node": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-sandbox-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-shell-env": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-terminal": "workspace:*",
+    "@moonweaveai/orsus-terminal-bash": "workspace:*",
+    "@moonweaveai/orsus-tool-bash": "workspace:*",
+    "@moonweaveai/orsus-tool-fs": "workspace:*",
+    "@moonweaveai/orsus-tool-terminal": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*",
     "playwright-core": "1.61.1",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

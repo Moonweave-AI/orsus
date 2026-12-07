@@ -1,6 +1,6 @@
 /** Fixtures for the Home page specs: a `home` aggregate, a view source, and a scripted action runner. */
 import { vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
 import type { HomeOutcome, HomeView } from '../src/home/outcome.ts'

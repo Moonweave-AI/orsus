@@ -3,13 +3,13 @@ import { homedir } from 'node:os'
 import { createServer, type Socket } from 'node:net'
 import { basename, delimiter, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Sandbox from '@moonweaveai/cantilune-sandbox-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
-import { SandboxUnavailableError } from '@moonweaveai/cantilune-sandbox'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import Sandbox from '@moonweaveai/orsus-sandbox-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
+import { SandboxUnavailableError } from '@moonweaveai/orsus-sandbox'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { ConfinedArgv, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxMode } from '@moonweaveai/orsus-sandbox'
 import type { Config } from '../src/index.ts'
 import { PythonPtcRuntime } from '../src/index.ts'
 import { describeWithManagedPython, probeManagedPython } from './managed-python.ts'
@@ -204,10 +204,10 @@ describeWithManagedPython(managedPython, 'Python file sandbox', () => {
 
   it.skipIf(!sandboxUsable)('boots under confinement with stdin EOF, fd-3 bindings, resource limits and a scrubbed environment', async () => {
     const { runtime } = await setup('read-only', { cpuSeconds: 7 })
-    vi.stubEnv('DSH_PYTHON_TEST_SECRET', 'must-not-inherit')
+    vi.stubEnv('ORSUS_PYTHON_TEST_SECRET', 'must-not-inherit')
     onTestFinished(() => { vi.unstubAllEnvs() })
     const result = await runtime.run(runtime.resolve({
-      program: 'import sys, os, resource\nreturn [sys.stdin.read(), await tools.echo(42), resource.getrlimit(resource.RLIMIT_CPU)[0], os.environ.get("DSH_PYTHON_TEST_SECRET")]',
+      program: 'import sys, os, resource\nreturn [sys.stdin.read(), await tools.echo(42), resource.getrlimit(resource.RLIMIT_CPU)[0], os.environ.get("ORSUS_PYTHON_TEST_SECRET")]',
       bindings: [{ global: 'tools', functions: { echo: async args => args as number } }],
     }))
     expect(result.error).toBeUndefined()

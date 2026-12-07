@@ -1,16 +1,16 @@
 /**
  * Schema-dump entry: inspect the composed profile without applying its plugins.
  * Imports and lazy schema builders execute trusted module code.
- * @module @moonweaveai/cantilune/dump-config-schema
+ * @module @moonweaveai/orsus/dump-config-schema
  */
 
 /* v8 ignore file -- built-bin acceptance drives schema collection and output. */
 
-import { generateConfigSchema, type ConfigSchemaDump } from '@moonweaveai/cantilune-app-boot'
+import { generateConfigSchema, type ConfigSchemaDump } from '@moonweaveai/orsus-app-boot'
 import { collectConfigDumpLayers } from './dump-config.ts'
 import { INSTALL_ANCHOR, prepareProfile } from './profile-boot.ts'
 
-const NAME = 'cantilune'
+const NAME = 'orsus'
 
 /**
  * Print one JSON Schema document; incomplete collection or projection sets exitCode to 1.

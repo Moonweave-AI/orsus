@@ -7,7 +7,7 @@
  * App flags are not the launcher's business: the invocation's inner arguments
  * are provided to the tree through `ctx.cmdlineArgs`, where any injected app
  * plugin may read the same immutable snapshot.
- * @module @moonweaveai/cantilune/profile-boot
+ * @module @moonweaveai/orsus/profile-boot
  */
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,14 +32,14 @@ import {
   type ProfileContext,
   type Profile,
   type RuntimeResolution,
-} from '@moonweaveai/cantilune-app-boot'
-import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
-import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
-import { provideCmdline, type AppReady } from '@moonweaveai/cantilune-cmdline'
+} from '@moonweaveai/orsus-app-boot'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
+import { ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
+import { provideCmdline, type AppReady } from '@moonweaveai/orsus-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
-const NAME = 'cantilune'
+const NAME = 'orsus'
 
 /** Launcher-owned readiness signal committed only after boot and host setup succeed. */
 function createAppReady(): { service: AppReady; commit(): void } {
@@ -66,9 +66,9 @@ function createAppReady(): { service: AppReady; commit(): void } {
 }
 
 /**
- * The home-level user patch layer (`$DSH_HOME/cordis.patch.yml`), applied
+ * The home-level user patch layer (`$ORSUS_HOME/cordis.patch.yml`), applied
  * over every profile's own layer. Resolved per call, not at module load:
- * `$DSH_HOME` may be set by the test or launcher after import.
+ * `$ORSUS_HOME` may be set by the test or launcher after import.
  * @returns the absolute patch-file path.
  */
 export function homePatchPath(): string {
@@ -213,7 +213,7 @@ interface ComposedProfile {
  * Load `name` and compose its effective patch stack: bundle layers in
  * `dsh.profile.bundles` order (a base-backed profile gets the base bundle's
  * platform-gated shell rows), the profile's user layer, the home-level user
- * layer (`$DSH_HOME/cordis.patch.yml` — machine-local preferences that apply
+ * layer (`$ORSUS_HOME/cordis.patch.yml` — machine-local preferences that apply
  * to every profile, so it outranks the per-profile layer), `--patch` overlays,
  * then the telemetry switch.
  * @param name - the profile name.
@@ -268,7 +268,7 @@ export interface RunProfileOptions {
  * @returns frozen launch environment snapshot.
  */
 export async function loadProfileEnvironment(binName: string): Promise<LaunchEnvironmentSnapshot> {
-  const { detectSystemProxyEnv } = await import('@moonweaveai/cantilune-http-proxy')
+  const { detectSystemProxyEnv } = await import('@moonweaveai/orsus-http-proxy')
   return loadLayeredEnv(binName, process.cwd(), undefined, { systemProxy: detectSystemProxyEnv() })
 }
 
@@ -297,7 +297,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       try { await release() } catch (error) { failures.push(error) }
     }
     if (failures.length === 1) throw failures[0]
-    if (failures.length > 1) throw new AggregateError(failures, 'cantilune: profile cleanup failed')
+    if (failures.length > 1) throw new AggregateError(failures, 'orsus: profile cleanup failed')
   })()
   try {
     const composed = await composeProfile(
@@ -329,14 +329,14 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       installAnchor: options.resolvedProfile?.installAnchor ?? INSTALL_ANCHOR,
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
-      overlays: composed.overlays, telemetryDisabledEnv: process.env.CANTILUNE_TELEMETRY_DISABLED ?? process.env.DSH_TELEMETRY_DISABLED,
+      overlays: composed.overlays, telemetryDisabledEnv: process.env.ORSUS_TELEMETRY_DISABLED ?? process.env.ORSUS_TELEMETRY_DISABLED,
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx
       hostCtx.provide('profileContext', profileContext)
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.
-      hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment)
+      hostCtx.provide(ORSUS_LAUNCH_ENVIRONMENT_KEY, options.environment)
       await hostCtx.plugin(PluginPackages, {
         resolution: composed.resolution,
       })
@@ -357,7 +357,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     return { ctx, shutdown }
   } catch (error) {
     try { await dispose() } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'cantilune: profile startup and cleanup failed')
+      throw new AggregateError([error, cleanupError], 'orsus: profile startup and cleanup failed')
     }
     throw error
   }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { runInNewContext } from 'node:vm'
-import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
 import { openCliFeedDescriptors, readOpenCliFeed, runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError } from '../../src/feed-descriptor.ts'
 import { d06PddFeed } from '../../src/feed-sources/wave4/d06-pdd.ts'

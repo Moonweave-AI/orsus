@@ -1,19 +1,19 @@
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@moonweaveai/cordis'
 import { DatabaseSync } from 'node:sqlite'
 import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/cantilune-session'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/orsus-session'
 import SessionPersistence, {
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-session-persistence'
 import type {
   SessionAccess,
   SessionHandle,
@@ -21,11 +21,11 @@ import type {
   SessionHandleReadResult,
   SessionPersistenceListOptions,
   SessionPersistenceSnapshot,
-} from '@moonweaveai/cantilune-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+} from '@moonweaveai/orsus-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import SqliteSessionQueryEngine, {
   SESSION_QUERY_SQLITE_SCHEMA_VERSION,
-} from '@moonweaveai/cantilune-session-query-sqlite'
+} from '@moonweaveai/orsus-session-query-sqlite'
 import {
   SESSION_QUERY_DEFAULT_PERSISTED_INSPECT_CONCURRENCY,
   SessionQueryError,
@@ -33,9 +33,9 @@ import {
   type SessionAvailability,
   type SessionQueryErrorCode,
   type SessionSearchRequest,
-} from '@moonweaveai/cantilune-session-query'
+} from '@moonweaveai/orsus-session-query'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

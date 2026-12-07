@@ -5,51 +5,51 @@
 /:
   en: 65283627208ef4c9
   zh: aa3f833ec24bb65a
-/moonweaveai-cantilune-plugin-manager:
-  en: d472907be8436516
-  zh: d9dbc8a988e292ce
-/moonweaveai-cantilune-plugin-manager/summary:
+/moonweaveai-orsus-plugin-manager:
+  en: 510ce9c95601ea0d
+  zh: 748bc9218ee9d283
+/moonweaveai-orsus-plugin-manager/summary:
   en: d6afcaa1594efcdb
   zh: 459cb6ac0dcb2d46
-/moonweaveai-cantilune-plugin-manager/table-of-contents:
+/moonweaveai-orsus-plugin-manager/table-of-contents:
   en: 87679c51aa3693f5
   zh: 11684a48a5806afb
-/moonweaveai-cantilune-plugin-manager/use-this-package:
-  en: 698d557744d8e75e
-  zh: 0d3135d77102f7e6
-/moonweaveai-cantilune-plugin-manager/use-this-package/version-compatibility-and-exemptions:
-  en: 483285658e267dd5
-  zh: 846bec2daac59a96
-/moonweaveai-cantilune-plugin-manager/use-this-package/configuration:
+/moonweaveai-orsus-plugin-manager/use-this-package:
+  en: 6a3e23d4f539655b
+  zh: 1e876e698253f239
+/moonweaveai-orsus-plugin-manager/use-this-package/version-compatibility-and-exemptions:
+  en: e9a9ae7731be9f1e
+  zh: 1b0b146e5f9135d5
+/moonweaveai-orsus-plugin-manager/use-this-package/configuration:
   en: e3fa3cbaad2f6d77
   zh: e83abd67e2c0cb96
-/moonweaveai-cantilune-plugin-manager/understand-the-implementation:
+/moonweaveai-orsus-plugin-manager/understand-the-implementation:
   en: 495dadf79c48c43c
   zh: 9884dd04a5bb49dc
-/moonweaveai-cantilune-plugin-manager/further-exploration:
+/moonweaveai-orsus-plugin-manager/further-exploration:
   en: 04799da142b0ac83
   zh: 03c4a0c2bea8706c
-/moonweaveai-cantilune-plugin-manager/model-experience:
+/moonweaveai-orsus-plugin-manager/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-plugin-manager/model-experience/management-tool:
+/moonweaveai-orsus-plugin-manager/model-experience/management-tool:
   en: 1815ec6ce56c80d4
   zh: 2d7ac75d3b25eb6b
-/moonweaveai-cantilune-plugin-manager/model-experience/management-tool/what-the-model-sees:
-  en: 8ce8f9d06cc1a377
-  zh: 249ca84a85ef8be9
-/moonweaveai-cantilune-plugin-manager/model-experience/management-tool/token-effect:
+/moonweaveai-orsus-plugin-manager/model-experience/management-tool/what-the-model-sees:
+  en: 6d82a9b70de9e85c
+  zh: 494cdbcca9b014d1
+/moonweaveai-orsus-plugin-manager/model-experience/management-tool/token-effect:
   en: bc70208bd361dbcd
   zh: bb651d6066066c6c
-/moonweaveai-cantilune-plugin-manager/model-experience/management-tool/kv-cache-effect:
+/moonweaveai-orsus-plugin-manager/model-experience/management-tool/kv-cache-effect:
   en: c29f60be7f3edc1a
   zh: d9b9388b96ef95cc
-/moonweaveai-cantilune-plugin-manager/known-limitations-and-deferred-work:
+/moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work:
   en: c9b0d1c54025a01c
   zh: 73372bd5669bfa80
-/moonweaveai-cantilune-plugin-manager/known-limitations-and-deferred-work/failure-behavior:
+/moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work/failure-behavior:
   en: c670eb2330b441e8
   zh: 2c8223e03e1e3ef0
-/moonweaveai-cantilune-plugin-manager/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-api-messages",
+  "name": "@moonweaveai/orsus-experimental-api-messages",
   "description": "Authenticated message source status and history management",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/api-messages"
   },
   "type": "module",
@@ -42,16 +42,16 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/cantilune-brand": "workspace:*"
+    "@moonweaveai/orsus-brand": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-experimental-messages": "workspace:*"
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-experimental-messages": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-experimental-messages": "workspace:*"
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-experimental-messages": "workspace:*"
   }
 }

@@ -4,8 +4,8 @@ import type {
   RemoteEventHostInfo,
   TypertRemoteEventInvocation,
   TypertRemoteEventSource,
-} from '@moonweaveai/cantilune-api-gateway'
-import { scopeTarget } from '@moonweaveai/cantilune-scope'
+} from '@moonweaveai/orsus-api-gateway'
+import { scopeTarget } from '@moonweaveai/orsus-scope'
 import { describe, expect, it } from 'vitest'
 import { apply, inject } from '../src/index.ts'
 

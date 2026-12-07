@@ -1,10 +1,10 @@
 /** Exercise human decisions on a production resident thread in the replay Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
 import type { InboxDecision, HumanInboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as resident from '../../../packages/experimental/resident/src/index.ts'

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { DirectoryPicker, DirectoryPickerError } from '@moonweaveai/cantilune-host-directory-picker'
-import type { DirectoryPickerCapability } from '@moonweaveai/cantilune-host-directory-picker'
-import { remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import { DirectoryPicker, DirectoryPickerError } from '@moonweaveai/orsus-host-directory-picker'
+import type { DirectoryPickerCapability } from '@moonweaveai/orsus-host-directory-picker'
+import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { DirectoryPickerController } from '../src/directory-picker.ts'
 
 const roots: Context[] = []

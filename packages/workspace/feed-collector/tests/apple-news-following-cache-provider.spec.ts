@@ -2,8 +2,8 @@
 import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { userInfo, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppleNewsCacheError, type AppleNewsCacheSystem, type AppleNewsChannelId } from '../src/apple-news-cache-provider.ts'
 import type { AppleNewsArticleId } from '../src/apple-news-native-provider.ts'
@@ -127,7 +127,7 @@ it.skipIf(process.platform !== 'darwin')('decodes current native-written followi
   await expect(decodeAppleNewsFollowingStore(Buffer.from([255]), limits, signal())).rejects.toThrow('invalid-store')
 })
 it.skipIf(process.platform !== 'darwin')('reads only a synthetic fixed store, retaining directory identity through native atomic file updates', { timeout: 30_000 }, async () => {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'cantilune-following-fixture-'))); temporary.push(base)
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'orsus-following-fixture-'))); temporary.push(base)
   const home = join(base, 'home')
   const directory = join(home, 'Library', 'Containers', 'com.apple.news', 'Data', 'Library', 'Application Support',
     'com.apple.news', 'com.apple.news.public-com.apple.news.private-production')

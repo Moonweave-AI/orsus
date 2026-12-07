@@ -2,20 +2,20 @@
  * Host owner of the `mcp` Remote namespace: the connector status, test connection, reconnect, OAuth sign-in and
  * local-server profile edits that the Customize connectors section drives. Owner session only.
  *
- * @module @moonweaveai/cantilune-api-settings-controller/src/mcp.ts
+ * @module @moonweaveai/orsus-api-settings-controller/src/mcp.ts
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { ConfigEditor } from '@moonweaveai/cantilune-config-editor'
-import type { McpServerListing } from '@moonweaveai/cantilune-mcp-resources'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ConfigEditor } from '@moonweaveai/orsus-config-editor'
+import type { McpServerListing } from '@moonweaveai/orsus-mcp-resources'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { requireOwner } from './owner.ts'
 import type { McpOAuthBeginView, McpOAuthRevokeView, McpOAuthStatusView, McpServerView, McpTestView } from './types.ts'
 
 /** Plugin the "add local server" action composes into the profile. */
-const MCP_CLIENT_PLUGIN = '@moonweaveai/cantilune-mcp-client'
+const MCP_CLIENT_PLUGIN = '@moonweaveai/orsus-mcp-client'
 
 const serverNameSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/u)
 const draftSchema = z.object({
@@ -220,7 +220,7 @@ export class McpController extends TypertRemoteService {
   private runtime(): NonNullable<Context['mcpResources']> {
     const runtime = this.ctx.get('mcpResources')
     if (runtime === undefined) {
-      throw new RemoteError('gateway/internal', 'MCP resource service is absent: mount @moonweaveai/cantilune-mcp-resources and @moonweaveai/cantilune-mcp-client in the profile composition', {})
+      throw new RemoteError('gateway/internal', 'MCP resource service is absent: mount @moonweaveai/orsus-mcp-resources and @moonweaveai/orsus-mcp-client in the profile composition', {})
     }
     return runtime
   }
@@ -228,7 +228,7 @@ export class McpController extends TypertRemoteService {
   private editor(): NonNullable<Context['configEditor']> {
     const editor = this.ctx.get('configEditor')
     if (editor === undefined) {
-      throw new RemoteError('gateway/internal', 'configuration editor is absent: mount @moonweaveai/cantilune-config-editor in the profile composition', {})
+      throw new RemoteError('gateway/internal', 'configuration editor is absent: mount @moonweaveai/orsus-config-editor in the profile composition', {})
     }
     return editor
   }

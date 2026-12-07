@@ -5,7 +5,7 @@
  * remote helper with tuple metadata (`commit`, optional `patchHash`, `seed`, `command`), hashes
  * the produced metrics artifact with SHA-256, and destroys the environment in `finally`.
  * Never falls back to the Host world.
- * @module @moonweaveai/cantilune-experimental-evidence/rerunner
+ * @module @moonweaveai/orsus-experimental-evidence/rerunner
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -14,9 +14,9 @@ import type {
   EnvironmentLease,
   EnvironmentProviderKind,
   EnvironmentService,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import schemastery from '@moonweaveai/schemastery'
 import { z } from 'zod'
 import { EvidenceError } from './errors.ts'
@@ -32,7 +32,7 @@ import { REDACTED } from './redact.ts'
 import type { Run } from './types.ts'
 import type { RerunOutcome, RunRerunner } from './verify-routine.ts'
 
-/** Actor matching `@moonweaveai/cantilune-experimental-environment`'s ephemeral actor so crash recovery also destroys leftovers. */
+/** Actor matching `@moonweaveai/orsus-experimental-environment`'s ephemeral actor so crash recovery also destroys leftovers. */
 const EPHEMERAL_ACTOR: EnvironmentActor = { kind: 'system', id: 'environment-ephemeral' }
 
 const IMAGE_REPOSITORY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/:+-]*$/
@@ -104,7 +104,7 @@ export const EnvironmentRerunnerPluginConfigSchema: schemastery<
   EnvironmentRerunnerPluginConfig
 > = schemastery.object({
   enabled: schemastery.boolean().default(true),
-  imageRepository: schemastery.string().pattern(IMAGE_REPOSITORY_PATTERN).default('cantilune/evidence-rerun'),
+  imageRepository: schemastery.string().pattern(IMAGE_REPOSITORY_PATTERN).default('orsus/evidence-rerun'),
   metricsPath: schemastery.string().min(1).default('metrics.json'),
   graceMs: schemastery.number().step(1).min(1).max(MAX_TIMER_MS).default(5_000),
   outputMaxBytes: schemastery.number().step(1).min(1).default(65_536),
@@ -223,14 +223,14 @@ async function runCommandInHelper(
     argv: ['/bin/sh', '-c', run.command],
     cwd: workspace,
     env: {
-      DSH_RUN_ID: run.id,
-      DSH_RUN_COMMIT: run.commit,
-      ...(run.patchHash === undefined ? {} : { DSH_RUN_PATCH_HASH: run.patchHash }),
-      DSH_RUN_IMAGE_DIGEST: run.imageDigest,
-      DSH_RUN_LOCKFILE_HASH: run.lockfileHash,
-      DSH_RUN_DATASET_HASH: run.datasetHash,
-      DSH_RUN_SEED: run.seed,
-      DSH_METRICS_PATH: options.metricsPath,
+      ORSUS_RUN_ID: run.id,
+      ORSUS_RUN_COMMIT: run.commit,
+      ...(run.patchHash === undefined ? {} : { ORSUS_RUN_PATCH_HASH: run.patchHash }),
+      ORSUS_RUN_IMAGE_DIGEST: run.imageDigest,
+      ORSUS_RUN_LOCKFILE_HASH: run.lockfileHash,
+      ORSUS_RUN_DATASET_HASH: run.datasetHash,
+      ORSUS_RUN_SEED: run.seed,
+      ORSUS_METRICS_PATH: options.metricsPath,
     },
     graceMs: options.graceMs,
     stdio: {
@@ -290,7 +290,7 @@ async function releaseAndDestroy(
  * Create a production {@link RunRerunner} backed by `ctx.environments`. Each rerun validates that
  * `run` carries a pinned `sha256:` `imageDigest` and complete runnable tuple, provisions and leases
  * a fresh ephemeral isolated branch instance, executes `run.command` with tuple env variables
- * (`DSH_RUN_COMMIT`, optional `DSH_RUN_PATCH_HASH`, `DSH_RUN_SEED`, `DSH_METRICS_PATH`), hashes
+ * (`ORSUS_RUN_COMMIT`, optional `ORSUS_RUN_PATCH_HASH`, `ORSUS_RUN_SEED`, `ORSUS_METRICS_PATH`), hashes
  * the metrics artifact at `options.metricsPath`, and destroys the ephemeral environment in `finally`.
  * Same-world `host` environments are refused.
  * @param environments - mounted environment service (`ctx.environments`).

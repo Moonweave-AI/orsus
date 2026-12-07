@@ -1,8 +1,8 @@
 /** Durable provider-independent translations through an existing Session writer. */
 import type { Context } from '@moonweaveai/cordis'
-import { appendPluginRecord, pluginRecordOf, SessionSeq, type SessionId } from '@moonweaveai/cantilune-session'
-import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
-import { deepEqualJson, deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { appendPluginRecord, pluginRecordOf, SessionSeq, type SessionId } from '@moonweaveai/orsus-session'
+import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/orsus-session-persistence'
+import { deepEqualJson, deepFreeze } from '@moonweaveai/orsus-util-values'
 import type { TranslationIdentity, TranslationRequestRecord } from './types.ts'
 import { TranslationError } from './error.ts'
 
@@ -100,7 +100,7 @@ export class TranslationStorage {
           if (this.ctx.get('sessions')?.get(id) !== session) throw required()
         }
         const append = <K extends 'plugin:translator/request' | 'plugin:translator/result'>(type: K,
-          data: import('@moonweaveai/cantilune-session/types').PluginRecordMap[K]): Promise<SessionSeq> => {
+          data: import('@moonweaveai/orsus-session/types').PluginRecordMap[K]): Promise<SessionSeq> => {
           const writing = (async () => {
             try {
               live()

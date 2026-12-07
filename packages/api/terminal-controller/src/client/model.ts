@@ -1,12 +1,12 @@
 /** React-free browser terminal state and reconnecting Remote-stream ownership. */
 import { preferredShell, rememberShell } from './shell-preference.ts'
 import type { TerminalInventory } from './inventory.ts'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { Deque } from '@moonweaveai/cantilune-deque'
-import { RemoteStreamCarrierError, type ClientRemote, type RemoteStream } from '@moonweaveai/cantilune-api-gateway/client'
-import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle, type RemoteUplinkWindow } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-api-terminal-controller/remote'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { Deque } from '@moonweaveai/orsus-deque'
+import { RemoteStreamCarrierError, type ClientRemote, type RemoteStream } from '@moonweaveai/orsus-api-gateway/client'
+import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle, type RemoteUplinkWindow } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-terminal-controller/remote'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   TerminalInput, TerminalEnvironment, TerminalFrame,
   WebTerminalId, WebTerminalInfo,
@@ -18,7 +18,7 @@ export type TerminalRemote = ClientRemote['terminal']
 /** Product error identifiers translated by the terminal UI. */
 export type TerminalViewIssue = 'missingTerminal' | 'inputFull' | 'attachmentEnded' | 'invalidOutput' | 'terminalLimit'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** Client terminal failure preserved through the Remote stream supervisor. */
     'terminal/view': { readonly issue: TerminalViewIssue }

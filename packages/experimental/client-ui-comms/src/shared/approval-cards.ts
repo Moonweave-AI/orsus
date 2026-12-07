@@ -1,6 +1,6 @@
 /** Approval card settings shared by the inline approval bars and the Inbox approval card. */
 
-import type { ApprovalCardTranslate } from '@moonweaveai/cantilune-client-ui-approval/client'
+import type { ApprovalCardTranslate } from '@moonweaveai/orsus-client-ui-approval/client'
 import type { InboxEntity } from '../kinds.ts'
 
 /** Where the exact-change cards of gated calls get their copy and their takeover action. */

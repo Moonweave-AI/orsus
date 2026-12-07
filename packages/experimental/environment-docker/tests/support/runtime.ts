@@ -1,13 +1,13 @@
 /**
  * Discovery of real container runtimes for the opt-in e2e and isolation suites. Nothing here starts
  * a daemon or pulls an image: a target is ready only when its Engine socket answers and
- * `DSH_ENV_IMAGE` names a digest-pinned image that is already present or may be pulled.
+ * `ORSUS_ENV_IMAGE` names a digest-pinned image that is already present or may be pulled.
  */
 import { request } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -16,7 +16,7 @@ import {
   type EnvironmentActor,
   type EnvironmentOwner,
   type EnvironmentRecord,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import { Config, createEnvironmentDockerPlugin, describeEngine, EngineClient, type DataStreams, type EngineFlavor } from '../../src/index.ts'
 
 /** One runtime under test. */
@@ -33,14 +33,14 @@ export interface RuntimeTarget {
   readonly dataStreams: DataStreams
 }
 
-/** Digest-pinned image with `sh`, `cat`, `grep`, `bash`, and the helper at `/opt/cantilune/helper` (for example `env-core`). */
-export const E2E_IMAGE = process.env.DSH_ENV_IMAGE
+/** Digest-pinned image with `sh`, `cat`, `grep`, `bash`, and the helper at `/opt/orsus/helper` (for example `env-core`). */
+export const E2E_IMAGE = process.env.ORSUS_ENV_IMAGE
 
 /**
  * Directory holding each stack's helper socket root. It must be visible to the Engine for bind mounts, which
  * a VM-backed Engine such as Colima limits to shared directories (the home directory); the default suits a native Linux Engine.
  */
-const E2E_ROOT = process.env.DSH_ENV_E2E_ROOT ?? '/tmp'
+const E2E_ROOT = process.env.ORSUS_ENV_E2E_ROOT ?? '/tmp'
 
 function defaultDockerSocket(): string {
   const host = process.env.DOCKER_HOST
@@ -69,14 +69,14 @@ export async function discoverTargets(): Promise<RuntimeTarget[]> {
   const targets: RuntimeTarget[] = []
   for (const kind of ['docker', 'podman'] as const) {
     const socketPath = kind === 'docker'
-      ? process.env.DSH_ENV_DOCKER_SOCKET ?? defaultDockerSocket()
-      : process.env.DSH_ENV_PODMAN_SOCKET ?? defaultPodmanSocket()
+      ? process.env.ORSUS_ENV_DOCKER_SOCKET ?? defaultDockerSocket()
+      : process.env.ORSUS_ENV_PODMAN_SOCKET ?? defaultPodmanSocket()
     const described = await describeTarget(socketPath)
     const matches = described !== undefined && (kind === 'podman') === (described.flavor === 'podman')
     const skipReason = !matches
       ? `no ${kind} Engine answers on its socket`
       : E2E_IMAGE === undefined || !isDigestPinnedImageRef(E2E_IMAGE)
-        ? 'DSH_ENV_IMAGE must name a digest-pinned image'
+        ? 'ORSUS_ENV_IMAGE must name a digest-pinned image'
         : undefined
     const dataStreams = process.platform === 'linux' && described?.flavor === 'docker-engine' && !described.rootless ? 'sockets' : 'admin-only'
     targets.push({ kind, socketPath, ready: skipReason === undefined, skipReason, dataStreams })

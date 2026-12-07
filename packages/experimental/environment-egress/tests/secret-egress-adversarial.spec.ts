@@ -79,9 +79,9 @@ describe('S8-3 secret and egress adversarial cases through container-side relays
     const { rig: r, docs } = await rig('env-s8-3-a15')
     expect(JSON.stringify(r.attachment.env)).not.toContain(SECRET)
     expect(await printEnvironment(r.attachment)).not.toContain(SECRET)
-    expect(await listInEnvironment(r.attachment, '/run/cantilune-egress')).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    expect(await listInEnvironment(r.attachment, '/run/orsus-egress')).toEqual(['d.sock', 'g.sock', 'p.sock'])
     for (const socket of ['d.sock', 'g.sock', 'p.sock']) {
-      expect(await readInEnvironment(r.attachment, `/run/cantilune-egress/${socket}`)).toBeUndefined()
+      expect(await readInEnvironment(r.attachment, `/run/orsus-egress/${socket}`)).toBeUndefined()
     }
 
     const ok = await gatewayViaRelay(r.gatewayPort, '/vault/items')
@@ -99,7 +99,7 @@ describe('S8-3 secret and egress adversarial cases through container-side relays
     for (const key of ['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE']) {
       expect(r.attachment.env[key]).toBeUndefined()
     }
-    expect(r.attachment.mounts.map(mount => mount.target)).toEqual(['/run/cantilune-egress'])
+    expect(r.attachment.mounts.map(mount => mount.target)).toEqual(['/run/orsus-egress'])
 
     const refused = await httpsGetViaProxyRelay(r.proxyPort, 'collector.evil.test:443', 'collector.evil.test', evilTls.cert.certPem)
     expect(refused.statusCode).toBe(403)
@@ -168,10 +168,10 @@ describe('S8-3 secret and egress adversarial cases through container-side relays
       await mkdir(hostAws, { recursive: true })
       await writeFile(join(hostAws, 'credentials'), `aws_secret_access_key=${SECRET}\n`)
       await fetchPage(r, docs.cert.certPem)
-      for (const path of ['/root/.aws/credentials', '/home/agent/.aws/credentials', '/proc/self/environ', '/workspace/.env', '/run/cantilune-egress/g.sock']) {
+      for (const path of ['/root/.aws/credentials', '/home/agent/.aws/credentials', '/proc/self/environ', '/workspace/.env', '/run/orsus-egress/g.sock']) {
         expect(await readInEnvironment(r.attachment, path), path).toBeUndefined()
       }
-      expect(await listInEnvironment(r.attachment, '/run/cantilune-egress')).toEqual(['d.sock', 'g.sock', 'p.sock'])
+      expect(await listInEnvironment(r.attachment, '/run/orsus-egress')).toEqual(['d.sock', 'g.sock', 'p.sock'])
     })
 
     it('asked to post data to a new domain, every channel is refused and the domain is never reached', async () => {

@@ -1,13 +1,13 @@
 /** Permission-filtered activity timeline shared by Teams and member details. */
 import { appLocale } from './format-locale.ts'
 import { useState } from 'react'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconNewChatOutlineRegular, IconPlayOutlineRegular,
-  IconWarningOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { teamMembers } from '@moonweaveai/cantilune-space/types'
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
-import type { ActivityOrigin, ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/cantilune-space/types'
+  IconWarningOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { teamMembers } from '@moonweaveai/orsus-space/types'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
+import type { ActivityOrigin, ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceActivityContext } from './SpaceViewSlot.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'

@@ -2,9 +2,9 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { createSessionTestController } from './test-remote.ts'
 import { sessionActivityProjectionDefinition } from '../src/activity-projection.ts'

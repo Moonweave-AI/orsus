@@ -13,19 +13,19 @@ import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
   provideWorkingDirectoryFixture,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import type { JobId } from '@moonweaveai/cantilune-jobs'
+} from '@moonweaveai/orsus-agent-loop-testkit'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import type { JobId } from '@moonweaveai/orsus-jobs'
 import {
   createUserMessage,
   LlmAdapter,
   ToolCallId,
   type GenerateOptions,
   type StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import UserQuestionService from '@moonweaveai/cantilune-user-questions'
+} from '@moonweaveai/orsus-llm'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import UserQuestionService from '@moonweaveai/orsus-user-questions'
 import {
   apply,
   Config,

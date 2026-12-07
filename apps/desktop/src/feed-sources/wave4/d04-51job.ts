@@ -1,6 +1,6 @@
 /** Account recommendations and subscription results from 51job's own signed page requests. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type LocalFeedReader } from '../../feed-descriptor.ts'
 import { capture, decimal, record, text } from './d01-transport.ts'
 

@@ -1,5 +1,5 @@
 /** Public feeds for wave 1 group a08. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { InstanceFeedDetailRoute, InstanceFeedSearchRoute, NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'

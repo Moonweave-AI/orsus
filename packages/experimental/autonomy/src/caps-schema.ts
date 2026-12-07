@@ -1,12 +1,12 @@
 /**
  * Storage domain of persistent autonomy caps.
- * @module @moonweaveai/cantilune-experimental-autonomy/caps-schema
+ * @module @moonweaveai/orsus-experimental-autonomy/caps-schema
  */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { allowanceSchema } from './allowance-schema.ts'
 import type { AllowanceId, AllowanceRecord } from './allowance-types.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'

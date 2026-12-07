@@ -48,13 +48,13 @@ The deployment lists isolated providers in preference order, and the first one w
 
 ### Images
 
-- `cantilune/env-core` holds the helper, shell tools, git, ripgrep, Node 22, `uv` with CPython 3.12 and `pixi`. `cantilune/env-gui` adds Chromium, a virtual display, VNC, fonts, LibreOffice, Pandoc and diagram tools. `cantilune/env-gpu` adds CUDA layers.
+- `orsus/env-core` holds the helper, shell tools, git, ripgrep, Node 22, `uv` with CPython 3.12 and `pixi`. `orsus/env-gui` adds Chromium, a virtual display, VNC, fonts, LibreOffice, Pandoc and diagram tools. `orsus/env-gpu` adds CUDA layers.
 - The display, VNC and Chromium start on the first browser, computer-use, `render(html)` or `look` call and stop after their own idle period.
 - Large language stacks come from `pixi` or `uv` lockfiles over a shared `/cache` volume instead of being built into images. Images are pinned by digest; unpinned tags fail at load.
 
 ### Network and credentials
 
-- Credentials never enter an environment. A host credential gateway, reached as `http://gateway.cantilune.internal/<service>/…` or a mounted Unix socket, forwards requests over TLS and adds the credential from `ctx.credentials`. SDK base URLs, MCP HTTP transports and the `git` credential helper point at it.
+- Credentials never enter an environment. A host credential gateway, reached as `http://gateway.orsus.internal/<service>/…` or a mounted Unix socket, forwards requests over TLS and adds the credential from `ctx.credentials`. SDK base URLs, MCP HTTP transports and the `git` credential helper point at it.
 - All other traffic leaves through an SNI/DNS forward proxy that enforces the domain policy without decrypting TLS. Direct egress is blocked.
 - The default posture allows package registries, scholarly and search APIs, GitHub and Hugging Face reads and general GET and HEAD reading; writes to unknown domains, webhooks and credentialed writes need approval. A turn that has seen untrusted content uses the strict allow list.
 - A client that cannot change its base URL and needs a credential runs Host-side as an MCP server.

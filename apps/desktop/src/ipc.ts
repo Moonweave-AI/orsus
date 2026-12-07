@@ -1,44 +1,44 @@
 /** Typed preload operations exposed only by the Electron shell. */
 
-import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@moonweaveai/cantilune-client-shortcuts/protocol'
+import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@moonweaveai/orsus-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
-import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
-import type { DesktopBrowserBridge } from '@moonweaveai/cantilune-client-ui-sidebar-browser/types'
+import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
+import type { DesktopBrowserBridge } from '@moonweaveai/orsus-client-ui-sidebar-browser/types'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
-  shortcutsInput: 'dsh-desktop:shortcuts-input',
-  shortcutsCloseWindow: 'dsh-desktop:shortcuts-close-window',
-  shortcutsGet: 'dsh-desktop:shortcuts-get',
-  shortcutsEdit: 'dsh-desktop:shortcuts-edit',
-  shortcutsChanged: 'dsh-desktop:shortcuts-changed',
-  shortcutsRecording: 'dsh-desktop:shortcuts-recording',
-  boot: 'dsh-desktop:boot',
-  enterWorkspace: 'dsh-desktop:enter-workspace',
-  onboardingActive: 'dsh-desktop:onboarding-active',
-  onboardingApiKey: 'dsh-desktop:onboarding-api-key',
-  bootFailed: 'dsh-desktop:boot-failed',
-  feedCatalog: 'dsh-desktop:feed-catalog',
-  feedOpen: 'dsh-desktop:feed-open',
-  feedConnection: 'dsh-desktop:feed-connection',
-  feedRead: 'dsh-desktop:feed-read',
-  feedSearch: 'dsh-desktop:feed-search',
-  feedReadItem: 'dsh-desktop:feed-read-item',
-  feedDisconnect: 'dsh-desktop:feed-disconnect',
-  browserAcquire: 'dsh-desktop:browser-acquire',
-  browserRelease: 'dsh-desktop:browser-release',
-  browserOpenRequested: 'dsh-desktop:browser-open-requested',
-  directoryPick: 'dsh-desktop:directory-pick',
-  deviceInfo: 'dsh-desktop:device-info',
-  localeBootstrap: 'dsh-desktop:locale-bootstrap',
-  localeChanged: 'dsh-desktop:locale-changed',
-  updatesStatus: 'dsh-desktop:updates-status',
-  updatesOpen: 'dsh-desktop:updates-open',
-  updatesPresentation: 'dsh-desktop:updates-presentation',
-  nativeThemeSet: 'dsh-desktop:native-theme-set',
-  windowFullscreen: 'dsh-desktop:window-fullscreen',
-  windowsAppearance: 'dsh-desktop:windows-appearance',
-  windowsMenu: 'dsh-desktop:windows-menu',
+  shortcutsInput: 'orsus-desktop:shortcuts-input',
+  shortcutsCloseWindow: 'orsus-desktop:shortcuts-close-window',
+  shortcutsGet: 'orsus-desktop:shortcuts-get',
+  shortcutsEdit: 'orsus-desktop:shortcuts-edit',
+  shortcutsChanged: 'orsus-desktop:shortcuts-changed',
+  shortcutsRecording: 'orsus-desktop:shortcuts-recording',
+  boot: 'orsus-desktop:boot',
+  enterWorkspace: 'orsus-desktop:enter-workspace',
+  onboardingActive: 'orsus-desktop:onboarding-active',
+  onboardingApiKey: 'orsus-desktop:onboarding-api-key',
+  bootFailed: 'orsus-desktop:boot-failed',
+  feedCatalog: 'orsus-desktop:feed-catalog',
+  feedOpen: 'orsus-desktop:feed-open',
+  feedConnection: 'orsus-desktop:feed-connection',
+  feedRead: 'orsus-desktop:feed-read',
+  feedSearch: 'orsus-desktop:feed-search',
+  feedReadItem: 'orsus-desktop:feed-read-item',
+  feedDisconnect: 'orsus-desktop:feed-disconnect',
+  browserAcquire: 'orsus-desktop:browser-acquire',
+  browserRelease: 'orsus-desktop:browser-release',
+  browserOpenRequested: 'orsus-desktop:browser-open-requested',
+  directoryPick: 'orsus-desktop:directory-pick',
+  deviceInfo: 'orsus-desktop:device-info',
+  localeBootstrap: 'orsus-desktop:locale-bootstrap',
+  localeChanged: 'orsus-desktop:locale-changed',
+  updatesStatus: 'orsus-desktop:updates-status',
+  updatesOpen: 'orsus-desktop:updates-open',
+  updatesPresentation: 'orsus-desktop:updates-presentation',
+  nativeThemeSet: 'orsus-desktop:native-theme-set',
+  windowFullscreen: 'orsus-desktop:window-fullscreen',
+  windowsAppearance: 'orsus-desktop:windows-appearance',
+  windowsMenu: 'orsus-desktop:windows-menu',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -100,7 +100,7 @@ export interface DshDesktopProductApi {
 }
 
 /** Scheme of Desktop-owned application documents. */
-export const SCHEME = 'cantilune-app'
+export const SCHEME = 'orsus-app'
 
 /**
  * Reject IPC outside the allowed Desktop document origins.

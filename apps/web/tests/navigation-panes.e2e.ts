@@ -13,8 +13,8 @@ import type { Browser, Page, Response } from 'playwright'
 import { chromium } from 'playwright'
 import { strFromU8, unzipSync } from 'fflate'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFailed } from 'vitest'
-import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
-import { SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { parseSessionLog } from '@moonweaveai/orsus-llm-replay'
+import { SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/orsus-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
@@ -32,7 +32,7 @@ const CODE_CARD_DIR = fileURLToPath(new URL('./expected/navigation-panes', impor
 const COMMAND_WRAP_EXPECTED = join(CODE_CARD_DIR, 'command-wrap.expected.md')
 const CODE_CARD_EXPECTED = join(CODE_CARD_DIR, 'code-card.expected.md')
 const MODE = webSnapshotMode()
-const TRAJECTORY_SCREENSHOTS = process.env.CANTILUNE_TRAJECTORY_SCREENSHOTS
+const TRAJECTORY_SCREENSHOTS = process.env.ORSUS_TRAJECTORY_SCREENSHOTS
 const SEED_ID = 'navigation-panes-web-e2e'
 const EXPORTED_LOG_FILE = `session.v${SESSION_FORMAT_VERSION}.jsonl`
 

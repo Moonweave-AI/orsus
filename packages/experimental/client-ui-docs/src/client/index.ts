@@ -1,14 +1,14 @@
 /** Browser entry of the Docs page: registers the main panel, its top-bar actions and path, and the page opener the Space tree uses. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
-import { createDerivedStore } from '@moonweaveai/cantilune-client-store'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { EntityBase, KindView, Source } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import { createDerivedStore } from '@moonweaveai/orsus-client-store'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { EntityBase, KindView, Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
 import { DocsSidebar } from './DocsSidebar.tsx'
@@ -19,7 +19,7 @@ import { DOCS_PANEL, DocsTopbar } from './Topbar.tsx'
 import { flatten, buildTree } from './tree.ts'
 import type { Person } from './types.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Docs page copy. */
     docs: DocsKey

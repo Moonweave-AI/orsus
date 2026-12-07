@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
 import css from './ViewInstallNotice.module.css'
 

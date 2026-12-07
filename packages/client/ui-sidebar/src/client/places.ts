@@ -4,8 +4,8 @@
  * shows the same ones; browser storage keeps a copy for the first paint and for a Host without
  * member preferences. Entries are panel ids with the label shown when they were recorded.
  */
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 
 /** One pinned or recent destination. */
 export interface Place {
@@ -27,7 +27,7 @@ export const MAX_FAVORITES = 12
 export const MAX_RECENT = 8
 
 /** Storage key of the persisted lists; the suffix is the format version. */
-export const PLACES_STORAGE_KEY = 'cantilune.sidebar.places.v1'
+export const PLACES_STORAGE_KEY = 'orsus.sidebar.places.v1'
 const LEGACY_PLACES_STORAGE_KEY = 'dsh.sidebar.places.v1'
 
 /** Host operations that persist the lists as member preferences. */

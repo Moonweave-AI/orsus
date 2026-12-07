@@ -1,6 +1,6 @@
 /** Recoverable and permanent page removal in the current Space. */
 import { useState } from 'react'
-import { Button, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'

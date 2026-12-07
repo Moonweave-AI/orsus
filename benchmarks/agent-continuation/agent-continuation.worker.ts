@@ -3,14 +3,14 @@
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createUserMessage, LlmAdapter } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createUserMessage, LlmAdapter } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { PARENT_ID, response, resultText, syntheticHistory, TIME_ZERO, WORKLOAD } from './workload.ts'
 
@@ -127,8 +127,8 @@ async function measure(root: string, scenario: string): Promise<ContinuationRepo
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@moonweaveai/cantilune-agent-loop', '@moonweaveai/cantilune-session', '@moonweaveai/cantilune-llm',
-  '@moonweaveai/cantilune-tools', '@moonweaveai/cantilune-session-persistence-jsonl',
+  '@moonweaveai/orsus-agent-loop', '@moonweaveai/orsus-session', '@moonweaveai/orsus-llm',
+  '@moonweaveai/orsus-tools', '@moonweaveai/orsus-session-persistence-jsonl',
 ].map(name => [name, import.meta.resolve(name)])))
 const [root, scenario] = process.argv.slice(2)
 if (root === undefined || scenario === undefined || !['seed', 'request-history', 'tool-continuation'].includes(scenario)) {

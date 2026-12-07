@@ -1,7 +1,7 @@
 /** Conversation node that folds `mcp-apps/resource` events into per-Turn app entries. */
 
-import type { ConversationNodeDefinition } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { TurnTailOwnerProps } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ConversationNodeDefinition } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { TurnTailOwnerProps } from '@moonweaveai/orsus-client-ui-chat/client'
 import type { McpAppResourceRecord } from '../types.ts'
 
 /** One app the Turn received, ready to render. */
@@ -23,7 +23,7 @@ export interface McpAppsTurnData {
   readonly apps: readonly McpAppEntry[]
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
     /** MCP apps carried by this Turn's tool results. */
     mcpApps: McpAppsTurnData

@@ -1,21 +1,21 @@
 /**
  * Resident tool policy and invocation-time authorization.
- * @module @moonweaveai/cantilune-experimental-autonomy/enforcement
+ * @module @moonweaveai/orsus-experimental-autonomy/enforcement
  */
 
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionSeq, type Session } from '@moonweaveai/cantilune-session'
-import { InboxItemId, argumentsHashOf } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
-import { type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionSeq, type Session } from '@moonweaveai/orsus-session'
+import { InboxItemId, argumentsHashOf } from '@moonweaveai/orsus-experimental-human-inbox'
+import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import { type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
   type ToolExecution,
-} from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-tools'
 import { isStage2ActionClass, stage2ClassOf, type Stage2ActionClass } from './action-classes.ts'
 import { isInternetToolCall, isRiskyShellCommand, isWithinRoots } from './classifier.ts'
 import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'

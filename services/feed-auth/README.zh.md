@@ -2,11 +2,11 @@
 
 [English](README.md) | 中文
 
-Cantilune 信息流主机通过 `auth.moonweaveai.org` 发起提供方授权。代理交换授权码、核验已连接账号，并将 OAuth 令牌保存在每个会话专用的 Durable Object 中。主机在凭据提供方保存代理会话的验证凭据。浏览器回调仅携带 OAuth 状态和提供方的短期授权码。
+Orsus 信息流主机通过 `auth.moonweaveai.org` 发起提供方授权。代理交换授权码、核验已连接账号，并将 OAuth 令牌保存在每个会话专用的 Durable Object 中。主机在凭据提供方保存代理会话的验证凭据。浏览器回调仅携带 OAuth 状态和提供方的短期授权码。
 
 在本目录运行 `npm ci`、`npm test` 和 `npm run dry-run`。试运行使用锁定版本的本地 Wrangler CLI，不上传 Worker 或访问生产环境绑定。桌面端用户只需内置信息流插件和平台账号。
 
-部署沿用现有的 `cantilune-feed-oauth` Worker、自定义域名、KV 命名空间和 `FEED_*` 绑定。提供方密钥和 Bluesky 签名密钥通过 Worker 机密绑定提供。请关闭 OAuth 回调的请求 URL 跟踪，因为 URL 携带一次性授权码。
+部署沿用现有的 `orsus-feed-oauth` Worker、自定义域名、KV 命名空间和 `FEED_*` 绑定。提供方密钥和 Bluesky 签名密钥通过 Worker 机密绑定提供。请关闭 OAuth 回调的请求 URL 跟踪，因为 URL 携带一次性授权码。
 
 除浏览器回调外，新会话的每次操作都需要主机验证凭据。代理只从旧 KV 存储导入已完成的会话。断开连接会取消通过代理进行的访问。提供方支持撤销端点时，代理也会撤销平台令牌。上一版代理中尚未完成的授权需要重新发起。账号能否连接仍取决于提供方的 OAuth 应用配置、租户审批、付费权限及用户授权。
 
@@ -36,7 +36,7 @@ Eventbrite F5 使用获批的 App Partner OAuth 应用，列出已授权组织�
 
 Plurk F2 使用发行方注册的 OAuth 1.0a 应用。配置 `FEED_PLURK_CONSUMER_KEY` 和 `FEED_PLURK_CONSUMER_SECRET`。应用对官方读取请求签名，从主页时间线的最近 20 条动态中筛选前 30 位关注对象发布的原创帖子。断开连接会移除代理授权。账号所有者可在 Plurk 登录会话设置中撤销访问。[Plurk API](https://www.plurk.com/API) · [Plurk 登录会话](https://www.plurk.com/settings/sessions)
 
-Expedia F5 显示获许可的投资者新闻标题、发布日期和原文链接。取得所需展示权利后，配置 `FEED_EXPEDIA_Q4_API_KEY` 和 `FEED_EXPEDIA_PRESS_VIEWING_LICENSE=enabled`。在主机凭据提供方中设置 `CANTILUNE_FEED_EXPEDIA_SEAT`，并在 `FEED_PUBLISHER_SEATS` 中为凭据摘要配置 `expediaPressLicense: true` 和 `expiresAt`。该席位接受 F5 的 `newsroom` 选择。结果不进入自动采集、持久保存或模型工具。
+Expedia F5 显示获许可的投资者新闻标题、发布日期和原文链接。取得所需展示权利后，配置 `FEED_EXPEDIA_Q4_API_KEY` 和 `FEED_EXPEDIA_PRESS_VIEWING_LICENSE=enabled`。在主机凭据提供方中设置 `ORSUS_FEED_EXPEDIA_SEAT`，并在 `FEED_PUBLISHER_SEATS` 中为凭据摘要配置 `expediaPressLicense: true` 和 `expiresAt`。该席位接受 F5 的 `newsroom` 选择。结果不进入自动采集、持久保存或模型工具。
 
 Confluence 使用官方 Rovo OAuth 读取关注页面和版本，并搜索页面。选择已授权站点的 cloud ID 即可读取关注页面或搜索页面文本。要读取指定作者的版本，请输入 `cloudId/pageId/authorAccountId`。组织权限可能限制工具访问。
 
@@ -48,16 +48,16 @@ Discord 公告流使用已注册的应用、S256 和 `identify`、`guilds.member
 
 Etsy F5 使用发布者获批的 Etsy API 应用，按确切的数字店铺 ID 读取在售公开商品。配置 `FEED_ETSY_KEYSTRING` 和 `FEED_ETSY_SHARED_SECRET`。美联社 F5 只读取确切获许可署名下符合条件的标题。配置 `FEED_AP_API_KEY`，并仅在许可协议允许在应用中查看这些元数据时启用 `FEED_AP_VIEWING_LICENSE`。这两条流仅供主机所有者查看，不进入已保存信息流、自动采集或模型工具。[Etsy API 参考](https://developers.etsy.com/documentation/reference#operation/findAllActiveListingsByShop) · [美联社媒体使用说明](https://api.ap.org/media/v/docs/Usage_Instructions_and_Restrictions.htm)
 
-为每个获授权的主机和出版方分别生成随机 32 字节的 base64url 席位凭据，通过主机已配置的凭据提供方设置 `CANTILUNE_FEED_ETSY_SEAT` 或 `CANTILUNE_FEED_AP_SEAT`。在 Worker 机密 `FEED_PUBLISHER_SEATS` 的 JSON 对象中，用凭据字符串的 SHA-256 摘要作为键，摘要采用 base64url 编码。每个席位须提供毫秒级 Unix 到期时间 `expiresAt`，以及 `etsy: true`，或 `apMetadataLicense: true` 和明确的 `apBylines` 列表。美联社另需将 `FEED_AP_VIEWING_LICENSE` 设为 `enabled`。从 Worker 绑定中删除摘要即可撤销席位。每次请求均检查美联社许可及获准署名。普通 OAuth 会话无法访问使用出版方密钥的信息流。
+为每个获授权的主机和出版方分别生成随机 32 字节的 base64url 席位凭据，通过主机已配置的凭据提供方设置 `ORSUS_FEED_ETSY_SEAT` 或 `ORSUS_FEED_AP_SEAT`。在 Worker 机密 `FEED_PUBLISHER_SEATS` 的 JSON 对象中，用凭据字符串的 SHA-256 摘要作为键，摘要采用 base64url 编码。每个席位须提供毫秒级 Unix 到期时间 `expiresAt`，以及 `etsy: true`，或 `apMetadataLicense: true` 和明确的 `apBylines` 列表。美联社另需将 `FEED_AP_VIEWING_LICENSE` 设为 `enabled`。从 Worker 绑定中删除摘要即可撤销席位。每次请求均检查美联社许可及获准署名。普通 OAuth 会话无法访问使用出版方密钥的信息流。
 
-Nextdoor 公开视图需要获批的美国 Displaying Content 应用，以及在应用中展示帖子摘要的许可。在 Worker 上设置 `FEED_NEXTDOOR_DISPLAY_CLIENT_ID`、`FEED_NEXTDOOR_DISPLAY_CLIENT_SECRET` 和 `FEED_NEXTDOOR_DISPLAY_APPROVED=true`。通过主机的凭据提供方配置 `CANTILUNE_FEED_NEXTDOOR_SEAT`，在 `FEED_PUBLISHER_SEATS` 中按凭据摘要添加记录，包含 `expiresAt` 和 `nextdoorDisplayLicense: true`。F3 请求 `openid content_api.search_post`。F4 和公共机构 F5 请求 `openid partner_api`。代理在每次读取后丢弃应用令牌，并返回帖子摘要和 Nextdoor 的归因链接。[Displaying Content 授权](https://developer.nextdoor.com/reference/displaying-get-access-token)
+Nextdoor 公开视图需要获批的美国 Displaying Content 应用，以及在应用中展示帖子摘要的许可。在 Worker 上设置 `FEED_NEXTDOOR_DISPLAY_CLIENT_ID`、`FEED_NEXTDOOR_DISPLAY_CLIENT_SECRET` 和 `FEED_NEXTDOOR_DISPLAY_APPROVED=true`。通过主机的凭据提供方配置 `ORSUS_FEED_NEXTDOOR_SEAT`，在 `FEED_PUBLISHER_SEATS` 中按凭据摘要添加记录，包含 `expiresAt` 和 `nextdoorDisplayLicense: true`。F3 请求 `openid content_api.search_post`。F4 和公共机构 F5 请求 `openid partner_api`。代理在每次读取后丢弃应用令牌，并返回帖子摘要和 Nextdoor 的归因链接。[Displaying Content 授权](https://developer.nextdoor.com/reference/displaying-get-access-token)
 
-Nextdoor 的本人帖子 F5 需要独立获批的 Publish API 应用。许可协议涵盖 Cantilune 的账号读取用途时，注册代理回调，并设置 `FEED_NEXTDOOR_PUBLISH_CLIENT_ID`、`FEED_NEXTDOOR_PUBLISH_CLIENT_SECRET` 和 `FEED_NEXTDOOR_PUBLISH_APPROVED=true`。代理请求 `openid post:read profile:read`，把授权绑定到发起时的 OAuth 状态，仅收录已连接且通过验证的邻居本人发布的帖子。应用使用尚未过期的令牌续期，过期后需要重新授权。[Publish API 授权](https://developer.nextdoor.com/reference/sharing-get-authorization-code)
+Nextdoor 的本人帖子 F5 需要独立获批的 Publish API 应用。许可协议涵盖 Orsus 的账号读取用途时，注册代理回调，并设置 `FEED_NEXTDOOR_PUBLISH_CLIENT_ID`、`FEED_NEXTDOOR_PUBLISH_CLIENT_SECRET` 和 `FEED_NEXTDOOR_PUBLISH_APPROVED=true`。代理请求 `openid post:read profile:read`，把授权绑定到发起时的 OAuth 状态，仅收录已连接且通过验证的邻居本人发布的帖子。应用使用尚未过期的令牌续期，过期后需要重新授权。[Publish API 授权](https://developer.nextdoor.com/reference/sharing-get-authorization-code)
 
 AliExpress F5 读取已登录卖家本人获授权店铺近期创建的在售商品。配置 `FEED_ALIEXPRESS_CLIENT_ID` 和 `FEED_ALIEXPRESS_CLIENT_SECRET` 并注册代理回调。发布者应用获准读取卖家资料和商品列表后，将 `FEED_ALIEXPRESS_SELLER_READ_ENABLED` 设为 `true`。断开连接会清除代理授权。卖家可在 AliExpress 卖家中心撤销应用授权。[AliExpress 卖家 OAuth](https://developer.alibaba.com/docs/doc.htm?articleId=120687&docType=1&treeId=727)
 
 Outlook.com 沿用现有 Microsoft 客户端 ID，在 Microsoft `consumers` 租户发起独立的个人账号授权。应用注册必须支持个人 Microsoft 账号。代理仅接受必要的个人资料和 Mail.Read 权限以及常规 OAuth 身份权限。个人邮箱会话无法读取 Microsoft 365 Exchange 或 Teams 路线。[Microsoft Graph 邮件概览](https://learn.microsoft.com/en-us/graph/api/resources/mail-api-overview)
 
-Trustpilot 评论查看需要获准访问 Business Units 评论 API 的密钥及相应展示权利。配置 `FEED_TRUSTPILOT_API_KEY` 和 `FEED_TRUSTPILOT_VIEWING_LICENSE=enabled`。在主机凭据提供方配置 `CANTILUNE_FEED_TRUSTPILOT_SEAT`，并在 `FEED_PUBLISHER_SEATS` 中加入其摘要、`trustpilotReviewLicense: true`、明确的 `trustpilotBusinessUnits` 列表和 `expiresAt`。F3 和 F5 返回一个获许可商业单位的近期公开评论及回复，仅供查看。代理省略评论者的账号字段。[Trustpilot Business Units API](https://developers.trustpilot.com/business-units-api)
+Trustpilot 评论查看需要获准访问 Business Units 评论 API 的密钥及相应展示权利。配置 `FEED_TRUSTPILOT_API_KEY` 和 `FEED_TRUSTPILOT_VIEWING_LICENSE=enabled`。在主机凭据提供方配置 `ORSUS_FEED_TRUSTPILOT_SEAT`，并在 `FEED_PUBLISHER_SEATS` 中加入其摘要、`trustpilotReviewLicense: true`、明确的 `trustpilotBusinessUnits` 列表和 `expiresAt`。F3 和 F5 返回一个获许可商业单位的近期公开评论及回复，仅供查看。代理省略评论者的账号字段。[Trustpilot Business Units API](https://developers.trustpilot.com/business-units-api)
 
 SoundCloud、MyAnimeList、DeviantArt 和 Nexus Mods 使用发布者注册的 OAuth 客户端。为各平台配置 `FEED_<PROVIDER>_CLIENT_ID`、`FEED_<PROVIDER>_CLIENT_SECRET` 和 `FEED_<PROVIDER>_APPROVED=true`，Nexus Mods 使用 `NEXUSMODS`。请注册代理回调，并仅在发布者权限允许信息流保留内容和用于模型时启用对应平台。SoundCloud 读取近期关注曲目和指定标签，DeviantArt 读取关注的作品和指定标签，MyAnimeList 读取账号的动画推荐，Nexus Mods 读取跟踪的模组及其当前更新。这些来源也可通过已连接账号进行原生搜索和读取条目详情。令牌刷新会核验同一平台账号。

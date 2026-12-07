@@ -1,9 +1,9 @@
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
           - id: deepseek-official

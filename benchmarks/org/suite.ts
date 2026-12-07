@@ -27,13 +27,13 @@ export class OrgBenchmarkError extends Error {
 
 /**
  * Run a compiled worker once in a fresh process.
- * @param name - worker basename without extension, built under `.dsh-build/org`.
+ * @param name - worker basename without extension, built under `.orsus-build/org`.
  * @returns the worker's JSON report.
  * @throws OrgBenchmarkError `worker-failed` with the exit status and the stderr tail when no report came back.
  */
 export async function runOrgWorker<Report>(name: string): Promise<Report> {
   const run: BuiltBenchmarkWorkerRun<Report> = await runBuiltBenchmarkWorker({
-    worker: join(import.meta.dirname, '..', '.dsh-build', 'org', `${name}.worker.js`),
+    worker: join(import.meta.dirname, '..', '.orsus-build', 'org', `${name}.worker.js`),
     timeoutMs: WORKER_TIMEOUT_MS,
   })
   if (run.report !== undefined) return run.report

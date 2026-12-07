@@ -11,19 +11,19 @@
 import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import { setTimeout as sleepMs } from 'node:timers/promises'
-import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import type {
   SubprocessCollect,
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessOutputMode,
   SubprocessSpawnSpec,
-} from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-subprocess'
 import type { BoundProcessOwner, ManagedProcessLaunch } from './managed-owner.ts'
 import { waitWithAbort } from './managed-owner.ts'
 import { controlEnvironment, controlPipe } from './control-spawn.ts'
-import { SUBPROCESS_CONTROL_FD } from '@moonweaveai/cantilune-subprocess/control'
+import { SUBPROCESS_CONTROL_FD } from '@moonweaveai/orsus-subprocess/control'
 import { linuxProcessGroupHasLiveMembers } from './process-inspector.ts'
 import { OutputCollector, prepareManagedProcessBinding, type SpillFailureReporter } from './output.ts'
 

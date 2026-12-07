@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
-import type { FsObservation, FsTarget, FsWriteIntent } from '@moonweaveai/cantilune-fs'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import type { FsObservationActor } from '@moonweaveai/cantilune-fs-observation-policy'
+import { FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
+import type { FsObservation, FsTarget, FsWriteIntent } from '@moonweaveai/orsus-fs'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import type { FsObservationActor } from '@moonweaveai/orsus-fs-observation-policy'
 
 function target(path: string): FsTarget {
   return { targetKey: FsTargetKey(path), displayPath: path }

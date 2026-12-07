@@ -1,7 +1,7 @@
 /**
  * Money and date parsing for statements and receipts. Amounts are integers in minor currency units so that sums and
  * comparisons never meet floating-point rounding.
- * @module @moonweaveai/cantilune-experimental-pack-life/money
+ * @module @moonweaveai/orsus-experimental-pack-life/money
  */
 
 /** Decimal digits of the ISO 4217 currencies that do not use two; every other currency uses two. */

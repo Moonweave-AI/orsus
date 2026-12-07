@@ -1,13 +1,13 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { SessionEventLike } from '@moonweaveai/cantilune-api-session-controller/client'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { SessionEventLike } from '@moonweaveai/orsus-api-session-controller/client'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session/types'
 import {
   ConversationEventRegistry, ConversationNodeAssembler,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ConversationMatchHandler, ConversationNodeDefinition, ConversationNodeDefinitionInput,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 function registry(): ConversationEventRegistry {
   const ctx = new Context()

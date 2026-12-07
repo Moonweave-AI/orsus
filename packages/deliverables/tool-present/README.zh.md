@@ -3,7 +3,7 @@ description: "通过 present 声明交付可访问的文件；配置、Session �
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-present
+# @moonweaveai/orsus-tool-present
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 在 Agent 的 Cordis 组合中挂载，并提供 `tools`、`fs` 和 `turnBoundary` Session 投影：
 
 ```yaml
-- name: '@moonweaveai/cantilune-tool-present'
+- name: '@moonweaveai/orsus-tool-present'
   config:
     maxFiles: 8
 ```
@@ -44,7 +44,7 @@ kind: "package-reference"
 
 挂载时校验这两个上限。工具要求 Agent Session 具有工作区和尚未结束的轮次。交付归调用方 Session 所有；父 Session 如需声明交付子 Agent 创建的文件，必须自行调用 `present`。
 
-可选参数 `claims` 列出这些文件所报告的证据账本主张的 id。调用随后在交付旁返回每条主张的文本、状态，以及带 locator、页码、章节和图表标签的来源，使报告与其背后的证据一同出现。它通过 `ctx.claimReports` 读取这些内容，该服务由 `@moonweaveai/cantilune-experimental-evidence` 提供；指定主张的调用在未挂载账本、id 未知或列表超过 `maxClaims` 时失败。
+可选参数 `claims` 列出这些文件所报告的证据账本主张的 id。调用随后在交付旁返回每条主张的文本、状态，以及带 locator、页码、章节和图表标签的来源，使报告与其背后的证据一同出现。它通过 `ctx.claimReports` 读取这些内容，该服务由 `@moonweaveai/orsus-experimental-evidence` 提供；指定主张的调用在未挂载账本、id 未知或列表超过 `maxClaims` 时失败。
 
 -----
 

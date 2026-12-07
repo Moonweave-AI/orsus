@@ -2,21 +2,21 @@
  * Parallel Side Question tab (`kind: 'side-chat'`, `multiple: true`, `keepMounted: true`).
  * Spawns and retains a real parallel DSH Session in the same workspace, renders its embedded
  * Conversation via `<SessionProvider>`, and offers one-click promotion to the main view.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/SideChatTab
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/SideChatTab
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink, MessageSquarePlus } from 'lucide-react'
-import type { SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ConversationViewsProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type { ConversationViewsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   InjectFace,
   PropsLocale,
   PropsRenderFactories,
   PropsRenderSlots,
   PropsRuntime,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'
 

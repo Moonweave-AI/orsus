@@ -3,23 +3,23 @@ import { join } from 'node:path'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SpaceController from '@moonweaveai/cantilune-api-space-controller'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as SessionTurnOutline from '@moonweaveai/cantilune-session-turn-outline'
-import { titleProjectionDefinition } from '@moonweaveai/cantilune-session-title'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SpaceController from '@moonweaveai/orsus-api-space-controller'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as SessionTurnOutline from '@moonweaveai/orsus-session-turn-outline'
+import { titleProjectionDefinition } from '@moonweaveai/orsus-session-title'
 import { createSessionTestController } from '../../../packages/api/session-controller/tests/test-remote.ts'
-import { freezeMessage, MessageId } from '@moonweaveai/cantilune-llm'
+import { freezeMessage, MessageId } from '@moonweaveai/orsus-llm'
 import { build } from 'vite'
 import { chromium } from 'playwright'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
@@ -93,7 +93,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { SpaceDocumentEditor } from ${source('ui-space/src/client/SpaceDocumentEditor.tsx')}
     import ${source('web/src/base.css')}
     import { SpaceDocumentBlock } from ${source('ui-space/src/client/SpaceDocumentBlocks.tsx')}
-    import { parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+    import { parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
     import { parseProjectLink, projectLink, projectScope } from ${source('ui-space/src/client/project.ts')}
     import { SpaceScreenStore } from ${source('ui-space/src/client/store.ts')}
     import { createSpaceActions } from ${source('ui-space/src/client/space-actions.ts')}
@@ -190,7 +190,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     configFile: false,
     root: join(REPO_ROOT, 'apps/web'),
     logLevel: 'error',
-    resolve: { alias: { '@moonweaveai/cantilune-space/references': join(REPO_ROOT, 'packages/workspace/space/src/references.ts') } },
+    resolve: { alias: { '@moonweaveai/orsus-space/references': join(REPO_ROOT, 'packages/workspace/space/src/references.ts') } },
     plugins: [
       {
         name: 'space-project-parser-worker',
@@ -221,8 +221,8 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
       },
     ],
     esbuild: { jsx: 'automatic', jsxDev: false },
-    define: { 'process.env.NODE_ENV': JSON.stringify('production'), 'process.env.DSH_CLIENT_VERSION': 'undefined',
-      'process.env.DSH_CLIENT_COMMIT_HASH': 'undefined', 'process.env.DSH_CLIENT_GIT_DIRTY': 'undefined' },
+    define: { 'process.env.NODE_ENV': JSON.stringify('production'), 'process.env.ORSUS_CLIENT_VERSION': 'undefined',
+      'process.env.ORSUS_CLIENT_COMMIT_HASH': 'undefined', 'process.env.ORSUS_CLIENT_GIT_DIRTY': 'undefined' },
     build: { write: false, minify: false, lib: { entry, name: 'SpaceDocumentEditingFixture', formats: ['iife'] } },
   })
   if ('on' in result) throw new Error('Expected an in-memory build')
@@ -253,7 +253,7 @@ describe('inline document selection in Chromium', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const errors: string[] = []
     page.on('pageerror', (error) => { errors.push(error.message) })
-    const directory = await mkdtemp(join(tmpdir(), 'cantilune-project-browser-'))
+    const directory = await mkdtemp(join(tmpdir(), 'orsus-project-browser-'))
     const folder = join(directory, 'project')
     await mkdir(join(folder, 'src'), { recursive: true })
     const sourceEndings = [
@@ -390,11 +390,11 @@ describe('inline document selection in Chromium', () => {
     await source.focus()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')
     await expect.poll(() => readFile(join(folder, 'src/main.ts'), 'utf8')).toBe('export const total = 25\n')
-    await page.screenshot({ path: '/tmp/cantilune-project-code-browser.png', fullPage: true })
+    await page.screenshot({ path: '/tmp/orsus-project-code-browser.png', fullPage: true })
     await openTreeItem('budget.csv')
     await page.locator('[data-excel-preview] canvas').first().waitFor({ timeout: 10000 })
     expect(await page.getByRole('tab').count()).toBe(3)
-    await page.screenshot({ path: '/tmp/cantilune-project-csv-browser.png', fullPage: true })
+    await page.screenshot({ path: '/tmp/orsus-project-csv-browser.png', fullPage: true })
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -403,7 +403,7 @@ describe('inline document selection in Chromium', () => {
       const style = getComputedStyle(element)
       return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
     })).toEqual(['0px', '0px', '0px', '0px'])
-    await page.screenshot({ path: '/tmp/cantilune-project-narrow-browser.png', fullPage: true })
+    await page.screenshot({ path: '/tmp/orsus-project-narrow-browser.png', fullPage: true })
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
     await openTreeItem('red.png')
@@ -421,7 +421,7 @@ describe('inline document selection in Chromium', () => {
       expect(await media.getAttribute('controls')).not.toBeNull()
       expect(await media.getAttribute('src')).toContain((await readFile(join(folder, name))).toString('base64'))
     }
-    await page.screenshot({ path: '/tmp/cantilune-project-media-browser.png', fullPage: true })
+    await page.screenshot({ path: '/tmp/orsus-project-media-browser.png', fullPage: true })
     await rm(join(folder, 'removed.txt'))
     await openTreeItem('removed.txt')
     await page.getByRole('alert').waitFor()
@@ -458,7 +458,7 @@ describe('inline document selection in Chromium', () => {
     expect(await closeDialog.evaluate(element => getComputedStyle(element).opacity)).toBe('1')
     expect(await closeDialog.getByRole('button', { name: 'Save', exact: true }).evaluate(element => getComputedStyle(element).backgroundColor))
       .not.toBe('rgba(0, 0, 0, 0)')
-    await page.screenshot({ path: '/tmp/cantilune-project-close-dialog-browser.png', fullPage: true, animations: 'disabled' })
+    await page.screenshot({ path: '/tmp/orsus-project-close-dialog-browser.png', fullPage: true, animations: 'disabled' })
     await closeDialog.getByRole('button', { name: 'Don’t save', exact: true }).click()
     await expect.poll(() => page.getByRole('tab', { name: / \/ src\/main\.ts$/ }).count()).toBe(0)
     expect(await readFile(join(folder, 'src/main.ts'), 'utf8')).toBe('export const total = 30')
@@ -482,7 +482,7 @@ describe('inline document selection in Chromium', () => {
     onTestFinished(() => {
       expect(errors).toEqual([])
     })
-    const directory = await mkdtemp(join(tmpdir(), 'cantilune-editor-browser-'))
+    const directory = await mkdtemp(join(tmpdir(), 'orsus-editor-browser-'))
     const ctx = new Context()
     onTestFinished(async () => {
       await ctx.fiber.dispose()
@@ -675,7 +675,7 @@ describe('inline document selection in Chromium', () => {
       await addMention('Design discussion')
       await addMention('Review release')
       await expect.poll(() => savedBlocks().filter(block => block.type === 'linkedContent').length).toBe(7)
-      expect(await editor.locator('a[href^="#cantilune-"]').count()).toBe(0)
+      expect(await editor.locator('a[href^="#orsus-"]').count()).toBe(0)
       const sourceTypes = ['Page', 'Page', 'Folder', 'File', 'Member', 'Conversation', 'Task']
       for (let index = 0; index < sourceTypes.length; index++) {
         await setPresentation(index, 'Reference')
@@ -736,7 +736,7 @@ describe('inline document selection in Chromium', () => {
         await expect.poll(() => references.count()).toBe(7)
         await setPresentation(index, index === 3 ? 'Full content' : index < 2 ? 'Card' : 'Reference')
       }
-      const evidence = await mkdtemp(join(tmpdir(), 'cantilune-reference-evidence-'))
+      const evidence = await mkdtemp(join(tmpdir(), 'orsus-reference-evidence-'))
       console.log(JSON.stringify({ operation: 'reference presentation browser evidence', directory: evidence }))
       for (let index = 0; index < sourceTypes.length; index++) await setPresentation(index, 'Card')
       await page.setViewportSize({ width: 1280, height: 1800 })
@@ -977,7 +977,7 @@ describe('inline document selection in Chromium', () => {
       })).toBe(true)
       await page.addStyleTag({ content: 'output { display: none }' })
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-      await page.screenshot({ path: '/tmp/cantilune-project-mention-narrow.png', fullPage: true })
+      await page.screenshot({ path: '/tmp/orsus-project-mention-narrow.png', fullPage: true })
       await search.press('Enter')
       const link = editor.locator('[data-linked-content] button[title="说明.md"]')
       await link.waitFor()

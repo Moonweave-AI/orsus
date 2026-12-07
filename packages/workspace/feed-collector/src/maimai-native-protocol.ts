@@ -1,7 +1,7 @@
 /** Direct Maimai Android OTP protocol, traced from publisher 6.7.66 request classes and HttpHelper. */
 import { randomUUID } from 'node:crypto'
 import { arch, platform, release } from 'node:os'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'
@@ -41,8 +41,8 @@ export type MaimaiNativeClient = z.infer<typeof maimaiNativeClientSchema>
  */
 export function resolveMaimaiNativeClient(display: { width: number; height: number; scaleFactor: number } | undefined,
   maxResponseBytes: number): MaimaiNativeClient {
-  const client = { userAgent: `Cantilune Desktop (${platform()}; ${arch()})`, channel: 'Cantilune', system: `${platform()} ${release()}`,
-    device: `Cantilune Desktop ${arch()}`, network: 'unknown', openType: 'icon', density: display?.scaleFactor ?? 1, screenWidth: display?.width ?? 0,
+  const client = { userAgent: `Orsus Desktop (${platform()}; ${arch()})`, channel: 'Orsus', system: `${platform()} ${release()}`,
+    device: `Orsus Desktop ${arch()}`, network: 'unknown', openType: 'icon', density: display?.scaleFactor ?? 1, screenWidth: display?.width ?? 0,
     screenHeight: display?.height ?? 0, isEmulator: true, launchId: randomUUID(), sessionId: randomUUID(), launchCount: 1,
     loginCount: 0, maxResponseBytes }
   const parsed = maimaiNativeClientSchema.safeParse(client)

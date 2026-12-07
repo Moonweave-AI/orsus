@@ -1,6 +1,6 @@
 /** Execution mode and resource limits for the Node PTC provider. */
 import z from '@moonweaveai/schemastery'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import type { LaunchConfig } from './launch.ts'
 
 /** Deployment-varying runtime bounds and launch choices. */

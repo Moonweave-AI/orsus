@@ -1,15 +1,15 @@
 /** Client catalog and source-labelled ownership of exact Session generations. */
 import type { Context, Fiber } from '@moonweaveai/cordis'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
-import { workspaceTitleOf } from '@moonweaveai/cantilune-util-workspace-path'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
+import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { SESSION_SEARCH_RESULT_LIMIT } from '../../types.ts'
-import type { SessionProjectionMap } from '@moonweaveai/cantilune-session-projection/types'
+import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
 import {
   createSnapshotStore, notifySubscribers, type ObservableSnapshot, type SnapshotStore,
-} from '@moonweaveai/cantilune-client-store'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-client-store'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionEventSource } from '../contract/events.ts'
 import type { SessionFace } from '../contract/session.ts'
 import type {

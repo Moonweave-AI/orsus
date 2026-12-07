@@ -1,9 +1,9 @@
 /**
  * Validation helpers shared by the per-adapter configuration resolvers.
- * @module @moonweaveai/cantilune-experimental-channels/config-support
+ * @module @moonweaveai/orsus-experimental-channels/config-support
  */
 
-import { credentialRef, type CredentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialRef, type CredentialRef } from '@moonweaveai/orsus-credentials'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { PrincipalConfig } from './config.ts'

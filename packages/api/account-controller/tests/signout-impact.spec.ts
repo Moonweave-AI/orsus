@@ -1,7 +1,7 @@
 /** Sign-out impact follows the latest logged provider of running tasks. */
 import { Context } from '@moonweaveai/cordis'
 import { expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { AccountController } from '../src/index.ts'
 
 it('reports running account requests and excludes idle or unbound tasks', async () => {
@@ -14,9 +14,9 @@ it('reports running account requests and excludes idle or unbound tasks', async 
   const controller = new AccountController(ctx)
   try {
     expect(controller.hasRunningAccountTasks()).toBe(false)
-    active.push(task('running'), task('running', 'cantilune-official'), task('idle', 'cantilune-account'))
+    active.push(task('running'), task('running', 'orsus-official'), task('idle', 'orsus-account'))
     expect(controller.hasRunningAccountTasks()).toBe(false)
-    active.push(task('running', 'cantilune-account'))
+    active.push(task('running', 'orsus-account'))
     expect(controller.hasRunningAccountTasks()).toBe(true)
     active.pop()
     expect(controller.hasRunningAccountTasks()).toBe(false)

@@ -8,13 +8,13 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { TestSessions } from '@moonweaveai/cantilune-client-test-runtime'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import { TestSessions } from '@moonweaveai/orsus-client-test-runtime'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type { CommandUiContract } from '../src/client/contract.ts'
 import type { PopupSelectInjected } from '../src/client/PopupSelectView.tsx'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { apply, CommandUiRuntime, inject } from '../src/client/index.ts'
 
 const sid = (k: string): SessionId => k as SessionId

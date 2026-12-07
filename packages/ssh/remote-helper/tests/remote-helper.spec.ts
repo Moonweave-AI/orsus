@@ -33,7 +33,7 @@ const hello: HelperHello = {
   kind: 'executable',
   platform: 'linux',
   nodeVersion: 'v24.19.0',
-  executable: '/opt/cantilune/helper',
+  executable: '/opt/orsus/helper',
   root: '/tmp/remote-helper',
   workspace: '/workspace',
 }

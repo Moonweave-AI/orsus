@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
-import { databaseSystemFields, type SpaceMemberRef, type SpaceResidentId } from '@moonweaveai/cantilune-space/types'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
+import { databaseSystemFields, type SpaceMemberRef, type SpaceResidentId } from '@moonweaveai/orsus-space/types'
 import {
   boardSettings, buildBoard, cardAssignedMember, cellKey, filterRows,
   formatAssignmentValue, resolveColumnProperty, resolveColumns, rowSwimlane,

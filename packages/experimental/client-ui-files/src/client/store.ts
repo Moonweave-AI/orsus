@@ -2,9 +2,9 @@
 /** Editor state of the Files page: drafts, dialogs, the workbench of tabs and groups, and the async file actions. */
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { StoreResult, WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
-import type { Binding } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { Binding } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { copyName, type FNode } from './data.ts'
 import { currentSpaceId, pushToast, reasonText, runtime } from './runtime.tsx'
 

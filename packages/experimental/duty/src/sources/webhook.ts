@@ -1,6 +1,6 @@
 /** Route an authenticated provider delivery through duty admission. */
 
-import type { WebhookEventOf, WebhookRule, WebhookRuleId, WebhookSourceId } from '@moonweaveai/cantilune-webhook'
+import type { WebhookEventOf, WebhookRule, WebhookRuleId, WebhookSourceId } from '@moonweaveai/orsus-webhook'
 import { CloudEventError, createCloudEventParser, type NormalizedTrigger } from '../cloud-event.ts'
 import type { DutyService } from '../types.ts'
 

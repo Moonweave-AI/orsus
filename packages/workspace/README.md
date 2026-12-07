@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The workspace family keeps directory-backed projects and independent logical spaces. Users can browse directory projects and their sessions without deleting folders or history when a project is removed. Logical spaces organize pages, tasks, agents, and projects without requiring a directory. Authorized Agents use the Cantilune tool adapter to operate those same application services. Persistent directory grouping requires session storage and a persistence backend.
+The workspace family keeps directory-backed projects and independent logical spaces. Users can browse directory projects and their sessions without deleting folders or history when a project is removed. Logical spaces organize pages, tasks, agents, and projects without requiring a directory. Authorized Agents use the Orsus tool adapter to operate those same application services. Persistent directory grouping requires session storage and a persistence backend.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ The workspace family keeps directory-backed projects and independent logical spa
 | [`data-tree`](data-tree/README.md) | Coordinates stable identities, versions, references, bounded snapshots, and durable source changes | `ctx.dataTree` |
 | [`data-sources`](data-sources/README.md) | Adapts authorized space pages and visible Session content to Data Tree | — |
 | [`data-files`](data-files/README.md) | Adapts mounted files with stable system moves, retained versions, and recoverable writes | — |
-| [`cantilune-tools`](cantilune-tools/README.md) | Exposes Agent-scoped semantic space, content, work, and native execution tools over trusted application operations | — |
+| [`workspace-tools`](workspace-tools/README.md) | Exposes Agent-scoped semantic space, content, work, and native execution tools over trusted application operations | — |
 
 -----
 

@@ -15,10 +15,10 @@ import type { AuthContext, Credential, CredentialInfo, CredentialStore } from '@
 import type { Context } from '@moonweaveai/cordis'
 import {
   credentialKey, credentialKeyId, credentialKeyScope, credentialRef, isCredentialKeySegment, isCredentialRefName,
-} from '@moonweaveai/cantilune-credentials'
-import type { CredentialKey, CredentialProvider, CredentialRecord } from '@moonweaveai/cantilune-credentials'
-import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
-import { LlmError } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-credentials'
+import type { CredentialKey, CredentialProvider, CredentialRecord } from '@moonweaveai/orsus-credentials'
+import { launchEnvironmentOf } from '@moonweaveai/orsus-launch-environment'
+import { LlmError } from '@moonweaveai/orsus-llm'
 
 /**
  * The record scope every credential this adapter family stores is written

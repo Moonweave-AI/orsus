@@ -1,13 +1,13 @@
 /**
  * Service Provider of `ctx.autonomyCaps` over the `autonomy_cap` storage domain.
- * @module @moonweaveai/cantilune-experimental-autonomy/caps
+ * @module @moonweaveai/orsus-experimental-autonomy/caps
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import type { ApprovalRef, ResidentId, ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
-import { serializeByKey } from '@moonweaveai/cantilune-experimental-resident'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { ApprovalRef, ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
+import { serializeByKey } from '@moonweaveai/orsus-experimental-resident'
 import { AutonomyCapsClosed, AutonomyCapStale, AutonomyNotCapped } from './errors.ts'
 import type { autonomyCapDomainSpec } from './caps-schema.ts'
 import type { AutonomyCapReceipt, AutonomyCapRecord, AutonomyCapService, LowerAutonomyRequest } from './caps-types.ts'

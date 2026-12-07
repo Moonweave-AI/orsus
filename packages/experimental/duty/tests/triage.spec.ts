@@ -1,11 +1,11 @@
 /** Daily Duty triage through the shipped AgentLoop and keyless Session persistence. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/cantilune-llm'
-import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/cantilune-experimental-memory'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import { DutyId, TopicKey, type ResidentId } from '@moonweaveai/cantilune-experimental-resident'
+import { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/orsus-llm'
+import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/orsus-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import { DutyId, TopicKey, type ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, seedThreads, stopHost, storedEvents, threadsOf } from '../../resident/tests/threads-fixtures.ts'
@@ -154,7 +154,7 @@ describe('daily Duty triage', () => {
   it('falls back cleanly from an unconfigured triage provider to configured providers and rejects when none exist', async () => {
     const host = await bootHost(await makeDisk())
     await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({
-      triageModel: 'cantilune-official/deepseek-flash',
+      triageModel: 'orsus-official/deepseek-flash',
     }))
     expect(host.ctx.get('duties')).toBeDefined()
 
@@ -164,14 +164,14 @@ describe('daily Duty triage', () => {
     ])
     host.ctx.llm.registerAdapter(['openai'], openaiAdapter)
     const fallbackConfig = await host.ctx.residentTriage.resolveModel({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })
     expect(fallbackConfig.provider).toBe('mock')
 
     const emptyHost = await bootHost(await makeDisk())
     vi.spyOn(emptyHost.ctx.llm, 'listProviders').mockReturnValue([])
     await expect(emptyHost.ctx.residentTriage.resolveModel({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })).rejects.toThrow('Settings -> Models')
   })
 

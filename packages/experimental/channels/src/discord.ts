@@ -2,11 +2,11 @@
  * Discord adapter: an interactions endpoint that verifies the ed25519 request signature, answers PING, and admits
  * slash-command text from people, plus bot REST replies delivered as direct messages. The bot token and the
  * application public key come only from `ctx.credentials`.
- * @module @moonweaveai/cantilune-experimental-channels/discord
+ * @module @moonweaveai/orsus-experimental-channels/discord
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import type { ResolvedDiscordConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'
@@ -42,7 +42,7 @@ const TIMESTAMP_HEADER = 'x-signature-timestamp'
 const HEADERS = { timestamp: TIMESTAMP_HEADER, signature: SIGNATURE_HEADER }
 
 /** Discord requires bots to identify themselves in `User-Agent`. */
-const USER_AGENT = 'DiscordBot (https://github.com/Moonweave-AI/cantilune, 1)'
+const USER_AGENT = 'DiscordBot (https://github.com/Moonweave-AI/orsus, 1)'
 
 /** Milliseconds from the Unix epoch to the first second of 2015, the Discord snowflake epoch. */
 const DISCORD_EPOCH_MS = 1_420_070_400_000n

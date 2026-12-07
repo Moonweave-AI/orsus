@@ -5,16 +5,16 @@
  * holds no transport state of its own.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { JobId } from '@moonweaveai/cantilune-jobs/brand'
+import type { JobId } from '@moonweaveai/orsus-jobs/brand'
 import { JobListAction } from './JobListAction.tsx'
 import type { JobListInjected } from './JobListAction.tsx'
-import type {} from '@moonweaveai/cantilune-api-job-controller/client'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-api-job-controller/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import { en, NS, zh, type JobKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Background-job list copy. */
     'job': JobKey

@@ -2,21 +2,21 @@
  * JSON-RPC methods and notifications for out-of-process harness SDKs.
  * The surrounding context owns plugins, persistence, and configured adapters.
  *
- * @module @moonweaveai/cantilune-sdk-jsonrpc-server/server
+ * @module @moonweaveai/orsus-sdk-jsonrpc-server/server
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { resolve } from 'node:path'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
-import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { createUserMessage, ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@moonweaveai/cantilune-llm'
-import { carrierKeyOf, type Scoped } from '@moonweaveai/cantilune-scope'
-import type { SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-working-directory'
-import type SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import type { SubagentRunEndInfo } from '@moonweaveai/cantilune-subagent'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
+import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { createUserMessage, ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@moonweaveai/orsus-llm'
+import { carrierKeyOf, type Scoped } from '@moonweaveai/orsus-scope'
+import type { SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-working-directory'
+import type SubagentRuntime from '@moonweaveai/orsus-subagent'
+import type { SubagentRunEndInfo } from '@moonweaveai/orsus-subagent'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
 import type {
   InitializeParams,
   InitializeResult,
@@ -32,7 +32,7 @@ import type {
   SdkEncodedImageBlock,
   SubagentFinishedNotification,
   SubagentStartedNotification,
-} from '@moonweaveai/cantilune-sdk-protocol'
+} from '@moonweaveai/orsus-sdk-protocol'
 
 interface SessionRecord {
   handle: AgentHandle
@@ -82,8 +82,8 @@ function successStatus(reason: string, options: HarnessSdkJsonRpcServerOptions):
  */
 export class HarnessSdkJsonRpcServer {
   private cwd = process.cwd()
-  private provider = 'cantilune-official'
-  private model = 'cantilune-official'
+  private provider = 'orsus-official'
+  private model = 'orsus-official'
   private reasoningEffort: ReturnType<typeof ReasoningEffortId> | undefined
   private maxTokens: number | undefined
   private llmFiber: { dispose(): Promise<void> } | undefined
@@ -148,7 +148,7 @@ export class HarnessSdkJsonRpcServer {
   }
 
   /**
-   * Validate and configure the SDK route, mounting the Cantilune fallback only when unowned.
+   * Validate and configure the SDK route, mounting the Orsus fallback only when unowned.
    * @param params - SDK handshake parameters.
    * @returns server identity for the handshake.
    */
@@ -168,8 +168,8 @@ export class HarnessSdkJsonRpcServer {
       ? undefined
       : ReasoningEffortId(params.reasoningEffort)
     if (!this.hasAdapterFor(provider)) {
-      if (provider !== 'cantilune-official') throw new Error(`no adapter registered for provider "${provider}"`)
-      this.llmFiber = await this.ctx.plugin(LlmCantilune)
+      if (provider !== 'orsus-official') throw new Error(`no adapter registered for provider "${provider}"`)
+      this.llmFiber = await this.ctx.plugin(LlmOrsus)
     }
     // Adapter presence was read from this service above; a successful fallback mount also requires it.
     const llm = this.ctx.get('llm') as LlmRuntime
@@ -185,7 +185,7 @@ export class HarnessSdkJsonRpcServer {
     this.reasoningEffort = reasoningEffort
     this.maxTokens = params.maxTokens
     this.initialized = true
-    return { serverInfo: { name: 'cantilune-sdk-runtime', version: '0.0.1' } }
+    return { serverInfo: { name: 'orsus-sdk-runtime', version: '0.0.1' } }
   }
 
   /**
@@ -372,7 +372,7 @@ export class HarnessSdkJsonRpcServer {
       case 'shutdown':
         return this.shutdown()
       default:
-        throw new Error(`unknown Cantilune SDK runtime method: ${method}`)
+        throw new Error(`unknown Orsus SDK runtime method: ${method}`)
     }
   }
 
@@ -399,7 +399,7 @@ export class HarnessSdkJsonRpcServer {
     // No preset composition: this server's compositions keep the model-facing
     // rows in the host plane, so this agent reads them from the global layer. A
     // deployment that configures a roster has to join one here first
-    // (@moonweaveai/cantilune-agent-preset-registry README, "Composing a child agent").
+    // (@moonweaveai/orsus-agent-preset-registry README, "Composing a child agent").
     const agentOptions = {
       provider: this.provider,
       model: this.model,

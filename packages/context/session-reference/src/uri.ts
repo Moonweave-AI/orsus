@@ -1,11 +1,11 @@
 /** Canonical session URI and inline mention encoding. */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId as SessionIdType } from '@moonweaveai/cantilune-session'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId as SessionIdType } from '@moonweaveai/orsus-session'
 import { SessionReferenceError } from './config.ts'
 import type { SessionReferenceInput } from './types.ts'
 
-/** URI scheme reserved for Cantilune session snapshots. */
+/** URI scheme reserved for Orsus session snapshots. */
 export const SESSION_REFERENCE_SCHEME = 'dsh-session:'
 
 /**

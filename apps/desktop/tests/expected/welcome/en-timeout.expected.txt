@@ -1,5 +1,5 @@
-Cantilune
-Cantilune
+Orsus
+Orsus
 Sign in timed out
 Sign in again
 Use my own API key

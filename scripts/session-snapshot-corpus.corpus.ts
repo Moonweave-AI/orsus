@@ -16,7 +16,7 @@ import {
   sessionFixtureFiles,
   sessionFixtureNames,
   type SnapshotManifest,
-} from '@moonweaveai/cantilune-session-snapshot'
+} from '@moonweaveai/orsus-session-snapshot'
 import { assertSnapshotCorpusPolicy } from './session-snapshot-corpus-policy.ts'
 
 const repoRoot = resolve(import.meta.dirname, '..')

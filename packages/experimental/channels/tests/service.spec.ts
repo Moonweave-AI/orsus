@@ -1,4 +1,4 @@
-import { createCloudEventParser } from '@moonweaveai/cantilune-experimental-duty'
+import { createCloudEventParser } from '@moonweaveai/orsus-experimental-duty'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ChannelServiceImpl,
@@ -94,7 +94,7 @@ describe('ingest', () => {
     expect(trigger?.origin).toEqual({ source: 'telegram', ref: 'm1' })
     const [block] = trigger?.payload ?? []
     const envelope = JSON.parse(block?.type === 'text' ? block.text : '{}') as { type: string; subject: string; data: unknown; trust: string }
-    expect(envelope.type).toBe('ai.moonweave.cantilune.channel.message')
+    expect(envelope.type).toBe('ai.moonweave.orsus.channel.message')
     expect(envelope.trust).toBe('untrusted')
     expect(envelope.subject).toBe(result.threadId)
     expect(envelope.data).toEqual({

@@ -3,7 +3,7 @@ import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
 import { Button, Menu, Modal, MarkdownText, IconSearchOutlineRegular, IconCloseOutlineRegular,
   IconDeliverDocRegular, IconDatabaseOutlineRegular, IconAgentPresetOutlineRegular, IconClockOutlineRegular,
-  IconChevronRightOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+  IconChevronRightOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'

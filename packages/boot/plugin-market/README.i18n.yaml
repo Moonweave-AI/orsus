@@ -5,39 +5,39 @@
 /:
   en: 847c61ab6dac5fd2
   zh: 4107ba58fbda723e
-/moonweaveai-cantilune-plugin-market:
-  en: 8afa60e96412c6a4
-  zh: 9c5bfa114bfff064
-/moonweaveai-cantilune-plugin-market/summary:
+/moonweaveai-orsus-plugin-market:
+  en: 863bcb592f9afc23
+  zh: e2e630f1396b38b4
+/moonweaveai-orsus-plugin-market/summary:
   en: 68c06ed305c82c92
   zh: 9d7e5cfb747cad3d
-/moonweaveai-cantilune-plugin-market/table-of-contents:
+/moonweaveai-orsus-plugin-market/table-of-contents:
   en: 76368b6b1da79c80
   zh: 52384aee991ac542
-/moonweaveai-cantilune-plugin-market/use-this-package:
+/moonweaveai-orsus-plugin-market/use-this-package:
   en: ad680eb3e766212b
   zh: 31697717b5458846
-/moonweaveai-cantilune-plugin-market/understand-the-implementation:
+/moonweaveai-orsus-plugin-market/understand-the-implementation:
   en: fe70456b69339c7a
   zh: 46e53647850af839
-/moonweaveai-cantilune-plugin-market/model-experience:
+/moonweaveai-orsus-plugin-market/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-plugin-market/model-experience/market-listing-tool:
+/moonweaveai-orsus-plugin-market/model-experience/market-listing-tool:
   en: b8183cb06f3e4ba9
   zh: 9a213e7a124f092d
-/moonweaveai-cantilune-plugin-market/model-experience/market-listing-tool/what-the-model-sees:
-  en: a1271d52f4d87d19
-  zh: 0275d34bdefcde87
-/moonweaveai-cantilune-plugin-market/model-experience/market-listing-tool/token-effect:
+/moonweaveai-orsus-plugin-market/model-experience/market-listing-tool/what-the-model-sees:
+  en: fd5aec1a1f97dff2
+  zh: a726ee897e970da2
+/moonweaveai-orsus-plugin-market/model-experience/market-listing-tool/token-effect:
   en: 2589c52e6deb5e48
   zh: 9a71ca215165a8a5
-/moonweaveai-cantilune-plugin-market/model-experience/market-listing-tool/kv-cache-effect:
+/moonweaveai-orsus-plugin-market/model-experience/market-listing-tool/kv-cache-effect:
   en: 02cf6033092eb236
   zh: cb928bfa6d39a7f7
-/moonweaveai-cantilune-plugin-market/known-limitations-and-deferred-work:
+/moonweaveai-orsus-plugin-market/known-limitations-and-deferred-work:
   en: 2097c5644d5b6d85
   zh: 1deb4c97e7efbfc6
-/moonweaveai-cantilune-plugin-market/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-plugin-market/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

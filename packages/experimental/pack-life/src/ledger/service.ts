@@ -1,12 +1,12 @@
 /**
  * The bills ledger service: imports documents into the Space database, reads it back, and turns the checks into
  * heartbeat agenda items.
- * @module @moonweaveai/cantilune-experimental-pack-life/ledger/service
+ * @module @moonweaveai/orsus-experimental-pack-life/ledger/service
  */
 
-import type { AgendaProvider } from '@moonweaveai/cantilune-experimental-duty'
-import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { AgendaProvider } from '@moonweaveai/orsus-experimental-duty'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ResolvedConfig } from '../config.ts'
 import { PackLifeError } from '../errors.ts'
 import { runChecks } from './checks.ts'

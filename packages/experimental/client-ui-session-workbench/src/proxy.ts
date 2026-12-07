@@ -1,7 +1,7 @@
 /**
  * Bounded HTML preview proxy for `GET /api/workbench.proxy?url=...` used as Browser tab fallback.
  * Strips frame-blocking headers (`X-Frame-Options` and CSP `frame-ancestors`) so previews render in iframes.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/proxy
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/proxy
  */
 
 const MAX_PROXY_BYTES = 4 * 1024 * 1024

@@ -1,12 +1,12 @@
 /** Scoped tool that declares filesystem deliveries in their owning Session. */
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import { defineTool, type ToolExecution } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { Session } from '@moonweaveai/cantilune-session'
+import { FsError } from '@moonweaveai/orsus-fs'
+import { defineTool, type ToolExecution } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { Session } from '@moonweaveai/orsus-session'
 import type { PresentedClaim, PresentedFile } from './types.ts'
 
 /** Stable Loader identity. */
@@ -157,7 +157,7 @@ export function apply(ctx: Context, config: Config): void {
     },
   })
   ctx.tools.register(presentTool)
-  ctx.tools.attestEffect(presentTool, { plugin: '@moonweaveai/cantilune-tool-present', effect: 'read', intrinsic: true })
+  ctx.tools.attestEffect(presentTool, { plugin: '@moonweaveai/orsus-tool-present', effect: 'read', intrinsic: true })
   ctx.on('tools/result', (exec, result) => {
     const delivery = pending.get(exec)
     pending.delete(exec)

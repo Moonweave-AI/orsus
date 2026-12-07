@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 /** MCP revision this server answers. */
 export const PROTOCOL_VERSION = '2026-07-28'
 /** Value of the `kind` field of tool results and manifests. */
-export const MANIFEST_KIND = 'cantilune.parsed-document'
+export const MANIFEST_KIND = 'orsus.parsed-document'
 /** Version of the manifest and tool-result fields. */
 export const MANIFEST_VERSION = 1
 const SERVER_VERSION = '1.0.0'

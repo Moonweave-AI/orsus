@@ -1,5 +1,5 @@
 //! Immutable scoped export snapshots and consumer-revoking local deletion.
-use cantilune_message_store::{management::Management, Message, Store};
+use orsus_message_store::{management::Management, Message, Store};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
@@ -156,7 +156,7 @@ fn deletion_preserves_other_accounts_and_conversations_and_invalidates_open_expo
             .media_observe(
                 "a",
                 &["visible".into()],
-                cantilune_message_store::media::MediaDescriptor {
+                orsus_message_store::media::MediaDescriptor {
                     source: None,
                     message_id: message_id.clone(),
                     element: "voice".into(),

@@ -1,6 +1,6 @@
 /** SAML metadata loading and verification of the browser profile fields required for Space sign-in. */
 
-import { isLoopbackHost } from '@moonweaveai/cantilune-host-webserver'
+import { isLoopbackHost } from '@moonweaveai/orsus-host-webserver'
 
 const metadataNamespace = 'urn:oasis:names:tc:SAML:2.0:metadata'
 const protocolNamespace = 'urn:oasis:names:tc:SAML:2.0:protocol'

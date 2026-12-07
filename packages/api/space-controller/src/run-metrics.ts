@@ -1,10 +1,10 @@
 /** Recorded task metrics from one authorized attempt's Session range. */
 
-import { lastAssistantStreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
-import type SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import type { RunRecord } from '@moonweaveai/cantilune-space/types'
+import { lastAssistantStreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import { SessionQueryError } from '@moonweaveai/orsus-session-query'
+import type SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import type { RunRecord } from '@moonweaveai/orsus-space/types'
 import type { SpaceTaskRunMetrics } from './types.ts'
 
 function attemptRange(run: RunRecord): { sessionId: SessionId; from: number; to: number | null } | null {

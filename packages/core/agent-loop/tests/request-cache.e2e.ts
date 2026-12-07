@@ -1,19 +1,19 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
 
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
 
 /**
  * With-key proof that log-derived requests translate into real provider cache hits: a
- * multi-step tool turn (plus a follow-up turn) against the live Cantilune API must report
+ * multi-step tool turn (plus a follow-up turn) against the live Orsus API must report
  * `cacheReadTokens > 0` on every request after the first — the adapter maps the provider's
  * `prompt_cache_hit_tokens`, and the per-step usage recorded on `assistant/message` events is
  * the production observable for cache behavior (the reconstructability Agent Note's measurement
@@ -47,7 +47,7 @@ async function loopHarness(): Promise<Context> {
   await created.plugin(ToolRuntime)
   await created.plugin(AgentRegistry)
   await created.plugin(AgentLoop, { agents: [] })
-  await created.plugin(LlmCantilune)
+  await created.plugin(LlmOrsus)
   created.tools.register(defineContentToolFixture({
     name: 'lookup',
     description: 'Look up the stored value for a key.',
@@ -70,10 +70,10 @@ function waitForIdle(context: Context, agent: Agent): Promise<void> {
   })
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('log-derived request cache hits (real API)', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('log-derived request cache hits (real API)', () => {
   it('every request after the first hits the provider prefix cache', async () => {
     ctx = await loopHarness()
-    const agent = await ctx.agentLoop.create(SessionId('cache-e2e'), { provider: 'cantilune-official', model: 'cantilune-v4-flash' })
+    const agent = await ctx.agentLoop.create(SessionId('cache-e2e'), { provider: 'orsus-official', model: 'orsus-v4-flash' })
 
     // Turn 1: forces a tool call → at least two steps (two model requests).
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Look up the key "deploy-color" with the lookup tool and tell me the value.' }], source: { kind: 'user' } }))

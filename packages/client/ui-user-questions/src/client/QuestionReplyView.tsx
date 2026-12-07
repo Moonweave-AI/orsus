@@ -1,10 +1,10 @@
 import { memo, useCallback, useState } from 'react'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconCopyOutlineRegular, Tooltip, writeClipboard,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { QuestionReplyData } from './question-reply.ts'
 import { replyAnswerValues, replyClipboardText } from './question-reply.ts'
 import css from './QuestionReplyView.module.css'

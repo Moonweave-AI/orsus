@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-plugin-manager",
+  "name": "@moonweaveai/orsus-plugin-manager",
   "description": "Current-profile plugin and bundle management shared by dsh CLI, Web and agent tools",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/boot/plugin-manager"
   },
   "type": "module",
@@ -64,53 +64,53 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-atomic-write": "workspace:*",
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "execa": "^10.0.1",
     "yaml": "^2.9.0",
     "zod": "4.4.3",
-    "@moonweaveai/cantilune-util-values": "workspace:*"
+    "@moonweaveai/orsus-util-values": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-host-plugin-inventory": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-hmr": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-user-approval": "workspace:*"
+    "@moonweaveai/orsus-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-hmr": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-hmr": {
+    "@moonweaveai/orsus-hmr": {
       "optional": true
     },
-    "@moonweaveai/cantilune-user-approval": {
+    "@moonweaveai/orsus-user-approval": {
       "optional": true
     }
   },
   "devDependencies": {
     "chokidar": "^4.0.3",
-    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-package-manifest": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-host-plugin-inventory": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-hmr": "workspace:*",
+    "@moonweaveai/orsus-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-hmr": "workspace:*",
     "@moonweaveai/cordis-plugin-timer": "workspace:~",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-user-approval": "workspace:*"
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
   }
 }

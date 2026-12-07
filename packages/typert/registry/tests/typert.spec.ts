@@ -6,7 +6,7 @@ import TypertRegistry, {
   typertKey,
   typertPackageKey,
   type TypertContribution,
-} from '@moonweaveai/cantilune-typert-registry'
+} from '@moonweaveai/orsus-typert-registry'
 import type {
   InvocationDescriptor,
   TypertContext,
@@ -15,11 +15,11 @@ import type {
   TypertLookup,
   TypertRegistryChange,
   TypertRemoteContribution,
-} from '@moonweaveai/cantilune-typert-protocol'
-import { createTypertRemoteInfo, isTypertRemoteMethod } from '@moonweaveai/cantilune-typert-protocol/remote-info'
+} from '@moonweaveai/orsus-typert-protocol'
+import { createTypertRemoteInfo, isTypertRemoteMethod } from '@moonweaveai/orsus-typert-protocol/remote-info'
 import { apply as applyClientRegistry, inject as clientRegistryInject } from '../src/client/index.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertLookupMap {
     fixture: TypertLookup<{ readonly id: string }, string>
   }
@@ -43,7 +43,7 @@ async function makeCtx(): Promise<Context> {
 
 function toolsContribution(schema: z.ZodType = z.object({ name: z.string() })): TypertContribution {
   return {
-    package: '@moonweaveai/cantilune-tools',
+    package: '@moonweaveai/orsus-tools',
     face: 'host',
     schemas: [{ name: 'ToolInput', create: () => schema }],
     invocations: [],
@@ -164,16 +164,16 @@ describe('TypertRegistry', () => {
     const contribution = toolsContribution()
     ctx.typert.register(contribution)
 
-    expect(typertKey('@moonweaveai/cantilune-tools', 'ToolInput')).toBe('@moonweaveai/cantilune-tools#ToolInput')
-    expect(typertPackageKey('@moonweaveai/cantilune-tools', 'host')).toBe('@moonweaveai/cantilune-tools#host')
-    expect(ctx.typert.get('@moonweaveai/cantilune-tools#ToolInput')).toMatchObject({
-      package: '@moonweaveai/cantilune-tools',
+    expect(typertKey('@moonweaveai/orsus-tools', 'ToolInput')).toBe('@moonweaveai/orsus-tools#ToolInput')
+    expect(typertPackageKey('@moonweaveai/orsus-tools', 'host')).toBe('@moonweaveai/orsus-tools#host')
+    expect(ctx.typert.get('@moonweaveai/orsus-tools#ToolInput')).toMatchObject({
+      package: '@moonweaveai/orsus-tools',
       face: 'host',
       name: 'ToolInput',
     })
-    expect(ctx.typert.get('@moonweaveai/cantilune-tools#ToolInput')?.schema).toBe(contribution.schemas[0]?.create())
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools', 'host')).toMatchObject({
-      key: '@moonweaveai/cantilune-tools#host',
+    expect(ctx.typert.get('@moonweaveai/orsus-tools#ToolInput')?.schema).toBe(contribution.schemas[0]?.create())
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools', 'host')).toMatchObject({
+      key: '@moonweaveai/orsus-tools#host',
       model: { services: [{ key: 'tools' }] },
     })
     expect(ctx.typert.list()).toHaveLength(1)
@@ -183,12 +183,12 @@ describe('TypertRegistry', () => {
   it('withdraws schemas and package metadata through the exact contribution disposer', async () => {
     const ctx = await makeCtx()
     const dispose = ctx.typert.register(toolsContribution())
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools')).toBeDefined()
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools')).toBeDefined()
 
     await dispose()
 
-    expect(ctx.typert.get('@moonweaveai/cantilune-tools#ToolInput')).toBeUndefined()
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools')).toBeUndefined()
+    expect(ctx.typert.get('@moonweaveai/orsus-tools#ToolInput')).toBeUndefined()
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools')).toBeUndefined()
     expect(ctx.typert.listPackages()).toEqual([])
   })
 
@@ -199,11 +199,11 @@ describe('TypertRegistry', () => {
       { inject: ['typert'] },
     ))
     await fiber
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools')).toBeDefined()
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools')).toBeDefined()
 
     await fiber.dispose()
 
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools')).toBeUndefined()
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools')).toBeUndefined()
     expect(ctx.typert.list()).toEqual([])
   })
 
@@ -213,7 +213,7 @@ describe('TypertRegistry', () => {
     ctx.typert.register(original)
 
     expect(() => ctx.typert.register(toolsContribution(z.never()))).toThrow('package face')
-    expect(ctx.typert.get('@moonweaveai/cantilune-tools#ToolInput')?.schema).toBe(original.schemas[0]?.create())
+    expect(ctx.typert.get('@moonweaveai/orsus-tools#ToolInput')?.schema).toBe(original.schemas[0]?.create())
 
     const duplicateBatch: TypertContribution = {
       ...toolsContribution(),
@@ -256,16 +256,16 @@ describe('TypertRegistry', () => {
     ctx.typert.register({ ...toolsContribution(), schemas: [{ name: 'ToolInput', create }] })
     expect(create).not.toHaveBeenCalled()
 
-    expect(ctx.typert.resolve('@moonweaveai/cantilune-tools#ToolInput').name).toBe('ToolInput')
+    expect(ctx.typert.resolve('@moonweaveai/orsus-tools#ToolInput').name).toBe('ToolInput')
     expect(create).toHaveBeenCalledOnce()
-    expect(ctx.typert.resolve('@moonweaveai/cantilune-tools#ToolInput').schema).toBe(schema)
+    expect(ctx.typert.resolve('@moonweaveai/orsus-tools#ToolInput').schema).toBe(schema)
     expect(create).toHaveBeenCalledOnce()
-    expect(() => ctx.typert.resolve('@moonweaveai/cantilune-tools#Missing')).toThrow('contributes no schema named "Missing"')
+    expect(() => ctx.typert.resolve('@moonweaveai/orsus-tools#Missing')).toThrow('contributes no schema named "Missing"')
     expect(() => ctx.typert.resolve('@fixture/absent#Value')).toThrow('has no registered contribution')
     expect(() => ctx.typert.resolve('invalid')).toThrow('expected "<package>#<name>"')
-    const projected = ctx.typert.toJSONSchema('@moonweaveai/cantilune-tools#ToolInput')
+    const projected = ctx.typert.toJSONSchema('@moonweaveai/orsus-tools#ToolInput')
     expect(projected).toMatchObject({ type: 'object', properties: { name: { type: 'string' } } })
-    expect(ctx.typert.toJSONSchema('@moonweaveai/cantilune-tools#ToolInput')).not.toBe(projected)
+    expect(ctx.typert.toJSONSchema('@moonweaveai/orsus-tools#ToolInput')).not.toBe(projected)
   })
 
   it('registers local invocations atomically with generated reflection', async () => {
@@ -287,7 +287,7 @@ describe('TypertRegistry', () => {
     await dispose()
     expect(ctx.typert.local.list()).toEqual([])
     expect(ctx.typert.local.hasSeen('goals/create')).toBe(true)
-    expect(ctx.typert.getPackage('@moonweaveai/cantilune-tools')).toBeUndefined()
+    expect(ctx.typert.getPackage('@moonweaveai/orsus-tools')).toBeUndefined()
     expect(changes).toEqual(['local:goals/create', 'local:goals/create'])
   })
 

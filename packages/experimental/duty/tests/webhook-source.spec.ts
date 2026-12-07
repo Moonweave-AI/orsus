@@ -4,7 +4,7 @@ import WebhookRuntime, {
   WebhookRuleId,
   WebhookSourceId,
   type VerifiedWebhookDelivery,
-} from '@moonweaveai/cantilune-webhook'
+} from '@moonweaveai/orsus-webhook'
 import { describe, expect, it, vi } from 'vitest'
 import { CloudEventError, clusterKeyOf } from '../src/cloud-event.ts'
 import { createDutyWebhookRule, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'
@@ -42,8 +42,8 @@ describe('duty webhook source', () => {
       await received.promise
       await dispose()
 
-      const sourceUri = 'cantilune:webhook/fixture-source'
-      const type = 'ai.moonweave.cantilune.webhook.fixture'
+      const sourceUri = 'orsus:webhook/fixture-source'
+      const type = 'ai.moonweave.orsus.webhook.fixture'
       const cloudEvent = {
         specversion: '1.0',
         id: delivery.deliveryId,

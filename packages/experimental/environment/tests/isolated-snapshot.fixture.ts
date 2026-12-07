@@ -1,8 +1,8 @@
 /** Mounts an isolated environment over an in-memory helper in a headless replay Agent, so replay needs no container runtime. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
 import * as environment from '../src/index.ts'
 import type { EnvironmentProvider } from '../src/index.ts'
 import { EnvironmentBindings, describeEnvironment } from '../src/binding.ts'
@@ -18,16 +18,16 @@ class FixtureEnvironmentBindings extends EnvironmentBindings {
   }
 }
 
-const IMAGE = `cantilune/env-core@sha256:${'c'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'c'.repeat(64)}`
 
 /** Helper whose `hello` names the `/workspace` of the environment; it serves no request. */
 function idleHelper(): RemoteHelperConnection {
   return {
     ready: Promise.resolve({
       protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+      executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: () => Promise.reject(new Error('the idle helper serves no request')),
     connectStream: () => Promise.reject(new Error('the idle helper opens no streams')),
     dispose: () => Promise.resolve(),

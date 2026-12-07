@@ -2,16 +2,16 @@
 /** Prelude signals remain separate from the owner's explicit SMS request and private grant verification. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { BeRealNativeAuthorizationState } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { BeRealNativeAuthorizationState } from '@moonweaveai/orsus-feed-collector/types'
 import { BeRealPreludeChallenge } from '../src/client/BeRealPreludeChallenge.tsx'
 import { en } from '../src/client/locales.ts'
 
 const state = brandString<BeRealNativeAuthorizationState>(`bereal.${'a'.repeat(43)}`)
 const sdkKey = 'sdk_' + 'a'.repeat(36)
 const validation = '1b29db95-03e7-4ad7-862a-29004da0a3c6'
-const origin = 'cantilune-app://bereal-widget'
+const origin = 'orsus-app://bereal-widget'
 function methods() {
   return { state, sdkKey, disabled: false, onVerified: vi.fn(), onFailure: vi.fn(), t: makeTranslate(en) }
 }
@@ -27,7 +27,7 @@ function message(source: Window | null, kind: string, fields: Record<string, unk
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('binds configuration to the active separate-origin frame and requires an explicit SMS gesture after SDK signals', async () => {
-  vi.stubGlobal('location', new URL('cantilune-app://app/'))
+  vi.stubGlobal('location', new URL('orsus-app://app/'))
   const m = methods()
   const view = render(<BeRealPreludeChallenge {...m} />)
   const frame = currentFrame()
@@ -63,7 +63,7 @@ it('binds configuration to the active separate-origin frame and requires an expl
 })
 
 it('discards malformed output and removes the SDK document on a failure or owner unmount', async () => {
-  vi.stubGlobal('location', new URL('cantilune-app://app/'))
+  vi.stubGlobal('location', new URL('orsus-app://app/'))
   const m = methods()
   const view = render(<BeRealPreludeChallenge {...m} />)
   const frame = currentFrame()

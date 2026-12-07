@@ -1,6 +1,6 @@
 /** Read authored statuses from the signed-in Odnoklassniki profile's subscriptions. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const OK = 'https://ok.ru'

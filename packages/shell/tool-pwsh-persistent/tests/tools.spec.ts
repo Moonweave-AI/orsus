@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import TerminalSessionService from '@moonweaveai/cantilune-terminal'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import TerminalSessionService from '@moonweaveai/orsus-terminal'
 import type {
   TerminalBackend,
   TerminalBackendSession,
@@ -15,10 +15,10 @@ import type {
   TerminalSessionStatus,
   TerminalSignal,
   TerminalWaitReason,
-} from '@moonweaveai/cantilune-terminal'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRegistry from '@moonweaveai/cantilune-tools'
-import * as ToolPwshPersistent from '@moonweaveai/cantilune-tool-pwsh-persistent'
+} from '@moonweaveai/orsus-terminal'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRegistry from '@moonweaveai/orsus-tools'
+import * as ToolPwshPersistent from '@moonweaveai/orsus-tool-pwsh-persistent'
 
 const contexts: Context[] = []
 let callNumber = 0
@@ -105,8 +105,8 @@ type StubMode =
   | 'exit-after-send'
   | 'prompt-collision'
 
-const START_PATTERN = /__DSH_PERSISTENT_PWSH_START_[^_]+(?:-[^_]+)*__/
-const END_PATTERN = /__DSH_PERSISTENT_PWSH_END_[^:]+:/
+const START_PATTERN = /__ORSUS_PERSISTENT_PWSH_START_[^_]+(?:-[^_]+)*__/
+const END_PATTERN = /__ORSUS_PERSISTENT_PWSH_END_[^:]+:/
 
 class StubTerminalSession implements TerminalBackendSession {
   readonly motd = 'stub> '
@@ -365,8 +365,8 @@ describe('tool-pwsh-persistent', () => {
     stub.sessions[0]!.mode = 'with-echo'
     const result = text(await call(ctx, owner, 'Write-Output hi'))
     expect(result).toBe('hello from stub')
-    expect(result).not.toContain('__DSH_PERSISTENT_PWSH_START_')
-    expect(result).not.toContain('__DSH_PERSISTENT_PWSH_END_')
+    expect(result).not.toContain('__ORSUS_PERSISTENT_PWSH_START_')
+    expect(result).not.toContain('__ORSUS_PERSISTENT_PWSH_END_')
     expect(result).not.toContain('Invoke-Expression')
   })
 
@@ -580,7 +580,7 @@ describe('tool-pwsh-persistent', () => {
     expect(result).toContain('pwsh: syntax error')
     // The backend owns the prompt text, so the fallback retains it verbatim.
     expect(result.endsWith('stub> ')).toBe(true)
-    expect(result).not.toContain('DSH_PERSISTENT_PWSH_START')
+    expect(result).not.toContain('ORSUS_PERSISTENT_PWSH_START')
   })
 
   it('does not attribute old scrollback truncation to a complete current command', async () => {

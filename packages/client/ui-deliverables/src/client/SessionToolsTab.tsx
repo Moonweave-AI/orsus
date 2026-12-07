@@ -1,12 +1,12 @@
 /** The `session-tools` tab body: restore points with "revert all" and "branch from here", the artifacts list, and a side chat. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, FileTypeIcon, Modal, PathLabel, Tag } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, FileTypeIcon, Modal, PathLabel, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   SessionArtifactsValue, SessionRestorePoint, SessionRestorePointsValue, SessionRestoreValue, SessionSideChatValue, SideChatId,
-} from '@moonweaveai/cantilune-api-remotes/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
+} from '@moonweaveai/orsus-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
 import { parseSessionToolsAddress } from './session-tools.ts'
 import type { NS } from './locales.ts'
 import css from './SessionToolsTab.module.css'

@@ -3,7 +3,7 @@ description: "面向需要在各项负责强制执行的能力之间组合、配
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-sandbox-policy
+# @moonweaveai/orsus-sandbox-policy
 
 [English](README.md) | 中文
 
@@ -36,7 +36,7 @@ kind: "package-reference"
 用默认模式加载本包；故障安全默认值是 `read-only`，需要 agent（智能体）可写入工作区的部署必须显式选择 `workspace-write`。
 
 ```yaml
-- name: '@moonweaveai/cantilune-sandbox-policy'
+- name: '@moonweaveai/orsus-sandbox-policy'
   config:
     mode: workspace-write
     workspaceRoot: /absolute/path/to/workspace
@@ -47,7 +47,7 @@ kind: "package-reference"
 | `mode` | `read-only` | 会话起始的部署默认模式，加载时验证 |
 | `workspaceRoot` | `process.cwd()` | 无 agent 调用或没有 cwd 的会话所用的绝对回退根目录；相对值在加载时拒绝。普通 agent 调用使用会话的不可变 cwd |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-sandbox-policy)是每个受支持字段及其 JSDoc 的穷尽式真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-sandbox-policy)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 切换会话模式
 
@@ -73,7 +73,7 @@ kind: "package-reference"
 
 `restrictReads` 允许一个所有者指定某个会话不得读取的路径；第二次注册会抛出错误。之后 `resolve` 在任何模式下都附加规范化的 `readDeny`，`readDenyOf` 向进程内读取方返回同一值。
 
-其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取；位于所有主目录之外的 Host 工作目录 `.env` 同样可读。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。
+其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`orsus-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取；位于所有主目录之外的 Host 工作目录 `.env` 同样可读。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。
 
 ### 逐会话存储
 

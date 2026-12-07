@@ -1,6 +1,6 @@
 /**
  * Color parsing, alpha compositing, WCAG 2.1 contrast ratio, and APCA perceptual lightness contrast (Lc) checker.
- * @module @moonweaveai/cantilune-experimental-pack-design/contrast
+ * @module @moonweaveai/orsus-experimental-pack-design/contrast
  */
 
 import type { WcagLevel } from './config.ts'

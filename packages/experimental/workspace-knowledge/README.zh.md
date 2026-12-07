@@ -3,7 +3,7 @@ description: "文档、文件、编辑器标签页、提示和文档评论，作
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-knowledge
+# @moonweaveai/orsus-experimental-workspace-knowledge
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 `workspace-domain` 之后挂载本包，需要 `ctx.storageDomain` 和 `ctx.spaceRegistry`。组织 profile 会挂载它。文件需要 `ctx.workspaceRegistry`，以及在本 Host 上挂载了目录的空间。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-knowledge'
+- name: '@moonweaveai/orsus-experimental-workspace-knowledge'
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000

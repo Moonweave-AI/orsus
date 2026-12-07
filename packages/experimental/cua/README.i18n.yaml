@@ -5,42 +5,42 @@
 /:
   en: aa3d316ef17feae7
   zh: 5a30d743ce257d5b
-/moonweaveai-cantilune-cua:
-  en: 2a652e6b49e7ba5e
-  zh: 33eaf20c41785016
-/moonweaveai-cantilune-cua/summary:
+/moonweaveai-orsus-cua:
+  en: 3864cbefe630b757
+  zh: 9bf004c3901ac880
+/moonweaveai-orsus-cua/summary:
   en: f4d9cc48587d62a2
   zh: d1bac6c1fe7eb29e
-/moonweaveai-cantilune-cua/table-of-contents:
+/moonweaveai-orsus-cua/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
-/moonweaveai-cantilune-cua/use-this-package:
-  en: 01e0a6a385045531
-  zh: 67e61584476c9746
-/moonweaveai-cantilune-cua/understand-the-implementation:
+/moonweaveai-orsus-cua/use-this-package:
+  en: 2a38ff09bea3998b
+  zh: 6334b1a66f4d3b4d
+/moonweaveai-orsus-cua/understand-the-implementation:
   en: effcee57d8854c32
   zh: d02c6b76e7249051
-/moonweaveai-cantilune-cua/further-exploration:
+/moonweaveai-orsus-cua/further-exploration:
   en: b8b0aece886fadaa
   zh: ecd8c88d601f2179
-/moonweaveai-cantilune-cua/model-experience:
+/moonweaveai-orsus-cua/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-cua/model-experience/authorized-application-operations:
+/moonweaveai-orsus-cua/model-experience/authorized-application-operations:
   en: 0faf1e4d409d61aa
   zh: 1866dd0b702f2a26
-/moonweaveai-cantilune-cua/model-experience/authorized-application-operations/what-the-model-sees:
+/moonweaveai-orsus-cua/model-experience/authorized-application-operations/what-the-model-sees:
   en: 4f90c4a6b121bce0
   zh: c36ab4b80985c76e
-/moonweaveai-cantilune-cua/model-experience/authorized-application-operations/token-effect:
+/moonweaveai-orsus-cua/model-experience/authorized-application-operations/token-effect:
   en: 88463f0304c207bd
   zh: 6d3ae2f1b8e45747
-/moonweaveai-cantilune-cua/model-experience/authorized-application-operations/kv-cache-effect:
+/moonweaveai-orsus-cua/model-experience/authorized-application-operations/kv-cache-effect:
   en: 2d5df52dafa1d940
   zh: 06e815759b9150c3
-/moonweaveai-cantilune-cua/known-limitations-and-deferred-work:
+/moonweaveai-orsus-cua/known-limitations-and-deferred-work:
   en: da6aefcb279aea83
   zh: b45b7bb300b9f792
-/moonweaveai-cantilune-cua/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-cua/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

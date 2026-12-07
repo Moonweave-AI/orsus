@@ -2,15 +2,15 @@
 /**
  * State and commands of the organization page over one workspace store. Components read {@link OrgModel} and call the
  * commands; nothing here touches React.
- * @module @moonweaveai/cantilune-experimental-client-ui-people/controller
+ * @module @moonweaveai/orsus-experimental-client-ui-people/controller
  */
 
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ModelCatalog } from '@moonweaveai/cantilune-api-remotes/client'
-import type { EntityBase, EntityOf, KindName, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
+import type { EntityBase, EntityOf, KindName, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 

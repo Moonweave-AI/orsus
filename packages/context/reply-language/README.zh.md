@@ -3,7 +3,7 @@ description: "根据成员已保存的偏好，向系统提示词加入回复语
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-reply-language
+# @moonweaveai/orsus-reply-language
 
 [English](README.md) | 中文
 

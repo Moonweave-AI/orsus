@@ -9,10 +9,10 @@
  * with `removedCount` and marks a cancellation `outcome: 'canceled'`, which
  * separates a turn claiming its input from work being dropped unrun.
  *
- * @module @moonweaveai/cantilune-agent/consumed-work
+ * @module @moonweaveai/orsus-agent/consumed-work
  */
 
-import type { SessionEvent, TurnEndReason } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, TurnEndReason } from '@moonweaveai/orsus-session'
 
 /** How one agent log accounts for the work it consumed. */
 export interface ConsumedWork {

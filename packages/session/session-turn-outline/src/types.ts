@@ -4,10 +4,10 @@
  * (zod, the projection definition). Host consumers import `./types`; client
  * aggregates import `./client`, which re-exports this module.
  *
- * @module @moonweaveai/cantilune-session-turn-outline/types
+ * @module @moonweaveai/orsus-session-turn-outline/types
  */
 
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 
 export {}
 
@@ -37,7 +37,7 @@ export interface TurnOutlineState {
   readonly draft: string
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Whole-log turn outline fold state (entries plus the open turn's response draft). */
     turnOutline: TurnOutlineState

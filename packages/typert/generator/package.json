@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-typert-generator",
+  "name": "@moonweaveai/orsus-typert-generator",
   "description": "TypeScript project analyzer and model-driven Typert artifact generator",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/typert/generator"
   },
   "type": "module",
@@ -39,9 +39,9 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-tool-cordis": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-tool-cordis": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3"
   }

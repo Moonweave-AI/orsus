@@ -1,29 +1,29 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { ShellExecutor } from '@moonweaveai/cantilune-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { ShellExecutor } from '@moonweaveai/orsus-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/orsus-agent-loop'
+import { SessionId } from '@moonweaveai/orsus-session'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/orsus-sandbox'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
 import { processOutcome } from '../src/background.ts'
 import { renderJobRead, renderResult } from '../src/render.ts'
 
@@ -629,7 +629,7 @@ describe('background execution through the job runtime', () => {
     const ctx = await setup() // no LocalJobRegistry / ToolJobs
     const result = await call(ctx, 'bash', { command: 'sleep 60', description: 'test command', run_in_background: true })
     expect(result.isError).toBe(true)
-    expect(text(result)).toContain('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
+    expect(text(result)).toContain('background jobs unavailable: load @moonweaveai/orsus-jobs and @moonweaveai/orsus-tool-jobs')
   })
 
   it('a pre-aborted call is skipped before the process starts', async () => {
@@ -1349,13 +1349,13 @@ describe('the model-facing bash tool builds its request from named args only (no
   it('describes the managed harness environment namespace to the model', async () => {
     const { ctx } = await setupRecording()
     const description = ctx.tools.get('bash')?.description ?? ''
-    expect(description).toContain('$DSH_*')
+    expect(description).toContain('$ORSUS_*')
   })
 
   it('injects built-ins and the stable session id into a foreground request', async () => {
     const { ctx, bash } = await setupRecording()
     const agent = await registerFakeAgent(ctx, 'request-fg', () => undefined)
-    const ambient = process.env.DSH_SESSION_ID
+    const ambient = process.env.ORSUS_SESSION_ID
 
     await ctx.tools.execute({
       signal: testToolSignal,
@@ -1366,11 +1366,11 @@ describe('the model-facing bash tool builds its request from named args only (no
     })
 
     expect(bash.requests[0]?.dshEnv).toEqual({
-      DSH_HOME: recordingDshHome,
-      DSH_SESSION_ID: 'request-fg',
-      DSH_SHELL: '1',
+      ORSUS_HOME: recordingDshHome,
+      ORSUS_SESSION_ID: 'request-fg',
+      ORSUS_SHELL: '1',
     })
-    expect(process.env.DSH_SESSION_ID).toBe(ambient)
+    expect(process.env.ORSUS_SESSION_ID).toBe(ambient)
   })
 
   it('injects the same trusted variables into a background request without forwarding model env', async () => {
@@ -1385,16 +1385,16 @@ describe('the model-facing bash tool builds its request from named args only (no
         command: 'sleep 1',
         description: 'run command',
         run_in_background: true,
-        env: { DSH_SESSION_ID: 'spoofed' },
+        env: { ORSUS_SESSION_ID: 'spoofed' },
       },
       agent,
     })
 
     expect(bash.requests[0]?.env).toBeUndefined()
     expect(bash.requests[0]?.dshEnv).toEqual({
-      DSH_HOME: recordingDshHome,
-      DSH_SESSION_ID: 'request-bg',
-      DSH_SHELL: '1',
+      ORSUS_HOME: recordingDshHome,
+      ORSUS_SESSION_ID: 'request-bg',
+      ORSUS_SHELL: '1',
     })
   })
 
@@ -1415,14 +1415,14 @@ describe('the model-facing bash tool builds its request from named args only (no
 
     expect(bash.requests.map(request => request.dshEnv)).toEqual([
       {
-        DSH_HOME: recordingDshHome,
-        DSH_SESSION_ID: 'request-parent',
-        DSH_SHELL: '1',
+        ORSUS_HOME: recordingDshHome,
+        ORSUS_SESSION_ID: 'request-parent',
+        ORSUS_SHELL: '1',
       },
       {
-        DSH_HOME: recordingDshHome,
-        DSH_SESSION_ID: 'request-child',
-        DSH_SHELL: '1',
+        ORSUS_HOME: recordingDshHome,
+        ORSUS_SESSION_ID: 'request-child',
+        ORSUS_SHELL: '1',
       },
     ])
   })

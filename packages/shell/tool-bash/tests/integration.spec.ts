@@ -1,21 +1,21 @@
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/orsus-ptc-runtime'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 /**
@@ -135,14 +135,14 @@ describe('bash tool through the agent loop', () => {
     }
   })
 
-  it('first-turn bash receives session identity in a scrubbed DSH_* namespace', async () => {
+  it('first-turn bash receives session identity in a scrubbed ORSUS_* namespace', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-bash-session-env-'))
     dirs.push(root)
     const dshHome = join(root, 'dsh-home')
-    vi.stubEnv('DSH_STALE_PARENT', 'stale')
+    vi.stubEnv('ORSUS_STALE_PARENT', 'stale')
     const adapter = new MockAdapter([
       toolCallResponse('call-1', 'bash', {
-        command: 'printf \'%s\\n%s\\n%s\\n%s\\n\' "$DSH_HOME" "$DSH_SHELL" "$DSH_SESSION_ID" "${DSH_STALE_PARENT-unset}"',
+        command: 'printf \'%s\\n%s\\n%s\\n%s\\n\' "$ORSUS_HOME" "$ORSUS_SHELL" "$ORSUS_SESSION_ID" "${ORSUS_STALE_PARENT-unset}"',
         description: 'inspect session environment',
       }),
       textResponse('Session environment inspected.'),

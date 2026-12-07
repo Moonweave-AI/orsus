@@ -3,9 +3,9 @@
 import type { Context, FiberState } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 // Type-only: the optional agent-preset roster resolved through `ctx.get`.
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-app-boot'
-import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-app-boot'
+import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 // Typert-generated ./typert and ./remote artifacts import Zod at runtime.
 import type {} from 'zod'
 import type {

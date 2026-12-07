@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-subprocess-local",
-  "description": "Local-subprocess implementation of the Cantilune subprocess seam",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-subprocess-local",
+  "description": "Local-subprocess implementation of the Orsus subprocess seam",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/subprocess/subprocess-local"
   },
   "type": "module",
@@ -44,20 +44,20 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-lazy-require": "workspace:*",
-    "@moonweaveai/cantilune-win32-process": "workspace:*",
+    "@moonweaveai/orsus-lazy-require": "workspace:*",
+    "@moonweaveai/orsus-win32-process": "workspace:*",
     "koffi": "3.1.1",
     "node-pty": "1.2.0-beta.15"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-loader-smoke": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

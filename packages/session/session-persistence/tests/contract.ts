@@ -8,13 +8,13 @@
  * vocabulary, freshness, and torn-tail repair. Backend-specific behavior
  * (file layout, encodings, artifact export) stays in each backend's own spec.
  *
- * @module @moonweaveai/cantilune-session-persistence/tests/contract
+ * @module @moonweaveai/orsus-session-persistence/tests/contract
  */
 
 import { describe, expect, it } from 'vitest'
-import { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
-import { MessageId, freezeMessage } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
+import { MessageId, freezeMessage } from '@moonweaveai/orsus-llm'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,

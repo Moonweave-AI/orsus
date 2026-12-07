@@ -2,8 +2,8 @@
 import { readFile } from 'node:fs/promises'
 import { isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
-import { composeEntries, loadOptionalPatches, readBundlePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import { writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { composeEntries, loadOptionalPatches, readBundlePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import { writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 
 /** Flatten only the groups addressable by the profile's patch composer.
  * @param rows Composed top-level entries.
@@ -37,8 +37,8 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
   const error = document.errors[0]
   if (error !== undefined) throw error
   if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
-  const patches = loadOptionalPatches('cantilune', filename) ?? []
-  const bundlePatches = readBundlePatches('cantilune', profile)
+  const patches = loadOptionalPatches('orsus', filename) ?? []
+  const bundlePatches = readBundlePatches('orsus', profile)
   const items = document.contents.items
   const target = items.findLast((item, index) => {
     if (!isMap(item) || document.getIn([index, 'id']) !== id || item.has('insert')) return false
@@ -84,7 +84,7 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
  * @returns the ids with at least one non-insert override in the profile patch, in the order given.
  */
 export function profilePatchRowIds(profile: ProfileContext, ids: readonly string[]): string[] {
-  const overridden = new Set((loadOptionalPatches('cantilune', profile.patchPath) ?? [])
+  const overridden = new Set((loadOptionalPatches('orsus', profile.patchPath) ?? [])
     .flatMap(item => item.insert === undefined && typeof item.id === 'string' ? [item.id] : []))
   return ids.filter(id => overridden.has(id))
 }

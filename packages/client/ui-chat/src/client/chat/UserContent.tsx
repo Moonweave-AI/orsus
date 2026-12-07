@@ -1,7 +1,7 @@
 /** Reusable user contents inside a caller-owned message row. */
 import { Fragment } from 'react'
-import type { FactoryComponentPropsOf } from '@moonweaveai/cantilune-client-ui-slots'
-import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { FactoryComponentPropsOf } from '@moonweaveai/orsus-client-ui-slots'
+import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './MessageItem.module.css'
 
 const EMPTY_LABELS: readonly string[] = []

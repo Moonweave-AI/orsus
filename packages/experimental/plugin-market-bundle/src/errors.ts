@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the Stage 2 plugin market catalog and pack installation helpers.
- * @module @moonweaveai/cantilune-experimental-plugin-market-bundle/errors
+ * @module @moonweaveai/orsus-experimental-plugin-market-bundle/errors
  */
 
 /**

@@ -3,24 +3,24 @@
 # The fixture corpus must not depend on the developer's personal skill roots.
 # Ordinary product launches retain the sdk profile's default skill discovery.
 - id: skill-filesystem
-  name: '@moonweaveai/cantilune-skill-filesystem'
+  name: '@moonweaveai/orsus-skill-filesystem'
   config:
     includeDefaultRoots: false
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js "process.env.DSH_SNAPSHOT === undefined ? 'zstd' : 'none'"
+    compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: spawn
     toolName: subagent
@@ -28,10 +28,10 @@
 
 - insert:
     - id: snapshot-message-feedback
-      name: '@moonweaveai/cantilune-message-feedback'
-      disabled: !!js "process.env.DSH_SNAPSHOT_FEEDBACK !== '1'"
+      name: '@moonweaveai/orsus-message-feedback'
+      disabled: !!js "process.env.ORSUS_SNAPSHOT_FEEDBACK !== '1'"
       config:
         maxNoteBytes: 1024
     - id: snapshot-feedback-producer
       name: './feedback-producer.mjs'
-      disabled: !!js "process.env.DSH_SNAPSHOT_FEEDBACK !== '1'"
+      disabled: !!js "process.env.ORSUS_SNAPSHOT_FEEDBACK !== '1'"

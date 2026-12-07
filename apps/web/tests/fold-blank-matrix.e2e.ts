@@ -13,15 +13,15 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Route } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import { ToolCallId, createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { ToolCallId, createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ReplayEntry } from '@moonweaveai/orsus-llm-replay'
 import {
   SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader,
-} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import { sessionFixtureName } from '@moonweaveai/cantilune-session-snapshot'
-import { snapshotSubagentDescriptor } from '@moonweaveai/cantilune-subagent'
+} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import { sessionFixtureName } from '@moonweaveai/orsus-session-snapshot'
+import { snapshotSubagentDescriptor } from '@moonweaveai/orsus-subagent'
 import { createChatScrollFixture, type ChatScrollFixture } from './chat-scroll-fixture.ts'
 import { launchWebScaffold, parseSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, openSettings } from './support.ts'
@@ -520,7 +520,7 @@ async function createChild(scaffold: WebScaffold, parentId: SessionId, scenario:
   const ordered = [
     ...parsed.events.slice(0, firstUser + 1),
     { type: 'subagent/descriptor', data: snapshotSubagentDescriptor({
-      mode: 'continuable', provider: 'spawn', label: CHILD_LABEL, agentProvider: 'cantilune-official', agentModel: 'cantilune-v4-flash',
+      mode: 'continuable', provider: 'spawn', label: CHILD_LABEL, agentProvider: 'orsus-official', agentModel: 'orsus-v4-flash',
     }) },
     ...parsed.events.slice(firstUser + 1),
   ]

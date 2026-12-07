@@ -4,8 +4,8 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-loop'
-import type {} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/orsus-agent-loop'
+import type {} from '@moonweaveai/orsus-subagent'
 
 /** Fixture plugin name. */
 export const name = 'subagent-settlement-fence'

@@ -3,13 +3,13 @@ import { Context } from '@moonweaveai/cordis'
 import SessionStore, {
   Session,
   SessionId,
-} from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type { ApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+} from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type { ApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import PermissionPresetService, {
   AUTO_PRESET, CUSTOM_PRESET,
-} from '@moonweaveai/cantilune-permission-presets'
+} from '@moonweaveai/orsus-permission-presets'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 
 const configurations = new WeakMap<Context, Awaited<ReturnType<typeof liveConfig>>>()

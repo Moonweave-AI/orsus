@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { vi } from 'vitest'
 import {
   Config, createObjectivesPlugin, KeyResultId, ObjectiveId, objectiveDomainSpec, ObjectivesEngine,

@@ -1,6 +1,6 @@
 /**
  * Public package manifest and plugin display types, and the pure permission helpers.
- * @module @moonweaveai/cantilune-package-manifest
+ * @module @moonweaveai/orsus-package-manifest
  */
 
 export type {

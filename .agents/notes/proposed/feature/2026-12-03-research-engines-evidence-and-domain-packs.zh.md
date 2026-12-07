@@ -69,7 +69,7 @@ Agent 产出数字、引用和科学结论时，没有记录每一项的来源�
 
 ### 评测（`bench`）
 
-基准测试运行器以子路径模块的形式包含各个测试集，通过 headless profile 在全新的临时环境中运行，按运行、任务、模型和包版本连同费用保存结果，并在退化超出容差时阻止合并。测试集包括 SWE-bench Verified、OSWorld-Verified、WebArena 或 BrowserGym、tau-bench、AgentDojo、MLE-bench lite、PaperBench、ScienceAgentBench、BrowseComp-Plus、LongMemEval-S、LoCoMo、ProAgentBench、LiveCodeBench 或 ALE-Bench、VerilogEval 或 RTLLM，以及每个领域包自己的评测集。目标来自 Cantilune 自己的首次基线，而不是公开发布的数字。夜间运行不超出所有者的花费上限。
+基准测试运行器以子路径模块的形式包含各个测试集，通过 headless profile 在全新的临时环境中运行，按运行、任务、模型和包版本连同费用保存结果，并在退化超出容差时阻止合并。测试集包括 SWE-bench Verified、OSWorld-Verified、WebArena 或 BrowserGym、tau-bench、AgentDojo、MLE-bench lite、PaperBench、ScienceAgentBench、BrowseComp-Plus、LongMemEval-S、LoCoMo、ProAgentBench、LiveCodeBench 或 ALE-Bench、VerilogEval 或 RTLLM，以及每个领域包自己的评测集。目标来自 Orsus 自己的首次基线，而不是公开发布的数字。夜间运行不超出所有者的花费上限。
 
 ## 考虑过的替代方案
 
@@ -83,7 +83,7 @@ Agent 产出数字、引用和科学结论时，没有记录每一项的来源�
 
 **把科学工具栈构建进镜像。** 被否决，理由与 [Agent 执行环境](../architecture/2026-12-03-agent-environments.zh.md)中关于镜像大小和更新代价的说明相同。
 
-**采用公开发布的基准数字作为目标。** 被否决：许多数字是自行报告的，且相互矛盾；Cantilune 自己的基线可以在其各版本之间比较。
+**采用公开发布的基准数字作为目标。** 被否决：许多数字是自行报告的，且相互矛盾；Orsus 自己的基线可以在其各版本之间比较。
 
 ## 验收标准
 

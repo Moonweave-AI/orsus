@@ -1,0 +1,88 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-search-orsus/README.md
+/:
+  en: 9a9583c95be54732
+  zh: e7316a896296c61e
+/moonweaveai-orsus-web-search-orsus:
+  en: 2fd9b2ed27353573
+  zh: fa5a3fe23e7dedff
+/moonweaveai-orsus-web-search-orsus/summary:
+  en: 556dc24358c43f0b
+  zh: 435311af9de69c2c
+/moonweaveai-orsus-web-search-orsus/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-orsus-web-search-orsus/use-this-package:
+  en: 5b6295b858c2f37f
+  zh: 577962767df7ea1a
+/moonweaveai-orsus-web-search-orsus/use-this-package/when-to-choose-it:
+  en: db143388503b329e
+  zh: 90514cad4192cfb2
+/moonweaveai-orsus-web-search-orsus/use-this-package/minimal-configuration:
+  en: 49d6ca7e9cd1d733
+  zh: f1fa1787be3c2e61
+/moonweaveai-orsus-web-search-orsus/use-this-package/authentication:
+  en: 249aa3c36629aa24
+  zh: fb9e307ed100a669
+/moonweaveai-orsus-web-search-orsus/use-this-package/what-a-search-returns:
+  en: c68599b880ec4267
+  zh: aea0a43f033a2994
+/moonweaveai-orsus-web-search-orsus/use-this-package/request-logging:
+  en: 7ff9d713e881754f
+  zh: bef7a4ffc720a191
+/moonweaveai-orsus-web-search-orsus/use-this-package/failures-and-recovery:
+  en: f7e3c554278dad89
+  zh: bf387e303bab7166
+/moonweaveai-orsus-web-search-orsus/understand-the-implementation:
+  en: 9842c69ad3636bb3
+  zh: 3cdc3f816cbdd0cb
+/moonweaveai-orsus-web-search-orsus/understand-the-implementation/design-philosophy:
+  en: 29d5a7e4aa609e06
+  zh: 7c10c9646a393f20
+/moonweaveai-orsus-web-search-orsus/understand-the-implementation/source-map:
+  en: 84f67a2770acd958
+  zh: 6162088ed35f19a9
+/moonweaveai-orsus-web-search-orsus/understand-the-implementation/request-flow:
+  en: f92a45e748206570
+  zh: 33cba451838fc7b1
+/moonweaveai-orsus-web-search-orsus/further-exploration:
+  en: a0bf305af4072966
+  zh: fc05956a30f3ba1d
+/moonweaveai-orsus-web-search-orsus/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-web-search-orsus/model-experience/auxiliary-orsus-search-request:
+  en: bf287a702b2459ab
+  zh: 5ad3373ce85c4313
+/moonweaveai-orsus-web-search-orsus/model-experience/auxiliary-orsus-search-request/what-the-model-sees:
+  en: 6aa4ed92b0c86c6f
+  zh: a68cbd3b166aa7c5
+/moonweaveai-orsus-web-search-orsus/model-experience/auxiliary-orsus-search-request/token-effect:
+  en: 9b079b978c305dd8
+  zh: af2c3f39976b34de
+/moonweaveai-orsus-web-search-orsus/model-experience/auxiliary-orsus-search-request/kv-cache-effect:
+  en: 2bac9662f1792a79
+  zh: 556d9baabd79f9cb
+/moonweaveai-orsus-web-search-orsus/model-experience/conversation-tool-result-indirectly:
+  en: 666f5753c99783ab
+  zh: b44328e99bcc45c9
+/moonweaveai-orsus-web-search-orsus/model-experience/conversation-tool-result-indirectly/what-the-model-sees:
+  en: 193b732fa178de52
+  zh: 16d5d7cf931147d7
+/moonweaveai-orsus-web-search-orsus/model-experience/conversation-tool-result-indirectly/token-effect:
+  en: 01ec43a9b616139d
+  zh: 0a5b7c28fde34bcf
+/moonweaveai-orsus-web-search-orsus/model-experience/conversation-tool-result-indirectly/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: f681f89596f500f5
+/moonweaveai-orsus-web-search-orsus/known-limitations-and-deferred-work:
+  en: 2fc3161cd54abb46
+  zh: 4505a8d9a00bc669
+/moonweaveai-orsus-web-search-orsus/known-limitations-and-deferred-work/dev-note:
+  en: 7f775cc79dbce94b
+  zh: 12b8f68f9e7c48ca
+/moonweaveai-orsus-web-search-orsus/known-limitations-and-deferred-work/dev-note/dedicated-retrieval-endpoint:
+  en: 58f6697c361b87ac
+  zh: d83a0d57394d1d81

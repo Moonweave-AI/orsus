@@ -4,7 +4,7 @@
  * for `inline_db` and `linked_db` blocks. Supports all 12 views (Table, Board, Gallery, List, Feed, Dashboard,
  * Calendar, Timeline, Bar/Line/Donut Charts, Form), dynamic schema properties, column resizing, summary row
  * calculations, drag/quick-move Kanban, click-to-add Calendar, and opening any row as a full Space page.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/DatabaseSurface
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/DatabaseSurface
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
@@ -14,8 +14,8 @@ import {
   LayoutGrid, Link2, List, ListFilter, Maximize2, MoreHorizontal, PanelRight, Pencil, PieChart, Plus, Rows3, Search,
   Table2, Tags, Trash2, TrendingUp, Type, Upload, User, X, Newspaper,
 } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietArea, QuietField, lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { ConfirmDialog, Dialog, QuietArea, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { DocsController, Outcome } from './controller.ts'
 import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView } from './DatabaseViews.tsx'
 import { downloadDoc } from './Dialogs.tsx'

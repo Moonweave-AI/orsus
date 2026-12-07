@@ -8,8 +8,8 @@ import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { readClientBuildRecord } from '../../../scripts/client-build-environment.ts'
 import { REPO_ROOT } from './support.ts'
 
@@ -120,8 +120,8 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
       [process.execPath, binPath, 'web', '--no-open', '--port', '0'],
       world,
       {
-        CANTILUNE_API_KEY: 'keyless-hmr-no-call',
-        DSH_HOME: join(world, '.dsh'),
+        ORSUS_API_KEY: 'keyless-hmr-no-call',
+        ORSUS_HOME: join(world, '.dsh'),
       },
     ))
     const baseUrl = await waitForOutput(host, /dsh web: (http:\/\/[^\s]+)/, 'built dsh web')

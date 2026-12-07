@@ -1,12 +1,12 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
-import SessionTitleService, { type SessionTitleProvider } from '@moonweaveai/cantilune-session-title'
-import * as providerPlugin from '@moonweaveai/cantilune-session-title-first-prompt-llm'
+import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { Session, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/orsus-agent-loop'
+import SessionTitleService, { type SessionTitleProvider } from '@moonweaveai/orsus-session-title'
+import * as providerPlugin from '@moonweaveai/orsus-session-title-first-prompt-llm'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []

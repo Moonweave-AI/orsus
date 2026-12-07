@@ -5,18 +5,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
-import type { Config as AttachmentConfig } from '@moonweaveai/cantilune-attachment-local'
-import { AttachmentError } from '@moonweaveai/cantilune-attachment'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import { SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import type { Config as AttachmentConfig } from '@moonweaveai/orsus-attachment-local'
+import { AttachmentError } from '@moonweaveai/orsus-attachment'
+import { FsError } from '@moonweaveai/orsus-fs'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/orsus-subprocess'
 import { RenderError, RenderServiceImpl, resolveSettings } from '../src/index.ts'
 import type { Config, RenderResult, RenderWorld } from '../src/index.ts'
 import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { RendererScript } from './support.ts'
 import { solid } from './look-support.ts'
 
-const DIR = `${WORKSPACE}/.cantilune/render`
+const DIR = `${WORKSPACE}/.orsus/render`
 const GRAPH = { kind: 'graphviz', source: 'digraph {}', options: { name: 'x' } } as const
 const open = (): AbortSignal => new AbortController().signal
 

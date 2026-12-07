@@ -5,42 +5,42 @@
 /:
   en: 69717ce9e5d607ff
   zh: 53cfc412f4d384cc
-/moonweaveai-cantilune-project-graph:
-  en: a3a23578cedb494a
-  zh: ed00493f9e206e0b
-/moonweaveai-cantilune-project-graph/summary:
+/moonweaveai-orsus-project-graph:
+  en: 0af49f415650a16d
+  zh: b7d90c8689da74cc
+/moonweaveai-orsus-project-graph/summary:
   en: 8d8dc6d562dcbca4
   zh: 5e3589a42f83955b
-/moonweaveai-cantilune-project-graph/table-of-contents:
+/moonweaveai-orsus-project-graph/table-of-contents:
   en: 23386452a66b2fbd
   zh: 709a51be1ee43990
-/moonweaveai-cantilune-project-graph/use-this-package:
+/moonweaveai-orsus-project-graph/use-this-package:
   en: e4767acf645e737a
   zh: 8fcd4008e7c9085d
-/moonweaveai-cantilune-project-graph/understand-the-implementation:
+/moonweaveai-orsus-project-graph/understand-the-implementation:
   en: de014821cad5b0eb
   zh: b45da109938eb920
-/moonweaveai-cantilune-project-graph/further-exploration:
-  en: 9ae8f1d1ec71ad46
-  zh: 277c5df0c6e4715f
-/moonweaveai-cantilune-project-graph/model-experience:
+/moonweaveai-orsus-project-graph/further-exploration:
+  en: 4f519601e6ee8b2e
+  zh: 2fd71ec8c8c4633e
+/moonweaveai-orsus-project-graph/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-project-graph/model-experience/project-navigation:
+/moonweaveai-orsus-project-graph/model-experience/project-navigation:
   en: 2f94e8d4fd639b04
   zh: d1bb54d8ed147445
-/moonweaveai-cantilune-project-graph/model-experience/project-navigation/what-the-model-sees:
-  en: 2c553b56f69784f1
-  zh: aa6d8447a65e32eb
-/moonweaveai-cantilune-project-graph/model-experience/project-navigation/token-effect:
+/moonweaveai-orsus-project-graph/model-experience/project-navigation/what-the-model-sees:
+  en: f67b1e81efc32127
+  zh: 419ffeb67f03aa63
+/moonweaveai-orsus-project-graph/model-experience/project-navigation/token-effect:
   en: 127598e3e8361a2c
   zh: e01519a18216dd97
-/moonweaveai-cantilune-project-graph/model-experience/project-navigation/kv-cache-effect:
+/moonweaveai-orsus-project-graph/model-experience/project-navigation/kv-cache-effect:
   en: 2ce6d5b6a446dfe9
   zh: 2914385ea32bb8fa
-/moonweaveai-cantilune-project-graph/known-limitations-and-deferred-work:
+/moonweaveai-orsus-project-graph/known-limitations-and-deferred-work:
   en: e80ea8134e0b0026
   zh: 76ab871f66d362d8
-/moonweaveai-cantilune-project-graph/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-project-graph/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

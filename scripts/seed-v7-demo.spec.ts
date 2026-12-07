@@ -55,14 +55,14 @@ describe('seed-v7-demo', () => {
     const desktopManifest = JSON.parse(readFileSync(join(dir, 'profiles', 'desktop', 'package.json'), 'utf8')) as {
       dsh: { profile: { bundles: string[] } }
     }
-    expect(desktopManifest.dsh.profile.bundles).toContain('@moonweaveai/cantilune-experimental-org-system-profile')
+    expect(desktopManifest.dsh.profile.bundles).toContain('@moonweaveai/orsus-experimental-org-system-profile')
     expect(existsSync(join(dir, 'profiles', 'web', 'package.json'))).toBe(true)
 
     const patch = readFileSync(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
     expect(patch).toContain('welcomeNoticeVersion: "2026-09-28.1"')
     expect(patch).toContain('credentialOnboarding: false')
 
-    const db = new DatabaseSync(join(dir, 'storages', 'cantilune.sqlite'), { readOnly: true })
+    const db = new DatabaseSync(join(dir, 'storages', 'orsus.sqlite'), { readOnly: true })
     try {
       // Work storage: rewritten human principals, 5th design label, rich CAN-142/CAN-130/CAN-151, views, schedules, automations
       const workJson = readSqliteUnit<{

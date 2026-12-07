@@ -5,13 +5,13 @@
  * Under the `ask` approval policy a reviewer denial asks the user; under
  * `never` it is final.
  *
- * @module @moonweaveai/cantilune-experimental-auto-review
+ * @module @moonweaveai/orsus-experimental-auto-review
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-agent-instructions'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-agent-instructions'
 import {
   BlockAssembler,
   type ContentBlock,
@@ -20,17 +20,17 @@ import {
   type StreamChunk,
   type ToolCallId,
   type ToolSchema,
-} from '@moonweaveai/cantilune-llm'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
-import { AUTO_PRESET } from '@moonweaveai/cantilune-permission-presets'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-subagent'
-import type {} from '@moonweaveai/cantilune-user-approval'
+} from '@moonweaveai/orsus-llm'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
+import { AUTO_PRESET } from '@moonweaveai/orsus-permission-presets'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-user-approval'
 import {
   RUN_CODE_NAME,
   type PreToolDecision,
   type ToolExecution,
-} from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-tools'
 
 /** Structured error name persisted for every final reviewer denial. */
 const AUTO_REVIEW_DENIED_ERROR_NAME = 'AutoReviewDeniedError'

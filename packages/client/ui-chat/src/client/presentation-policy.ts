@@ -1,6 +1,6 @@
 /** Chat presentation derived from Host-backed detail and collapse timing. */
 
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { CollapseTiming, TranscriptViewMode } from '../chat-settings.ts'
 export { COLLAPSE_TIMINGS, type CollapseTiming } from '../chat-settings.ts'
 

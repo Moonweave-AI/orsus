@@ -1,11 +1,11 @@
 /** Bounded Session-directory file reads for retained native candidates. @module dsh-api-space-controller/native-artifact-file */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { NativeAgencyContext } from '@moonweaveai/cantilune-cantilune-tools'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { NativeAgencyContext } from '@moonweaveai/orsus-workspace-tools'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 type Reader = NonNullable<NativeAgencyContext['readArtifactFile']>
 

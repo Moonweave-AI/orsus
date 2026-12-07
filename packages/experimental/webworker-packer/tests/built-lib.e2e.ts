@@ -10,7 +10,7 @@ import { pnpmInvocation } from '../../../../scripts/pnpm-invocation.ts'
 
 const experimentalDirectory = fileURLToPath(new URL('../..', import.meta.url))
 const packages = ['webworker-runtime', 'webworker-packer']
-const packageNames = new Set(packages.map(name => `@moonweaveai/cantilune-experimental-${name}`))
+const packageNames = new Set(packages.map(name => `@moonweaveai/orsus-experimental-${name}`))
 
 it('loads both tarballs through plain Node and mounts their base image and overlay', { retry: 0 }, async (test) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-webworker-packed-'))
@@ -73,22 +73,22 @@ it('loads both tarballs through plain Node and mounts their base image and overl
     import assert from 'node:assert/strict'
     import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
     import { fileURLToPath } from 'node:url'
-    import * as packer from '@moonweaveai/cantilune-experimental-webworker-packer'
-    import * as runtime from '@moonweaveai/cantilune-experimental-webworker-runtime'
-    import * as client from '@moonweaveai/cantilune-experimental-webworker-runtime/client'
-    import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+    import * as packer from '@moonweaveai/orsus-experimental-webworker-packer'
+    import * as runtime from '@moonweaveai/orsus-experimental-webworker-runtime'
+    import * as client from '@moonweaveai/orsus-experimental-webworker-runtime/client'
+    import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
     for (const name of ['webworker-packer', 'webworker-runtime']) {
-      assert.equal(import.meta.resolve('@moonweaveai/cantilune-experimental-' + name),
-        new URL('./node_modules/@moonweaveai/cantilune-experimental-' + name + '/lib/index.js', import.meta.url).href)
+      assert.equal(import.meta.resolve('@moonweaveai/orsus-experimental-' + name),
+        new URL('./node_modules/@moonweaveai/orsus-experimental-' + name + '/lib/index.js', import.meta.url).href)
     }
     assert.equal(typeof client.connectWorkerHost, 'function')
-    const worker = fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-experimental-webworker-runtime/worker'))
+    const worker = fileURLToPath(import.meta.resolve('@moonweaveai/orsus-experimental-webworker-runtime/worker'))
     assert.ok(existsSync(worker))
     assert.equal(readFileSync(worker, 'utf8').match(/^import[ \\t]/m), null)
     const base = packer.packVfsImage({ profile: 'packed-consumer', roster: [], workspaces: new Map(), resolveFrom: process.cwd(), entries: [] })
     assert.deepEqual(base.missing, [])
     mkdirSync('subject/lib', { recursive: true })
-    const subject = '@moonweaveai/cantilune-image-export-fixture'
+    const subject = '@moonweaveai/orsus-image-export-fixture'
     writeFileSync('subject/package.json', JSON.stringify({ name: subject, files: ['lib'], exports: {
       '.': { default: './lib/index.js' }, './types': { types: './lib/index.d.ts' },
     } }))

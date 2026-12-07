@@ -1,19 +1,19 @@
 /**
  * Model-facing workspace instruction rendering within an explicit byte budget.
  *
- * @module @moonweaveai/cantilune-agent-instructions/render
+ * @module @moonweaveai/orsus-agent-instructions/render
  */
 
 import { basename, dirname, sep } from 'node:path'
 import {
   AGENTS_HOME_ENV,
   DEFAULT_AGENTS_HOME_DISPLAY,
-  DEFAULT_DSH_HOME_DISPLAY,
-  DSH_HOME_ENV,
+  DEFAULT_ORSUS_HOME_DISPLAY,
+  ORSUS_HOME_ENV,
   LEGACY_AGENTS_HOME_ENV,
-  LEGACY_DSH_HOME_DISPLAY,
-  LEGACY_DSH_HOME_ENV,
-} from '@moonweaveai/cantilune-home-paths'
+  LEGACY_ORSUS_HOME_DISPLAY,
+  LEGACY_ORSUS_HOME_ENV,
+} from '@moonweaveai/orsus-home-paths'
 import type { InstructionFile, LoadedInstructionFile } from './files.ts'
 
 const SYSTEM_REMINDER_OPEN = '<system-reminder>'
@@ -130,10 +130,10 @@ export const USER_GLOBAL_FILE = 'AGENTS.md'
  * @returns `user-global`, `agents-global`, `.`, or the containing project-relative directory.
  */
 export function scopeForDisplayPath(displayPath: string): string {
-  if (displayPath === `${DEFAULT_DSH_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
-    || displayPath === `${LEGACY_DSH_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
-    || displayPath === `$${DSH_HOME_ENV}/${USER_GLOBAL_FILE}`
-    || displayPath === `$${LEGACY_DSH_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
+  if (displayPath === `${DEFAULT_ORSUS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
+    || displayPath === `${LEGACY_ORSUS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
+    || displayPath === `$${ORSUS_HOME_ENV}/${USER_GLOBAL_FILE}`
+    || displayPath === `$${LEGACY_ORSUS_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
   if (displayPath === `${DEFAULT_AGENTS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
     || displayPath === `$${AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`
     || displayPath === `$${LEGACY_AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`) return AGENTS_GLOBAL_DIRECTORY

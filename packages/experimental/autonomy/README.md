@@ -3,7 +3,7 @@ description: "Autonomy matrix enforcement for resident agents: tool action class
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-autonomy
+# @moonweaveai/orsus-experimental-autonomy
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-autonomy'
+- name: '@moonweaveai/orsus-experimental-autonomy'
   config:
     mergeDeployPatterns:
       - '\bgit\b[^;&|\n]*?\b(?:push|merge)\b'
@@ -94,14 +94,14 @@ An agent stored without a map has `read` for every plugin. A tool of the residen
 
 | Plugin id | Read | Write |
 |---|---|---|
-| `@moonweaveai/cantilune-tool-fs` | `read`, `read_image` | `write`, `edit` |
-| `@moonweaveai/cantilune-tool-fs-search` | `grep`, `glob` | |
-| `@moonweaveai/cantilune-tool-str-replace-editor` | `view` command | other commands |
-| `@moonweaveai/cantilune-tool-bash`, `-pwsh`, and the `-persistent` variants | | every command |
-| `@moonweaveai/cantilune-tool-web` | `web_search`, `web_fetch` | |
-| `@moonweaveai/cantilune-tool-todo` | | `todo_write` |
-| `@moonweaveai/cantilune-tool-skill` | `skill` | |
-| `@moonweaveai/cantilune-experimental-tool-memory` | `memory_recall` | `memory_remember`, `memory_request_forget` |
+| `@moonweaveai/orsus-tool-fs` | `read`, `read_image` | `write`, `edit` |
+| `@moonweaveai/orsus-tool-fs-search` | `grep`, `glob` | |
+| `@moonweaveai/orsus-tool-str-replace-editor` | `view` command | other commands |
+| `@moonweaveai/orsus-tool-bash`, `-pwsh`, and the `-persistent` variants | | every command |
+| `@moonweaveai/orsus-tool-web` | `web_search`, `web_fetch` | |
+| `@moonweaveai/orsus-tool-todo` | | `todo_write` |
+| `@moonweaveai/orsus-tool-skill` | `skill` | |
+| `@moonweaveai/orsus-experimental-tool-memory` | `memory_recall` | `memory_remember`, `memory_request_forget` |
 | `mcp:<server>` | | every tool; server read-only hints are ignored |
 | intrinsic | `resident_charter_read` | |
 

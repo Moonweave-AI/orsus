@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { composeEntries, loadProfileDirectory } from '@moonweaveai/cantilune-app-boot'
+import { composeEntries, loadProfileDirectory } from '@moonweaveai/orsus-app-boot'
 import { createPluginProfile } from '../src/project-manager.ts'
 
 it('retains one shared resource consumer in the Desktop Web profile', () => {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-profile-mcp-'))
+  const home = mkdtempSync(join(tmpdir(), 'orsus-desktop-profile-mcp-'))
   try {
     const profileDir = join(home, 'profiles', 'desktop')
     createPluginProfile(profileDir)
@@ -21,11 +21,11 @@ it('retains one shared resource consumer in the Desktop Web profile', () => {
       profile.patches,
     ], message => warnings.push(message))
 
-    expect(rows.filter(row => row.name === '@moonweaveai/cantilune-mcp-resources')).toEqual([
-      { id: 'mcp-resources', name: '@moonweaveai/cantilune-mcp-resources' },
+    expect(rows.filter(row => row.name === '@moonweaveai/orsus-mcp-resources')).toEqual([
+      { id: 'mcp-resources', name: '@moonweaveai/orsus-mcp-resources' },
     ])
-    expect(rows.filter(row => row.name === '@moonweaveai/cantilune-mcp-client')).toEqual([])
-    expect(rows.find(row => row.id === 'webserver')).toMatchObject({ name: '@moonweaveai/cantilune-host-webserver' })
+    expect(rows.filter(row => row.name === '@moonweaveai/orsus-mcp-client')).toEqual([])
+    expect(rows.find(row => row.id === 'webserver')).toMatchObject({ name: '@moonweaveai/orsus-host-webserver' })
     expect(rows.find(row => row.id === 'webserver')?.disabled).not.toBe(true)
     expect(warnings).toEqual([])
   } finally {

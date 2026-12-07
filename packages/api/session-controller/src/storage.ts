@@ -1,9 +1,9 @@
 /** Session log storage usage and age-based pruning for the Settings storage page. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-workspace'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-workspace'
 import type {
   SessionPruneRequest, SessionPruneValue, SessionStorageUsageValue, SessionSummary,
 } from './types.ts'

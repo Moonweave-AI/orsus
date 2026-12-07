@@ -2,7 +2,7 @@
 /** Task detail peek: properties, description, sub-tasks, relations, navigation, and the actions menu. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, milestone, project, task, TODAY } from './support.client.ts'
 

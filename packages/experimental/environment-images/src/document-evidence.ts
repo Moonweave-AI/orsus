@@ -1,11 +1,11 @@
 /**
  * Commits document evidence before the parser tool reports success.
- * @module @moonweaveai/cantilune-experimental-environment-images/document-evidence
+ * @module @moonweaveai/orsus-experimental-environment-images/document-evidence
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
-import type { ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { SourceRecord } from '@moonweaveai/orsus-experimental-evidence'
+import type { ToolExecution, ToolExecutionResult } from '@moonweaveai/orsus-tools'
 import { parseParsedDocument, recordParsedDocument, resolveDocumentParsing, type DocumentParsingSettings } from './document-parsing.ts'
 
 function resultText(result: Readonly<ToolExecutionResult>): string | undefined {

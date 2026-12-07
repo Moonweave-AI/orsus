@@ -18,8 +18,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK_DISTRIBUTION = "cantilune-sdk"
-RUNTIME_DISTRIBUTION = "cantilune-runtime-bin"
+SDK_DISTRIBUTION = "orsus-sdk"
+RUNTIME_DISTRIBUTION = "orsus-runtime-bin"
 PLATFORM_MANIFEST = ROOT / "python" / "sdk-runtime" / "platforms.json"
 
 
@@ -83,12 +83,12 @@ def main() -> None:
         if args.package == "sdk":
             stage_sdk(staging, wheel_version)
             environment = None
-            expected = output_dir / f"cantilune_sdk-{wheel_version}-py3-none-any.whl"
+            expected = output_dir / f"orsus_sdk-{wheel_version}-py3-none-any.whl"
         else:
             platform_tag, executable_name = PLATFORMS[args.platform]
             stage_runtime(staging, wheel_version, args.runtime_exe.resolve(), executable_name)
-            environment = {"DSH_RUNTIME_PLATFORM_TAG": platform_tag}
-            expected = output_dir / f"cantilune_runtime_bin-{wheel_version}-py3-none-{platform_tag}.whl"
+            environment = {"ORSUS_RUNTIME_PLATFORM_TAG": platform_tag}
+            expected = output_dir / f"orsus_runtime_bin-{wheel_version}-py3-none-{platform_tag}.whl"
         command = ["uv", "build", "--wheel", "--out-dir", str(output_dir), str(staging)]
         subprocess.run(command, cwd=ROOT, env=None if environment is None else {**os.environ, **environment}, check=True)
     if not expected.is_file():
@@ -144,7 +144,7 @@ def validate_release_tag(tag: str | None, version: str) -> None:
 
 
 def copy_package(source: Path, destination: Path) -> None:
-    generated_parent = source / "src" / "cantilune_runtime"
+    generated_parent = source / "src" / "orsus_runtime"
     ignore_files = shutil.ignore_patterns(
         ".venv", ".pytest_cache", "__pycache__", "*.pyc", "dist", "node_modules",
     )
@@ -201,8 +201,8 @@ def stage_sdk(destination: Path, version: str) -> None:
     pyproject = destination / "pyproject.toml"
     rewrite_version(pyproject, version)
     text, count = re.subn(
-        r'"cantilune-runtime-bin==[^"]+"',
-        f'"cantilune-runtime-bin=={version}"',
+        r'"orsus-runtime-bin==[^"]+"',
+        f'"orsus-runtime-bin=={version}"',
         pyproject.read_text(),
         count=1,
     )
@@ -219,12 +219,12 @@ def stage_runtime(destination: Path, version: str, executable: Path, executable_
     copy_package(ROOT / "python" / "sdk-runtime", destination)
     stage_license_files(destination, include_notices=True)
     rewrite_version(destination / "pyproject.toml", version)
-    runtime_dir = destination / "src" / "cantilune_runtime" / "runtime"
+    runtime_dir = destination / "src" / "orsus_runtime" / "runtime"
     runtime_dir.mkdir(parents=True, exist_ok=True)
     source_directory = executable.parent
     for filename in runtime_filenames(executable_name):
         shutil.copy2(source_directory / filename, runtime_dir / filename)
-    resources = executable_name.removeprefix("cantilune-sdk-runtime-").removesuffix(".exe")
+    resources = executable_name.removeprefix("orsus-sdk-runtime-").removesuffix(".exe")
     # Wheels materialize interpreter aliases because pip does not restore symlinks.
     shutil.copytree(source_directory / resources, runtime_dir / resources)
 
@@ -264,25 +264,25 @@ def verify_wheel(
                 f"{wheel} has license files {license_files}, expected {expected_license_files}"
             )
         required_modules = (
-            ["cantilune/__init__.py"] if package == "sdk" else
-            ["cantilune_runtime/__init__.py", "cantilune_runtime/_resources.py", "cantilune_runtime/cantilune-runtime.json"]
+            ["orsus/__init__.py"] if package == "sdk" else
+            ["orsus_runtime/__init__.py", "orsus_runtime/_resources.py", "orsus_runtime/orsus-runtime.json"]
         )
         missing_modules = [name for name in required_modules if name not in archive.namelist()]
         if missing_modules:
             raise RuntimeError(f"{wheel} is missing Python package files: {missing_modules}")
         runtime_payload = [
-            name for name in archive.namelist() if name.startswith("cantilune_runtime/runtime/")
+            name for name in archive.namelist() if name.startswith("orsus_runtime/runtime/")
         ]
         if package == "runtime":
             assert platform is not None
-            resources = platform[1].removeprefix("cantilune-sdk-runtime-").removesuffix(".exe")
+            resources = platform[1].removeprefix("orsus-sdk-runtime-").removesuffix(".exe")
             expected_files = sorted((*runtime_filenames(platform[1]), resources))
             found_files = sorted({name.split("/runtime/", 1)[1].split("/", 1)[0] for name in runtime_payload})
             if found_files != expected_files:
                 raise RuntimeError(f"{wheel} runtime payload must be {expected_files}, found {found_files}")
-            validate = runpy.run_path(str(ROOT / "python/sdk-runtime/src/cantilune_runtime/_resources.py"))["validate_downloads"]
+            validate = runpy.run_path(str(ROOT / "python/sdk-runtime/src/orsus_runtime/_resources.py"))["validate_downloads"]
             target = next(name for name, value in PLATFORMS.items() if value == platform)
-            validate(zipfile.Path(archive, f"cantilune_runtime/runtime/{resources}/"), target)
+            validate(zipfile.Path(archive, f"orsus_runtime/runtime/{resources}/"), target)
             for runtime_file in runtime_payload:
                 if "/" in runtime_file.split("/runtime/", 1)[1]:
                     continue

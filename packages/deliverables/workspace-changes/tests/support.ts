@@ -4,10 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-fs'
+import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/orsus-llm'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-fs'
 import type { WorkspaceChangesSummary } from '../src/types.ts'
 
 let callNumber = 0
@@ -40,7 +40,7 @@ export function toolCall(session: Session, turn: number, name: string, args: unk
     stream: [], turn, step: 1,
     message: createAssistantMessage({
       content: [{ type: 'tool-call', id: callId, name, arguments: serialized }],
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   const source = session.append('tool/call', { turn, step: 1, callId, name, arguments: serialized })

@@ -18,7 +18,7 @@ Measure the local cost of the resident organization without model calls or netwo
 
 ## Run
 
-`pnpm run test:bench` builds libraries and workers and runs the benchmark inventory serially; this directory's `*.bench.ts` and `*.bench.client.ts` files join it automatically, and the `node 24 / benchmarks` CI job runs them through `pnpm run check:ci:bench`. With artifacts built, select this directory through `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/org`. The Host workers are compiled into `benchmarks/.dsh-build/org/` by [tsdown.config.ts](../tsdown.config.ts) and run under plain Node against the built `lib/` entries. The view case needs Chromium installed through the benchmark workspace.
+`pnpm run test:bench` builds libraries and workers and runs the benchmark inventory serially; this directory's `*.bench.ts` and `*.bench.client.ts` files join it automatically, and the `node 24 / benchmarks` CI job runs them through `pnpm run check:ci:bench`. With artifacts built, select this directory through `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/org`. The Host workers are compiled into `benchmarks/.orsus-build/org/` by [tsdown.config.ts](../tsdown.config.ts) and run under plain Node against the built `lib/` entries. The view case needs Chromium installed through the benchmark workspace.
 
 ## Measurements
 

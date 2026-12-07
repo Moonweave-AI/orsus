@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import CommandRuntime from '@moonweaveai/cantilune-commands'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import * as SessionLogDownload from '@moonweaveai/cantilune-session-log-export'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import CommandRuntime from '@moonweaveai/orsus-commands'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import * as SessionLogDownload from '@moonweaveai/orsus-session-log-export'
 
 let root: string | undefined
 let context: Context | undefined
@@ -26,9 +26,9 @@ describe('session-log-download real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-session-export-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/cantilune-session'",
-      "- name: '@moonweaveai/cantilune-commands'",
-      "- name: '@moonweaveai/cantilune-session-log-export'",
+      "- name: '@moonweaveai/orsus-session'",
+      "- name: '@moonweaveai/orsus-commands'",
+      "- name: '@moonweaveai/orsus-session-log-export'",
       '',
     ].join('\n'))
 
@@ -40,9 +40,9 @@ describe('session-log-download real Loader composition', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/cantilune-session', SessionStore],
-      ['@moonweaveai/cantilune-commands', CommandRuntime],
-      ['@moonweaveai/cantilune-session-log-export', SessionLogDownload],
+      ['@moonweaveai/orsus-session', SessionStore],
+      ['@moonweaveai/orsus-commands', CommandRuntime],
+      ['@moonweaveai/orsus-session-log-export', SessionLogDownload],
     ])
     context.loader.internal = {
       version: 'v2',
@@ -61,7 +61,7 @@ describe('session-log-download real Loader composition', () => {
       .create(SessionId('loader-session-export'), { meta: { createdAt: 1 } })
     const agent = { session, status: 'idle', options: {} } as unknown as Agent
     expect(context.commands.list(agent)).toContainEqual({
-      definitionId: '@moonweaveai/cantilune-session-log-export',
+      definitionId: '@moonweaveai/orsus-session-log-export',
       name: 'export', description: 'Download this Session log as a ZIP archive',
     })
     const execution = await context.commands.execute(agent, '/export', [], new AbortController().signal)

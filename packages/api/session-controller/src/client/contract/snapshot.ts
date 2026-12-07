@@ -1,8 +1,8 @@
 /** Session-owned observable state excluding Conversation target data. */
-import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import type { RemoteFailure } from '@moonweaveai/cantilune-typert-protocol'
+import type { FileAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import type { RemoteFailure } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionRequestId } from '../../types.ts'
 
 /** One image displayed by a local submission echo before durable admission. */

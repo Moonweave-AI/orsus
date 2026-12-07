@@ -1,4 +1,4 @@
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { expect, it, vi } from 'vitest'
 import type { Crumb } from '../src/client/breadcrumbs.ts'
 import { RightPanelCoordinator } from '../src/client/right-panel.ts'

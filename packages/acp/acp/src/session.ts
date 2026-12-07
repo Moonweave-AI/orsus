@@ -10,9 +10,9 @@ import {
   type SessionNotification,
   type StopReason,
 } from '@agentclientprotocol/sdk'
-import type { Agent, AgentHandle, AgentOptions, AgentStatus, ModelSelection } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, errorChain, type UserMessage } from '@moonweaveai/cantilune-llm'
-import { type Session, type SessionEvent, type SessionId, type TurnEndReason } from '@moonweaveai/cantilune-session'
+import type { Agent, AgentHandle, AgentOptions, AgentStatus, ModelSelection } from '@moonweaveai/orsus-agent'
+import { createUserMessage, errorChain, type UserMessage } from '@moonweaveai/orsus-llm'
+import { type Session, type SessionEvent, type SessionId, type TurnEndReason } from '@moonweaveai/orsus-session'
 import { AcpContentError, admitAcpPrompt } from './content.ts'
 import { turnEndToStopReason } from './codec.ts'
 import { mountAcpMcpServers } from './mcp.ts'

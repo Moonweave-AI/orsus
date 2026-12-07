@@ -1,5 +1,5 @@
 /** Selected merchant and destination rankings published by Google Maps and Expedia Group. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'

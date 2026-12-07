@@ -9,15 +9,15 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import McpResources from '@moonweaveai/cantilune-mcp-resources'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import * as McpClient from '@moonweaveai/cantilune-mcp-client'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import McpResources from '@moonweaveai/orsus-mcp-resources'
+import { createScope } from '@moonweaveai/orsus-scope'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import * as McpClient from '@moonweaveai/orsus-mcp-client'
 import { DockerExecRuntime, docker, dockerAvailable, E2E_LABEL } from './support/docker-exec.ts'
 
 const fixture = fileURLToPath(new URL('../../../mcp/mcp-client/tests/fixtures/placed-server.mjs', import.meta.url))
@@ -26,7 +26,7 @@ const run = randomUUID().slice(0, 8)
 const owner = { id: brandString<SessionId>('e2e-agent') } as Agent
 
 describe.skipIf(!dockerAvailable())('MCP servers inside a container environment', () => {
-  const name = `cantilune-s1-13-${run}`
+  const name = `orsus-s1-13-${run}`
   let containerHostname = ''
   let ctx: Context
 

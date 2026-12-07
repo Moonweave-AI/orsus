@@ -1,8 +1,8 @@
 /** Mount the headless snapshot's parent preset before Agent publication checks. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
 
 export const name = 'parent-agent-preset'
 export const inject = ['agentPresets']

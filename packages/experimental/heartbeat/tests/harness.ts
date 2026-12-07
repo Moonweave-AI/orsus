@@ -1,15 +1,15 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { AdmissionDecision, DutyLedgerRecord, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
-import { TriggerEventId } from '@moonweaveai/cantilune-experimental-duty'
-import type { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
-import type { ResidentService, ResidentThreadRecord, ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { AdmissionDecision, DutyLedgerRecord, DutyService, TriggerEvent } from '@moonweaveai/orsus-experimental-duty'
+import { TriggerEventId } from '@moonweaveai/orsus-experimental-duty'
+import type { MemoryService } from '@moonweaveai/orsus-experimental-memory'
+import type { ResidentService, ResidentThreadRecord, ResidentView } from '@moonweaveai/orsus-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey,
   type BudgetPolicy, type CharterHeartbeat, type DutySpec,
-} from '@moonweaveai/cantilune-experimental-resident/types'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-experimental-resident/types'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import { createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import { vi } from 'vitest'
 import { charterDraft } from '../../resident/tests/harness.ts'
 import { heartbeatDomainSpec } from '../src/schema.ts'

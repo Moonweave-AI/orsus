@@ -3,7 +3,7 @@ description: "Use and debug the experimental Web Agent Teams roster, shared task
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-agent-team
+# @moonweaveai/orsus-experimental-client-ui-agent-team
 
 English | [中文](README.zh.md)
 
@@ -25,7 +25,7 @@ This package adds an Agent Teams panel to the Web conversation, where a user can
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable this package through [`@moonweaveai/cantilune-experimental-agent-team-profile`](../agent-team-profile/README.md), which supplies the Team service, tools, and Web UI together. The Web Client loader mounts the `/client` export; the root Host export is inert, and the package has no user configuration fields.
+Enable this package through [`@moonweaveai/orsus-experimental-agent-team-profile`](../agent-team-profile/README.md), which supplies the Team service, tools, and Web UI together. The Web Client loader mounts the `/client` export; the root Host export is inert, and the package has no user configuration fields.
 
 ### Inspect and navigate the roster
 

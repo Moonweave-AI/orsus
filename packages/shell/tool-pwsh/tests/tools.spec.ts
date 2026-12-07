@@ -4,36 +4,36 @@
  * registry. The fake executor makes every seam outcome scriptable — output
  * text, truncation, timeout, abort, nonzero exits, background handles — so
  * these tests verify the schema, argument validation, workdir derivation,
- * managed `DSH_*` collection, abort translation, canonical result projection,
+ * managed `ORSUS_*` collection, abort translation, canonical result projection,
  * sandbox denial rendering with the escalation surface, rendering,
  * background job wiring, and the UI presenters. Real-pwsh behavior
  * is pinned separately in integration.spec.ts.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
-import { ShellExecutor } from '@moonweaveai/cantilune-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
-import * as ToolPwsh from '@moonweaveai/cantilune-tool-pwsh'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
+import { ShellExecutor } from '@moonweaveai/orsus-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/orsus-agent-loop'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/orsus-sandbox'
+import * as ToolPwsh from '@moonweaveai/orsus-tool-pwsh'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
 import { processOutcome } from '../src/background.ts'
 import { renderPwshJobRead, renderPwshResult } from '../src/render.ts'
 
@@ -431,7 +431,7 @@ describe('argument validation', () => {
 })
 
 describe('execution through the bash seam', () => {
-  it('forwards command, session cwd, timeout, and managed DSH_* environment', async () => {
+  it('forwards command, session cwd, timeout, and managed ORSUS_* environment', async () => {
     const dshHome = mkdtempSync(join(tmpdir(), 'dsh-tool-pwsh-home-'))
     tempDirs.push(dshHome)
     const { ctx, bash } = await setup({}, dshHome)
@@ -449,9 +449,9 @@ describe('execution through the bash seam', () => {
     expect(request?.workdir).toBe('/sessions/s1')
     expect(request?.timeoutMs).toBe(1234)
     expect(request?.dshEnv).toEqual({
-      DSH_HOME: dshHome,
-      DSH_SHELL: '1',
-      DSH_SESSION_ID: 'session-1',
+      ORSUS_HOME: dshHome,
+      ORSUS_SHELL: '1',
+      ORSUS_SESSION_ID: 'session-1',
     })
     expect(bash.specs[0]?.workdir).toBe('/sessions/s1')
   })
@@ -474,9 +474,9 @@ describe('execution through the bash seam', () => {
     expect(bash.requests[0]).not.toHaveProperty('workdir')
     const dshEnv = bash.requests[0]?.dshEnv
     expect(dshEnv).toBeDefined()
-    expect(dshEnv?.['DSH_SHELL']).toBe('1')
-    expect(dshEnv?.['DSH_HOME']).toEqual(expect.any(String))
-    expect(dshEnv).not.toHaveProperty('DSH_SESSION_ID')
+    expect(dshEnv?.['ORSUS_SHELL']).toBe('1')
+    expect(dshEnv?.['ORSUS_HOME']).toEqual(expect.any(String))
+    expect(dshEnv).not.toHaveProperty('ORSUS_SESSION_ID')
   })
 
   it('forwards exec.signal into the resolved request', async () => {
@@ -875,7 +875,7 @@ describe('background execution through the job runtime', () => {
     const { ctx } = await setup() // no LocalJobRegistry / ToolJobs
     const result = await call(ctx, 'pwsh', { command: 'Start-Sleep -Seconds 60', description: 'test command', run_in_background: true })
     expect(result.isError).toBe(true)
-    expect(text(result)).toContain('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
+    expect(text(result)).toContain('background jobs unavailable: load @moonweaveai/orsus-jobs and @moonweaveai/orsus-tool-jobs')
   })
 
   it('a pre-aborted call is skipped before the process starts', async () => {

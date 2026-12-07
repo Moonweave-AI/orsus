@@ -1,13 +1,13 @@
-/** Per-principal settings vault isolation for llm-pi-ai, agent-default-model, and llm-cantilune. */
+/** Per-principal settings vault isolation for llm-pi-ai, agent-default-model, and llm-orsus. */
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import ConfigEditor from '@moonweaveai/cantilune-config-editor'
-import DefaultModel from '@moonweaveai/cantilune-agent-default-model'
+import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import ConfigEditor from '@moonweaveai/orsus-config-editor'
+import DefaultModel from '@moonweaveai/orsus-agent-default-model'
 import Settings from '../src/index.ts'
 
 async function principalSettingsFixture() {
@@ -64,7 +64,7 @@ async function principalSettingsFixture() {
   const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (root) => {
     root.provide('profileContext', profile)
     root.provide('appReady', { onReady: (listener: () => void) => { listener(); return () => {} } })
-    root.provide('cantiluneAccount' as never, account as never)
+    root.provide('orsusAccount' as never, account as never)
     Object.assign(root.loader.builtins, {
       editor: ConfigEditor,
       settings: Settings,
@@ -82,10 +82,10 @@ async function principalSettingsFixture() {
   async function switchTo(next: string | null): Promise<void> {
     scope = next
     if (next === 'signed-out') {
-      ;(ctx as Context & { emit(event: string): void }).emit('cantilune-account/signed-out')
+      ;(ctx as Context & { emit(event: string): void }).emit('orsus-account/signed-out')
     }
     ;(ctx as Context & { emit(event: string, identity: unknown): void }).emit(
-      'cantilune-account/identity-changed',
+      'orsus-account/identity-changed',
       next?.startsWith('account-') ? { userId: next.slice('account-'.length) } : null,
     )
     await waitForSwitch()

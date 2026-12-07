@@ -4,13 +4,13 @@ import { nativeDataCapabilities, nativeDataReferenceReadable, type NativeDataAut
 /** Native application access authorized by the latest local-owner RPC prompt. @module dsh-api-space-controller/conversation-native */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-user-approval'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-user-approval'
 import { ContentCapabilityError, createContentCapabilities, createNativeAgencyExecution, createNativeProjectExecution,
-  createNativeTeamExecution, createNativeWorkExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import type { CantiluneArguments, CantiluneExecution, CantiluneOperation, NativeAgencyContext } from '@moonweaveai/cantilune-cantilune-tools'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+  createNativeTeamExecution, createNativeWorkExecution } from '@moonweaveai/orsus-workspace-tools'
+import type { OrsusArguments, OrsusExecution, OrsusOperation, NativeAgencyContext } from '@moonweaveai/orsus-workspace-tools'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { intersectPreset } from './gates.ts'
 import { nativeReviewObservation } from './native-review-observation.ts'
@@ -18,8 +18,8 @@ import { selectNativeConversationContext } from './native-conversation-context.t
 import type {} from './native-conversation-context.ts'
 
 type Runtime = Pick<NativeAgencyContext, 'message' | 'cancel' | 'resume' | 'runtimeEvents' | 'readArtifactFile'> & {
-  readonly reviewRequest: CantiluneExecution['reviewRequest']
-  readonly projectRun: CantiluneExecution['projectRun']
+  readonly reviewRequest: OrsusExecution['reviewRequest']
+  readonly projectRun: OrsusExecution['projectRun']
   readonly dispatch: (...args: [...Parameters<NativeAgencyContext['dispatch']>, requestId: string | null]) => Promise<void>
 }
 
@@ -41,7 +41,7 @@ interface ConversationAuthorization {
   }>
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Current caller, product selection, and delivered native attempt notices reconstructed from the Session. */
     nativeConversationAuthorization: ConversationAuthorization
@@ -432,7 +432,7 @@ async function applyV7TaskPatch(
 async function tryV7WorkspaceOperation(
   ctx: Context,
   registry: SpaceRegistry,
-  operation: CantiluneOperation,
+  operation: OrsusOperation,
   fields: Record<string, JsonValue>,
   spaceId: string,
   assertMutation: () => void,
@@ -672,7 +672,7 @@ function queryTextOf(fields: Record<string, JsonValue>): string {
 function fallbackV7QueryResult(
   ctx: Context,
   registry: SpaceRegistry,
-  operation: CantiluneOperation,
+  operation: OrsusOperation,
   fields: Record<string, JsonValue>,
   spaceId: string,
   result: JsonValue,
@@ -847,7 +847,7 @@ function json(value: unknown): JsonValue {
  * @returns Semantic callbacks that retain the Session's existing model and permissions.
  */
 export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegistry, agent: Agent,
-  runtime: Runtime): CantiluneExecution {
+  runtime: Runtime): OrsusExecution {
   let pending: Promise<unknown> = Promise.resolve()
   let closing = false
   const dispose = ctx.effect(() => async () => { closing = true; await pending.catch(() => undefined) })
@@ -968,7 +968,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
     if (missingPageKey) throw new SpaceStateError('page/not-found', 'the native page is unavailable')
     throw new SpaceStateError('page/not-found', 'select a logical space explicitly or list spaces first')
   }
-  const operations = async (spaceId: string, requestId: string | null, editConfirmed = false): Promise<CantiluneExecution> => {
+  const operations = async (spaceId: string, requestId: string | null, editConfirmed = false): Promise<OrsusExecution> => {
     assertSpace(spaceId)
     const permissions = ctx.get('permissionPresets')
     if (permissions === undefined) throw new Error('native conversations require permission presets')
@@ -1054,7 +1054,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
       },
     }
   }
-  const forward = <K extends CantiluneOperation>(operation: K): CantiluneExecution[K] =>
+  const forward = <K extends OrsusOperation>(operation: K): OrsusExecution[K] =>
     ((args, signal, call) => {
       const execute = async (): Promise<JsonValue> => {
         signal.throwIfAborted()
@@ -1077,7 +1077,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
               if (revision === undefined) throw new SpaceStateError('page/not-found', 'the requested page revision is unavailable')
               return revision
             } })
-          const result = await creation.spaceApply(fields as CantiluneArguments<'spaceApply'>, signal)
+          const result = await creation.spaceApply(fields as OrsusArguments<'spaceApply'>, signal)
           if (result !== null && typeof result === 'object' && !Array.isArray(result) && typeof result['spaceId'] === 'string') {
             selectNativeConversationContext(ctx, registry, agent, result['spaceId'], null)
           }
@@ -1210,18 +1210,18 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
       const result = pending.catch(() => undefined).then(execute)
       pending = result
       return result
-    }) as CantiluneExecution[K]
+    }) as OrsusExecution[K]
   return forwardedExecution(forward)
 }
 
 /**
  * Build the full tool execution table from one per-operation forwarder.
  * @param forward - returns the handler for the named operation.
- * @returns a handler for every Cantilune tool operation.
+ * @returns a handler for every Orsus tool operation.
  */
 export function forwardedExecution(
-  forward: <K extends CantiluneOperation>(operation: K) => CantiluneExecution[K],
-): CantiluneExecution {
+  forward: <K extends OrsusOperation>(operation: K) => OrsusExecution[K],
+): OrsusExecution {
   return {
     spaceQuery: forward('spaceQuery'), spaceApply: forward('spaceApply'), projectQuery: forward('projectQuery'),
     projectApply: forward('projectApply'), projectPlan: forward('projectPlan'), contentFind: forward('contentFind'),

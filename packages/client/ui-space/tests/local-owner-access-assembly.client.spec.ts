@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /** The mounted Space client opens member access from an optional local owner binding. */
 import { expect } from 'vitest'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
-import { spaceRecord } from '@moonweaveai/cantilune-space/src/spec.ts'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
+import { spaceRecord } from '@moonweaveai/orsus-space/src/spec.ts'
 import type { SpaceLocalOwnerBinding } from '../src/client/member-peer.ts'
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 test('grants member access while the selected Space matches the local owner lease', async ({ mock, start }) => {
   const at = '2026-01-01T00:00:00.000Z'

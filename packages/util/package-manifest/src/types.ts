@@ -1,7 +1,7 @@
 /**
  * Shared declarations for package.json fields and plugin display metadata.
  * Each reader owns JSON validation and resolved defaults.
- * @module @moonweaveai/cantilune-package-manifest/types
+ * @module @moonweaveai/orsus-package-manifest/types
  */
 
 /** Package identity and metadata; local profile readers may accept a partial declaration. */
@@ -20,11 +20,13 @@ export interface DshPackageManifest {
   dependencies?: Record<string, string>
   /** Compatible versions of packages supplied by the consuming project. */
   peerDependencies?: Record<string, string>
-  /** Runtime requirements; Cantilune compatibility is declarative until a reader enforces it. */
+  /** Runtime requirements; Orsus compatibility is declarative until a reader enforces it. */
   engines?: DshEnginesManifest
-  /** Cantilune-specific author declarations. */
+  /** Orsus-specific author declarations. */
+  orsus?: DshManifest
+  /** Legacy alias for `orsus`; readers fall back to this field when `orsus` is absent. */
   cantilune?: DshManifest
-  /** Legacy alias for `cantilune`; readers fall back to this field when `cantilune` is absent. */
+  /** Legacy alias for `orsus`; readers fall back to this field when `orsus` is absent. */
   dsh?: DshManifest
 }
 
@@ -83,9 +85,11 @@ export interface PluginLocalizedMeta {
 
 /** Runtime version requirements under `package.json.engines`. */
 export interface DshEnginesManifest {
-  /** Compatible Cantilune versions as a SemVer range, including an exact version. */
+  /** Compatible Orsus versions as a SemVer range, including an exact version. */
+  orsus?: string
+  /** Legacy alias for `engines.orsus`. */
   cantilune?: string
-  /** Legacy alias for `engines.cantilune`. */
+  /** Legacy alias for `engines.orsus`. */
   dsh?: string
   /** Compatible Node.js versions. */
   node?: string

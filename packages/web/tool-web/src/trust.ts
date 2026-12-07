@@ -1,6 +1,6 @@
 /**
  * Model-visible labeling shared by web tools.
- * @module @moonweaveai/cantilune-tool-web/trust
+ * @module @moonweaveai/orsus-tool-web/trust
  */
 
 /** Prefix that keeps provider-controlled text visibly outside agent instructions. */

@@ -5,57 +5,57 @@
 /:
   en: 5701298a1670d9ec
   zh: 7bb42d5f715e481c
-/moonweaveai-cantilune-session-projection-cache:
-  en: 3dd8895f405d8d8c
-  zh: 828621299e65ee3c
-/moonweaveai-cantilune-session-projection-cache/summary:
+/moonweaveai-orsus-session-projection-cache:
+  en: 931e8c3c123e7997
+  zh: 7646cd6bf57bb047
+/moonweaveai-orsus-session-projection-cache/summary:
   en: bf8d9303afdc56ad
   zh: b6d54b39b6411be5
-/moonweaveai-cantilune-session-projection-cache/table-of-contents:
+/moonweaveai-orsus-session-projection-cache/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-session-projection-cache/use-this-package:
+/moonweaveai-orsus-session-projection-cache/use-this-package:
   en: 99e629888eec55e5
   zh: 3520f8f0cc64795d
-/moonweaveai-cantilune-session-projection-cache/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-session-projection-cache/use-this-package/when-to-choose-it:
   en: 96aa72949587ad79
   zh: 8e8727d59d3768c1
-/moonweaveai-cantilune-session-projection-cache/use-this-package/minimal-configuration:
-  en: 4da81bc0932f5b78
-  zh: 3505e1694c6a362b
-/moonweaveai-cantilune-session-projection-cache/use-this-package/how-checkpoints-are-written:
+/moonweaveai-orsus-session-projection-cache/use-this-package/minimal-configuration:
+  en: 15beca5959d34f00
+  zh: e542c29b66496b7d
+/moonweaveai-orsus-session-projection-cache/use-this-package/how-checkpoints-are-written:
   en: bae62224d0008bc0
   zh: 0daf92dab3314913
-/moonweaveai-cantilune-session-projection-cache/use-this-package/reading-cached-values:
+/moonweaveai-orsus-session-projection-cache/use-this-package/reading-cached-values:
   en: e8dc676fbfe97c5b
   zh: 686837459289fd41
-/moonweaveai-cantilune-session-projection-cache/use-this-package/what-the-cache-guarantees:
+/moonweaveai-orsus-session-projection-cache/use-this-package/what-the-cache-guarantees:
   en: 6e4878de28ea113e
   zh: 6f940a2220585b5e
-/moonweaveai-cantilune-session-projection-cache/understand-the-implementation:
+/moonweaveai-orsus-session-projection-cache/understand-the-implementation:
   en: d3845f1edb97db3e
   zh: 26d4e54a4f6c2b7b
-/moonweaveai-cantilune-session-projection-cache/understand-the-implementation/design-concept:
+/moonweaveai-orsus-session-projection-cache/understand-the-implementation/design-concept:
   en: fbc54d6055d5772a
   zh: ebfa186b3702635f
-/moonweaveai-cantilune-session-projection-cache/understand-the-implementation/read-and-write-ownership:
+/moonweaveai-orsus-session-projection-cache/understand-the-implementation/read-and-write-ownership:
   en: 8be14e573e0b3acf
   zh: be96a2859be64e95
-/moonweaveai-cantilune-session-projection-cache/understand-the-implementation/source-map:
+/moonweaveai-orsus-session-projection-cache/understand-the-implementation/source-map:
   en: 1087255b9f80e381
   zh: 08ee0c5c0e04498d
-/moonweaveai-cantilune-session-projection-cache/further-exploration:
+/moonweaveai-orsus-session-projection-cache/further-exploration:
   en: 63e7495d8853b368
   zh: 754db26cb2b0bfba
-/moonweaveai-cantilune-session-projection-cache/model-experience:
+/moonweaveai-orsus-session-projection-cache/model-experience:
   en: 25c9652e94565a76
   zh: efd5ca7105d8a561
-/moonweaveai-cantilune-session-projection-cache/model-experience/kv-cache-effect:
+/moonweaveai-orsus-session-projection-cache/model-experience/kv-cache-effect:
   en: d483aa4968fa1955
   zh: 90f8c38f978123d2
-/moonweaveai-cantilune-session-projection-cache/known-limitations-and-deferred-work:
+/moonweaveai-orsus-session-projection-cache/known-limitations-and-deferred-work:
   en: 1c4efba49a67f7b9
   zh: 494f1a6fa4207c3a
-/moonweaveai-cantilune-session-projection-cache/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-session-projection-cache/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,11 +1,11 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   CommandNode, CompactionSummaryNode, ConversationMatch, ConversationNodeContext, ConversationNodeDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { CompactionCheckpointSource } from '@moonweaveai/cantilune-compaction/checkpoint'
-import type {} from '@moonweaveai/cantilune-compaction/types'
-import type {} from '@moonweaveai/cantilune-commands/types'
-import { isReplacementSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { CompactionCheckpointSource } from '@moonweaveai/orsus-compaction/checkpoint'
+import type {} from '@moonweaveai/orsus-compaction/types'
+import type {} from '@moonweaveai/orsus-commands/types'
+import { isReplacementSurfaceEvent } from '@moonweaveai/orsus-session/surface'
 import type { ManualCompactionChatData } from '../contract/chat-nodes.ts'
 import { chatNode } from './common.ts'
 

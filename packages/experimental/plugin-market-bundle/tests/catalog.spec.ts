@@ -100,7 +100,7 @@ describe('Stage 2 market catalog entries', () => {
     expect(baseBuilt).toBeDefined()
     expect(entry.image.baseImageDigest).toBe(baseBuilt?.ref.split('@')[1])
     expect(entry.digest).toBe(computePackContentDigest(packDir, entry.image.baseImageDigest))
-    expect(entry.image.ref).toBe(`cantilune/${packName}@${entry.digest}`)
+    expect(entry.image.ref).toBe(`orsus/${packName}@${entry.digest}`)
 
     expect(entry.evaluatorResults).toMatchObject({
       suiteId: manifest.suite,
@@ -281,7 +281,7 @@ describe('validation and digest pinning errors', () => {
       () => {
         const c = cloneCatalog()
         const packs = c.packs as Array<Record<string, unknown>>
-        packs[0] = { ...packs[0], image: { ...(packs[0]?.image as Record<string, unknown>), ref: 'cantilune/pack-ai-research:latest' } }
+        packs[0] = { ...packs[0], image: { ...(packs[0]?.image as Record<string, unknown>), ref: 'orsus/pack-ai-research:latest' } }
         return c
       },
       () => {
@@ -375,7 +375,7 @@ describe('validation and digest pinning errors', () => {
       () => {
         const c = cloneCatalog()
         const images = c.images as Array<Record<string, unknown>>
-        images[0] = { ...images[0], ref: 'cantilune/env-core:latest' }
+        images[0] = { ...images[0], ref: 'orsus/env-core:latest' }
         return c
       },
       () => {
@@ -424,7 +424,7 @@ describe('validation and digest pinning errors', () => {
       publisher: '@moonweaveai',
       version: '0.1.0',
       description: 'ROS 2 and kinematic simulation environment image.',
-      ref: `cantilune/env-robotics@${roboticsImageDigest}`,
+      ref: `orsus/env-robotics@${roboticsImageDigest}`,
       digest: roboticsImageDigest,
       recipeDigest: roboticsImageHex,
       buildStatus: 'recipe-pinned',
@@ -440,16 +440,16 @@ describe('validation and digest pinning errors', () => {
       },
     })
     packs.push({
-      id: 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0',
+      id: 'pack:@moonweaveai/orsus-experimental-pack-robotics@0.1.0',
       name: 'pack-robotics',
       kind: 'pack',
       publisher: '@moonweaveai',
-      packageName: '@moonweaveai/cantilune-experimental-pack-robotics',
+      packageName: '@moonweaveai/orsus-experimental-pack-robotics',
       version: '0.1.0',
       description: 'Robotics kinematics, trajectory verification, and simulation pack.',
       digest: roboticsPackDigest,
       image: {
-        ref: `cantilune/pack-robotics@${roboticsPackDigest}`,
+        ref: `orsus/pack-robotics@${roboticsPackDigest}`,
         baseImage: 'env-robotics',
         baseImageDigest: roboticsImageDigest,
       },
@@ -484,14 +484,14 @@ describe('validation and digest pinning errors', () => {
     expect(validated.images).toHaveLength(8)
     expect(requireStage2PackEntry('pack-robotics', validated).digest).toBe(roboticsPackDigest)
     expect(requireStage2ImageEntry('env-robotics', validated).digest).toBe(roboticsImageDigest)
-    expect(getStage2MarketEntry('pack-robotics', validated)?.id).toBe('pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0')
+    expect(getStage2MarketEntry('pack-robotics', validated)?.id).toBe('pack:@moonweaveai/orsus-experimental-pack-robotics@0.1.0')
     expect(getStage2MarketEntry('env-robotics', validated)?.id).toBe('environment-image:env-robotics@0.1.0')
 
     const source = createStage2MarketCapabilitySource(validated)
     const { entries, rejected } = await source.read(new AbortController().signal)
     expect(rejected).toEqual([])
     expect(entries).toHaveLength(18)
-    expect(entries.some(e => e.id === 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0' && e.kind === 'pack')).toBe(true)
+    expect(entries.some(e => e.id === 'pack:@moonweaveai/orsus-experimental-pack-robotics@0.1.0' && e.kind === 'pack')).toBe(true)
     expect(entries.some(e => e.id === 'environment-image:env-robotics@0.1.0' && e.kind === 'environment-image')).toBe(true)
   })
 })

@@ -1,9 +1,9 @@
 /** Shared top-level-call post-policy selection for search result spill. @module dsh-tool-fs-search/direct-call */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { PostToolDecision, ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { PostToolDecision, ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /**
  * Return the accepted canonical value only when this tool still owns a direct
@@ -40,7 +40,7 @@ export function registerSearchTool(
   overflowContent: (value: JsonValue, exec: ToolExecution) => Promise<ContentBlock[] | undefined>,
 ): void {
   ctx.tools.register(tool)
-  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-tool-fs-search', effect: 'read', kind: 'search' })
+  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/orsus-tool-fs-search', effect: 'read', kind: 'search' })
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()

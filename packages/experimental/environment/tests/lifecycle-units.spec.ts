@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   DestroySweeper,
   EnvironmentId,
@@ -18,7 +18,7 @@ function record(id: string, fields: Partial<EnvironmentRecord> = {}): Environmen
     owner: { kind: 'resident', id: 'res' },
     provider: 'docker',
     isolation: 'container',
-    image: `cantilune/env-core@sha256:${'a'.repeat(64)}` as EnvironmentRecord['image'],
+    image: `orsus/env-core@sha256:${'a'.repeat(64)}` as EnvironmentRecord['image'],
     volumes: [],
     network: { posture: 'balanced' },
     resources: { cpus: 1, memoryMiB: 512, gpus: 0 },

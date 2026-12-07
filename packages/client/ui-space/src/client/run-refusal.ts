@@ -1,7 +1,7 @@
 /** Localized explanations of the Host's refusals to start a directory agent's run. @module */
 
-import type {} from '@moonweaveai/cantilune-api-space-controller/types'
-import type { RemoteFailure } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-space-controller/types'
+import type { RemoteFailure } from '@moonweaveai/orsus-typert-protocol'
 
 /** Copy for one refusal reason. */
 export type DirectoryRunRefusalCopy = 'run.refusal.unavailable' | 'run.refusal.inactive' | 'run.refusal.widening'

@@ -1,5 +1,5 @@
 //! Managed-provider validation and an opt-in real engine launch that never logs into QQ.
-use cantilune_message_store::qq::{Config, Manager};
+use orsus_message_store::qq::{Config, Manager};
 use serde_json::json;
 use std::{
     collections::HashSet,
@@ -41,7 +41,7 @@ fn rejects_ungranted_accounts_colliding_ports_unbounded_replies_and_arbitrary_ac
         root.path().to_owned(),
         accounts,
         std::sync::Arc::new(std::sync::Mutex::new(
-            cantilune_message_store::Store::open_synthetic(std::path::Path::new(":memory:"))
+            orsus_message_store::Store::open_synthetic(std::path::Path::new(":memory:"))
                 .unwrap(),
         )),
         vec![],
@@ -64,7 +64,7 @@ fn rejects_ungranted_accounts_colliding_ports_unbounded_replies_and_arbitrary_ac
 }
 #[test]
 fn pinned_engine_is_owned_reachable_before_authorization_and_reaped_on_stop() {
-    if std::env::var("CANTILUNE_TEST_PROVIDER_RUN").as_deref() != Ok("1") {
+    if std::env::var("ORSUS_TEST_PROVIDER_RUN").as_deref() != Ok("1") {
         return;
     }
     let root = tempfile::tempdir().unwrap();
@@ -77,7 +77,7 @@ fn pinned_engine_is_owned_reachable_before_authorization_and_reaped_on_stop() {
         root.path().canonicalize().unwrap(),
         HashSet::from([settings.account.clone()]),
         std::sync::Arc::new(std::sync::Mutex::new(
-            cantilune_message_store::Store::open_synthetic(std::path::Path::new(":memory:"))
+            orsus_message_store::Store::open_synthetic(std::path::Path::new(":memory:"))
                 .unwrap(),
         )),
         vec![],

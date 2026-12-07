@@ -1,11 +1,11 @@
 /**
  * Session event declaration of the capability install.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/session-events
+ * @module @moonweaveai/orsus-experimental-capability-catalog/session-events
  */
 
 import type { CapabilityInstalledData } from './install-types.ts'
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * A capability was installed for this Agent after an approval. Ignorable: the record is an audit entry and no

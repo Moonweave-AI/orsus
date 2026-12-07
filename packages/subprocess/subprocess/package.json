@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-subprocess",
-  "description": "Subprocess seam (ctx.subprocess) for the Cantilune \u2014 managed process groups, bounded spill-backed output, and escalated kills behind one abstract service",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-subprocess",
+  "description": "Subprocess seam (ctx.subprocess) for the Orsus — managed process groups, bounded spill-backed output, and escalated kills behind one abstract service",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/subprocess/subprocess"
   },
   "type": "module",
@@ -33,11 +33,11 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*",
-    "@moonweaveai/cantilune-launch-environment": "workspace:*"
+    "@moonweaveai/orsus-http-proxy": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*"
   }
 }

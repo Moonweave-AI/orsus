@@ -1,7 +1,7 @@
 /** Retained native detail reads carry an optional item-specific referring page in the same request. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 

@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
  * @returns PID, launch time, and executable identity for before/after equality checks.
  */
 export async function wechatProcessIdentity(): Promise<string> {
-  const pid = process.env.CANTILUNE_MESSAGE_LIVE_PID
+  const pid = process.env.ORSUS_MESSAGE_LIVE_PID
   if (process.platform !== 'darwin' || pid === undefined || !/^[1-9][0-9]*$/.test(pid)) throw new Error('macOS WeChat acceptance requires its running PID')
   const { stdout } = await promisify(execFile)('/bin/ps', ['-p', pid, '-o', 'pid=,lstart=,comm='])
   if (!stdout.includes('WeChat')) throw new Error('the selected WeChat process is unavailable')

@@ -1,6 +1,6 @@
 /**
  * Catalog validation, SBOM manifest, and loading `images.json` with its SBOM files.
- * @module @moonweaveai/cantilune-experimental-environment-images/catalog
+ * @module @moonweaveai/orsus-experimental-environment-images/catalog
  */
 
 import { createHash } from 'node:crypto'

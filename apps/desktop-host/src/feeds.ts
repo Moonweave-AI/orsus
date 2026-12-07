@@ -4,8 +4,8 @@ import {
   isDesktopFeedCatalog, isDesktopFeedReadResult, parseDesktopFeedReply,
   isDoubanNativeAuthorizationUrl, parseDoubanNativeCallback,
   type DesktopFeedOperation, type DesktopFeedProvider, type DesktopFeedRequest,
-} from '@moonweaveai/cantilune-feed-collector/desktop-provider'
-import type { DesktopFeedReadResult } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+} from '@moonweaveai/orsus-feed-collector/desktop-provider'
+import type { DesktopFeedReadResult } from '@moonweaveai/orsus-feed-collector/desktop-types'
 
 // This watchdog bounds IPC failures after the shell's own collection deadline.
 const RESPONSE_DEADLINE_MS = 45_000

@@ -3,10 +3,10 @@
  * allowances, checkpoints, and the thin `person` reader. Each interface lists the fields a kind adds to the base
  * entity (`id` and `rev`). Person ids are the Space principal id of a human or the resident id of an agent, so one id
  * names the same person in every kind.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/types
+ * @module @moonweaveai/orsus-experimental-workspace-comms/types
  */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Section of the Messages rail a group sits in for the viewing member. */
 export type GroupSection = 'needs' | 'pinned' | 'groups' | 'direct' | 'hidden'

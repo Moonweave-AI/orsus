@@ -1,10 +1,10 @@
 /**
  * Model tools `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` over `ctx.evidence`.
- * @module @moonweaveai/cantilune-experimental-evidence/tools
+ * @module @moonweaveai/orsus-experimental-evidence/tools
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import type { CallSeqs } from './call-seqs.ts'
 import { EvidenceError } from './errors.ts'
 import { linkedSources } from './links.ts'

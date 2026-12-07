@@ -1,7 +1,7 @@
 /** Space identity, folder connections, and lifecycle actions. */
 import { useId, useState, type ReactNode } from 'react'
 import { Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  Input, Modal, SegmentedTabs, Switch, Toast } from '@moonweaveai/cantilune-client-ui-primitives'
+  Input, Modal, SegmentedTabs, Switch, Toast } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'

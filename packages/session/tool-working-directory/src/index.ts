@@ -1,11 +1,11 @@
 /**
  * Read or change the calling Session's working directory.
- * @module @moonweaveai/cantilune-tool-working-directory
+ * @module @moonweaveai/orsus-tool-working-directory
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 /** Cordis plugin name. */
 export const name = 'tool-working-directory'
@@ -41,7 +41,7 @@ export function apply(ctx: Context): void {
   })
   ctx.tools.register(workingDirectoryTool)
   ctx.tools.attestEffect(workingDirectoryTool, {
-    plugin: '@moonweaveai/cantilune-tool-working-directory',
+    plugin: '@moonweaveai/orsus-tool-working-directory',
     effect: (args: unknown) => (
       typeof args === 'object' && args !== null && !Array.isArray(args)
       && (args as { cd?: unknown }).cd === undefined

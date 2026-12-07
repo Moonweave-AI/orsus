@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-data-tree",
+  "name": "@moonweaveai/orsus-data-tree",
   "description": "Source-neutral Data Tree, exact references, durable change receipts, snapshots and retention planning",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/workspace/data-tree"
   },
   "type": "module",
@@ -32,16 +32,16 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
     "zod": "4.4.3",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*"
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*"
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   }
 }

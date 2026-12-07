@@ -21,12 +21,12 @@
  * composition, entry mounting, the activation audit, and its diagnostics are the
  * same code the Node deployment runs. The Worker supplies module loading, the
  * platform overlay, and the command line.
- * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/worker-host
+ * @module @moonweaveai/orsus-experimental-webworker-runtime/src/worker-host
  */
 import { setActiveModuleLoader, WorkerModuleLoader, type StaticModuleFactory } from './module-system/module-loader.ts'
-import type { ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import type { TypertGateway } from '@moonweaveai/cantilune-api-gateway'
-import type { HostConnectionHandle } from '@moonweaveai/cantilune-client-connection'
+import type { ProfileContext } from '@moonweaveai/orsus-app-boot'
+import type { TypertGateway } from '@moonweaveai/orsus-api-gateway'
+import type { HostConnectionHandle } from '@moonweaveai/orsus-client-connection'
 import type { AlsCausality } from './polyfill/async-context/als-runtime.ts'
 import { join } from './module-system/posix-path.ts'
 import { installProcessGlobal } from './node/globals/process.ts'
@@ -103,7 +103,7 @@ export interface WorkerHostOptions {
   readonly cmdlineArgs?: readonly string[]
   /** Port named on the default command line; defaults to {@link DEFAULT_PORT}. */
   readonly port?: number
-  /** Environment for the process shim; `DSH_HOME` defaults to `<root>/home`. */
+  /** Environment for the process shim; `ORSUS_HOME` defaults to `<root>/home`. */
   readonly env?: Readonly<Record<string, string>>
   /**
    * Image manifest path; defaults to `<root>/config/vfs-manifest.json`. Its
@@ -185,7 +185,7 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
   const start = async (): Promise<void> => {
     try {
       const home = join(root, IMAGE_HOME_DIRECTORY)
-      const processShim = installProcessGlobal({ cwd: root, env: { DSH_HOME: home, HOME: home, ...options.env } })
+      const processShim = installProcessGlobal({ cwd: root, env: { ORSUS_HOME: home, HOME: home, ...options.env } })
 
       const [bytes, overlays] = await Promise.all([
         readImage(options.image),
@@ -221,11 +221,11 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
       modules = loader
 
       const require = loader.requireFrom(root)
-      const appBoot = require('@moonweaveai/cantilune-app-boot') as AppBootFace
-      const { DSH_LAUNCH_ENVIRONMENT_KEY } = require('@moonweaveai/cantilune-launch-environment') as {
-        DSH_LAUNCH_ENVIRONMENT_KEY: string
+      const appBoot = require('@moonweaveai/orsus-app-boot') as AppBootFace
+      const { ORSUS_LAUNCH_ENVIRONMENT_KEY } = require('@moonweaveai/orsus-launch-environment') as {
+        ORSUS_LAUNCH_ENVIRONMENT_KEY: string
       }
-      const cmdline = require('@moonweaveai/cantilune-cmdline') as {
+      const cmdline = require('@moonweaveai/orsus-cmdline') as {
         provideCmdline(ctx: unknown, host: {
           args: readonly string[]
           exit: (code: number) => void
@@ -239,7 +239,7 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
       const profileConfig = join(profile.dir, 'cordis.yml')
       const ctx = await appBoot.boot(BIN_NAME, profileConfig, patches, async (hostCtx) => {
         hostCtx.provide('profileContext', profile)
-        hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, environment)
+        hostCtx.provide(ORSUS_LAUNCH_ENVIRONMENT_KEY, environment)
         installLogSink(hostCtx, require)
         // Package lookup without a runtime resolution: the Worker loader owns
         // module resolution, so only manifest lookup over the image applies.
@@ -441,7 +441,7 @@ function prepareProfile(
   const profile: ProfileContext = {
     name: loaded.name, dir: loaded.dir, patchPath: loaded.patchPath, installAnchor, cwd: root, home,
     startedBundles: loaded.layers.map(layer => layer.packageName),
-    overlays: [], telemetryDisabledEnv: env.DSH_TELEMETRY_DISABLED,
+    overlays: [], telemetryDisabledEnv: env.ORSUS_TELEMETRY_DISABLED,
   }
   return { patches: appBoot.readProfilePatches(BIN_NAME, profile, loaded), profile, environment }
 }

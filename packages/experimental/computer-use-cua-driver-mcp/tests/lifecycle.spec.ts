@@ -1,10 +1,10 @@
 /** The external MCP process is replaced by barriers to pin disposal ordering. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import ComputerUse from '@moonweaveai/cantilune-computer-use'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import ComputerUse from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 
 const fake = vi.hoisted(() => ({
   start: vi.fn<() => Promise<void>>(),
@@ -12,8 +12,8 @@ const fake = vi.hoisted(() => ({
   configurations: [] as unknown[],
 }))
 
-vi.mock('@moonweaveai/cantilune-mcp-client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@moonweaveai/cantilune-mcp-client')>()
+vi.mock('@moonweaveai/orsus-mcp-client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@moonweaveai/orsus-mcp-client')>()
   return {
     ...original,
     async apply(ctx: Context, config: unknown) {

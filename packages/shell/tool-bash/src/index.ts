@@ -8,28 +8,28 @@
  *
  * TODO(permissions): deployment policy belongs in `tools/pre-execute` and
  * sandboxing executors; see docs/architecture.md § Where new behavior goes.
- * @module @moonweaveai/cantilune-tool-bash
+ * @module @moonweaveai/orsus-tool-bash
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { isAbsolute, sep } from 'node:path'
-import { defineTool, TOOL_ABORTED } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { followJobRegistry } from '@moonweaveai/cantilune-jobs'
-import type { JobId, JobRegistry, JobView } from '@moonweaveai/cantilune-jobs'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import type {} from '@moonweaveai/cantilune-shell-env'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import { defineTool, TOOL_ABORTED } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { followJobRegistry } from '@moonweaveai/orsus-jobs'
+import type { JobId, JobRegistry, JobView } from '@moonweaveai/orsus-jobs'
+import type {} from '@moonweaveai/orsus-user-approval'
+import type {} from '@moonweaveai/orsus-shell-env'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
 import {
   ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, SandboxUnavailableError, approveEscalation,
   sandboxPermissionsDescription, validateEscalationArgs,
-} from '@moonweaveai/cantilune-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import { DSH_ENV_PREFIX } from '@moonweaveai/cantilune-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
+} from '@moonweaveai/orsus-sandbox'
+import type { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import { ORSUS_ENV_PREFIX } from '@moonweaveai/orsus-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
 
@@ -93,7 +93,7 @@ function validateBashArgs(args: BashToolArgs, effectiveMode: SandboxMode | undef
 function bashDescription(): string {
   return 'Execute a bash command (`bash -c`) and return its stdout/stderr. '
     + 'Each call runs in a fresh shell; pass `workdir` instead of using `cd`. '
-    + `Managed \`$${DSH_ENV_PREFIX}*\` variables expose current harness environment facts. `
+    + `Managed \`$${ORSUS_ENV_PREFIX}*\` variables expose current harness environment facts. `
     + 'Long output is truncated to its tail; the full output is saved to a file whose path is reported when available. '
     + 'Provide `description` before `command` in the arguments. '
     + 'Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. '
@@ -630,7 +630,7 @@ export function apply(ctx: Context, config: Config = {}): void {
             throw new Error('run_in_background is disabled for this deployment (enableRunInBackground: false)')
           }
           if (jobs === undefined) {
-            throw new Error('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
+            throw new Error('background jobs unavailable: load @moonweaveai/orsus-jobs and @moonweaveai/orsus-tool-jobs')
           }
           // The caller owns cancellation until ctx.jobs commits detached ownership.
           if (exec.signal.aborted) throw toolAborted()
@@ -667,7 +667,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const register = (jobs: Parameters<typeof bashTool>[0]): (() => void) => {
     const definition = bashTool(jobs)
     const unregister = ctx.tools.register(definition)
-    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-bash', effect: 'write', kind: 'run' })
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-bash', effect: 'write', kind: 'run' })
     return () => {
       withdraw()
       unregister()

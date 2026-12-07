@@ -1,6 +1,6 @@
 /**
  * Time-zone arithmetic for heartbeat windows and the daily budget day. Everything is pure and takes the instant as input.
- * @module @moonweaveai/cantilune-experimental-heartbeat/schedule
+ * @module @moonweaveai/orsus-experimental-heartbeat/schedule
  */
 
 import type { HeartbeatSpec, HeartbeatWindow } from './types.ts'

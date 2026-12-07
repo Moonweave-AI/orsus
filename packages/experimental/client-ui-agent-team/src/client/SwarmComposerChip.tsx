@@ -1,11 +1,11 @@
 /** Composer `[☍ Swarm]` toggle pill registered on `conversation.input.left` for every Work Session & Hero Composer. */
 
 import { useEffect, useRef, useState } from 'react'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { lab, useDismissOnOutsidePointer } from '@moonweaveai/cantilune-client-ui-primitives'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { lab, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { NS } from './locales.ts'
 import {
   DEFAULT_SWARM_SESSION_MODE,

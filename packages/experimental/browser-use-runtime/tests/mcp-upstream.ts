@@ -10,17 +10,17 @@ import { Context } from '@moonweaveai/cordis'
 import type { Plugin } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import BrowserUse from '@moonweaveai/cantilune-browser-use'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import Tools from '@moonweaveai/cantilune-tools'
-import Llm from '@moonweaveai/cantilune-llm'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import Sessions, { SessionId } from '@moonweaveai/cantilune-session'
-import Agents from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import Projections from '@moonweaveai/cantilune-session-projection'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
+import BrowserUse from '@moonweaveai/orsus-browser-use'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import Tools from '@moonweaveai/orsus-tools'
+import Llm from '@moonweaveai/orsus-llm'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import Sessions, { SessionId } from '@moonweaveai/orsus-session'
+import Agents from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import Projections from '@moonweaveai/orsus-session-projection'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
 import { expect, vi } from 'vitest'
 import type { BrowserMcpConfig } from '../src/mcp.ts'
 
@@ -30,7 +30,7 @@ export async function verifyMcpBrowser(
   navigate: { name: string; arguments(url: string): Record<string, unknown> },
   mode: 'launch' | 'attach',
 ): Promise<void> {
-  const executable = process.env.DSH_BROWSER_EXECUTABLE!
+  const executable = process.env.ORSUS_BROWSER_EXECUTABLE!
   const root = await mkdtemp(join(tmpdir(), 'dsh-browser-upstream-'))
   const observed = new Set<string>()
   const server = createServer((request, response) => {

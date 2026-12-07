@@ -2,11 +2,11 @@
 
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import Storage from '@moonweaveai/cantilune-storage'
-import { defineDomain, DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
+import Storage from '@moonweaveai/orsus-storage'
+import { defineDomain, DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { autonomyCapDomainMigration, autonomyCapDomainSpec, type AutonomyCapRecord } from '../src/index.ts'
 
 const contexts: Context[] = []

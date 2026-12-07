@@ -1,16 +1,16 @@
 /**
- * Named wire types for the Cantilune SDK runtime protocol: its
+ * Named wire types for the Orsus SDK runtime protocol: its
  * request/result pairs and server-to-client notification payloads
  * exchanged over the newline-delimited JSON-RPC stdio transport. The server
- * plugin (`@moonweaveai/cantilune-sdk-jsonrpc-server`) and SDK clients share these shapes;
- * `serverInfo.name` stays the wire-stable `cantilune-sdk-runtime`.
+ * plugin (`@moonweaveai/orsus-sdk-jsonrpc-server`) and SDK clients share these shapes;
+ * `serverInfo.name` stays the wire-stable `orsus-sdk-runtime`.
  *
- * @module @moonweaveai/cantilune-sdk-protocol/types
+ * @module @moonweaveai/orsus-sdk-protocol/types
  */
 
-import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { SubagentStopReason } from '@moonweaveai/cantilune-subagent'
+import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { SubagentStopReason } from '@moonweaveai/orsus-subagent'
 
 /** Parameters for the process-wide SDK handshake. */
 export interface InitializeParams {
@@ -28,7 +28,7 @@ export interface InitializeParams {
 
 /** Wire-stable server identity returned by initialization. */
 export interface InitializeResult {
-  /** Wire-stable server identity (`cantilune-sdk-runtime`) and version. */
+  /** Wire-stable server identity (`orsus-sdk-runtime`) and version. */
   serverInfo: { name: string; version: string }
 }
 

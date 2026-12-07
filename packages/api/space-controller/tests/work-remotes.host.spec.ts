@@ -1,30 +1,30 @@
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
 /** Space commands against production SQLite, JSONL persistence, and host files. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import * as CantiluneSpace from '@moonweaveai/cantilune-cantilune-tools/space'
-import * as CantiluneContent from '@moonweaveai/cantilune-cantilune-tools/content'
-import * as CantiluneWork from '@moonweaveai/cantilune-cantilune-tools/work'
-import * as CantiluneAgency from '@moonweaveai/cantilune-cantilune-tools/agency'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import * as OrsusSpace from '@moonweaveai/orsus-workspace-tools/space'
+import * as OrsusContent from '@moonweaveai/orsus-workspace-tools/content'
+import * as OrsusWork from '@moonweaveai/orsus-workspace-tools/work'
+import * as OrsusAgency from '@moonweaveai/orsus-workspace-tools/agency'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 
 async function boot(config: Config = {}, withAgentLoop = false, previousRoot?: string) {
-  const root = previousRoot ?? await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
+  const root = previousRoot ?? await mkdtemp(join(tmpdir(), 'orsus-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -56,8 +56,8 @@ async function boot(config: Config = {}, withAgentLoop = false, previousRoot?: s
     await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(ToolRuntime)
   }
-  await ctx.plugin(CantiluneToolRegistry)
-  for (const provider of [CantiluneSpace, CantiluneContent, CantiluneWork, CantiluneAgency]) await ctx.plugin(provider)
+  await ctx.plugin(OrsusToolRegistry)
+  for (const provider of [OrsusSpace, OrsusContent, OrsusWork, OrsusAgency]) await ctx.plugin(provider)
   await ctx.plugin(SpaceController, config)
   return { root, ctx, space: ctx.spaceRegistry, controller: ctx.spaceController }
 }

@@ -5,51 +5,51 @@
 /:
   en: caa1e08492610d5a
   zh: ea5b4fca758305d4
-/moonweaveai-cantilune-host-directory-picker-native:
-  en: c9264ac5b89245b0
-  zh: 15f80c84811e0c39
-/moonweaveai-cantilune-host-directory-picker-native/summary:
+/moonweaveai-orsus-host-directory-picker-native:
+  en: 97b9d9c50b36234f
+  zh: 6fa7a8fdc8a79bcb
+/moonweaveai-orsus-host-directory-picker-native/summary:
   en: 45ee8141495e7107
   zh: 576ca76dfbf7534d
-/moonweaveai-cantilune-host-directory-picker-native/table-of-contents:
+/moonweaveai-orsus-host-directory-picker-native/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-host-directory-picker-native/use-this-package:
+/moonweaveai-orsus-host-directory-picker-native/use-this-package:
   en: ae1b7eabeea5047d
   zh: 192d3f3bdb96b5eb
-/moonweaveai-cantilune-host-directory-picker-native/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-host-directory-picker-native/use-this-package/when-to-choose-it:
   en: b515ea015fb8a7e8
   zh: faedbf0a30b28062
-/moonweaveai-cantilune-host-directory-picker-native/use-this-package/what-an-operator-experiences:
+/moonweaveai-orsus-host-directory-picker-native/use-this-package/what-an-operator-experiences:
   en: 6ea5dc02d78653c1
   zh: 5d247656f3650d6f
-/moonweaveai-cantilune-host-directory-picker-native/use-this-package/observable-failures:
+/moonweaveai-orsus-host-directory-picker-native/use-this-package/observable-failures:
   en: 43926a0387f0ce2b
   zh: 43c2051a64f48d4c
-/moonweaveai-cantilune-host-directory-picker-native/understand-the-implementation:
+/moonweaveai-orsus-host-directory-picker-native/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
-/moonweaveai-cantilune-host-directory-picker-native/understand-the-implementation/design-concept:
+/moonweaveai-orsus-host-directory-picker-native/understand-the-implementation/design-concept:
   en: 98afddc74b2d7010
   zh: 39ed0d1a2508f78e
-/moonweaveai-cantilune-host-directory-picker-native/understand-the-implementation/platform-mechanics:
+/moonweaveai-orsus-host-directory-picker-native/understand-the-implementation/platform-mechanics:
   en: cbc4ceea15a89d43
   zh: ce659dc6993cb25b
-/moonweaveai-cantilune-host-directory-picker-native/understand-the-implementation/source-map:
+/moonweaveai-orsus-host-directory-picker-native/understand-the-implementation/source-map:
   en: 22ecabd6b74d6ecb
   zh: af59381cf2957b68
-/moonweaveai-cantilune-host-directory-picker-native/further-exploration:
+/moonweaveai-orsus-host-directory-picker-native/further-exploration:
   en: 4ffff44b86ad443d
   zh: 5ce3409c011c391d
-/moonweaveai-cantilune-host-directory-picker-native/model-experience:
+/moonweaveai-orsus-host-directory-picker-native/model-experience:
   en: cdbb9c75fbb91bb5
   zh: 35047dda1956f0ac
-/moonweaveai-cantilune-host-directory-picker-native/model-experience/kv-cache-effect:
+/moonweaveai-orsus-host-directory-picker-native/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-cantilune-host-directory-picker-native/known-limitations-and-deferred-work:
+/moonweaveai-orsus-host-directory-picker-native/known-limitations-and-deferred-work:
   en: 08faf27d90fde463
   zh: b8edfb7ec238f2b4
-/moonweaveai-cantilune-host-directory-picker-native/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-host-directory-picker-native/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

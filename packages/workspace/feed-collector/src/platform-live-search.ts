@@ -4,13 +4,13 @@
  * RubyGems, Packagist, Hugging Face, Crossref, Apple Podcasts, Bangumi, and MyAnimeList.
  */
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { feedCatalog } from './catalog.ts'
 import { buildExcerpt, decodeHtmlEntities, enrichFeedItem, formatDuration, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import type { FeedSourceId, ParsedFeedItem } from './types.ts'
 
 const BROWSER_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-const COLLECTOR_USER_AGENT = 'Cantilune-Feed-Collector/1.0'
+const COLLECTOR_USER_AGENT = 'Orsus-Feed-Collector/1.0'
 const WEIBO_VISITOR_TTL_MS = 60 * 60 * 1000
 const PYPI_SLUG_RE = /^[a-z0-9](?:[a-z0-9_.-]{0,198}[a-z0-9])?$/i
 

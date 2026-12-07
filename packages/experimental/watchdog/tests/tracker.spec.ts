@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore from '@moonweaveai/cantilune-session'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { TurnTracker } from '../src/tracker.ts'
 
 describe('TurnTracker', () => {

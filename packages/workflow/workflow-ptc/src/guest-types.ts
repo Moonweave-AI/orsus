@@ -1,6 +1,6 @@
 /** JSON callbacks between one workflow guest and its owning host run. */
 
-import type { WorkflowAgentEndInfo, WorkflowAgentInfo } from '@moonweaveai/cantilune-workflow'
+import type { WorkflowAgentEndInfo, WorkflowAgentInfo } from '@moonweaveai/orsus-workflow'
 import type { ChildResult, ChildStartRequest, WorkerInit } from './types.ts'
 
 /** The host-allocated reference to one published child. */

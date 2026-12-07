@@ -1,30 +1,30 @@
 /**
  * Single replay-aware token-meter service for request and surface pressure.
  *
- * @module @moonweaveai/cantilune-token-meter
+ * @module @moonweaveai/orsus-token-meter
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-compaction-image-offload/projection'
+import type {} from '@moonweaveai/orsus-compaction-image-offload/projection'
 import z from '@moonweaveai/schemastery'
-import { assembleAssistantStream } from '@moonweaveai/cantilune-llm'
-import type { LlmImageRequestPricing, LlmRuntime, Message, TokenUsage } from '@moonweaveai/cantilune-llm'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { assembleAssistantStream } from '@moonweaveai/orsus-llm'
+import type { LlmImageRequestPricing, LlmRuntime, Message, TokenUsage } from '@moonweaveai/orsus-llm'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
 import type {
   EpochHeader,
   Session,
   SessionEvent,
   SessionLogOffset as SessionLogOffsetType,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 import {
   canonicalHeader,
   headerEquals,
   isSurfaceEvent,
   SessionLogOffset,
   SessionSeq,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 // Type-only: activates the `ctx.sessionProjections` Context declaration.
-import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/orsus-session-projection'
 import type {
   TokenMeasurement,
   TokenMeasurementBaseline,

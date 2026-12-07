@@ -1,24 +1,24 @@
-import { ToolCallId, createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { ToolCallId, createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { appendFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionLogOffset, SessionSeq, Session, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture, TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionHandle } from '@moonweaveai/cantilune-session-persistence'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionLogOffset, SessionSeq, Session, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture, TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/orsus-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import type { SessionHandle } from '@moonweaveai/orsus-session-persistence'
 
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'tool-bash': { kind: 'tool-bash' } & ContextFormed
   }

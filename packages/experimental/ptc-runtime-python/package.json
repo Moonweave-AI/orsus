@@ -1,10 +1,10 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-ptc-runtime-python",
-  "description": "CPython subprocess implementation of the Cantilune PTC execution seam",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-experimental-ptc-runtime-python",
+  "description": "CPython subprocess implementation of the Orsus PTC execution seam",
+  "version": "0.1.0-beta.1",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/ptc-runtime-python"
   },
   "type": "module",
@@ -24,23 +24,23 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*"
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-sandbox-local": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"

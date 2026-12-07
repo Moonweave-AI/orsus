@@ -11,7 +11,7 @@
  * stop-on-throw) or touch the agent loop. Composed by a backend in its
  * constructor.
  *
- * @module @moonweaveai/cantilune-session-telemetry/coordinator
+ * @module @moonweaveai/orsus-session-telemetry/coordinator
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -22,8 +22,8 @@ import {
   type SessionEvent,
   type SessionSeq as SessionSeqType,
   type SessionSeqCursor,
-} from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { SessionTelemetrySink, SessionTelemetryRecord, SessionTelemetrySeverity } from './index.ts'
 
 /** Whether capture follows live events or reads the canonical log only when requested. */

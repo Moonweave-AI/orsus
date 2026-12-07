@@ -3,7 +3,7 @@ description: "组织注册表：圈子、角色、任命与整合决策记录。
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-org
+# @moonweaveai/orsus-experimental-org
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-org'
+- name: '@moonweaveai/orsus-experimental-org'
   config:
     ownerPrincipal: owner
 ```

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-workspace",
-  "description": "Workspace entity registry (ctx.workspaceRegistry): durable workspace records with validated session attachment over the domain data form for the Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-workspace",
+  "description": "Workspace entity registry (ctx.workspaceRegistry): durable workspace records with validated session attachment over the domain data form for the Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/workspace/workspace"
   },
   "type": "module",
@@ -35,22 +35,22 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
     "zod": "4.4.3"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   }
 }

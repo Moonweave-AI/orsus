@@ -9,8 +9,8 @@
  * recreated record would make every render resubscribe and restart the stream.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   ResourceOpenContext,
   ResourceProtocol,

@@ -1,5 +1,5 @@
 /**
- * Real-process tests for `@moonweaveai/cantilune-pwsh-local`: the LOCAL subprocess
+ * Real-process tests for `@moonweaveai/orsus-pwsh-local`: the LOCAL subprocess
  * service plus a REAL pwsh executable, exercised through the executor seam
  * (`resolve` → `run`/`start`). These verify the world — actual PowerShell
  * runs, output capture, truncation and spill, deadlines, kill escalation, and
@@ -15,12 +15,12 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { PwshLocalExecutor, ENCODING_PREAMBLE, candidatePwshPaths, resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { PwshLocalExecutor, ENCODING_PREAMBLE, candidatePwshPaths, resolvePwshPath } from '@moonweaveai/orsus-pwsh-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SubprocessRuntime from '@moonweaveai/orsus-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {
@@ -63,8 +63,8 @@ function commandBarrier() {
   tempDirs.push(dir)
   const path = join(dir, 'release')
   return {
-    command: 'while (-not (Test-Path -LiteralPath $env:DSH_TEST_RELEASE)) { Start-Sleep -Milliseconds 20 }',
-    env: { DSH_TEST_RELEASE: path },
+    command: 'while (-not (Test-Path -LiteralPath $env:ORSUS_TEST_RELEASE)) { Start-Sleep -Milliseconds 20 }',
+    env: { ORSUS_TEST_RELEASE: path },
     release: () => { writeFileSync(path, '') },
   }
 }
@@ -542,15 +542,15 @@ describe.skipIf(!hasPwsh)('PwshLocalExecutor.run', () => {
   it('resolve() carries stdin/env/dshEnv onto the spec, and run() threads them to the command', async () => {
     const { bash } = await setup()
     const spec = bash.resolve({
-      command: '$s = ([Console]::In.ReadToEnd()).TrimEnd(); Write-Output $s; Write-Output "[$env:SEAM_VAR][$env:DSH_SEAM_VAR]"',
+      command: '$s = ([Console]::In.ReadToEnd()).TrimEnd(); Write-Output $s; Write-Output "[$env:SEAM_VAR][$env:ORSUS_SEAM_VAR]"',
       stdin: 'piped\n',
       env: { SEAM_VAR: 'env-ok' },
-      dshEnv: { DSH_SEAM_VAR: 'dsh-ok' },
+      dshEnv: { ORSUS_SEAM_VAR: 'dsh-ok' },
     })
     // resolve() keeps the optional input/environment fields verbatim.
     expect(spec.stdin).toBe('piped\n')
     expect(spec.env).toEqual({ SEAM_VAR: 'env-ok' })
-    expect(spec.dshEnv).toEqual({ DSH_SEAM_VAR: 'dsh-ok' })
+    expect(spec.dshEnv).toEqual({ ORSUS_SEAM_VAR: 'dsh-ok' })
     const result = await run(bash, spec)
     expect(lf(result.stdout.text)).toBe('piped\n[env-ok][dsh-ok]\n')
   })
@@ -586,10 +586,10 @@ describe.skipIf(!hasPwsh)('PwshLocalExecutor.start (background process handles)'
   it('threads stdin and extra env into a background process', async () => {
     const { bash } = await setup()
     const proc = (await start(bash, bash.resolve({
-      command: '$s = ([Console]::In.ReadToEnd()).TrimEnd(); Write-Output $s; Write-Output "[$env:BG_VAR][$env:DSH_BG_VAR]"',
+      command: '$s = ([Console]::In.ReadToEnd()).TrimEnd(); Write-Output $s; Write-Output "[$env:BG_VAR][$env:ORSUS_BG_VAR]"',
       stdin: 'bg-stdin\n',
       env: { BG_VAR: 'bg-env' },
-      dshEnv: { DSH_BG_VAR: 'bg-dsh-env' },
+      dshEnv: { ORSUS_BG_VAR: 'bg-dsh-env' },
     })))
     await proc.done
     expect(proc.status).toBe('completed')

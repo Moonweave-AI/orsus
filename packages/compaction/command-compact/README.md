@@ -3,7 +3,7 @@ description: "The on-demand /compact command for interactive compositions: what 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-command-compact
+# @moonweaveai/orsus-command-compact
 
 English | [中文](README.zh.md)
 
@@ -55,11 +55,11 @@ Mount the command registry, one condensation backend, and this plugin:
 
 ```yaml
 - id: commands
-  name: '@moonweaveai/cantilune-commands'
+  name: '@moonweaveai/orsus-commands'
 - id: compaction-basic
-  name: '@moonweaveai/cantilune-compaction-basic'
+  name: '@moonweaveai/orsus-compaction-basic'
 - id: command-compact
-  name: '@moonweaveai/cantilune-command-compact'
+  name: '@moonweaveai/orsus-command-compact'
 ```
 
 The shipped `dsh` base mounts it beside the default backend, and the Web client provides the command adapter. Automation surfaces that compose no command adapter keep automatic condensation only.

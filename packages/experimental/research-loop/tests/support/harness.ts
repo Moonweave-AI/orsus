@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import {
   MemoryStorageMedia,
   createFakeClock,
@@ -13,7 +13,7 @@ import {
   mountMemoryStorageDomain,
   provideWorkingDirectoryFixture,
   type FakeClock,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EvidenceConfig,
   EvidenceActorId,
@@ -23,11 +23,11 @@ import {
   type EvidenceActor,
   type EvidenceService,
   type RunInput,
-} from '@moonweaveai/cantilune-experimental-evidence'
-import { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-evidence'
+import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { MockAdapter } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   CampaignEdgeId,
@@ -140,7 +140,7 @@ export interface BootedResearchLoop {
 let toolCallCounter = 0
 
 /**
- * Boot `@moonweaveai/cantilune-experimental-research-loop` over an in-memory storage domain with deterministic clocks and id minters.
+ * Boot `@moonweaveai/orsus-experimental-research-loop` over an in-memory storage domain with deterministic clocks and id minters.
  * @param options - storage media, config, ports, and optional AgentLoop mounting.
  * @returns booted fixture with clean teardown.
  */

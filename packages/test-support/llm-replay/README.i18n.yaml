@@ -5,57 +5,57 @@
 /:
   en: 80e8e69cb5216e23
   zh: cd84f0762bc67487
-/moonweaveai-cantilune-llm-replay:
-  en: add845ebe56192b4
-  zh: c56847271f85b6a7
-/moonweaveai-cantilune-llm-replay/summary:
+/moonweaveai-orsus-llm-replay:
+  en: 7e3c0006f4329b86
+  zh: ea15e51f128da082
+/moonweaveai-orsus-llm-replay/summary:
   en: 9db70d252b8e2902
   zh: 26c3e40a0fef9b53
-/moonweaveai-cantilune-llm-replay/table-of-contents:
+/moonweaveai-orsus-llm-replay/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-llm-replay/use-this-package:
+/moonweaveai-orsus-llm-replay/use-this-package:
   en: e2116be9c7a5c18f
   zh: dc89da423decf4aa
-/moonweaveai-cantilune-llm-replay/use-this-package/mounting-it:
-  en: 518abd9f04e13c1a
-  zh: fc62e4198f71a048
-/moonweaveai-cantilune-llm-replay/use-this-package/how-the-fixture-works:
+/moonweaveai-orsus-llm-replay/use-this-package/mounting-it:
+  en: 1c8e1e845a285d1b
+  zh: 3a252bad173053c1
+/moonweaveai-orsus-llm-replay/use-this-package/how-the-fixture-works:
   en: d7dd048cd69e723d
   zh: 9f5dfa5186549cd0
-/moonweaveai-cantilune-llm-replay/use-this-package/nested-agents:
+/moonweaveai-orsus-llm-replay/use-this-package/nested-agents:
   en: 7745c49d10a63b0e
   zh: 937b954c664f1973
-/moonweaveai-cantilune-llm-replay/use-this-package/failure-modes-and-overrides:
-  en: 3d72e2a062a77426
-  zh: 8fb85fd9b5230a51
-/moonweaveai-cantilune-llm-replay/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-llm-replay/use-this-package/failure-modes-and-overrides:
+  en: 02e71059d332157d
+  zh: 477df2c7a6c4f16e
+/moonweaveai-orsus-llm-replay/use-this-package/what-can-go-wrong:
   en: 965da31d63ec88fe
   zh: 8ca1428daae5d583
-/moonweaveai-cantilune-llm-replay/understand-the-implementation:
+/moonweaveai-orsus-llm-replay/understand-the-implementation:
   en: 1d2dbd8b50da6f22
   zh: ab738914c74212ff
-/moonweaveai-cantilune-llm-replay/understand-the-implementation/design:
+/moonweaveai-orsus-llm-replay/understand-the-implementation/design:
   en: dfd1dd70ea389c66
   zh: 3c0f2e0ee601e3f5
-/moonweaveai-cantilune-llm-replay/understand-the-implementation/source-map:
+/moonweaveai-orsus-llm-replay/understand-the-implementation/source-map:
   en: 0542116615161c60
   zh: 66fe2603b04760b6
-/moonweaveai-cantilune-llm-replay/understand-the-implementation/binding-and-stream-flow:
+/moonweaveai-orsus-llm-replay/understand-the-implementation/binding-and-stream-flow:
   en: 484c98a2679b218f
   zh: 8d3266a0f3deac87
-/moonweaveai-cantilune-llm-replay/further-exploration:
+/moonweaveai-orsus-llm-replay/further-exploration:
   en: 3ae8fe611d1e1335
   zh: bc4f80df80e879bf
-/moonweaveai-cantilune-llm-replay/model-experience:
+/moonweaveai-orsus-llm-replay/model-experience:
   en: ad4fe7025029da90
   zh: 1cced10c67323c37
-/moonweaveai-cantilune-llm-replay/model-experience/kv-cache-effect:
+/moonweaveai-orsus-llm-replay/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
-/moonweaveai-cantilune-llm-replay/known-limitations-and-deferred-work:
+/moonweaveai-orsus-llm-replay/known-limitations-and-deferred-work:
   en: 003f1d9c1ec49eed
   zh: 116bcde9030e4cb4
-/moonweaveai-cantilune-llm-replay/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-llm-replay/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

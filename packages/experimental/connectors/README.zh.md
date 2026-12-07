@@ -3,7 +3,7 @@ description: "邮件与日历连接器：Gmail 与 Google Calendar、Microsoft G
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-connectors
+# @moonweaveai/orsus-experimental-connectors
 
 [English](README.md) | 中文
 
@@ -33,11 +33,11 @@ kind: "package-reference"
 根插件拥有 `connector_cursor` 存储域、`connectors` 服务、工具和可选的推送监听器。每个提供方是单独的插件。它们都按名称从 `ctx.credentials` 读取 OAuth 令牌和应用密码。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-connectors'
+- name: '@moonweaveai/orsus-experimental-connectors'
   config:
     listener: true
     listenPort: 8788
-- name: '@moonweaveai/cantilune-experimental-connectors/google'
+- name: '@moonweaveai/orsus-experimental-connectors/google'
   config:
     enabled: true
     instance: work-google
@@ -71,7 +71,7 @@ kind: "package-reference"
 | `microsoft` | Graph 的邮件与日历变更通知。 | 验证令牌握手、`clientState` 检查、订阅续订、delta 链接，以及遇到 410 时的有界重新同步。 |
 | `imap-caldav` | IMAP IDLE 与带同步令牌的 CalDAV 轮询。 | 每个 `UIDVALIDITY` 一套 UID 游标；有效性变化或同步令牌失效时运行有界重新同步。IDLE 在服务器断开之前重启。 |
 
-IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。`@moonweaveai/cantilune-experimental-connectors/imap-caldav-provider` 子路径附带基于 `imapflow`、`nodemailer` 和 `tsdav` 的纯 JavaScript 提供方实现；自定义部署也可以挂载其他提供方。
+IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。`@moonweaveai/orsus-experimental-connectors/imap-caldav-provider` 子路径附带基于 `imapflow`、`nodemailer` 和 `tsdav` 的纯 JavaScript 提供方实现；自定义部署也可以挂载其他提供方。
 
 ### 工具
 
@@ -88,7 +88,7 @@ IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**事件。** 账户调用 `host.emit`，它用 `createCloudEventParser(...).connector` 构造 CloudEvents 1.0 信封，并通过 `ctx.duties.deliver` 交付。来源是 `cantilune:connector/<instance>`，信任级别为不可信。交付失败时已存储的游标保持不变，所以下一次推送会重复该变更。
+**事件。** 账户调用 `host.emit`，它用 `createCloudEventParser(...).connector` 构造 CloudEvents 1.0 信封，并通过 `ctx.duties.deliver` 交付。来源是 `orsus:connector/<instance>`，信任级别为不可信。交付失败时已存储的游标保持不变，所以下一次推送会重复该变更。
 
 **推送认证。** Google 邮件推送携带 OIDC 令牌，账户用 Google 的签名密钥验证它：RS256 签名、签发者、受众、推送服务账户已验证的邮箱和有效期。Calendar 推送携带注册时选定的通道 id 和令牌。Microsoft 通知必须携带为该账户存储的订阅 id 和 `clientState`。其他任何推送都以 401 拒绝，并且不抓取任何内容。
 

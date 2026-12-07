@@ -1,7 +1,7 @@
 /** Localized failures shared by direct removal and inline shortcut editing. */
-import type { ShortcutConfigSnapshot, ShortcutRuntime, ShortcutSaveResult } from '@moonweaveai/cantilune-client-shortcuts/protocol'
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ShortcutConfigSnapshot, ShortcutRuntime, ShortcutSaveResult } from '@moonweaveai/orsus-client-shortcuts/protocol'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 
 /**
  * Identify the unreadable preferences, their recovery path, and the bindings still in use.

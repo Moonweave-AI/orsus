@@ -1,12 +1,12 @@
 /**
  * Durable Tool event vocabulary shared with type-only consumers.
  *
- * @module @moonweaveai/cantilune-tools/types
+ * @module @moonweaveai/orsus-tools/types
  */
 
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { ContentBlock } from '@moonweaveai/orsus-llm/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Payload recorded when one nested PTC mode Tool dispatch starts. */
 export interface PtcDispatchStartEventData {
@@ -27,7 +27,7 @@ export interface PtcDispatchEventData extends PtcDispatchStartEventData {
   error?: { name: string; code: string; reason?: string }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * One sub-dispatch STARTING inside a `run_code` program: the parent

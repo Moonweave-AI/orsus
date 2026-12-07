@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '@moonweaveai/cantilune-remote-helper'
+import { authenticateStream } from '@moonweaveai/orsus-remote-helper'
 
 const request = { argv: ['true'], cwd: '/tmp', graceMs: 100, stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' } }
 

@@ -8,7 +8,7 @@
   --dsh-font-family-text-default: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei UI',
     'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --dsw-font-family: var(--dsh-font-family-text-default);
-  --dsw-font-family-brand: 'Cantilune Display', 'Montserrat', var(--dsh-font-family-text-default);
+  --dsw-font-family-brand: 'Orsus Display', 'Montserrat', var(--dsh-font-family-text-default);
   --dsh-font-family-code-default: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Fira Code', Consolas, 'Liberation Mono',
     Menlo, 'PingFang SC', 'Microsoft YaHei UI';
   --ds-font-family-code: var(--dsh-font-family-code-default);

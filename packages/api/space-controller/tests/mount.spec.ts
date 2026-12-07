@@ -10,7 +10,7 @@ import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTy
 const directories: string[] = []
 
 async function directory(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), 'cantilune-mount-'))
+  const path = await mkdtemp(join(tmpdir(), 'orsus-mount-'))
   directories.push(path)
   return path
 }

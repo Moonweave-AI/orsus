@@ -2,7 +2,7 @@
 
 English | [中文](capabilities.zh.md)
 
-The capability catalog (`ctx.capabilities`, provided by [`@moonweaveai/cantilune-experimental-capability-catalog`](../../packages/experimental/capability-catalog/README.md)) indexes what an agent could install or enable. The package README records configuration and limits; this page holds the entry fields, the source contract, the reports, and the failure codes.
+The capability catalog (`ctx.capabilities`, provided by [`@moonweaveai/orsus-experimental-capability-catalog`](../../packages/experimental/capability-catalog/README.md)) indexes what an agent could install or enable. The package README records configuration and limits; this page holds the entry fields, the source contract, the reports, and the failure codes.
 
 ## Entries
 

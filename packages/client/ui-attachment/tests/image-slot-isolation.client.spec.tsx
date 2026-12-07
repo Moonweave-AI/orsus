@@ -2,13 +2,13 @@
 /** Independent domain image positions with one shared official gallery Factory. */
 import { act, cleanup, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { UiConversation } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/assembly.ts'
-import { en, zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import type { MessageImagesOwnerProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { UiConversation } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/assembly.ts'
+import { en, zh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import type { MessageImagesOwnerProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import * as attachmentPlugin from '../src/client/index.ts'
 
 afterEach(cleanup)

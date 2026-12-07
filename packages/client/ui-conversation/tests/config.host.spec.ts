@@ -5,7 +5,7 @@ import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests
 import { plainConfig } from '../../../settings/settings/src/schema.ts'
 import {
   DEFAULT_BUSY_ENTER_BEHAVIOR, Config, apply,
-} from '@moonweaveai/cantilune-client-ui-conversation'
+} from '@moonweaveai/orsus-client-ui-conversation'
 
 
 describe('ui-conversation host', () => {

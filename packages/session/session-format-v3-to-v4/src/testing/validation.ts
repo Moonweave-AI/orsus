@@ -1,5 +1,5 @@
-import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatArtifact } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatArtifact } from '@moonweaveai/orsus-session-format'
 import { releasedV4SessionFormatCodec } from '../codec.ts'
 
 /**

@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { credentialKey, credentialRef } from '@moonweaveai/orsus-credentials'
+import type {} from '@moonweaveai/orsus-user-approval'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { fixtureUserPrompts, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 
@@ -220,7 +220,7 @@ it.skipIf(webSnapshotMode() === 'record')('retains the public Expedia release wh
   onTestFinished(() => { transport.mockRestore() })
   const scaffold = await launchWebScaffold({ replayFixture: fixturePath, compareReplaySession: true })
   onTestFinished(() => scaffold.close())
-  await scaffold.ctx.credentials.set(credentialRef('CANTILUNE_FEED_EXPEDIA_SEAT'), proof)
+  await scaffold.ctx.credentials.set(credentialRef('ORSUS_FEED_EXPEDIA_SEAT'), proof)
   const source = await vi.waitFor(async () => {
     const catalog = await ownerRequest(scaffold, 'feeds/catalog', {})
     if (!Array.isArray(catalog)) throw new Error('The feed catalog is missing')

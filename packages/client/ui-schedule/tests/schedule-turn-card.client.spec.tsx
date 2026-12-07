@@ -6,18 +6,18 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import {
   ConversationNodeAssembler, type ConversationLocationDataSource, type ConversationLocationDataStore,
   type ConversationMatch, type ConversationNodeDefinition, type ConversationStartMatch,
   type ConversationTimelineSnapshot, type ConversationTurnDataMap,
   type ConversationViewDefinition, type ConversationViewNode, type ToolResultNode, type TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/cantilune-schedule/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionLiveEventEntry } from '@moonweaveai/orsus-api-session-controller/client'
+import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/orsus-schedule/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { ScheduleTurnCard, type ScheduleTurnCardProps } from '../src/client/ScheduleTurnCard.tsx'
 import { zoneLabel } from '../src/client/schedule-format.ts'
 import {

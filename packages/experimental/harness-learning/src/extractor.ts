@@ -1,7 +1,7 @@
 /**
  * Eval case extractor: turns mined incidents into deterministic, content-addressed {@link EvalCase} records
  * containing replayed input, an environment snapshot, an expected behavioral property, and the source trace ref.
- * @module @moonweaveai/cantilune-experimental-harness-learning/extractor
+ * @module @moonweaveai/orsus-experimental-harness-learning/extractor
  */
 
 import { createHash } from 'node:crypto'

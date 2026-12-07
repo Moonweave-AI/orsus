@@ -1,12 +1,12 @@
 /**
  * Specialized database views used by {@link DatabaseSurface}: List, Feed, Dashboard, Timeline (Gantt),
  * pure-SVG interactive Charts (Bar, Line, Donut), and live Form submission view.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/DatabaseViews
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/DatabaseViews
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import { personOf } from './people.ts'
 import { docIcon } from './tree.ts'

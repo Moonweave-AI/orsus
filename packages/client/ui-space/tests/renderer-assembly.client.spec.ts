@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /** Renderer registration as observed through the Space panel's real Client injection. */
 import { expect } from 'vitest'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import '../src/client/SpaceViewSlot.ts'
 import { getHookSnapshot } from './space-injection.client.ts'
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 test('the Space panel observes renderer registration and removal through its injected source', async ({ start }) => {
   const client = await start()

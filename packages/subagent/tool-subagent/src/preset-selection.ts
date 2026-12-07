@@ -1,7 +1,7 @@
 /** Deployment-owned preset choices for one delegation tool. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type { SubagentProvider } from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type { SubagentProvider } from '@moonweaveai/orsus-subagent'
 
 /** Optional default and model-selectable preset ids for a spawn tool. */
 export interface PresetSelectionConfig {

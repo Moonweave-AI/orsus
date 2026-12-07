@@ -1,5 +1,5 @@
 Traceback (most recent call last):
-  File "/work/.cantilune/render/plotly-ab12cd34ef56.py", line 2, in <module>
+  File "/work/.orsus/render/plotly-ab12cd34ef56.py", line 2, in <module>
     fig = {"data": json.loads("{")}
   File "/usr/lib/python3.9/json/__init__.py", line 346, in loads
     return _default_decoder.decode(s)

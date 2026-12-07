@@ -1,11 +1,11 @@
 /** Workspace references share one URL identity across editor chips, prompts, and history. */
-import type { InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import type { DraftReference, UserTextRule } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
-import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import type { DraftReference, UserTextRule } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
+import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface UserTextDataMap {
     /** A portable workspace destination, resolved again under the current reader's authority. */
     'workspace-content': { readonly url: string; readonly label: string; readonly appearance: 'session' | 'file' | 'folder' }
@@ -115,7 +115,7 @@ export function createSpaceReferenceSource(options: SpaceReferenceSourceOptions)
             || reference?.type === 'project' && reference.kind === 'directory' }
       })
       if (result.nextBeforeSeq !== undefined && parent?.type === 'session') {
-        const url = new URLSearchParams({ 'cantilune-content': JSON.stringify(parent), beforeSeq: String(result.nextBeforeSeq) })
+        const url = new URLSearchParams({ 'orsus-content': JSON.stringify(parent), beforeSeq: String(result.nextBeforeSeq) })
         candidates.push({ name: options.earlier, value: `#${url}`, section: options.section, icon: 'session', drill: true })
       }
       return candidates
@@ -171,10 +171,10 @@ function sourceQuery(query: string): { parent: SpaceContentReference | null; bef
   if (parent !== null) return { parent }
   if (!query.startsWith('#')) return { parent: null }
   const params = new URLSearchParams(query.slice(1))
-  const encoded = params.get('cantilune-content')
+  const encoded = params.get('orsus-content')
   const cursor = params.get('beforeSeq')
   if (encoded === null || cursor === null) return { parent: null }
-  const restored = parseContentReferenceLink(`#cantilune-content=${encodeURIComponent(encoded)}`)
+  const restored = parseContentReferenceLink(`#orsus-content=${encodeURIComponent(encoded)}`)
   const beforeSeq = Number(cursor)
   if (restored?.type !== 'session' || !Number.isSafeInteger(beforeSeq) || beforeSeq < 0) return { parent: null }
   return { parent: restored, beforeSeq }

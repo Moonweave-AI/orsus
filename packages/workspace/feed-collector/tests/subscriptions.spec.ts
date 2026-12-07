@@ -1,16 +1,16 @@
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { brandString } from '@moonweaveai/orsus-brand'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { expect, it, vi } from 'vitest'
 import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { feedCatalog } from '../src/catalog.ts'
 import { openFeedSubscriptions } from '../src/subscriptions.ts'
 import type { FeedSourceId } from '../src/types.ts'
 import type { DesktopFeedProvider } from '../src/desktop-provider.ts'
-import { remoteMethods, type RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { remoteMethods, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import { Peer } from '@moonweaveai/orsus-client-connection'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import FeedController from '../src/index.ts'
 
@@ -19,7 +19,7 @@ function requestUrl(input: Parameters<typeof fetch>[0] | undefined): string {
   return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     'feed-test-guest': { kind: 'feed-test-guest' }
   }

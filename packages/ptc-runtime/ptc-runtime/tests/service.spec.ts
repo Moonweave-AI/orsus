@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/orsus-ptc-runtime'
 
 /**
  * Minimal concrete runtime: records requests, "executes" by invoking every
@@ -10,7 +10,7 @@ import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-run
  * the smallest subclass that honors it.
  */
 class StubRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/orsus-ptc-runtime').PtcRunRequest): import('@moonweaveai/orsus-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language = 'typescript'
   readonly isolation = 'in-process-stub'

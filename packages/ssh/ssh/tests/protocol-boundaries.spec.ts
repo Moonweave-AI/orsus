@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
-import { RemoteHelperTransportError, SshRpcPeer } from '@moonweaveai/cantilune-remote-helper'
+import { RemoteHelperTransportError, SshRpcPeer } from '@moonweaveai/orsus-remote-helper'
 
 function frame(value: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(value))

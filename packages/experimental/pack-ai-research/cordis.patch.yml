@@ -7,23 +7,23 @@
 #
 # Coding subagent composition:
 # Base headless/web/desktop profiles already mount the `subagent-*` provider chain (such as
-# `@moonweaveai/cantilune-subagent-spawn-in-process` and `@moonweaveai/cantilune-tool-subagent`). Both
+# `@moonweaveai/orsus-subagent-spawn-in-process` and `@moonweaveai/orsus-tool-subagent`). Both
 # `evolve` (`subagentProvider: spawn`) and `pack-ai-research` (`codingSubagentProvider: spawn`)
 # dispatch coding, reproduction, and independent manuscript-reviewer subagents through that
 # mounted provider without introducing a duplicate subagent runtime.
 - insert:
     - id: ai-research-evidence
-      name: '@moonweaveai/cantilune-experimental-evidence'
+      name: '@moonweaveai/orsus-experimental-evidence'
       disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: ai-research-scholar
-      name: '@moonweaveai/cantilune-experimental-scholar'
+      name: '@moonweaveai/orsus-experimental-scholar'
       disabled: !!js "Boolean(ctx.get('scholar'))"
       config:
-        contact: !!js "process.env.DSH_SCHOLAR_CONTACT || 'research@cantilune.invalid'"
+        contact: !!js "process.env.ORSUS_SCHOLAR_CONTACT || 'research@orsus.invalid'"
 
     - id: ai-research-verify
-      name: '@moonweaveai/cantilune-experimental-verify'
+      name: '@moonweaveai/orsus-experimental-verify'
       disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         pythonCommand:
@@ -42,17 +42,17 @@
           - longtable
 
     - id: ai-research-loop
-      name: '@moonweaveai/cantilune-experimental-research-loop'
+      name: '@moonweaveai/orsus-experimental-research-loop'
       disabled: !!js "Boolean(ctx.get('researchLoop'))"
 
     - id: ai-research-evolve
-      name: '@moonweaveai/cantilune-experimental-evolve'
+      name: '@moonweaveai/orsus-experimental-evolve'
       disabled: !!js "Boolean(ctx.get('evolve'))"
       config:
         subagentProvider: spawn
 
     - id: pack-ai-research
-      name: '@moonweaveai/cantilune-experimental-pack-ai-research'
+      name: '@moonweaveai/orsus-experimental-pack-ai-research'
       config:
         defaultVariant: cpu
         cacheRoot: /cache
@@ -61,28 +61,28 @@
         allowUnverifiedMacros: false
         minManuscriptPassRate: 1
 
-    # Scholar literature MCP server (bundled in @moonweaveai/cantilune-experimental-scholar).
+    # Scholar literature MCP server (bundled in @moonweaveai/orsus-experimental-scholar).
     - id: ai-research-scholar-mcp
-      name: '@moonweaveai/cantilune-mcp-client'
-      disabled: !!js "!process.env.DSH_AI_RESEARCH_SCHOLAR_MCP"
+      name: '@moonweaveai/orsus-mcp-client'
+      disabled: !!js "!process.env.ORSUS_AI_RESEARCH_SCHOLAR_MCP"
       config:
         serverName: scholar
         transport: stdio
         command: node
         args:
-          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/cantilune-experimental-scholar/package.json')), 'lib', 'mcp-server.js')"
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-scholar/package.json')), 'lib', 'mcp-server.js')"
         placement: host
         failOnStartupError: false
 
     # Hugging Face Hub MCP server (pinned by OCI digest in deployment catalogs).
     # Upload/release tools remain gated as human-approved `publish` by pack-ai-research.
     - id: ai-research-huggingface-mcp
-      name: '@moonweaveai/cantilune-mcp-client'
-      disabled: !!js "!process.env.DSH_AI_RESEARCH_HF_MCP_URL"
+      name: '@moonweaveai/orsus-mcp-client'
+      disabled: !!js "!process.env.ORSUS_AI_RESEARCH_HF_MCP_URL"
       config:
         serverName: huggingface-hub
         transport: streamable-http
-        url: !!js "process.env.DSH_AI_RESEARCH_HF_MCP_URL"
+        url: !!js "process.env.ORSUS_AI_RESEARCH_HF_MCP_URL"
         placement: host
         failOnStartupError: false
 
@@ -90,22 +90,22 @@
     # Pull requests and pushes targeting repositories outside `ownedRepositories` are
     # classified as human-approved `publish` by pack-ai-research.
     - id: ai-research-github-mcp
-      name: '@moonweaveai/cantilune-mcp-client'
-      disabled: !!js "!process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
+      name: '@moonweaveai/orsus-mcp-client'
+      disabled: !!js "!process.env.ORSUS_AI_RESEARCH_GITHUB_MCP_URL"
       config:
         serverName: github
         transport: streamable-http
-        url: !!js "process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
+        url: !!js "process.env.ORSUS_AI_RESEARCH_GITHUB_MCP_URL"
         placement: host
         failOnStartupError: false
 
     # MLflow tracking MCP server (pinned by OCI digest; runs against /cache/mlflow or gateway).
     - id: ai-research-mlflow-mcp
-      name: '@moonweaveai/cantilune-mcp-client'
-      disabled: !!js "!process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
+      name: '@moonweaveai/orsus-mcp-client'
+      disabled: !!js "!process.env.ORSUS_AI_RESEARCH_MLFLOW_MCP_URL"
       config:
         serverName: mlflow
         transport: streamable-http
-        url: !!js "process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
+        url: !!js "process.env.ORSUS_AI_RESEARCH_MLFLOW_MCP_URL"
         placement: host
         failOnStartupError: false

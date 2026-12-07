@@ -3,7 +3,7 @@ description: "Browser entity cache of the workspace domain: loads kinds with que
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-workspace-store
+# @moonweaveai/orsus-experimental-client-workspace-store
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Enable the plugin in a Web profile that mounts the workspace domain; the organiz
 A product area merges its kind into `WorkspaceKinds`, so every store method is typed for it.
 
 ```ts ignore-check
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds { goal: GoalEntity }
 }
 ```

@@ -1,7 +1,7 @@
 /** Browser-safe durable native-command records and request types. @module dsh-space/native-command-spec */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Pending commands retain uncertain outcomes and are never automatically executed again. */
 const commandIdentity = { spaceId: z.string().min(1), actorId: z.string().min(1), operation: z.string().min(1),

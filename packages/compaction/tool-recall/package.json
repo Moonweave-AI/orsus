@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-tool-recall",
+  "name": "@moonweaveai/orsus-tool-recall",
   "description": "Model-facing recall of exact compacted history segments by stable id",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/compaction/tool-recall"
   },
   "type": "module",
@@ -29,28 +29,28 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-query": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-query": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-compaction-basic": "workspace:*",
-    "@moonweaveai/cantilune-compaction-tool-result-pruner": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-session-query": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-token-meter": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-compaction-basic": "workspace:*",
+    "@moonweaveai/orsus-compaction-tool-result-pruner": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-session-query": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-token-meter": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   }
 }

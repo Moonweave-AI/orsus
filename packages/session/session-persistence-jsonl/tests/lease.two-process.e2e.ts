@@ -14,9 +14,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import { SessionAlreadyOwnedError } from '@moonweaveai/cantilune-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import { SessionAlreadyOwnedError } from '@moonweaveai/orsus-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 
 const SESSION = 'two-process-lease'
 

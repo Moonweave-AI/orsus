@@ -3,13 +3,13 @@
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type { ImageAttachmentLimits } from '@moonweaveai/cantilune-attachment'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import type { ProjectionSnapshot } from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-session-projection-cache'
-import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@moonweaveai/cantilune-session-query'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type { ImageAttachmentLimits } from '@moonweaveai/orsus-attachment'
+import type { Session, SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import type { ProjectionSnapshot } from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-session-projection-cache'
+import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@moonweaveai/orsus-session-query'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { z } from 'zod'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
@@ -193,7 +193,7 @@ export class ApiSessionList {
     if (provider === undefined) {
       throw new RemoteError(
         'gateway/internal',
-        'session search is unavailable: this deployment does not mount @moonweaveai/cantilune-session-query',
+        'session search is unavailable: this deployment does not mount @moonweaveai/orsus-session-query',
         {},
       )
     }

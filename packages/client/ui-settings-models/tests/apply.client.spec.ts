@@ -1,23 +1,23 @@
 /** Models section registration: slot declaration injection, the locale-following label thunk, and HMR recovery. */
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import Schema from '@moonweaveai/schemastery'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { remoteDefaultResponses } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/remote-default-responses.ts'
-import { ok, RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
-import { apply, inject, refreshIfLoaded } from '@moonweaveai/cantilune-client-ui-settings-models/client'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { remoteDefaultResponses } from '@moonweaveai/orsus-client-test-runtime/src/assembly/remote-default-responses.ts'
+import { ok, RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
+import { apply, inject, refreshIfLoaded } from '@moonweaveai/orsus-client-ui-settings-models/client'
 import {
   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE, WELCOME_NOTICE_VERSION,
 } from '../src/onboarding-copy.ts'
 import { ModelsSection } from '../src/client/ModelsSection.tsx'
-import { CantiluneOnboardingDialog } from '../src/client/CantiluneOnboardingDialog.tsx'
+import { OrsusOnboardingDialog } from '../src/client/OrsusOnboardingDialog.tsx'
 import { WelcomeNotice } from '../src/client/WelcomeNotice.tsx'
-import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
+import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
 import * as hostPlugin from '../src/index.ts'
 import { ONBOARDING_CONFIG_GLOBAL } from '../src/onboarding-config.ts'
 
@@ -79,8 +79,8 @@ describe('ui-settings-models apply', () => {
       for (const row of rows) if (row.kind === 'global') vi.stubGlobal(row.name, row.value)
       const plugin = ctx.plugin({ inject: [...inject], apply })
       await plugin.await()
-      expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'cantilune-official'])
-      const onboarding = slots.entries('settings.onboarding').find(entry => entry.options.id === 'cantilune-official')!
+      expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice', 'orsus-official'])
+      const onboarding = slots.entries('settings.onboarding').find(entry => entry.options.id === 'orsus-official')!
       expect((onboarding.inject as () => { automatic: boolean })().automatic).toBe(false)
       expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['models'])
       await plugin.dispose()
@@ -137,18 +137,18 @@ describe('ui-settings-models apply', () => {
       component: WelcomeNotice,
       options: { id: 'welcome-notice', order: -100 },
     })
-    const cantilune = onboarding.find(entry => entry.options.id === 'cantilune-official')!
-    expect(cantilune.component).toBe(CantiluneOnboardingDialog)
-    const analytics = (cantilune.inject!() as object) as import('../src/client/CantiluneOnboardingDialog.tsx').CantiluneOnboardingInjected
+    const orsus = onboarding.find(entry => entry.options.id === 'orsus-official')!
+    expect(orsus.component).toBe(OrsusOnboardingDialog)
+    const analytics = (orsus.inject!() as object) as import('../src/client/OrsusOnboardingDialog.tsx').OrsusOnboardingInjected
     analytics.track?.('api_key_save_click', {})
     const track = vi.fn()
     before.ctx.provide('productAnalytics', { track } as never)
     analytics.track?.('api_key_save_click', {})
     expect(track).toHaveBeenCalledWith('api_key_save_click', {})
-    expect(cantilune.options).toMatchObject({ id: 'cantilune-official', order: 0 })
-    const cantiluneInjected = analytics
-    expect(cantiluneInjected.hooks.models).toBe(injected.controller.store)
-    expect(typeof cantiluneInjected.operations.storeCredential).toBe('function')
+    expect(orsus.options).toMatchObject({ id: 'orsus-official', order: 0 })
+    const orsusInjected = analytics
+    expect(orsusInjected.hooks.models).toBe(injected.controller.store)
+    expect(typeof orsusInjected.operations.storeCredential).toBe('function')
 
     const after = await bench()
     await after.ctx.plugin({ inject: [...inject], apply }).await()
@@ -273,14 +273,14 @@ describe('pushed invalidations', () => {
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const entry = b.slots.entries('settings.onboarding')
-      .find(candidate => candidate.options.id === 'cantilune-official')!
+      .find(candidate => candidate.options.id === 'orsus-official')!
     const injected = (
       entry.inject as unknown as
-      () => import('../src/client/CantiluneOnboardingDialog.tsx').CantiluneOnboardingInjected
+      () => import('../src/client/OrsusOnboardingDialog.tsx').OrsusOnboardingInjected
     )()
     injected.controller.store.update((state) => { state.status = 'ready' })
     const load = vi.spyOn(injected.controller, 'load').mockResolvedValue()
-    b.remote.emit('credentials/reference-updated', ['CANTILUNE_API_KEY'])
+    b.remote.emit('credentials/reference-updated', ['ORSUS_API_KEY'])
     expect(load).toHaveBeenCalledTimes(1)
   })
 

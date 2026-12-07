@@ -1,7 +1,7 @@
 /**
  * Shared insertion-ordered storage and effect ownership for scope-aware registries.
  *
- * @module @moonweaveai/cantilune-scope
+ * @module @moonweaveai/orsus-scope
  */
 
 import type { Context } from '@moonweaveai/cordis'

@@ -1,7 +1,7 @@
 /**
  * Per-Space task keys such as `CAN-142`: prefix derivation and formatting.
  * A key is issued once, when the task page is created, and is never reissued.
- * @module @moonweaveai/cantilune-space/src/task-key
+ * @module @moonweaveai/orsus-space/src/task-key
  */
 
 /** Accepted task key prefix: an uppercase letter followed by one to seven uppercase letters or digits. */

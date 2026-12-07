@@ -14,9 +14,9 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { DynamicCordisPackage } from '@moonweaveai/cantilune-api-remotes/client'
-import type { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { ThemeRuntime } from '@moonweaveai/cantilune-client-ui-theme/client'
+import type { DynamicCordisPackage } from '@moonweaveai/orsus-api-remotes/client'
+import type { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
 
 /** Facade verbs beyond declared services (host CTX_VERBS twin). */
 const CTX_VERBS = new Set([

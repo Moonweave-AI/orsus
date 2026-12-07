@@ -3,7 +3,7 @@
  * and FST waveform files, list hierarchical signals, inspect transition windows around timestamps or
  * assertion failures, measure setup/hold margins, propagation delays, and frequencies, and export WaveDrom
  * JSON specs for `render`.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/mcp-server
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/mcp-server
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
@@ -16,7 +16,7 @@ import { WaveformServiceImpl, type WaveformService } from './service.ts'
 import type { FstAdapterPort } from './types.ts'
 
 /** Environment variable holding optional JSON configuration validated by {@link Config}. */
-export const MCP_CONFIG_ENV = 'DSH_HARDWARE_WAVEFORM_MCP_CONFIG'
+export const MCP_CONFIG_ENV = 'ORSUS_HARDWARE_WAVEFORM_MCP_CONFIG'
 
 function jsonResult(value: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(value) }] }

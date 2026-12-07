@@ -1,7 +1,7 @@
 /** Session-local object references used by the Chat Inspector's detail tree. */
 
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 
 /**
  * Inspector-owned coordinates read from DOM attributes or Chat's string-keyed snapshots.

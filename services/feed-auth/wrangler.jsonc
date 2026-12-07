@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "cantilune-feed-oauth",
+  "name": "orsus-feed-oauth",
   "main": "src/index.mjs",
   "compatibility_date": "2026-11-05",
   "workers_dev": true,

@@ -1,9 +1,9 @@
 import { runInNewContext } from 'node:vm'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import * as evolvePlugin from '@moonweaveai/cantilune-experimental-evolve'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/orsus-experimental-evidence'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import * as evolvePlugin from '@moonweaveai/orsus-experimental-evolve'
 import {
   createEvolvePlugin,
   type FilePort,
@@ -13,10 +13,10 @@ import {
   type Proposal,
   type ProposalRequest,
   type ProposerPort,
-} from '@moonweaveai/cantilune-experimental-evolve'
-import * as verifyPlugin from '@moonweaveai/cantilune-experimental-verify'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/cantilune-util-time'
+} from '@moonweaveai/orsus-experimental-evolve'
+import * as verifyPlugin from '@moonweaveai/orsus-experimental-verify'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as algorithmsPack from '../src/index.ts'
 

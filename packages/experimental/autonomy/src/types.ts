@@ -2,26 +2,26 @@
  * Autonomy vocabulary: classification results, per-session turn context, the
  * inbox port, and the `ctx.autonomy` service. Action classes and levels are
  * owned by the resident package and re-exported unchanged.
- * @module @moonweaveai/cantilune-experimental-autonomy/types
+ * @module @moonweaveai/orsus-experimental-autonomy/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/cantilune-tools'
-import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
+import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type { ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
-} from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident/types'
 
 export * from './allowance-types.ts'
 export type { ActionClassKind, ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
-export { ACTION_CLASSES } from '@moonweaveai/cantilune-experimental-resident/types'
-export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-export type { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+export { ACTION_CLASSES } from '@moonweaveai/orsus-experimental-resident/types'
+export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+export type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
 
 /** Id of an inbox draft that holds an action the effective level did not allow to run. */
 export type AutonomyDraftId = Branded<'AutonomyDraftId'>
@@ -240,7 +240,7 @@ export interface MemoryConfirmation {
 export type MemoryConfirmationHandler = (confirmation: MemoryConfirmation) => Promise<void>
 
 /** Inbox section of memory confirmation items; the human inbox applies its approver and urgency rules to them. */
-export { MEMORY_CONFIRMATION_SECTION } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+export { MEMORY_CONFIRMATION_SECTION } from '@moonweaveai/orsus-experimental-human-inbox/types'
 
 /** Identity of one unattended activation: the Session and the log position of its turn start. */
 export type AutonomyActivationId = Branded<'AutonomyActivationId'>

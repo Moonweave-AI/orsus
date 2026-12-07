@@ -1,5 +1,5 @@
 /** Shared execution labels distinguish durable acceptance from the last reported stage. */
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceKey } from './locales.ts'
 
 /**

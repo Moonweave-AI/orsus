@@ -1,8 +1,8 @@
-cantilune-account-1
-cantilune-account-2
+orsus-account-1
+orsus-account-2
 custom-1
 custom-2
-cantilune-official-1
-cantilune-official-2
+orsus-official-1
+orsus-official-2
 another-1
 another-2

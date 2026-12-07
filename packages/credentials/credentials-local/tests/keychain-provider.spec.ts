@@ -3,13 +3,13 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
-import type { CredentialKey, CredentialRecord, CredentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, credentialRef } from '@moonweaveai/orsus-credentials'
+import type { CredentialKey, CredentialRecord, CredentialRef } from '@moonweaveai/orsus-credentials'
 import { KeychainError, LocalCredentialProvider, parseCredentialsDocument, resolveKeychainSpec, runKeychainCommand } from '../src/index.ts'
 import type { Config, KeychainBackend, KeychainCommandRunner } from '../src/index.ts'
 
-const KEY = credentialRef('DSH_KC_KEY')
-const OTHER = credentialRef('DSH_KC_OTHER')
+const KEY = credentialRef('ORSUS_KC_KEY')
+const OTHER = credentialRef('ORSUS_KC_OTHER')
 const RECORD = credentialKey('llm-pi-ai', 'openai')
 const GRANT: CredentialRecord = { kind: 'grant', payload: { access: 'tok-secret', n: 1 } }
 const API_KEY: CredentialRecord = { kind: 'api-key', key: 'sk-record-secret' }

@@ -5,11 +5,11 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import type { Context } from '@moonweaveai/cordis'
-import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 
 /** Label put on every container the e2e creates. */
-export const E2E_LABEL = 'cantilune.s1-13-e2e'
+export const E2E_LABEL = 'orsus.s1-13-e2e'
 
 /** Run the Docker CLI synchronously; throws with its stderr on failure. */
 export function docker(...args: string[]): string {

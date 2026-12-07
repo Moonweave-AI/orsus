@@ -1,8 +1,8 @@
 /** Fakes of the generated Client namespace and its stream handle. */
 import { vi } from 'vitest'
-import { RemoteError, type RemoteResult, type RemoteStreamHandle } from '@moonweaveai/cantilune-typert-protocol'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { RemoteError, type RemoteResult, type RemoteStreamHandle } from '@moonweaveai/orsus-typert-protocol'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { EnvironmentViewRemote } from '../../src/client/model.ts'
 import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface } from '../../src/types.ts'
 

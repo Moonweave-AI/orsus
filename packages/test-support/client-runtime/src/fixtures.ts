@@ -1,17 +1,17 @@
 /** Controller and UI-domain fixture shapes for the client test runtime. */
 import type {
   ISession, SessionEventLikeEntry, SessionSnapshot, SessionSummary,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   EMPTY_CONVERSATION_SNAPSHOT,
   type ConversationSnapshot,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import {
   EMPTY_CHAT_SNAPSHOT,
   type ChatSnapshot,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-chat/client'
 
 /**
  * Fixture overrides for the session behavior face: any subset of the

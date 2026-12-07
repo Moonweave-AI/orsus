@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import { SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type { SystemPromptNode } from '../src/client/contract/request-inspection.ts'
 import { inspectRequestPrompt } from '../src/client/contract/request-inspection.ts'
 

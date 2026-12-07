@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/cantilune-client-ui-slots'
-import type { TypertRemoteContribution, TypertResource } from '@moonweaveai/cantilune-typert-protocol'
+import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/orsus-client-ui-slots'
+import type { TypertRemoteContribution, TypertResource } from '@moonweaveai/orsus-typert-protocol'
 import type { RemoteAccessFrame, RemoteAccessGrant } from '../src/types.ts'
 import { ClientAccessState, parseInjectedBaseline, type Baseline } from '../src/client/state.ts'
 import { mountAccess } from '../src/client/mount.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertResourceMap {
     /** Test-only resource kinds; the Client face itself names no kind. */
     'test-shelf': TypertResource<string>
@@ -216,7 +216,7 @@ async function mounted(initial?: Baseline): Promise<{
       return () => {}
     },
   } as never)
-  const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-api-remote-access', descriptors: [] }
+  const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-api-remote-access', descriptors: [] }
   let dispose: (() => Promise<void>) | undefined
   await ctx.plugin({
     inject: ['remote', 'slots'],

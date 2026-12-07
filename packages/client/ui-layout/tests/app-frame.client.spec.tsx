@@ -1,23 +1,23 @@
 // @vitest-environment jsdom
 /** Frame interactions with a real store and explicitly driven browser measurements. */
-import type { GlobalStandardProps, RenderOpts } from '@moonweaveai/cantilune-client-ui-slots'
-import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
+import type { GlobalStandardProps, RenderOpts } from '@moonweaveai/orsus-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { StrictMode, useState, type ReactNode } from 'react'
-import { Sheet, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Sheet, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
 import { NavigationTrail } from '../src/client/navigation-trail.ts'
 import { BreadcrumbRegistry, type Crumb } from '../src/client/breadcrumbs.ts'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { RightPanelCoordinator } from '../src/client/right-panel.ts'
 import { SidePeekController, type PeekId, type PeekKind, type PeekTarget } from '../src/client/side-peek.ts'
-import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
 let selectedSession: SessionId | undefined
@@ -151,7 +151,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
       rightPanelHost={rightPanelHost}
       trailText={key => key}
       {...allowAllAccess}
-      t={key => key === 'brand.localBuild' ? 'Cantilune' : key}
+      t={key => key === 'brand.localBuild' ? 'Orsus' : key}
     />
   )
   const utils = render(element())
@@ -321,7 +321,7 @@ beforeEach(() => {
   observers = []
   animationFrames = new Map()
   nextFrame = 1
-  vi.stubEnv('DSH_CLIENT_TITLE', undefined)
+  vi.stubEnv('ORSUS_CLIENT_TITLE', undefined)
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrame++
@@ -357,11 +357,11 @@ afterEach(() => {
 describe('AppFrame', () => {
   it('localizes the product title without a configured build title', () => {
     mountFrame()
-    expect(document.title).toBe('Cantilune')
+    expect(document.title).toBe('Orsus')
   })
 
   it('follows the selected durable Session title', () => {
-    vi.stubEnv('DSH_CLIENT_TITLE', 'Product')
+    vi.stubEnv('ORSUS_CLIENT_TITLE', 'Product')
     selectedSessionTitle = 'First'
     const { rerenderFrame } = mountFrame()
     expect(document.title).toBe('First — Product')
@@ -456,7 +456,7 @@ describe('AppFrame', () => {
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
       expect(tracks(frame)).toEqual([248, 0])
       expect(selectedSession).toBe(sessionId)
-      expect(document.title).toBe(panelId === null ? 'Session title — Cantilune' : 'Cantilune')
+      expect(document.title).toBe(panelId === null ? 'Session title — Orsus' : 'Orsus')
     }
   })
 })

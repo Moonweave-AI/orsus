@@ -1,5 +1,5 @@
 /** Host-only Maimai OTP attempts and credential generations, independent of browser cookies and the issuer broker. */
-import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import { maimaiNativeClientSchema, maimaiNativeGrantSchema, maimaiNativeMobile, MaimaiNativeProtocol,

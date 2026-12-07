@@ -1,2 +1,2 @@
-cantilune: reasoning:
+orsus: reasoning:
 Inspecting the task before the tool call.

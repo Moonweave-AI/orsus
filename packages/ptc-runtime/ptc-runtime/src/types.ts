@@ -3,10 +3,10 @@
  * {@link ../index.ts | PtcRuntime} and what it gets back. Pure types — no
  * runtime code lives here.
  *
- * @module @moonweaveai/cantilune-ptc-runtime/src/types
+ * @module @moonweaveai/orsus-ptc-runtime/src/types
  */
 
-import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
 
 /**
  * One host-side function exposed to the program as an async callable. The

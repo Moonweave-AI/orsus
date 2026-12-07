@@ -10,7 +10,7 @@ import { watchConfig } from '../src/watch-config.ts'
 import Hmr from '../src/index.ts'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Timer from '@moonweaveai/cordis-plugin-timer'
-import { writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { FSWatcher, type ChokidarOptions } from 'chokidar'
 

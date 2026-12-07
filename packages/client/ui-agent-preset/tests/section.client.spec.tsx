@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { Modal } from '@moonweaveai/cantilune-client-ui-primitives'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import { AgentPresetSection, type AgentPresetSectionProps } from '../src/client/AgentPresetSection.tsx'
 import type { AgentPresetSectionState } from '../src/client/section-store.ts'
-import type { ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { ConfigFormSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { ManagedPresetSettings } from '../src/client/section-store.ts'
 import { en } from '../src/client/locales.ts'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })

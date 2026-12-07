@@ -3,7 +3,7 @@
 import { EventEmitter } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
-import { internals, provideCmdline } from '@moonweaveai/cantilune-cmdline'
+import { internals, provideCmdline } from '@moonweaveai/orsus-cmdline'
 import { apply, type Config, SDK_APP_STARTUP_SERVICE } from '../src/index.ts'
 
 /** Controllable stdin for one startup invocation. */

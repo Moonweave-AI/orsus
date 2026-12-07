@@ -1,5 +1,5 @@
 /** Authorized Space page titles and navigation for optional global search. */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { ordinaryNavigationPages } from './ordinary-navigation.ts'
 import type { SpaceScreenStore } from './store.ts'
 import { displayPageTitle } from './page-title.ts'

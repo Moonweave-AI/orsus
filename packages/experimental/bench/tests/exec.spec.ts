@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config, createEnvironmentPlugin, type EnvironmentLease, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
-import { RemoteHelperService, RemoteHelperTransportError } from '@moonweaveai/cantilune-remote-helper'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config, createEnvironmentPlugin, type EnvironmentLease, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/orsus-experimental-environment'
+import { RemoteHelperService, RemoteHelperTransportError } from '@moonweaveai/orsus-remote-helper'
 import { BenchError, createEnvironmentExecPort, type EnvironmentExecPort } from '../src/index.ts'
 import { fakeHelper, type Helper, type HelperScript } from './helper.ts'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 
 describe('the production exec port', () => {
   let ctx: Context

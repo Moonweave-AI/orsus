@@ -1,10 +1,10 @@
 /**
  * The organization-backed bus directory that expands circle targets.
- * @module @moonweaveai/cantilune-experimental-agent-bus/org-directory
+ * @module @moonweaveai/orsus-experimental-agent-bus/org-directory
  */
 
-import type { OrgService } from '@moonweaveai/cantilune-experimental-org'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { OrgService } from '@moonweaveai/orsus-experimental-org'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { memberKey } from './frame.ts'
 import type { BusDirectory } from './types.ts'
 

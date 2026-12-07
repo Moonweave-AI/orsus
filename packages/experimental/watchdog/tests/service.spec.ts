@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, onTestFinished } from 'vitest'
-import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { ResidentId, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { ResidentId, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import { WatchdogIncidentId, WatchdogTurnId } from '../src/types.ts'
 import { START, hostHarness } from './harness.ts'
 

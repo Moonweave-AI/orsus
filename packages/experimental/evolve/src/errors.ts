@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.evolve`.
- * @module @moonweaveai/cantilune-experimental-evolve/errors
+ * @module @moonweaveai/orsus-experimental-evolve/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable machine-routable failure codes of the evolution engine.

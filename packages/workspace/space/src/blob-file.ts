@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path'
  * @returns the file path.
  */
 export function spaceBlobPath(storageKey: string): string {
-  const configured = process.env.CANTILUNE_HOME?.trim() || process.env.DSH_HOME?.trim()
-  const home = configured !== undefined && configured !== '' ? configured : join(homedir(), '.cantilune')
+  const configured = process.env.ORSUS_HOME?.trim() || process.env.DSH_HOME?.trim()
+  const home = configured !== undefined && configured !== '' ? configured : join(homedir(), '.orsus')
   return join(home, storageKey)
 }
 

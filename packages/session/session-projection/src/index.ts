@@ -14,18 +14,18 @@
  * carry the complete post-change state, never a bare delta — it keeps every
  * unit's transition trivially cheap and every served value self-describing.
  *
- * @module @moonweaveai/cantilune-session-projection
+ * @module @moonweaveai/orsus-session-projection
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type { ZodType } from 'zod'
-import { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
 import type {
   Session,
   SessionEvent,
   SessionHeader,
   SessionSeqCursor,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

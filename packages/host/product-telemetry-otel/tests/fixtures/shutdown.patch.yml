@@ -6,11 +6,11 @@
   disabled: true
 - insert:
     - id: product-telemetry-otel
-      name: '@moonweaveai/cantilune-host-product-telemetry-otel'
+      name: '@moonweaveai/orsus-host-product-telemetry-otel'
       config:
-        endpoint: !!js process.env.DSH_PRODUCT_TELEMETRY_TEST_ENDPOINT
+        endpoint: !!js process.env.ORSUS_PRODUCT_TELEMETRY_TEST_ENDPOINT
         serviceName: dsh-telemetry-test
-        serviceVersion: !!js process.env.DSH_APP_VERSION
+        serviceVersion: !!js process.env.ORSUS_APP_VERSION
         compression: gzip
         scheduledDelayMillis: 30000
         timeoutMillis: 15000

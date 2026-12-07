@@ -3,7 +3,7 @@ description: "The background-job registry contract for users and maintainers com
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-jobs
+# @moonweaveai/orsus-jobs
 
 English | [中文](README.zh.md)
 
@@ -46,8 +46,8 @@ A producer can start work only while a controller that serves the owner is attac
 ### Smallest working composition
 
 ```yaml
-- name: '@moonweaveai/cantilune-jobs-local'
-- name: '@moonweaveai/cantilune-tool-jobs'
+- name: '@moonweaveai/orsus-jobs-local'
+- name: '@moonweaveai/orsus-tool-jobs'
 ```
 
 Loading these two plugins on a harness base that already provides the agent, tools, and system-prompt services gives the full feature: `dsh-jobs-local` provides the in-process background-job registry, and `dsh-tool-jobs` provides the `job_output`, `job_list`, and `job_kill` tools plus completion-notice delivery.

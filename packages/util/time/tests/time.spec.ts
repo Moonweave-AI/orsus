@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
+import { canonicalClientTimeZone } from '@moonweaveai/orsus-util-time'
 
 describe('canonicalClientTimeZone', () => {
   it('accepts UTC and Area/Location names unchanged', () => {

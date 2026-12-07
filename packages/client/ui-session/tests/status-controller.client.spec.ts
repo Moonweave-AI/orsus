@@ -1,11 +1,11 @@
 /** Running-state ownership across the real Controller catalog and UI status source. */
 import { expect, vi } from 'vitest'
-import { ok } from '@moonweaveai/cantilune-remote-mock'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import { SESSION_FORMAT_VERSION, type SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionFollowFrame } from '@moonweaveai/cantilune-api-session-controller/types'
+import { ok } from '@moonweaveai/orsus-remote-mock'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import { SESSION_FORMAT_VERSION, type SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionFollowFrame } from '@moonweaveai/orsus-api-session-controller/types'
 
-const it = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-session']) })
+const it = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-session']) })
 const parentId = 'status-parent' as SessionId
 const childId = 'status-child' as SessionId
 

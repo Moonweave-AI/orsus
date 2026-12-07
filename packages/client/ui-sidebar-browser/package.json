@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-sidebar-browser",
+  "name": "@moonweaveai/orsus-client-ui-sidebar-browser",
   "description": "Sandboxed Web browser tabs for the right Sidebar",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-sidebar-browser"
   },
   "type": "module",
@@ -29,12 +29,12 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-workspace-controller",
-        "@moonweaveai/cantilune-client-ui-sidebar-right",
-        "@moonweaveai/cantilune-client-ui-session"
+        "@moonweaveai/orsus-api-workspace-controller",
+        "@moonweaveai/orsus-client-ui-sidebar-right",
+        "@moonweaveai/orsus-client-ui-session"
       ],
       "platform": "web"
     }
@@ -49,17 +49,17 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-workspace-controller": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-shortcuts": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-dockkit": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-sidebar-right": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-api-workspace-controller": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-shortcuts": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-ui-dockkit": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

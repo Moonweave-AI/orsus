@@ -3,11 +3,11 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import SessionStore from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import FsLocal from '@moonweaveai/cantilune-fs-local'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import SessionStore from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import FsLocal from '@moonweaveai/orsus-fs-local'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { createSessionTestController } from '../../../api/session-controller/tests/test-remote.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { projectScope, projectTabKey } from '../src/client/project.ts'
@@ -17,7 +17,7 @@ const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { vi.restoreAllMocks(); for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
 async function fixture(available = true, large = false) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-project-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-project-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'project')
   await mkdir(directory)

@@ -1,7 +1,7 @@
 /**
  * Method-level access control contracts: actions, roles, bindings, policies,
  * decision requests, and the access snapshot stream.
- * @module @moonweaveai/cantilune-api-remote-access/types
+ * @module @moonweaveai/orsus-api-remote-access/types
  */
 
 import type {
@@ -9,7 +9,7 @@ import type {
   RemoteAccessResource,
   RemoteAccessResourceKind,
   RemoteAccessResourceOf,
-} from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-typert-protocol'
 
 export type {
   RemoteAccessResource,
@@ -17,7 +17,7 @@ export type {
   RemoteAccessResourceOf,
   TypertResourceKind,
   TypertResourceMap,
-} from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-typert-protocol'
 
 /** Canonical `<namespace>/<method>` Remote endpoint; its segments never contain `:`. */
 export type RemoteAccessEndpoint = `${string}/${string}`
@@ -115,7 +115,7 @@ export interface RemoteAccessDeniedDetails {
   readonly reason: string
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'remote-access/denied': RemoteAccessDeniedDetails
   }

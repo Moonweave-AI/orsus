@@ -1,7 +1,7 @@
 /** Org change log: the workspace activity rows of the organization kinds, newest first. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ActivityEntry } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { outcomeErrorText, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'

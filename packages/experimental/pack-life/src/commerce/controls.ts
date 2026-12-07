@@ -2,7 +2,7 @@
  * Classification of page controls by their label: which controls add to a cart, which move toward checkout, and which
  * complete a purchase or a binding confirmation. The classification is a best-effort barrier added to the absence of any
  * stored payment method; it never decides what an agent may spend.
- * @module @moonweaveai/cantilune-experimental-pack-life/commerce/controls
+ * @module @moonweaveai/orsus-experimental-pack-life/commerce/controls
  */
 
 /**

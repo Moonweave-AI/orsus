@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { JobAppendOptions, JobHandle, JobOutcome } from '@moonweaveai/cantilune-jobs'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import { unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { JobAppendOptions, JobHandle, JobOutcome } from '@moonweaveai/orsus-jobs'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 
 /** A registry with a tiny ring so eviction is cheap to reach. */
 export async function harness(): Promise<Context> {

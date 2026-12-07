@@ -6,11 +6,11 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import McpResources from '@moonweaveai/cantilune-mcp-resources'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { Config } from '@moonweaveai/cantilune-mcp-client'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import McpResources from '@moonweaveai/orsus-mcp-resources'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { Config } from '@moonweaveai/orsus-mcp-client'
 
 // ---- Mock MCP SDK ----
 
@@ -57,8 +57,8 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 
 // vi.mock is hoisted above static imports, so the modules under test see the
 // mocked SDK even through a static import.
-import { apply } from '@moonweaveai/cantilune-mcp-client/src/index.ts'
-import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from '@moonweaveai/cantilune-mcp-client/src/connection.ts'
+import { apply } from '@moonweaveai/orsus-mcp-client/src/index.ts'
+import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from '@moonweaveai/orsus-mcp-client/src/connection.ts'
 
 // ---- Helpers ----
 

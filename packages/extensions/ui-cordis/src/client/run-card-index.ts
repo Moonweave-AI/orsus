@@ -1,7 +1,7 @@
 /** Session-local ownership index for Package business views on `cordis_run` cards. */
 
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId,
 } from './events.ts'

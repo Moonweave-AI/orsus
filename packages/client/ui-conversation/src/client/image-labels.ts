@@ -1,7 +1,7 @@
 /** Attachment error and limit copy owned by the conversation input flow. */
 
-import type { ImageAttachmentLimits } from '@moonweaveai/cantilune-attachment'
-import type { Translate } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ImageAttachmentLimits } from '@moonweaveai/orsus-attachment'
+import type { Translate } from '@moonweaveai/orsus-client-ui-slots'
 import type { ConversationKey } from './locales.ts'
 
 /**

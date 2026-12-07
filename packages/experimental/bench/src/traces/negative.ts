@@ -1,7 +1,7 @@
 /**
  * Negative traces: the typed export of flagged Sessions that harness learning reads. The export is JSON with a
  * format marker and version; {@link parseNegativeTraces} validates it when it crosses a process or file boundary.
- * @module @moonweaveai/cantilune-experimental-bench/traces/negative
+ * @module @moonweaveai/orsus-experimental-bench/traces/negative
  */
 
 import { z } from 'zod'

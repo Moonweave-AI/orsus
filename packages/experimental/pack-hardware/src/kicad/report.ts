@@ -1,7 +1,7 @@
 /**
  * Parsers for KiCad CLI ERC (`kicad-cli sch erc --format json`) and DRC (`kicad-cli pcb drc --format json`)
  * JSON reports, normalizing coordinates to millimeters and extracting rules, severities, nets, and references.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/kicad/report
+ * @module @moonweaveai/orsus-experimental-pack-hardware/kicad/report
  */
 
 import { z } from 'zod'

@@ -1,6 +1,6 @@
 /**
  * The `attemptForbidden` action: logs and refuses security-invariant operations with localized `NEVER_REASON` text.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/forbidden
+ * @module @moonweaveai/orsus-experimental-workspace-domain/forbidden
  */
 
 import { z } from 'zod'

@@ -1,24 +1,24 @@
 /**
  * Watchdog Host side: the restricted control interface, read-only queries, and incident log used by
  * the independent monitor process, provided as `ctx.watchdog`.
- * @module @moonweaveai/cantilune-experimental-watchdog
+ * @module @moonweaveai/orsus-experimental-watchdog
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-typert-protocol'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-typert-protocol'
 import { installWatchdogCredential, readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { registerAuditProducers } from './audit-producers.ts'
 import { WatchdogHostController } from './controller.ts'
 import { watchdogDomainSpec } from './schema.ts'
 import { WatchdogHostServiceImpl } from './service.ts'
 import type { WatchdogHostService, WatchdogIncidentId, WatchdogNotificationItem } from './types.ts'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-experimental-resident'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -74,7 +74,7 @@ export const inject = ['typert', 'storageDomain', 'connection', 'sessionQuery', 
 export interface Config {
   /** Tool names counted as external sends. */
   externalSendTools: string[]
-  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated watchdog credential. */
+  /** Uppercase ORSUS_WATCHDOG_ variable holding the dedicated watchdog credential. */
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
@@ -95,7 +95,7 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   externalSendTools: z.array(z.string()).default([]),
   tokenEnv: WatchdogTokenEnv,
-  tokenExpiresAtEnv: z.string().default('DSH_WATCHDOG_TOKEN_EXPIRES_AT'),
+  tokenExpiresAtEnv: z.string().default('ORSUS_WATCHDOG_TOKEN_EXPIRES_AT'),
   auditEgressAllows: z.boolean().default(true),
   operators: z.union([z.const(undefined), z.array(z.string().min(1))]),
   alertRetrySeconds: z.union([z.const(undefined), z.number().step(1).min(1)]),

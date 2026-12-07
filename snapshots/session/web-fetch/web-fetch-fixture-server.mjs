@@ -5,7 +5,7 @@
  * and replay therefore exercise fetch and markdown rendering without external
  * network while retaining the recorded request URL.
  */
-import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { applyLoopbackServerEffect } from '../loopback-fixture-server.mjs'
 
 /** Model-visible URL retained by the recorded session. */
@@ -33,7 +33,7 @@ const LIMITS = {
   maxBodyChars: 100_000,
   timeoutMs: 30_000,
   maxRedirects: 5,
-  userAgent: 'cantilune-snapshot/1.0',
+  userAgent: 'orsus-snapshot/1.0',
 }
 
 /**

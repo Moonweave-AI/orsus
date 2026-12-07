@@ -1,7 +1,7 @@
 /** Inbox boundary selection for a framed message to a resident thread. */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
 
 /**
  * Steer a running resident thread, or follow up an idle one so cold resume wakes.

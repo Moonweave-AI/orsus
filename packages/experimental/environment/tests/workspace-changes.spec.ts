@@ -1,7 +1,7 @@
 /** Bounded workspace listing and its before/after comparison. */
 
 import { describe, expect, it } from 'vitest'
-import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/cantilune-fs'
+import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/orsus-fs'
 import { diffWorkspace, listWorkspace, type WorkspaceListingLimits } from '../src/workspace-changes.ts'
 
 type Tree = Readonly<Record<string, readonly (string | { dir: string } | { file: string; version: string; size?: number })[] | 'unreadable'>>

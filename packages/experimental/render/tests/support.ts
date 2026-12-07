@@ -5,15 +5,15 @@
 
 import { posix } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-experimental-browser-use-env'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
-import type { FsDirEntry, FsEditOutcome, FsInfo, FsPathInfo, FsTarget, FsWriteOutcome } from '@moonweaveai/cantilune-fs'
-import { SubprocessExecutableNotFoundError, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-experimental-browser-use-env'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
+import type { FsDirEntry, FsEditOutcome, FsInfo, FsPathInfo, FsTarget, FsWriteOutcome } from '@moonweaveai/orsus-fs'
+import { SubprocessExecutableNotFoundError, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type {
   SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec,
   SubprocessTerminalEnvironment, SubprocessTerminalHandle, SubprocessTerminalSpawnSpec,
-} from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-subprocess'
 
 /** A real 1x1 PNG. */
 export const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')

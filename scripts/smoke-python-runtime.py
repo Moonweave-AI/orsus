@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 
 if TYPE_CHECKING:
-    from cantilune import Notification, RunResult
+    from orsus import Notification, RunResult
 
 
 EXPECTED_TEXT = "runtime smoke ok"
@@ -46,7 +46,7 @@ MCP_PROMPT = "Exercise the packaged MCP client with one external stdio server."
 MCP_TEXT = "MCP client smoke ok"
 PROFILE_PLUGIN_PROMPT = "Verify the Python-installed dsh profile plugin."
 PROFILE_PLUGIN_TEXT = "profile plugin smoke ok"
-PROFILE_PLUGIN_MARKER = "PYTHON_INSTALLED_DSH_PROFILE_PLUGIN"
+PROFILE_PLUGIN_MARKER = "PYTHON_INSTALLED_ORSUS_PROFILE_PLUGIN"
 AUTHORING_PROMPT = "Query the packaged Python environment for Office authoring."
 IS_WINDOWS = sys.platform == "win32"
 MINIMAL_SHELL_TOOL = "pwsh" if IS_WINDOWS else "bash"
@@ -260,7 +260,7 @@ def write_advanced_profile_patch(
                 "persona": "You are a coding agent powered by the {{model}} model. Your working directory is {{cwd}}.",
             },
         },
-        {"id": "session-log-cantilune", "config": {"enabled": True}},
+        {"id": "session-log-orsus", "config": {"enabled": True}},
         *({"id": row_id, "disabled": True} for row_id in LEGACY_CUSTOM_DISABLED_ROWS),
         {"id": "tool-bash", "disabled": True},
         {"id": "tool-pwsh", "disabled": True},
@@ -272,9 +272,9 @@ def write_advanced_profile_patch(
             },
         },
         {"insert": [
-            {"id": "ptc-runtime", "name": "@moonweaveai/cantilune-ptc-runtime-node"},
-            {"id": "cordis-host-runner", "name": "@moonweaveai/cantilune-cordis-host-runner"},
-            {"id": "cordis-tool", "name": "@moonweaveai/cantilune-tool-cordis"},
+            {"id": "ptc-runtime", "name": "@moonweaveai/orsus-ptc-runtime-node"},
+            {"id": "cordis-host-runner", "name": "@moonweaveai/orsus-cordis-host-runner"},
+            {"id": "cordis-tool", "name": "@moonweaveai/orsus-tool-cordis"},
         ]},
     ])
 
@@ -284,7 +284,7 @@ def write_mcp_patch(root: Path, sessions: Path, server_script: Path) -> Path:
     return write_profile_patch(root, "mcp.patch.yml", sessions, [{
         "insert": [{
             "id": "mcp-fixture",
-            "name": "@moonweaveai/cantilune-mcp-client",
+            "name": "@moonweaveai/orsus-mcp-client",
             "config": {
                 "serverName": "fixture",
                 "transport": "stdio",
@@ -901,9 +901,9 @@ def smoke_sdk_authoring(base_url: str, executable: Path, update_snapshots: bool)
 
 
 def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshots: bool, cache: Path) -> None:
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
-    cache_environment = {**os.environ, "DSH_RESOURCE_CACHE": str(cache), "DSH_RUNTIME_DOWNLOAD": "primary"}
+    cache_environment = {**os.environ, "ORSUS_RESOURCE_CACHE": str(cache), "ORSUS_RUNTIME_DOWNLOAD": "primary"}
     primary = Path(json.loads(subprocess.check_output([str(executable)], encoding="utf-8", env=cache_environment)))
     resources = primary.parent
     manifest = json.loads((primary / "runtime.json").read_text())
@@ -918,11 +918,11 @@ def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshot
             patch = root / "skills.patch.yml"
             patch.write_text(json.dumps([{"id": "skill-office", "disabled": True}] if mode == "disabled" else []))
             first = len(MockModelHandler.requests)
-            with CantiluneHarness(
-                provider="cantilune-official", model="smoke-model", cwd=str(root),
+            with OrsusHarness(
+                provider="orsus-official", model="smoke-model", cwd=str(root),
                 dsh_bin=str(executable), dsh_home=str(home), patches=(str(patch),),
                 api_key="sk-keyless-smoke", base_url=base_url,
-                env={"DSH_PERMISSION_MODE": "danger-full-access", "DSH_TELEMETRY_DISABLED": "1", "DSH_RESOURCE_CACHE": str(cache)},
+                env={"ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1", "ORSUS_RESOURCE_CACHE": str(cache)},
                 request_timeout_seconds=60,
             ) as harness:
                 result = harness.run(AUTHORING_PROMPT, session_id="authoring")
@@ -944,7 +944,7 @@ def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshot
             assert Path(dependencies["node"]).is_relative_to(resources), dependencies
             assert Path(dependencies["pnpm"]).is_relative_to(resources), dependencies
             assert dependencies["pythonDistributions"] == manifest["pythonPackages"], dependencies
-            assert not (home / "dsh-runtimes").exists()
+            assert not (home / "orsus-runtimes").exists()
             if mode == "default":
                 subprocess.run([
                     str(python), "-I", "-B", str(Path(__file__).parent / "primary-runtime/smoke.py"),
@@ -970,32 +970,32 @@ def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshot
 
 def smoke_sdk_office(executable: Path) -> None:
     """Exercise the relocated profile's bundled Office API and shell commands."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     checks_path = Path(__file__).resolve().parent / "fixtures/office-render.py"
     checks = runpy.run_path(checks_path)
-    artifacts = os.environ.get("DSH_OFFICE_TEST_ARTIFACTS")
+    artifacts = os.environ.get("ORSUS_OFFICE_TEST_ARTIFACTS")
     with checks["workspace"](None if artifacts is None else Path(artifacts), prefix="dsh-sdk-office-") as root:
         relocated = root / executable.name
         stem = executable.name.removesuffix(".exe")
-        resources = executable.with_name(stem.removeprefix("cantilune-sdk-runtime-"))
+        resources = executable.with_name(stem.removeprefix("orsus-sdk-runtime-"))
         for source in [*executable.parent.glob(f"{stem}*"), resources]:
             destination = root / source.name
             if source.is_dir():
                 shutil.copytree(source, destination)
             else:
                 shutil.copy2(source, destination)
-        cache_environment = {**os.environ, "DSH_RESOURCE_CACHE": str(root / "cache")}
-        office = Path(json.loads(subprocess.check_output([str(relocated)], encoding="utf-8", env={**cache_environment, "DSH_RUNTIME_DOWNLOAD": "office"})))
+        cache_environment = {**os.environ, "ORSUS_RESOURCE_CACHE": str(root / "cache")}
+        office = Path(json.loads(subprocess.check_output([str(relocated)], encoding="utf-8", env={**cache_environment, "ORSUS_RUNTIME_DOWNLOAD": "office"})))
         assert not (office.parent / "primary").exists(), "Office download unexpectedly prepared the authoring environment"
         adapter = office / "node_modules/@deepseek-ai/libreoffice-kit/package.json"
-        native = stem.removeprefix("cantilune-sdk-runtime-").replace("win-", "win32-").replace("macos-", "darwin-")
+        native = stem.removeprefix("orsus-sdk-runtime-").replace("win-", "win32-").replace("macos-", "darwin-")
         declared = json.loads(adapter.read_text(encoding="utf-8")).get("optionalDependencies", {})
         selected = native if f"@deepseek-ai/libreoffice-kit-{native}" in declared else "wasm"
         expected_backend = "wasm" if selected == "wasm" else "native"
         engines = [
             json.loads(manifest.read_text())["engine"]["kind"]
-            for manifest in (office / "node_modules/@cantilune-ai").glob("libreoffice-kit-*/prebuilds.json")
+            for manifest in (office / "node_modules/@orsus-ai").glob("libreoffice-kit-*/prebuilds.json")
         ]
         if engines != [expected_backend]:
             raise AssertionError(f"Office sidecar must contain only {expected_backend}: {engines}")
@@ -1005,7 +1005,7 @@ def smoke_sdk_office(executable: Path) -> None:
         document = documents["docx"]
 
         environment = {key: value for key, value in os.environ.items()
-                       if not key.startswith("DSH_") and not any(part in key.upper() for part in ("KEY", "SECRET", "TOKEN", "PASSWORD"))}
+                       if not key.startswith("ORSUS_") and not any(part in key.upper() for part in ("KEY", "SECRET", "TOKEN", "PASSWORD"))}
         environment.update(PATH="")
         node = office / "node/bin" / ("node.exe" if native.startswith("win32-") else "node")
         cli = adapter.parent / "lib/cli.js"
@@ -1025,8 +1025,8 @@ def smoke_sdk_office(executable: Path) -> None:
             "config": {"input": str(document), "output": str(output), "result": str(result_path),
                        "imageInput": str(documents["pptx"]), "imageOutput": str(root / "node-pptx")},
         }]}]))
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=str(relocated),
@@ -1034,7 +1034,7 @@ def smoke_sdk_office(executable: Path) -> None:
             patches=(str(patch),),
             api_key="sk-keyless-smoke",
             base_url="http://127.0.0.1:9",
-            env={"DSH_PERMISSION_MODE": "danger-full-access", "DSH_TELEMETRY_DISABLED": "1", "DSH_RESOURCE_CACHE": str(root / "cache")},
+            env={"ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1", "ORSUS_RESOURCE_CACHE": str(root / "cache")},
             # Startup performs three serial Office operations with 120-second engine deadlines.
             initialize_timeout_seconds=480,
             request_timeout_seconds=480,
@@ -1060,7 +1060,7 @@ def smoke_sdk_office(executable: Path) -> None:
 import sys, zipfile
 from pathlib import Path
 from xml.etree import ElementTree
-from cantilune.office import convert, render_images, recalculate
+from orsus.office import convert, render_images, recalculate
 root = Path(sys.argv[1])
 assert convert(root / 'color-blocks.docx', root / 'python.pdf').backend == sys.argv[2]
 rendered = render_images(root / 'python.pdf', root / 'images', pages=[1])
@@ -1069,7 +1069,7 @@ recalculate(root / 'input.xlsx', root / 'calculated.xlsx')
 with zipfile.ZipFile(root / 'calculated.xlsx') as archive:
     sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
     assert sheet.find('.//{*}c[@r="A1"]/{*}v').text == '3'
-""", str(root), expected_backend], env={name: value for name, value in cache_environment.items() if name != "DSH_OFFICE_SIDECAR"}, check=True, timeout=180)
+""", str(root), expected_backend], env={name: value for name, value in cache_environment.items() if name != "ORSUS_OFFICE_SIDECAR"}, check=True, timeout=180)
         assert not (office.parent / "primary").exists(), "Python Office API unexpectedly downloaded authoring resources"
         print(f"smoke-python-runtime: relocated Office {result['backend']} DOCX produced {len(pdf)} PDF bytes")
 
@@ -1080,22 +1080,22 @@ def assert_installed_wheel_environment() -> Path:
         raise AssertionError("installed-wheel smoke must run inside a virtual environment")
     if os.environ.get("PYTHONPATH"):
         raise AssertionError("installed-wheel smoke requires PYTHONPATH to be unset")
-    if os.environ.get("DSH_RUNTIME_MODE"):
-        raise AssertionError("installed-wheel smoke requires DSH_RUNTIME_MODE to be unset")
+    if os.environ.get("ORSUS_RUNTIME_MODE"):
+        raise AssertionError("installed-wheel smoke requires ORSUS_RUNTIME_MODE to be unset")
 
     repo_root = Path(__file__).resolve().parent.parent
     cwd = Path.cwd().resolve()
     if cwd.is_relative_to(repo_root):
         raise AssertionError(f"installed-wheel smoke must run outside the repository, got {cwd}")
 
-    sdk_version = importlib.metadata.version("cantilune-sdk")
-    runtime_version = importlib.metadata.version("cantilune-runtime-bin")
+    sdk_version = importlib.metadata.version("orsus-sdk")
+    runtime_version = importlib.metadata.version("orsus-runtime-bin")
     if sdk_version != runtime_version:
         raise AssertionError(
             f"installed SDK/runtime versions differ: {sdk_version} != {runtime_version}"
         )
-    expected_runtime_requirement = f"cantilune-runtime-bin=={sdk_version}"
-    requirements = importlib.metadata.requires("cantilune-sdk") or []
+    expected_runtime_requirement = f"orsus-runtime-bin=={sdk_version}"
+    requirements = importlib.metadata.requires("orsus-sdk") or []
     if expected_runtime_requirement not in requirements:
         raise AssertionError(
             f"installed SDK does not require {expected_runtime_requirement}: {requirements}"
@@ -1103,7 +1103,7 @@ def assert_installed_wheel_environment() -> Path:
 
     prefix = Path(sys.prefix).resolve()
     imported: dict[str, Path] = {}
-    for name in ("cantilune", "cantilune_runtime"):
+    for name in ("orsus", "orsus_runtime"):
         module = importlib.import_module(name)
         module_file = getattr(module, "__file__", None)
         if not isinstance(module_file, str):
@@ -1115,12 +1115,12 @@ def assert_installed_wheel_environment() -> Path:
             raise AssertionError(f"installed module {name} came from the repository checkout: {path}")
         imported[name] = path
 
-    runtime_module = sys.modules["cantilune_runtime"]
+    runtime_module = sys.modules["orsus_runtime"]
     executable = runtime_module.bundled_runtime_path().resolve()
-    runtime_package = imported["cantilune_runtime"].parent
+    runtime_package = imported["orsus_runtime"].parent
     if not executable.is_relative_to(runtime_package):
         raise AssertionError(f"bundled runtime came from outside the installed runtime wheel: {executable}")
-    runtime_files = importlib.metadata.files("cantilune-runtime-bin") or []
+    runtime_files = importlib.metadata.files("orsus-runtime-bin") or []
     if not any(Path(file).name == executable.name for file in runtime_files):
         raise AssertionError(f"runtime executable is absent from installed distribution records: {executable}")
     return executable
@@ -1128,14 +1128,14 @@ def assert_installed_wheel_environment() -> Path:
 
 def smoke_sdk_live() -> None:
     """Run a real-model, tool-using two-turn task through installed wheels."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
-    api_key = os.environ.get("CANTILUNE_API_KEY")
-    base_url = os.environ.get("CANTILUNE_BASE_URL")
+    api_key = os.environ.get("ORSUS_API_KEY")
+    base_url = os.environ.get("ORSUS_BASE_URL")
     if not api_key:
-        raise AssertionError("sdk-live requires CANTILUNE_API_KEY")
+        raise AssertionError("sdk-live requires ORSUS_API_KEY")
     if not base_url:
-        raise AssertionError("sdk-live requires an explicit CANTILUNE_BASE_URL")
+        raise AssertionError("sdk-live requires an explicit ORSUS_BASE_URL")
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-live-") as temporary:
         root = Path(temporary).resolve()
@@ -1149,14 +1149,14 @@ def smoke_sdk_live() -> None:
             f"content {LIVE_API_SENTINEL}, with no newline or byte-order mark. "
             f"Then reply with exactly {LIVE_API_SENTINEL}.\n{marker}"
         )
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="deepseek-flash",
             cwd=str(root),
             dsh_home=str(dsh_home),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key=api_key,
             base_url=base_url,
@@ -1240,20 +1240,20 @@ def safe_turn_end(value: object) -> object:
 
 
 def smoke_sdk_default(base_url: str) -> None:
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-default-") as temporary:
         root = Path(temporary).resolve()
         dsh_home = root / "home"
         sessions = dsh_home / "sessions"
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_home=str(dsh_home),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1269,7 +1269,7 @@ def smoke_sdk_default(base_url: str) -> None:
 
 
 def smoke_sdk_custom(base_url: str, executable: Path) -> None:
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     cases: tuple[tuple[Literal["native", "ptc"], tuple[tuple[str, str], ...]], ...] = (
         ("native", (("reply with the smoke text", EXPECTED_TEXT), (WORKFLOW_PROMPT, WORKFLOW_WORKER_TEXT))),
@@ -1281,16 +1281,16 @@ def smoke_sdk_custom(base_url: str, executable: Path) -> None:
             dsh_home = root / "home"
             sessions = dsh_home / "sessions"
             patch = write_advanced_profile_patch(root, "custom.patch.yml", sessions, mode)
-            with CantiluneHarness(
-                provider="cantilune-official",
+            with OrsusHarness(
+                provider="orsus-official",
                 model="smoke-model",
                 cwd=str(root),
                 dsh_bin=str(executable),
                 dsh_home=str(dsh_home),
                 patches=(str(patch),),
                 env={
-                    "DSH_PERMISSION_MODE": "danger-full-access",
-                    "DSH_TELEMETRY_DISABLED": "1",
+                    "ORSUS_PERMISSION_MODE": "danger-full-access",
+                    "ORSUS_TELEMETRY_DISABLED": "1",
                 },
                 api_key="sk-keyless-smoke",
                 base_url=base_url,
@@ -1306,7 +1306,7 @@ def smoke_sdk_minimal(
     base_url: str, executable: Path, update_snapshots: bool, *, in_history: bool = False,
 ) -> None:
     """Exercise the shipped standalone minimal profile through the packaged executable."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     # One mock model serves every scenario of a run, so the snapshot takes this turn's slice.
     first_request = len(MockModelHandler.requests)
@@ -1318,7 +1318,7 @@ def smoke_sdk_minimal(
         if in_history:
             patch = root / "in-history.patch.yml"
             patch.write_text(json.dumps([
-                {"id": "llm-cantilune", "config": {"models": [
+                {"id": "llm-orsus", "config": {"models": [
                     {"id": "smoke-model", "systemPromptUpdate": "in-history"},
                 ]}},
                 {"insert": [{
@@ -1327,8 +1327,8 @@ def smoke_sdk_minimal(
                 }]},
             ]))
             patches = (str(patch),)
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=str(executable),
@@ -1362,7 +1362,7 @@ def smoke_sdk_minimal(
 
 def smoke_sdk_dynamic_tools(base_url: str, executable: Path, update_snapshots: bool) -> None:
     """Observe native tool changes through the shipped SDK profile and its durable log."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     first_request = len(MockModelHandler.requests)
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-dynamic-tools-") as temporary:
@@ -1376,28 +1376,28 @@ def smoke_sdk_dynamic_tools(base_url: str, executable: Path, update_snapshots: b
         task = root / "dynamic-tool-task.txt"
         task.write_text("Call snapshot_ping once.\n", encoding="utf-8")
         patch = write_profile_patch(root, "dynamic-tools.patch.yml", sessions, [
-            {"id": "llm-cantilune", "config": {"models": [
+            {"id": "llm-orsus", "config": {"models": [
                 {"id": "smoke-model", "toolUpdate": "addition-only"},
             ]}},
             {"id": "tool-bash", "disabled": True},
             {"id": "tool-pwsh", "disabled": True},
             {"id": "session-title-llm", "disabled": True},
             # Export acknowledgements can change the request header sequence numbers.
-            {"id": "session-log-cantilune", "config": {"enabled": False}},
+            {"id": "session-log-orsus", "config": {"enabled": False}},
             {"insert": [{
                 "id": "dynamic-tools",
                 "name": (Path(__file__).resolve().parent / "fixtures/python-sdk-dynamic-tools.mjs").as_uri(),
             }]},
         ])
-        with CantiluneHarness(
-            provider="cantilune-official", model="smoke-model", cwd=str(root),
+        with OrsusHarness(
+            provider="orsus-official", model="smoke-model", cwd=str(root),
             dsh_bin=str(executable), dsh_home=str(dsh_home), patches=(str(patch),),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access", "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1",
                 "HOME": str(user_home), "USERPROFILE": str(user_home),
-                "DSH_AGENTS_HOME": str(user_home / ".agents"),
+                "ORSUS_AGENTS_HOME": str(user_home / ".agents"),
                 # Pin the tool baseline independently of optional resources in the host cache.
-                "DSH_PRIMARY_RUNTIME": "",
+                "ORSUS_PRIMARY_RUNTIME": "",
             },
             api_key="sk-keyless-smoke", base_url=base_url, request_timeout_seconds=60,
         ) as harness:
@@ -1416,7 +1416,7 @@ def smoke_sdk_dynamic_tools(base_url: str, executable: Path, update_snapshots: b
 
 def smoke_sdk_fs_search(base_url: str, executable: Path) -> None:
     """Exercise real grep and glob spawns through the packaged executable."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-fs-search-") as temporary:
         root = Path(temporary).resolve()
@@ -1427,16 +1427,16 @@ def smoke_sdk_fs_search(base_url: str, executable: Path) -> None:
             {"id": "skill-filesystem", "disabled": True},
             {"id": "tool-fs-search", "config": {"sampleOverCapGlobResults": False}},
         ])
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=str(executable),
             dsh_home=str(dsh_home),
             patches=(str(patch),),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1450,23 +1450,23 @@ def smoke_sdk_fs_search(base_url: str, executable: Path) -> None:
 
 def smoke_sdk_spawn_node(base_url: str, executable: Path) -> None:
     """A shell command starting with `node` must reach the machine's Node, not the executable."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-spawn-node-") as temporary:
         root = Path(temporary).resolve()
         dsh_home = root / "home"
         sessions = dsh_home / "sessions"
         patch = write_profile_patch(root, "spawn-node.patch.yml", sessions, [])
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=str(executable),
             dsh_home=str(dsh_home),
             patches=(str(patch),),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1480,7 +1480,7 @@ def smoke_sdk_spawn_node(base_url: str, executable: Path) -> None:
 
 def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
     """Discover and call an external stdio MCP tool through the packaged client."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-mcp-") as temporary:
         root = Path(temporary).resolve()
@@ -1490,16 +1490,16 @@ def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
         server_script.write_text(MCP_SERVER_SCRIPT)
         patch = write_mcp_patch(root, sessions, server_script)
         discovery_log = server_script.with_suffix(".log")
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=None if executable is None else str(executable),
             dsh_home=str(dsh_home),
             patches=(str(patch),),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1520,7 +1520,7 @@ def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
 
 def smoke_sdk_profile_plugin(base_url: str) -> None:
     """Install an external bundle through Python's dsh command and load it in the SDK."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-profile-plugin-") as temporary:
         root = Path(temporary).resolve()
@@ -1553,8 +1553,8 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
             "insert": [{"id": "python-sdk-blackbox-plugin", "name": "dsh-python-blackbox-plugin"}],
         }], indent=2))
 
-        dsh = Path(sysconfig.get_path("scripts")) / ("cantilune.exe" if IS_WINDOWS else "cantilune")
-        environment = {**os.environ, "CANTILUNE_HOME": str(dsh_home), "DSH_HOME": str(dsh_home)}
+        dsh = Path(sysconfig.get_path("scripts")) / ("orsus.exe" if IS_WINDOWS else "orsus")
+        environment = {**os.environ, "ORSUS_HOME": str(dsh_home), "ORSUS_HOME": str(dsh_home)}
         installed = subprocess.run(
             [str(dsh), "plugin", "--profile", "sdk", "add", f"file:{plugin}"],
             cwd=root,
@@ -1565,24 +1565,24 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
         )
         if installed.returncode != 0:
             raise AssertionError(
-                f"Python-installed cantilune could not add the external profile plugin: "
+                f"Python-installed orsus could not add the external profile plugin: "
                 f"returncode={installed.returncode} (0x{installed.returncode & 0xffffffff:08x}) "
                 f"stdout={installed.stdout!r} stderr={installed.stderr!r}"
             )
         manifest = json.loads((dsh_home / "profiles" / "sdk" / "package.json").read_text())
         if "dsh-python-blackbox-plugin" not in manifest.get("dependencies", {}):
-            raise AssertionError(f"cantilune plugin did not record the external dependency: {manifest}")
-        if "dsh-python-blackbox-plugin" not in (manifest.get("cantilune") or manifest.get("dsh"))["profile"]["bundles"]:
-            raise AssertionError(f"cantilune plugin did not activate the external bundle: {manifest}")
+            raise AssertionError(f"orsus plugin did not record the external dependency: {manifest}")
+        if "dsh-python-blackbox-plugin" not in (manifest.get("orsus") or manifest.get("dsh"))["profile"]["bundles"]:
+            raise AssertionError(f"orsus plugin did not activate the external bundle: {manifest}")
 
-        harness = CantiluneHarness(
-            provider="cantilune-official",
+        harness = OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_home=str(dsh_home),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1610,7 +1610,7 @@ def smoke_sdk_snapshot_mode(
     base_url: str, executable: Path, update_snapshots: bool, mode: Literal["native", "ptc"],
 ) -> None:
     """Drive one supported presentation through the SDK and persistent Session log."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-snapshot-") as temporary:
         root = Path(temporary).resolve()
@@ -1630,7 +1630,7 @@ def smoke_sdk_snapshot_mode(
                 "parentSessionId": SNAPSHOT_SESSION_ID, "prompt": SNAPSHOT_WORKFLOW_CHILD_PROMPT,
                 "direct": {"prompt": SNAPSHOT_DIRECT_CHILD_PROMPT, "callId": "advanced-direct-child"},
             }},
-            {"id": "snapshot-message-feedback", "name": "@moonweaveai/cantilune-message-feedback",
+            {"id": "snapshot-message-feedback", "name": "@moonweaveai/orsus-message-feedback",
              "config": {"maxNoteBytes": 1024}},
             {"id": "snapshot-feedback-producer", "name": (
                 Path(__file__).resolve().parent.parent / "snapshots/sdk/text-turn/feedback-producer.mjs"
@@ -1642,16 +1642,16 @@ def smoke_sdk_snapshot_mode(
                 "name": str(Path(__file__).resolve().parents[1] / "packages/core/agent-loop/tests/fixtures/serial-created.mjs"),
             }]},
         ])
-        with CantiluneHarness(
-            provider="cantilune-official",
+        with OrsusHarness(
+            provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
             dsh_bin=str(executable),
             dsh_home=str(dsh_home),
             patches=(str(patch), str(feedback_patch), str(creation_patch)),
             env={
-                "DSH_PERMISSION_MODE": "danger-full-access",
-                "DSH_TELEMETRY_DISABLED": "1",
+                "ORSUS_PERMISSION_MODE": "danger-full-access",
+                "ORSUS_TELEMETRY_DISABLED": "1",
             },
             api_key="sk-keyless-smoke",
             base_url=base_url,
@@ -1738,7 +1738,7 @@ def smoke_sdk_snapshot_mode(
 
 def smoke_sdk_restart_snapshot(base_url: str, executable: Path, update_snapshots: bool) -> None:
     """Check isolated sessions and explicit history restoration across runtime restarts."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-restart-") as temporary:
         root = Path(temporary).resolve()
@@ -1747,17 +1747,17 @@ def smoke_sdk_restart_snapshot(base_url: str, executable: Path, update_snapshots
         patch = write_advanced_profile_patch(root, "restart.patch.yml", sessions)
         first_request = len(MockModelHandler.requests)
 
-        def connect() -> CantiluneHarness:
-            return CantiluneHarness(
-                provider="cantilune-official",
+        def connect() -> OrsusHarness:
+            return OrsusHarness(
+                provider="orsus-official",
                 model="smoke-model",
                 cwd=str(root),
                 dsh_bin=str(executable),
                 dsh_home=str(dsh_home),
                 patches=(str(patch),),
                 env={
-                    "DSH_PERMISSION_MODE": "danger-full-access",
-                    "DSH_TELEMETRY_DISABLED": "1",
+                    "ORSUS_PERMISSION_MODE": "danger-full-access",
+                    "ORSUS_TELEMETRY_DISABLED": "1",
                 },
                 api_key="sk-keyless-smoke",
                 base_url=base_url,
@@ -1845,7 +1845,7 @@ def smoke_sdk_restart_snapshot(base_url: str, executable: Path, update_snapshots
 
 def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapshots: bool) -> None:
     """Keep a failed tool turn usable through the real Messages serializer and SDK."""
-    from cantilune import CantiluneHarness
+    from orsus import OrsusHarness
 
     first_request = len(MockModelHandler.requests)
     with tempfile.TemporaryDirectory(prefix="dsh-sdk-scheduler-recovery-") as temporary:
@@ -1856,7 +1856,7 @@ def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapsho
         patch = write_profile_patch(root, "recovery.patch.yml", sessions, [
             {"id": "tool-todo", "disabled": False},
             {"id": "session-title-llm", "disabled": True},
-            {"id": "session-log-cantilune", "config": {"enabled": False}},
+            {"id": "session-log-orsus", "config": {"enabled": False}},
             {"insert": [{
                 "id": "scheduler-failure-fixture",
                 "name": (
@@ -1866,12 +1866,12 @@ def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapsho
             }]},
         ])
 
-        def connect() -> CantiluneHarness:
-            return CantiluneHarness(
-                provider="cantilune-official", model="smoke-model", cwd=str(root),
+        def connect() -> OrsusHarness:
+            return OrsusHarness(
+                provider="orsus-official", model="smoke-model", cwd=str(root),
                 dsh_bin=str(executable), dsh_home=str(dsh_home),
                 patches=(str(base_patch), str(patch)),
-                env={"DSH_PERMISSION_MODE": "danger-full-access", "DSH_TELEMETRY_DISABLED": "1"},
+                env={"ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1"},
                 api_key="sk-keyless-smoke", base_url=base_url, request_timeout_seconds=60,
             )
 
@@ -1942,11 +1942,11 @@ def smoke_direct(base_url: str, executable: Path) -> None:
         patch = write_profile_patch(root, "direct.patch.yml", sessions, [])
         environment = {
             **os.environ,
-            "DSH_HOME": str(dsh_home),
-            "DSH_PERMISSION_MODE": "danger-full-access",
-            "DSH_TELEMETRY_DISABLED": "1",
-            "CANTILUNE_API_KEY": "sk-keyless-smoke",
-            "CANTILUNE_BASE_URL": base_url,
+            "ORSUS_HOME": str(dsh_home),
+            "ORSUS_PERMISSION_MODE": "danger-full-access",
+            "ORSUS_TELEMETRY_DISABLED": "1",
+            "ORSUS_API_KEY": "sk-keyless-smoke",
+            "ORSUS_BASE_URL": base_url,
         }
         peer = RuntimePeer(
             [str(executable), "--profile", "sdk", "--patch", str(patch)],
@@ -1954,7 +1954,7 @@ def smoke_direct(base_url: str, executable: Path) -> None:
             environment,
         )
         try:
-            peer.send({"jsonrpc": "2.0", "id": "initialize", "method": "initialize", "params": {"cwd": str(root), "provider": "cantilune-official", "model": "smoke-model"}})
+            peer.send({"jsonrpc": "2.0", "id": "initialize", "method": "initialize", "params": {"cwd": str(root), "provider": "orsus-official", "model": "smoke-model"}})
             peer.read_until(lambda message: message.get("id") == "initialize")
             peer.send({
                 "jsonrpc": "2.0",
@@ -1982,13 +1982,13 @@ def smoke_packaged_runner(executable: Path) -> None:
         target_script = (
             "import os,sys; "
             "ok = (os.getcwd() == os.environ['PACKAGED_RUNNER_EXPECTED_CWD'] "
-            "and os.environ.get('DSH_SUBPROCESS_RUNNER') == 'target-collision-restored'); "
+            "and os.environ.get('ORSUS_SUBPROCESS_RUNNER') == 'target-collision-restored'); "
             "sys.exit(7 if ok else 9)"
         )
         if not IS_WINDOWS:
             request_path = root / "launch-request.json"
             target_env = dict(os.environ)
-            target_env["DSH_SUBPROCESS_RUNNER"] = "target-collision-restored"
+            target_env["ORSUS_SUBPROCESS_RUNNER"] = "target-collision-restored"
             target_env["PACKAGED_RUNNER_EXPECTED_CWD"] = str(root)
             request_path.write_text(
                 json.dumps({"cwd": str(root), "env": target_env}),
@@ -1996,7 +1996,7 @@ def smoke_packaged_runner(executable: Path) -> None:
             )
             request_path.chmod(0o600)
             environment = dict(os.environ)
-            environment["DSH_SUBPROCESS_RUNNER"] = str(request_path)
+            environment["ORSUS_SUBPROCESS_RUNNER"] = str(request_path)
             result = subprocess.run(
                 [str(executable), "--", sys.executable, "-c", target_script],
                 cwd=root,
@@ -2022,7 +2022,7 @@ def smoke_packaged_runner(executable: Path) -> None:
 const [runtime, target, cwd, targetScript] = process.argv.slice(2)
 const child = spawn(runtime, ['--', target, '-c', targetScript], {
   cwd,
-  env: { ...process.env, DSH_SUBPROCESS_RUNNER: 'windows' },
+  env: { ...process.env, ORSUS_SUBPROCESS_RUNNER: 'windows' },
   stdio: ['ignore', 'ignore', 'ignore', 'ipc', 'pipe', 'pipe', 'pipe'],
 })
 const messages = []
@@ -2040,7 +2040,7 @@ const result = await new Promise((resolve, reject) => {
       cwd,
       env: {
         ...process.env,
-        DSH_SUBPROCESS_RUNNER: 'target-collision-restored',
+        ORSUS_SUBPROCESS_RUNNER: 'target-collision-restored',
         PACKAGED_RUNNER_EXPECTED_CWD: cwd,
       },
     }, error => { if (error) reject(error) })

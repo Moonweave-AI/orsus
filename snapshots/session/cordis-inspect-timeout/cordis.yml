@@ -1,27 +1,27 @@
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
+    provider: orsus-official
     model: deepseek-v4-pro
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''
+    compression: !!js 'process.env.ORSUS_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: tools
-  name: '@moonweaveai/cantilune-tools'
+  name: '@moonweaveai/orsus-tools'
   config:
     mode: native
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.
@@ -30,12 +30,12 @@
 
 - insert:
     - id: cordis-host-runner
-      name: '@moonweaveai/cantilune-cordis-host-runner'
+      name: '@moonweaveai/orsus-cordis-host-runner'
       config:
         clientInspectTimeoutMs: 100
     - id: cordis-inspect-providers
-      name: '@moonweaveai/cantilune-tool-cordis/host'
+      name: '@moonweaveai/orsus-tool-cordis/host'
     - id: tool-cordis
-      name: '@moonweaveai/cantilune-tool-cordis'
+      name: '@moonweaveai/orsus-tool-cordis'
     - id: client-inspect-timeout-fixture
       name: ./client-fixture.mjs

@@ -1,21 +1,21 @@
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import { join } from 'node:path'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
 import * as Spawn from '../src/index.ts'
-import * as ToolSubagent from '@moonweaveai/cantilune-tool-subagent'
+import * as ToolSubagent from '@moonweaveai/orsus-tool-subagent'
 
 /**
- * Shared harness for the spawn-backend e2e: the full real stack (Cantilune
+ * Shared harness for the spawn-backend e2e: the full real stack (Orsus
  * adapter + real bash tool + the subagent tool bound to the spawn backend), so
  * a real parent agent can delegate to a real in-process child that does real
  * work (writes a file). Lives outside the *.e2e.ts pattern so importing it never
@@ -32,7 +32,7 @@ export async function spawnHarness(workdir: string): Promise<Context> {
     systemPrompt: { personaPrefix: 'You are a coding agent. Report only when the requested work is done.' },
   })
   await ctx.plugin(AgentLoop, { agents: [] })
-  await ctx.plugin(LlmCantilune)
+  await ctx.plugin(LlmOrsus)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(BashEnvPlugin)
   await ctx.plugin(LocalBashExecutor, { cwd: workdir, timeoutMs: 30_000 })

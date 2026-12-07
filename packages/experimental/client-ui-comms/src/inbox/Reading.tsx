@@ -3,7 +3,7 @@ import {
   lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { SnoozeMenu } from './Snooze.tsx'

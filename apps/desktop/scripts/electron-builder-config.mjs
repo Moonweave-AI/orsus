@@ -37,7 +37,7 @@ import {
 
 function feedsmithVendorFiles() {
   const require = createRequire(import.meta.url)
-  const collector = createRequire(require.resolve('@moonweaveai/cantilune-feed-collector/package.json'))
+  const collector = createRequire(require.resolve('@moonweaveai/orsus-feed-collector/package.json'))
   const directory = dirname(collector.resolve('feedsmith/package.json'))
   return {
     from: join(directory, 'dist', 'node_modules'),
@@ -63,16 +63,16 @@ export function createElectronBuilderConfig(
   preparedRuntimeVersion = undefined,
 ) {
   const appId = resolveDesktopAppId(env)
-  const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
+  const targetPlatform = env.ORSUS_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
-  const resolvedArch = env.DSH_DESKTOP_TARGET_ARCH ?? hostArch
-  if (env.DSH_DESKTOP_UNSIGNED !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_UNSIGNED)) {
-    throw new Error('desktop package: DSH_DESKTOP_UNSIGNED must be 0 or 1')
+  const resolvedArch = env.ORSUS_DESKTOP_TARGET_ARCH ?? hostArch
+  if (env.ORSUS_DESKTOP_UNSIGNED !== undefined && !['0', '1'].includes(env.ORSUS_DESKTOP_UNSIGNED)) {
+    throw new Error('desktop package: ORSUS_DESKTOP_UNSIGNED must be 0 or 1')
   }
-  const unsigned = env.DSH_DESKTOP_UNSIGNED === '1'
-  const skipNotarization = env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION === '1'
-  if (env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION)) {
-    throw new Error('desktop package: DSH_DESKTOP_MACOS_SKIP_NOTARIZATION must be 0 or 1')
+  const unsigned = env.ORSUS_DESKTOP_UNSIGNED === '1'
+  const skipNotarization = env.ORSUS_DESKTOP_MACOS_SKIP_NOTARIZATION === '1'
+  if (env.ORSUS_DESKTOP_MACOS_SKIP_NOTARIZATION !== undefined && !['0', '1'].includes(env.ORSUS_DESKTOP_MACOS_SKIP_NOTARIZATION)) {
+    throw new Error('desktop package: ORSUS_DESKTOP_MACOS_SKIP_NOTARIZATION must be 0 or 1')
   }
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
@@ -89,17 +89,17 @@ export function createElectronBuilderConfig(
   const unpack = ['renderer/auth-return.html', '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     '**/@moonweaveai/node-addon-system-*/bin/landlock-run',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
-    ...(packagesMacOS ? ['**/node_modules/@moonweaveai/cantilune-experimental-messages/native/qq/{entry.cjs,prepare_macos.py}'] : [])]
+    ...(packagesMacOS ? ['**/node_modules/@moonweaveai/orsus-experimental-messages/native/qq/{entry.cjs,prepare_macos.py}'] : [])]
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
-        certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
-        signTool: env.DSH_DESKTOP_WINDOWS_SIGNTOOL,
-        tokenPin: env.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
-        keyContainer: env.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
+        certificateFile: env.ORSUS_DESKTOP_WINDOWS_CER_FILE,
+        signTool: env.ORSUS_DESKTOP_WINDOWS_SIGNTOOL,
+        tokenPin: env.ORSUS_DESKTOP_WINDOWS_TOKEN_PIN,
+        keyContainer: env.ORSUS_DESKTOP_WINDOWS_KEY_CONTAINER,
         preserveSignature: async path => {
           for (const [sourceRoot, destinationRoot] of [[join(buildPaths.runtime, 'primary-runtime'), primaryRuntimeDestination], [buildPaths.dsh, dshDestination]]) {
             if (destinationRoot !== undefined && await preserveWindowsRuntimeSignature(path, {
-              sourceRoot, destinationRoot, runDirectory: env.DSH_DESKTOP_PACKAGING_RUN_DIR,
+              sourceRoot, destinationRoot, runDirectory: env.ORSUS_DESKTOP_PACKAGING_RUN_DIR,
             })) return true
           }
           return false
@@ -119,17 +119,17 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: 'Cantilune', schemes: ['cantilune'] }],
+    protocols: [{ name: 'Orsus', schemes: ['orsus'] }],
     extraMetadata: {
-      dshDesktopAppId: appId,
-      dshDesktopUpdateChannel: update?.channel ?? 'nightly',
-      ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
+      orsusDesktopAppId: appId,
+      orsusDesktopUpdateChannel: update?.channel ?? 'nightly',
+      ...(policy === undefined ? {} : { orsusMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
-      ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
+      ...packaged === undefined ? {} : { orsusBuildCommit: packaged.commit, orsusBuildDirty: packaged.dirty },
     },
-    productName: 'Cantilune',
+    productName: 'Orsus',
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
-    artifactName: `cantilune-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
+    artifactName: `orsus-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
     directories: { output: output.directory },
     asar: true,
     electronDist: buildPaths.electron,
@@ -179,7 +179,7 @@ export function createElectronBuilderConfig(
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN'],
-        NSMicrophoneUsageDescription: 'Cantilune uses your microphone to transcribe speech into message drafts.',
+        NSMicrophoneUsageDescription: 'Orsus uses your microphone to transcribe speech into message drafts.',
       },
       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
       identity: unsigned ? '-' : macOSSigning?.signingIdentity,
@@ -228,9 +228,9 @@ export function createElectronBuilderConfig(
     afterSign: async context => {
       if (windowsSigner !== undefined) {
         await signWindowsCode(context.appOutDir, {
-          thumbprint: new X509Certificate(await readFile(env.DSH_DESKTOP_WINDOWS_CER_FILE)).fingerprint.replaceAll(':', ''),
+          thumbprint: new X509Certificate(await readFile(env.ORSUS_DESKTOP_WINDOWS_CER_FILE)).fingerprint.replaceAll(':', ''),
           sign: windowsSigner,
-          record: event => recordPackagingEvent(env.DSH_DESKTOP_PACKAGING_RUN_DIR, event),
+          record: event => recordPackagingEvent(env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, event),
         })
         await verifyWindowsAsarUnpack(buildPaths.dsh, context.packager.getResourcesDir(context.appOutDir), windowsCode)
       }
@@ -259,22 +259,22 @@ export function createElectronBuilderConfig(
       forceCodeSigning: !unsigned,
       signtoolOptions: {
         sign: windowsSigner,
-        publisherName: windowsSigner === undefined ? undefined : resolveWindowsUpdatePublisher(env.DSH_DESKTOP_WINDOWS_CER_FILE),
+        publisherName: windowsSigner === undefined ? undefined : resolveWindowsUpdatePublisher(env.ORSUS_DESKTOP_WINDOWS_CER_FILE),
         signingHashAlgorithms: ['sha256'],
       },
       target: ['nsis', 'zip'],
     },
     linux: {
       icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
-      executableName: 'cantilune',
+      executableName: 'orsus',
       maintainer: 'MoonweaveAI <noreply@moonweave.ai>',
-      synopsis: 'Cantilune Desktop',
+      synopsis: 'Orsus Desktop',
       category: 'Development',
-      artifactName: `cantilune-\${version}-linux-${resolvedArch}${output.suffix}.\${ext}`,
+      artifactName: `orsus-\${version}-linux-${resolvedArch}${output.suffix}.\${ext}`,
       target: ['AppImage', 'deb', 'tar.gz'],
     },
     deb: {
-      packageName: 'cantilune',
+      packageName: 'orsus',
     },
     nsis: {
       installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),

@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the objective service.
- * @module @moonweaveai/cantilune-experimental-objectives/errors
+ * @module @moonweaveai/orsus-experimental-objectives/errors
  */
 
 import type { CheckInId, KeyResultId, ObjectiveId } from './types.ts'

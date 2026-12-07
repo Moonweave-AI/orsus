@@ -5,8 +5,8 @@
  * this reader does not name fall to the generic line carrying the carrier's
  * message.
  */
-import type { RemoteFailure } from '@moonweaveai/cantilune-api-remotes/client'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
+import type { RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 
 /** Render a byte count the way a person reads one. */
 function humanBytes(bytes: number): string {

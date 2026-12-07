@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { release, tmpdir, version } from 'node:os'
 import { join } from 'node:path'
@@ -8,22 +8,22 @@ import { afterEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import TerminalSessionService from '@moonweaveai/cantilune-terminal'
-import type { TerminalWaitReason } from '@moonweaveai/cantilune-terminal'
-import * as TerminalBash from '@moonweaveai/cantilune-terminal-bash'
-import SandboxProvider from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import LocalSubprocessService from '@moonweaveai/cantilune-subprocess-local'
-import { resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local/src/resolve.ts'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRegistry from '@moonweaveai/cantilune-tools'
-import * as ToolPwshPersistent from '@moonweaveai/cantilune-tool-pwsh-persistent'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import TerminalSessionService from '@moonweaveai/orsus-terminal'
+import type { TerminalWaitReason } from '@moonweaveai/orsus-terminal'
+import * as TerminalBash from '@moonweaveai/orsus-terminal-bash'
+import SandboxProvider from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import LocalSubprocessService from '@moonweaveai/orsus-subprocess-local'
+import { resolvePwshPath } from '@moonweaveai/orsus-pwsh-local/src/resolve.ts'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRegistry from '@moonweaveai/orsus-tools'
+import * as ToolPwshPersistent from '@moonweaveai/orsus-tool-pwsh-persistent'
 import { ReadinessTimeline, TIMELINE_HEADER } from './readiness-timeline.ts'
 
 const pwshPath = resolvePwshPath()
@@ -107,18 +107,18 @@ describe.skipIf(!hasPwsh)('persistent pwsh through a real cordis.yml Loader comp
     root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-persistent-pwsh-loader-')))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/cantilune-agent'",
-      "- name: '@moonweaveai/cantilune-system-prompt'",
-      "- name: '@moonweaveai/cantilune-tools'",
-      "- name: '@moonweaveai/cantilune-terminal'",
-      "- name: '@moonweaveai/cantilune-test-sandbox'",
-      "- name: '@moonweaveai/cantilune-session-projection'",
-      "- name: '@moonweaveai/cantilune-sandbox-policy'",
+      "- name: '@moonweaveai/orsus-agent'",
+      "- name: '@moonweaveai/orsus-system-prompt'",
+      "- name: '@moonweaveai/orsus-tools'",
+      "- name: '@moonweaveai/orsus-terminal'",
+      "- name: '@moonweaveai/orsus-test-sandbox'",
+      "- name: '@moonweaveai/orsus-session-projection'",
+      "- name: '@moonweaveai/orsus-sandbox-policy'",
       '  config:',
       '    mode: danger-full-access',
       `    workspaceRoot: ${JSON.stringify(root)}`,
-      "- name: '@moonweaveai/cantilune-subprocess-local'",
-      "- name: '@moonweaveai/cantilune-terminal-bash'",
+      "- name: '@moonweaveai/orsus-subprocess-local'",
+      "- name: '@moonweaveai/orsus-terminal-bash'",
       '  config:',
       '    shellDialect: pwsh',
       '    pollIntervalMs: 10',
@@ -141,7 +141,7 @@ describe.skipIf(!hasPwsh)('persistent pwsh through a real cordis.yml Loader comp
       // would not).
       '    timeoutMs: 300000',
       '    disposeGraceMs: 500',
-      "- name: '@moonweaveai/cantilune-tool-pwsh-persistent'",
+      "- name: '@moonweaveai/orsus-tool-pwsh-persistent'",
       '  config:',
       '    timeoutMs: 300000',
       '',
@@ -154,16 +154,16 @@ describe.skipIf(!hasPwsh)('persistent pwsh through a real cordis.yml Loader comp
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/cantilune-agent', AgentRegistry],
-      ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
-      ['@moonweaveai/cantilune-tools', ToolRegistry],
-      ['@moonweaveai/cantilune-terminal', TerminalSessionService],
-      ['@moonweaveai/cantilune-test-sandbox', PassthroughSandbox],
-      ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-      ['@moonweaveai/cantilune-sandbox-policy', SandboxPolicyService],
-      ['@moonweaveai/cantilune-subprocess-local', LocalSubprocessService],
-      ['@moonweaveai/cantilune-terminal-bash', TerminalBash],
-      ['@moonweaveai/cantilune-tool-pwsh-persistent', ToolPwshPersistent],
+      ['@moonweaveai/orsus-agent', AgentRegistry],
+      ['@moonweaveai/orsus-system-prompt', SystemPrompt],
+      ['@moonweaveai/orsus-tools', ToolRegistry],
+      ['@moonweaveai/orsus-terminal', TerminalSessionService],
+      ['@moonweaveai/orsus-test-sandbox', PassthroughSandbox],
+      ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+      ['@moonweaveai/orsus-sandbox-policy', SandboxPolicyService],
+      ['@moonweaveai/orsus-subprocess-local', LocalSubprocessService],
+      ['@moonweaveai/orsus-terminal-bash', TerminalBash],
+      ['@moonweaveai/orsus-tool-pwsh-persistent', ToolPwshPersistent],
     ])
     context.loader.internal = {
       version: 'v2',
@@ -227,14 +227,14 @@ describe.skipIf(!hasPwsh)('persistent pwsh through a real cordis.yml Loader comp
     await execute('state', '$env:KEEP = "loader"; New-Item -ItemType Directory -Force -Path nested | Out-Null; Set-Location nested')
     const observed = text(await execute('observe', 'Write-Output "cwd=$PWD keep=$env:KEEP"'))
     expect(observed).toContain(`cwd=${join(root, 'nested')} keep=loader`)
-    expect(observed).not.toContain('DSH_PERSISTENT_PWSH')
+    expect(observed).not.toContain('ORSUS_PERSISTENT_PWSH')
 
     const multiline = text(await execute(
       'multiline',
       '$value = "line one"\nWrite-Output "${value}:it\'s fine"',
     ))
     expect(multiline).toBe("line one:it's fine")
-    expect(multiline).not.toContain('DSH_PERSISTENT_PWSH')
+    expect(multiline).not.toContain('ORSUS_PERSISTENT_PWSH')
 
     const hereString = text(await execute(
       'here-string',

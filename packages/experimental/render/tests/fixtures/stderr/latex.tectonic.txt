@@ -1,5 +1,5 @@
-note: "/work/.cantilune/render/latex-ab12cd34ef56.tex"
-error: /work/.cantilune/render/latex-ab12cd34ef56.tex:4: Undefined control sequence
+note: "/work/.orsus/render/latex-ab12cd34ef56.tex"
+error: /work/.orsus/render/latex-ab12cd34ef56.tex:4: Undefined control sequence
 l.4 \badcommand
                {x}
 error: halted on potentially-recoverable error as specified

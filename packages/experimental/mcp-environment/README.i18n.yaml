@@ -5,48 +5,48 @@
 /:
   en: c5da953fbfc5bfe6
   zh: 3b72c75efdcd8dac
-/moonweaveai-cantilune-experimental-mcp-environment:
-  en: 66dfacc460dcfef2
-  zh: 26916ba76300dbd7
-/moonweaveai-cantilune-experimental-mcp-environment/summary:
-  en: d61d947530e8b159
-  zh: 96acd39fce1f2058
-/moonweaveai-cantilune-experimental-mcp-environment/table-of-contents:
+/moonweaveai-orsus-experimental-mcp-environment:
+  en: 7f34f4c605b1ec34
+  zh: 2cc5d7b303d97f2a
+/moonweaveai-orsus-experimental-mcp-environment/summary:
+  en: eaee19ae36d367a6
+  zh: 810005b6c5174e43
+/moonweaveai-orsus-experimental-mcp-environment/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-mcp-environment/use-this-package:
+/moonweaveai-orsus-experimental-mcp-environment/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-mcp-environment/use-this-package/when-to-choose-it:
-  en: bad40851eced9751
-  zh: eeaa80e2f1fcb338
-/moonweaveai-cantilune-experimental-mcp-environment/use-this-package/minimal-configuration:
-  en: 3e7a65a39e50ecb3
-  zh: 7b99d1c3bb5c6d3d
-/moonweaveai-cantilune-experimental-mcp-environment/understand-the-implementation:
+/moonweaveai-orsus-experimental-mcp-environment/use-this-package/when-to-choose-it:
+  en: 1d006daf35b8350d
+  zh: 9bdc525feac354cb
+/moonweaveai-orsus-experimental-mcp-environment/use-this-package/minimal-configuration:
+  en: 46eb1890a25d88a4
+  zh: a4c9a32d707d7c47
+/moonweaveai-orsus-experimental-mcp-environment/understand-the-implementation:
   en: 38b2a442a5206aa7
   zh: 1f4ef1a362c12be8
-/moonweaveai-cantilune-experimental-mcp-environment/further-exploration:
+/moonweaveai-orsus-experimental-mcp-environment/further-exploration:
   en: 6fa988f82237c85a
   zh: e472870477089833
-/moonweaveai-cantilune-experimental-mcp-environment/model-experience:
+/moonweaveai-orsus-experimental-mcp-environment/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-mcp-environment/model-experience/mcp-environment-placement:
+/moonweaveai-orsus-experimental-mcp-environment/model-experience/mcp-environment-placement:
   en: 4fa9edec7dbc2c8e
   zh: 81b5279827b8f771
-/moonweaveai-cantilune-experimental-mcp-environment/model-experience/mcp-environment-placement/what-the-model-sees:
+/moonweaveai-orsus-experimental-mcp-environment/model-experience/mcp-environment-placement/what-the-model-sees:
   en: 56a3d2909eb96ada
   zh: 357b03cc006a68e6
-/moonweaveai-cantilune-experimental-mcp-environment/model-experience/mcp-environment-placement/token-effect:
+/moonweaveai-orsus-experimental-mcp-environment/model-experience/mcp-environment-placement/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-cantilune-experimental-mcp-environment/model-experience/mcp-environment-placement/kv-cache-effect:
+/moonweaveai-orsus-experimental-mcp-environment/model-experience/mcp-environment-placement/kv-cache-effect:
   en: e48acbba3743b10f
   zh: cef1875e5c09d678
-/moonweaveai-cantilune-experimental-mcp-environment/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-mcp-environment/known-limitations-and-deferred-work:
   en: f0eb765c90a215dc
   zh: 5024173a6c654d3a
-/moonweaveai-cantilune-experimental-mcp-environment/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-mcp-environment/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

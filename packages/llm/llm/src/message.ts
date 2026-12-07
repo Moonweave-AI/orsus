@@ -1,8 +1,8 @@
 /** Message value types, identity, and immutable construction helpers. */
 
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
 import type { MessageId, ToolCallId } from './brand.ts'
 import type { ContentBlock } from './types.ts'
 

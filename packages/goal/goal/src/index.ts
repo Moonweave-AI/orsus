@@ -1,7 +1,7 @@
 /**
  * Same-session goal domain: event-sourced state, compare-and-set mutations,
  * and process-local continuation activation.
- * @module @moonweaveai/cantilune-goal
+ * @module @moonweaveai/orsus-goal
  */
 
 import { randomUUID } from 'node:crypto'
@@ -9,13 +9,13 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
-import { agentEvents } from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import { agentEvents } from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionLogOffset } from '@moonweaveai/orsus-session'
+import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import {
   applyGoalEvent,
   goalChangeRef,

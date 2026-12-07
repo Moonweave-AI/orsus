@@ -1,4 +1,4 @@
-You are an AI agent powered by Cantilune.
+You are an AI agent powered by Orsus.
 
 You are a coding assistant powered by the deepseek-v4-flash-vision-exp model.
 

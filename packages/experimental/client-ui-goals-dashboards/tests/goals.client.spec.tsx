@@ -2,7 +2,7 @@
 /** The Goals v7 page in its loading, error, empty, list, peek, dialog, and keyboard states. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { Goals, type GoalOutcome, type GoalRow, type GoalsAux, type GoalsProps, type GoalsView } from '../src/goals/Goals.tsx'
 import { en } from '../src/goals/locales.ts'
 
@@ -25,7 +25,7 @@ const defaultAux: GoalsAux = {
     { id: 'atlas', name: 'Atlas', kind: 'agent' },
   ],
   projects: [
-    { id: 'launch', name: 'Cantilune 2.0', active: true, lead: 'yuki', done: 3, total: 5, state: 'running' },
+    { id: 'launch', name: 'Orsus 2.0', active: true, lead: 'yuki', done: 3, total: 5, state: 'running' },
     { id: 'onboard', name: 'Onboarding', active: true, lead: 'sam', done: 2, total: 2, state: 'done' },
   ],
   approvals: [
@@ -35,7 +35,7 @@ const defaultAux: GoalsAux = {
 
 const goal = (over: Partial<GoalRow> = {}): GoalRow => ({
   id: 'g1',
-  title: 'Ship Cantilune 2.0',
+  title: 'Ship Orsus 2.0',
   desc: 'Ship stable 2.0 by year end.',
   owner: 'yuki',
   people: ['atlas', 'sam'],
@@ -109,7 +109,7 @@ describe('states and header', () => {
     ))
     expect(screen.getByText(t('subtitle', { active: 1, done: 1 }))).toBeTruthy()
     expect(screen.getByText('Approve goal update')).toBeTruthy()
-    expect(screen.getByText('Ship Cantilune 2.0')).toBeTruthy()
+    expect(screen.getByText('Ship Orsus 2.0')).toBeTruthy()
     expect(screen.queryByText('Trashed')).toBeNull()
     expect(screen.getByText('Signups')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['kr.moreOne'] }))
@@ -136,7 +136,7 @@ describe('states and header', () => {
     const search = screen.getByLabelText(en.search)
     fireEvent.change(search, { target: { value: 'activation' } })
     expect(screen.getByText('Lift activation')).toBeTruthy()
-    expect(screen.queryByText('Ship Cantilune 2.0')).toBeNull()
+    expect(screen.queryByText('Ship Orsus 2.0')).toBeNull()
     fireEvent.change(search, { target: { value: '' } })
     fireEvent.blur(search)
 
@@ -144,7 +144,7 @@ describe('states and header', () => {
     fireEvent.click(await screen.findByRole('menuitemradio', { name: new RegExp(en['filter.off']) }))
     expect(screen.getByText(en.emptyFiltered)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.clearFilter }))
-    expect(screen.getByText('Ship Cantilune 2.0')).toBeTruthy()
+    expect(screen.getByText('Ship Orsus 2.0')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['filter.label']) }))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: en['filter.mine'] }))
@@ -202,7 +202,7 @@ describe('create dialog and peek actions', () => {
     const undo = vi.fn(async (): Promise<GoalOutcome> => ({ ok: true }))
     const { run, openProject } = setup(ready(goal()), { ok: true, value: 'p-new', undo })
 
-    fireEvent.click(screen.getByRole('option', { name: /Ship Cantilune 2\.0/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Ship Orsus 2\.0/ }))
     expect(await screen.findByRole('complementary', { name: en['peek.label'] })).toBeTruthy()
     expect(await screen.findByText('Updated key result')).toBeTruthy()
 
@@ -225,9 +225,9 @@ describe('create dialog and peek actions', () => {
     await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteKeyResult', { goal: 'g1', kr: 'k1' }) })
 
     // Open and unlink project
-    fireEvent.click(screen.getByRole('button', { name: /^Cantilune 2\.0/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Orsus 2\.0/ }))
     expect(openProject).toHaveBeenCalledWith('launch')
-    fireEvent.click(screen.getByRole('button', { name: t('projects.unlink', { name: 'Cantilune 2.0' }) }))
+    fireEvent.click(screen.getByRole('button', { name: t('projects.unlink', { name: 'Orsus 2.0' }) }))
     await waitFor(() => { expect(run).toHaveBeenCalledWith('linkProject', { goal: 'g1', project: 'launch', unlink: true }) })
 
     // Link existing project
@@ -249,7 +249,7 @@ describe('create dialog and peek actions', () => {
     fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
     fireEvent.click(await screen.findByRole('menuitem', { name: en.duplicate }))
     await waitFor(() => {
-      expect(run).toHaveBeenCalledWith('createGoal', expect.objectContaining({ title: `Ship Cantilune 2.0${en['duplicate.suffix']}` }))
+      expect(run).toHaveBeenCalledWith('createGoal', expect.objectContaining({ title: `Ship Orsus 2.0${en['duplicate.suffix']}` }))
     })
     fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
     fireEvent.click(await screen.findByRole('menuitem', { name: en.deleteEllipsis }))
@@ -284,7 +284,7 @@ describe('create dialog and peek actions', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['filter.label']) }))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: en['filter.mine'] }))
     expect(screen.getByText('Sam goal')).toBeTruthy()
-    expect(screen.queryByText('Ship Cantilune 2.0')).toBeNull()
+    expect(screen.queryByText('Ship Orsus 2.0')).toBeNull()
 
     // Open GoalPeek and edit KR current above target (10) -> clamped to 10.
     fireEvent.click(screen.getByRole('option', { name: /Sam goal/ }))

@@ -250,7 +250,7 @@ impl State {
             "{:x}:{account}",
             Sha256::digest(self.home.to_string_lossy().as_bytes())
         );
-        credentials::named_entry("Cantilune.Messages.QQ.Provider", &identity)
+        credentials::named_entry("Orsus.Messages.QQ.Provider", &identity)
     }
     /// Returns account-scoped capture counters without login images, credentials, or upstream errors.
     pub fn account_paused(&self, account: &str) -> Result<bool, Error> {

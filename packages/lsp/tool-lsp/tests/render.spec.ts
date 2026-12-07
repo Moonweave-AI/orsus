@@ -10,8 +10,8 @@ import {
   parseLspArgs,
   presentLspCall,
   renderUri,
-} from '@moonweaveai/cantilune-tool-lsp'
-import type { LspLocation } from '@moonweaveai/cantilune-lsp'
+} from '@moonweaveai/orsus-tool-lsp'
+import type { LspLocation } from '@moonweaveai/orsus-lsp'
 
 const WS = resolve('/home/u/proj')
 const WS_URI = pathToFileURL(WS).href

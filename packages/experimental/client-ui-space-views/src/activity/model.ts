@@ -1,6 +1,6 @@
 /** Decode saved activity filters before opening the authorized activity feed. */
 
-import type { ActivityViewConfig, ViewConfig } from '@moonweaveai/cantilune-space/types'
+import type { ActivityViewConfig, ViewConfig } from '@moonweaveai/orsus-space/types'
 
 function nonemptyStrings(value: ViewConfig[string] | undefined): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === 'string' && item.length > 0)

@@ -31,7 +31,7 @@ kind: "package-library"
 读取时间或调度定时器的消费方把 `clock: Clock` 作为选项（默认 `systemClock`），不再调用 `Date.now()` 或全局定时器。测试传入 `dsh-agent-loop-testkit` 的 `createFakeClock`，它实现同一接口和同一规则。
 
 ```ts
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 
 function scheduleIdleClose(close: () => void, { clock = systemClock }: { clock?: Clock } = {}) {
   return clock.setTimeout(close, 120 * 60_000)
@@ -50,7 +50,7 @@ function scheduleIdleClose(close: () => void, { clock = systemClock }: { clock?:
 ## API
 
 ```ts
-import { canonicalClientTimeZone, systemClock } from '@moonweaveai/cantilune-util-time'
+import { canonicalClientTimeZone, systemClock } from '@moonweaveai/orsus-util-time'
 ```
 
 | 导出 | 职责 |

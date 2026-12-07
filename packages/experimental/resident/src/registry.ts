@@ -1,12 +1,12 @@
 /**
  * Service Provider of `ctx.residents` over the `resident` storage domain.
- * @module @moonweaveai/cantilune-experimental-resident/src/registry
+ * @module @moonweaveai/orsus-experimental-resident/src/registry
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { ZodType } from 'zod'
 import {
   CharterProposalNotFound, CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,

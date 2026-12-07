@@ -3,7 +3,7 @@ description: "内容寻址的主张与来源、约束结果主张的运行可复
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-evidence
+# @moonweaveai/orsus-experimental-evidence
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当主张需要持久的来源记录时选择本包：带页码与图的文献主张、带数据的测量数字，或带产出运行的结果。加载插件前需先挂载 `@moonweaveai/cantilune-storage-domain`。挂载 `ctx.tools` 时，插件还会注册[模型工具与核验](#model-tools-and-verification)中描述的四个证据工具。
+当主张需要持久的来源记录时选择本包：带页码与图的文献主张、带数据的测量数字，或带产出运行的结果。加载插件前需先挂载 `@moonweaveai/orsus-storage-domain`。挂载 `ctx.tools` 时，插件还会注册[模型工具与核验](#model-tools-and-verification)中描述的四个证据工具。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-evidence'
+- name: '@moonweaveai/orsus-experimental-evidence'
   config:
     maxClaimTextChars: 2000
     maxExcerptChars: 4000
@@ -57,15 +57,15 @@ kind: "package-reference"
 | `maxVerifyBytes` | `4000000` | `evidence_verify` 读取的最大文件，单位字节。 |
 | `maxVerifyChars` | `400000` | `evidence_verify` 从一个已获取页面转换的最大字符数。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-evidence)列出所有接受的字段。非正数或小数的上限、高于 `maxQueryLimit` 的 `defaultQueryLimit`、不是绝对路径或含有 `..` 段的 `agentPathPrefixes` 条目以及未知键会在 `ctx.evidence` 挂载前加载失败。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-evidence)列出所有接受的字段。非正数或小数的上限、高于 `maxQueryLimit` 的 `defaultQueryLimit`、不是绝对路径或含有 `..` 段的 `agentPathPrefixes` 条目以及未知键会在 `ctx.evidence` 挂载前加载失败。
 
 ### 记录结果并导出
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { EvidenceActorId, hashContent } from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { EvidenceActorId, hashContent } from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
 
 declare const ctx: Context
 
@@ -167,7 +167,7 @@ const crate = ctx.evidence.exportRoCrate({
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-evidence)定义了 `evidence_add`、`evidence_link`、`evidence_verify` 与 `evidence_query`。schema 告知模型：把支持性段落逐字复制到 `excerpt`；实测结果需要带完整运行的支持性 `experiment-run` 来源；`evidence_verify` 重新获取来源，并在不删除任何内容的前提下把主张标记为 `contradicted` 或 `unverified`；`retract` 撤回主张。结果为 JSON 文本：`evidence_add` 返回主张 id、状态和带 id 的已关联来源；`evidence_verify` 返回先前与新的状态，以及每个来源一条检查（含结果与简短说明）；`evidence_query` 返回主张摘要，或一条带来源、运行与状态历史的主张。被拒绝的调用返回结构化错误：稳定的 `code`（如 `EVIDENCE_RUN_TUPLE_INCOMPLETE` 或 `EVIDENCE_VERIFY_UNAVAILABLE`）、只含字段与缺失服务而不含宿主机路径或定位符的消息，以及运行不完整时的 `missingFields`。运行命令中类凭据的值显示为 `[REDACTED]`。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-evidence)定义了 `evidence_add`、`evidence_link`、`evidence_verify` 与 `evidence_query`。schema 告知模型：把支持性段落逐字复制到 `excerpt`；实测结果需要带完整运行的支持性 `experiment-run` 来源；`evidence_verify` 重新获取来源，并在不删除任何内容的前提下把主张标记为 `contradicted` 或 `unverified`；`retract` 撤回主张。结果为 JSON 文本：`evidence_add` 返回主张 id、状态和带 id 的已关联来源；`evidence_verify` 返回先前与新的状态，以及每个来源一条检查（含结果与简短说明）；`evidence_query` 返回主张摘要，或一条带来源、运行与状态历史的主张。被拒绝的调用返回结构化错误：稳定的 `code`（如 `EVIDENCE_RUN_TUPLE_INCOMPLETE` 或 `EVIDENCE_VERIFY_UNAVAILABLE`）、只含字段与缺失服务而不含宿主机路径或定位符的消息，以及运行不完整时的 `missingFields`。运行命令中类凭据的值显示为 `[REDACTED]`。
 
 #### Token 影响
 

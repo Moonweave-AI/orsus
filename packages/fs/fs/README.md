@@ -3,7 +3,7 @@ description: "The ctx.fs filesystem service contract for deployments choosing or
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-fs
+# @moonweaveai/orsus-fs
 
 English | [中文](README.zh.md)
 

@@ -1,4 +1,4 @@
-use cantilune_message_store::{credentials::load_key, Error, Message, Store};
+use orsus_message_store::{credentials::load_key, Error, Message, Store};
 use keyring_core::api::CredentialStoreApi;
 
 #[test]

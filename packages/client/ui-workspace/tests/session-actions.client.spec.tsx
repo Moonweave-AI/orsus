@@ -9,19 +9,19 @@
  */
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId, WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { GlobalStandardProps, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate, SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId, WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { GlobalStandardProps, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate, SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { registerToasts } from '../src/client/toast/register.ts'
 import { ArchiveToastEntry } from '../src/client/toast/Toast.tsx'
 import type { ArchiveToastEntryProps } from '../src/client/contract/toast.ts'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type {
   MenuOpenState, RowToast, RowToastState, SessionArchiveConfirmInjected, SessionArchiveConfirmRequest,
   SessionRenameDialogInjected, SessionRenameTarget,
@@ -38,11 +38,11 @@ import { SessionIdMenuItem } from '../src/client/session-actions/SessionId.tsx'
 import {
   ConversationSessionMenu, ConversationSource, type ConversationSessionMenuInjected,
 } from '../src/client/session-actions/ConversationNavigation.tsx'
-import type { NavigationDestination } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 
 afterEach(cleanup)
 
@@ -539,7 +539,7 @@ describe('SessionArchiveConfirmDialog', () => {
 
 // A provider outside this package may merge its own family into the kind map;
 // the dialog must describe it without knowing its copy.
-declare module '@moonweaveai/cantilune-workspace/types' {
+declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {
     probe: true
   }

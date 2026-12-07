@@ -1,8 +1,8 @@
 /** Owner-driven activation, discovery and authorization for bundled local WeChat collection. */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { WechatSetupCandidateId, WechatSetupState, WechatSetupUnavailableReason } from '@moonweaveai/cantilune-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { WechatSetupCandidateId, WechatSetupState, WechatSetupUnavailableReason } from '@moonweaveai/orsus-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
 import css from './FeedPage.module.css'
 

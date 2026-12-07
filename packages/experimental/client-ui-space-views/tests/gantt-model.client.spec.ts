@@ -1,6 +1,6 @@
 /** Pure Gantt schedule: dates, blockers, critical path, and the day scale. */
 import { describe, expect, it } from 'vitest'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
 import {
   appendId, buildGantt, configString, criticalIds, dependencyConflicts, durationOf, formatDay, ganttSettings,
   indexValues, listed, localToday, parseDay, pushLink, storedNumber, textId, textOrder, writeDates,

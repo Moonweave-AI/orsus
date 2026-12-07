@@ -11,7 +11,7 @@ const INSERTED = `\n15. **rescope**: one log entry.\n${ANCHOR}`
 
 describe('rescope file selection', () => {
   it('skips a removed candidate without suppressing present upstream tokens or other I/O errors', () => {
-    const root = mkdtempSync(join(tmpdir(), 'cantilune-rescope-deletion-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-rescope-deletion-'))
     try {
       const removed = join(root, 'removed.yml')
       const present = join(root, 'present.ts')

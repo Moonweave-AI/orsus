@@ -1,7 +1,7 @@
 /** Native and legacy evidence must identify an actual successful call, page, and exact revision. */
 import { expect, it } from 'vitest'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import { ToolCallId, createToolResultMessage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import { ToolCallId, createToolResultMessage } from '@moonweaveai/orsus-llm'
 import { readEvidence, wroteCandidate } from './fixtures/native-language-verification.ts'
 
 function events(name: string, args: Record<string, unknown>, value: object,

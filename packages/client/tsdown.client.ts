@@ -69,7 +69,7 @@ function styleInjectionModule(
  * Everything else under @moonweaveai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@moonweaveai\/cantilune-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/cantilune-token-meter\/client$|@moonweaveai\/cantilune-permission-presets\/client$|@moonweaveai\/cantilune-space\/(?:types|references)$|@moonweaveai\/cantilune-native-command\/types$|@moonweaveai\/cantilune-host-open-in-app\/shared$|@moonweaveai\/cantilune-plugin-manager\/registry$|@moonweaveai\/cantilune-agent-preset-registry\/display$|@moonweaveai\/cantilune-api-workspace-controller\/default-workspace$|@moonweaveai\/cantilune-spill-policy\/notice$|@moonweaveai\/cantilune-experimental-automations\/types$)/
+export const INLINE_SAFE = /^(?:@moonweaveai\/orsus-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/orsus-token-meter\/client$|@moonweaveai\/orsus-permission-presets\/client$|@moonweaveai\/orsus-space\/(?:types|references)$|@moonweaveai\/orsus-native-command\/types$|@moonweaveai\/orsus-host-open-in-app\/shared$|@moonweaveai\/orsus-plugin-manager\/registry$|@moonweaveai\/orsus-agent-preset-registry\/display$|@moonweaveai\/orsus-api-workspace-controller\/default-workspace$|@moonweaveai\/orsus-spill-policy\/notice$|@moonweaveai\/orsus-experimental-automations\/types$)/
 
 /**
  * Vendored framework libraries: rescoped into @moonweaveai, so the gate below
@@ -80,7 +80,7 @@ export const INLINE_SAFE = /^(?:@moonweaveai\/cantilune-(?:entity-ref|file-refer
 const VENDORED_LIBRARY = /^@moonweaveai\/(cosmokit|schemastery)(\/|$)/
 
 /** Generated descriptor/codec contribution with no shared runtime identity. */
-const GENERATED_REMOTE = /^@moonweaveai\/cantilune-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
+const GENERATED_REMOTE = /^@moonweaveai\/orsus-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 
 /**
  * Workspace mode replaces an empty config array with the root defaults. A
@@ -132,7 +132,7 @@ export function clientBundle(
   const manifest = readPackageManifest(packageDir)
   const lib = clientLibraryConfig(manifest, libEntry, options.lib)
   return ({ env }) => {
-    const face = buildFace(env?.DSH_BUILD_FACE)
+    const face = buildFace(env?.ORSUS_BUILD_FACE)
     const clientEntry = face === undefined ? 'src/client/index.ts' : 'lib/types/client/index.js'
     const client = clientConfig(manifest, clientEntry, options.clientBanner, options.dualClient === true)
     const node = [lib, ...(options.companions ?? [])]
@@ -219,7 +219,7 @@ export function clientLibrary(packageDir: string, libEntry: readonly string[]): 
  * @returns ENV-selected tsdown config for the Client build face.
  */
 export function clientOnly(configs: readonly UserConfig[]): BuildFaceConfig {
-  return ({ env }) => buildFace(env?.DSH_BUILD_FACE) === 'host'
+  return ({ env }) => buildFace(env?.ORSUS_BUILD_FACE) === 'host'
     ? [SKIP_WORKSPACE_BUILD]
     : [...configs]
 }
@@ -243,7 +243,7 @@ type BuildFaceConfig = (inlineConfig: Pick<UserConfig, 'env'>) => UserConfig[]
 
 function buildFace(value: unknown): BuildFace {
   if (value === undefined || value === 'host' || value === 'client') return value
-  throw new Error(`tsdown: --env.DSH_BUILD_FACE must be host or client, received ${String(value)}`)
+  throw new Error(`tsdown: --env.ORSUS_BUILD_FACE must be host or client, received ${String(value)}`)
 }
 
 function clientLibraryConfig(
@@ -370,7 +370,7 @@ interface PackageManifest {
   readonly dependencies?: Record<string, string>
   readonly peerDependencies?: Record<string, string>
   readonly optionalDependencies?: Record<string, string>
-  readonly cantilune?: { readonly client?: { readonly external?: unknown } }
+  readonly orsus?: { readonly client?: { readonly external?: unknown } }
   readonly dsh?: { readonly client?: { readonly external?: unknown } }
 }
 
@@ -441,7 +441,7 @@ function clientExternals(manifest: PackageManifest): ReadonlySet<string> {
   return new Set([
     ...PLATFORM_MODULES,
     ...PRELOADED_CLIENT_EXTERNALS,
-    ...requestedExternals(manifest.name, manifest.cantilune?.client ?? manifest.dsh?.client ?? {}),
+    ...requestedExternals(manifest.name, manifest.orsus?.client ?? manifest.dsh?.client ?? {}),
   ])
 }
 

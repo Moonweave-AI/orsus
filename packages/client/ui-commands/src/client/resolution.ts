@@ -1,15 +1,15 @@
 /** Command identity and localized input spelling over the effective Host catalog. */
-import type { CommandDescriptor } from '@moonweaveai/cantilune-commands/types'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
+import type { CommandDescriptor } from '@moonweaveai/orsus-commands/types'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 import { en, zh } from './locales.ts'
 
 const BUILTINS = {
-  goal: '@moonweaveai/cantilune-command-goal',
-  plan: '@moonweaveai/cantilune-plan-mode',
-  feedback: '@moonweaveai/cantilune-command-feedback',
-  compact: '@moonweaveai/cantilune-command-compact',
-  permission: '@moonweaveai/cantilune-permission-presets',
-  export: '@moonweaveai/cantilune-session-log-export',
+  goal: '@moonweaveai/orsus-command-goal',
+  plan: '@moonweaveai/orsus-plan-mode',
+  feedback: '@moonweaveai/orsus-command-feedback',
+  compact: '@moonweaveai/orsus-command-compact',
+  permission: '@moonweaveai/orsus-permission-presets',
+  export: '@moonweaveai/orsus-session-log-export',
 } as const
 
 /** Names whose first-party definitions have localized client presentation. */

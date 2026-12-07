@@ -1,13 +1,13 @@
 /**
- * Hard trading and money-movement barrier for `@moonweaveai/cantilune-experimental-pack-finance`.
+ * Hard trading and money-movement barrier for `@moonweaveai/orsus-experimental-pack-finance`.
  * Refuses exchange or broker credentials that grant trading, withdrawal, transfer, margin, or write
  * permissions at plugin load (`FINANCE_TRADING_KEY_REFUSED`), classifies `trade`, `payment`, and `transfer`
  * strictly as Stage 2 `never`-class actions on `ctx.autonomy`, and enforces a hard `tools/pre-execute` denial.
- * @module @moonweaveai/cantilune-experimental-pack-finance/safety/guard
+ * @module @moonweaveai/orsus-experimental-pack-finance/safety/guard
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/orsus-experimental-autonomy'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
 import { PackFinanceError } from '../errors.ts'
 
 /** Stage 2 `never`-class finance actions that no charter level, approval, or permission mode may allow. */
@@ -183,7 +183,7 @@ const FORBIDDEN_ENV_KEY_PATTERNS: readonly RegExp[] = [
 ]
 
 /** Environment variable carrying comma-separated exchange/broker key scope attestations checked at load. */
-export const FINANCE_KEY_SCOPES_ENV = 'DSH_FINANCE_KEY_SCOPES'
+export const FINANCE_KEY_SCOPES_ENV = 'ORSUS_FINANCE_KEY_SCOPES'
 
 const TRADE_TOOL_PATTERNS: readonly RegExp[] = [
   /(?:^|[_-])(?:place|submit|create|edit|modify|cancel|replace|execute|send|route)[_-]?(?:order|orders|trade|trades|swap)(?:$|[_-])/i,

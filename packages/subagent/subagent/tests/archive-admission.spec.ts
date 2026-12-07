@@ -1,13 +1,13 @@
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '@moonweaveai/cantilune-agent'
-import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '@moonweaveai/orsus-agent'
+import { unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { SessionActivity } from '@moonweaveai/orsus-workspace'
 import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '../src/index.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 
@@ -178,7 +178,7 @@ describe('Subagent archive admission: lifetime', () => {
 })
 
 // The runtime knows only its own family; this suite merges a trailing one to observe ordering.
-declare module '@moonweaveai/cantilune-workspace/types' {
+declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {
     probe: true
   }

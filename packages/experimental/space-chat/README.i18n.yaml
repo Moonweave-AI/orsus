@@ -5,63 +5,63 @@
 /:
   en: 5cc233c26e95d0f6
   zh: 5ef5d94a79b1ecb1
-/moonweaveai-cantilune-experimental-space-chat:
-  en: 3f80c2f833230479
-  zh: 3d7f47e4b8297a7e
-/moonweaveai-cantilune-experimental-space-chat/summary:
+/moonweaveai-orsus-experimental-space-chat:
+  en: 7afd4b28be57e7a6
+  zh: fcdb7007ff3d221c
+/moonweaveai-orsus-experimental-space-chat/summary:
   en: 80a1913b496a53fa
   zh: b230ef0bdfb388a0
-/moonweaveai-cantilune-experimental-space-chat/table-of-contents:
+/moonweaveai-orsus-experimental-space-chat/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
-/moonweaveai-cantilune-experimental-space-chat/use-this-package:
+/moonweaveai-orsus-experimental-space-chat/use-this-package:
   en: 637c9abfa116a537
   zh: 88dffb2db8792fb0
-/moonweaveai-cantilune-experimental-space-chat/use-this-package/service:
+/moonweaveai-orsus-experimental-space-chat/use-this-package/service:
   en: 700ff8712ee761d1
   zh: 690f9b6aa1fe6c7f
-/moonweaveai-cantilune-experimental-space-chat/understand-the-implementation:
+/moonweaveai-orsus-experimental-space-chat/understand-the-implementation:
   en: 2ea1b4a3ece3123b
   zh: 80dffe5abbdd4cae
-/moonweaveai-cantilune-experimental-space-chat/further-exploration:
+/moonweaveai-orsus-experimental-space-chat/further-exploration:
   en: 8666e652c1df7c1f
   zh: b483c8ec9b3c2d0d
-/moonweaveai-cantilune-experimental-space-chat/model-experience:
+/moonweaveai-orsus-experimental-space-chat/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-message:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-message:
   en: 5cb8f8e1eced53b0
   zh: 7eafd24f3459052c
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-message/what-the-model-sees:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-message/what-the-model-sees:
   en: 606fe1dd280c9d82
   zh: 2a1bdb1ec04d6771
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-message/what-the-model-sees/chat-frame:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-message/what-the-model-sees/chat-frame:
   en: 4ce644211d9e1be3
   zh: 853319dc869e5b20
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-message/token-effect:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-message/token-effect:
   en: 688846db8791f50f
   zh: c01273764f88461e
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-message/kv-cache-effect:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-message/kv-cache-effect:
   en: 2024ba65eacf8c32
   zh: dff70c0290829a70
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-context-quotation:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-context-quotation:
   en: fc8882430a55495c
   zh: acc5c00e83b4ca6b
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-context-quotation/what-the-model-sees:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-context-quotation/what-the-model-sees:
   en: 8b76363ef3c82ad5
   zh: a8af73aeda1b9a48
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-context-quotation/what-the-model-sees/chat-context-quotation:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-context-quotation/what-the-model-sees/chat-context-quotation:
   en: dc2e0015e870ac86
   zh: 10b474fb7c6344a9
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-context-quotation/token-effect:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-context-quotation/token-effect:
   en: 8f33eef1053d69ef
   zh: 4e17df43a26388ca
-/moonweaveai-cantilune-experimental-space-chat/model-experience/chat-context-quotation/kv-cache-effect:
+/moonweaveai-orsus-experimental-space-chat/model-experience/chat-context-quotation/kv-cache-effect:
   en: 71456a84ee3a7e08
   zh: 41ec1b178af21605
-/moonweaveai-cantilune-experimental-space-chat/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-space-chat/known-limitations-and-deferred-work:
   en: daf88eac2f7fd670
   zh: d4d4e94137629e25
-/moonweaveai-cantilune-experimental-space-chat/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-space-chat/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

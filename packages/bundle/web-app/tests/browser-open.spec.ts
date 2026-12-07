@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
+import WebServer from '@moonweaveai/orsus-host-webserver'
 import { apply, internals } from '../src/index.ts'
 
 const contexts: Context[] = []

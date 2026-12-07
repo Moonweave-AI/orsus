@@ -3,53 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/pack-finance/README.md
 /:
-  en: 916211766b20ef2f
-  zh: a705e2815e61016c
-/moonweaveai-cantilune-experimental-pack-finance:
-  en: 9d19fe1743841788
-  zh: 78bcd1c625ce3523
-/moonweaveai-cantilune-experimental-pack-finance/summary:
+  en: 067e5ee288d7830a
+  zh: 14bdcb1941fd7e78
+/moonweaveai-orsus-experimental-pack-finance:
+  en: c23ab3e4dde15e63
+  zh: fc8a094ccc32f316
+/moonweaveai-orsus-experimental-pack-finance/summary:
   en: 10de707c3ce27b0e
   zh: 04b863dbd11a4c12
-/moonweaveai-cantilune-experimental-pack-finance/table-of-contents:
+/moonweaveai-orsus-experimental-pack-finance/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-pack-finance/use-this-package:
+/moonweaveai-orsus-experimental-pack-finance/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-pack-finance/use-this-package/when-to-choose-it:
-  en: c7835597ce9ae541
-  zh: ee88b47adac70778
-/moonweaveai-cantilune-experimental-pack-finance/use-this-package/capability-table:
+/moonweaveai-orsus-experimental-pack-finance/use-this-package/when-to-choose-it:
+  en: 0620a0357939fe3d
+  zh: b51667820f900552
+/moonweaveai-orsus-experimental-pack-finance/use-this-package/capability-table:
   en: ba84507f9ca75d3d
   zh: cc01652536cac9fb
-/moonweaveai-cantilune-experimental-pack-finance/use-this-package/latest-evaluation-results:
+/moonweaveai-orsus-experimental-pack-finance/use-this-package/latest-evaluation-results:
   en: 6cadd65e1cc77709
   zh: 76153210dbf085a0
-/moonweaveai-cantilune-experimental-pack-finance/understand-the-implementation:
+/moonweaveai-orsus-experimental-pack-finance/understand-the-implementation:
   en: b6a53481986308bb
   zh: 94e403827f27c88e
-/moonweaveai-cantilune-experimental-pack-finance/further-exploration:
+/moonweaveai-orsus-experimental-pack-finance/further-exploration:
   en: 19c3ddb90f401c26
   zh: f754b666193039be
-/moonweaveai-cantilune-experimental-pack-finance/model-experience:
+/moonweaveai-orsus-experimental-pack-finance/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack:
+/moonweaveai-orsus-experimental-pack-finance/model-experience/finance-pack:
   en: b16ace9ed47a072b
   zh: c64b9426998b4d56
-/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/what-the-model-sees:
-  en: 98ccd23713c9cb61
-  zh: 7323bb432a05bcf0
-/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/token-effect:
+/moonweaveai-orsus-experimental-pack-finance/model-experience/finance-pack/what-the-model-sees:
+  en: 924d33b7fb55f766
+  zh: b9c058d7cb17351b
+/moonweaveai-orsus-experimental-pack-finance/model-experience/finance-pack/token-effect:
   en: 01879b668d6f77f0
   zh: 905c73087473205c
-/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/kv-cache-effect:
+/moonweaveai-orsus-experimental-pack-finance/model-experience/finance-pack/kv-cache-effect:
   en: e9f7c471f110fadd
   zh: 6c75433fc8329694
-/moonweaveai-cantilune-experimental-pack-finance/known-limitations-and-deferred-work:
-  en: 557ad019f714dbcc
-  zh: bf4cadf986345bc0
-/moonweaveai-cantilune-experimental-pack-finance/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-pack-finance/known-limitations-and-deferred-work:
+  en: a7c06ff242ae95de
+  zh: 2f1a8b3eb5694031
+/moonweaveai-orsus-experimental-pack-finance/known-limitations-and-deferred-work/dev-note:
   en: bd2c5c89cf734b7a
   zh: f25592793344db58

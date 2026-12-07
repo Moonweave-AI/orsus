@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import { sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
-import type { ConversationViewsProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import { sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
+import type { ConversationViewsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import {
   ConversationSlotPanel, FixedChatConversationView, parseSubagentChatAddress,
   registerSidebarChat, subagentChatAddress, SUBAGENT_CHAT_ID, type SidebarChatTabProps,

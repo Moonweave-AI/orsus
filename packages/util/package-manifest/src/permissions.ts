@@ -1,7 +1,7 @@
 /**
  * Validation, signing payload and version comparison of the declared package permissions.
  * Signature verification needs a publisher key list and lives with the reader that owns it.
- * @module @moonweaveai/cantilune-package-manifest/permissions
+ * @module @moonweaveai/orsus-package-manifest/permissions
  */
 import type { DshPermissionsManifest, DshPermissionsSignature } from './types.ts'
 

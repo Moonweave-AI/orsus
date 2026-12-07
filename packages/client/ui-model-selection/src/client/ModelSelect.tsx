@@ -25,19 +25,19 @@
  * chevron, and each row whose value that selection carries shows one in place
  * of its check mark.
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/cantilune-client-ui-primitives'
+import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type KeyboardEvent, type FocusEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import type { ModelReasoningEffort, ModelSelection } from '@moonweaveai/cantilune-api-remotes/client'
+import type { ModelReasoningEffort, ModelSelection } from '@moonweaveai/orsus-api-remotes/client'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
   IconDataOutlineRegular, IconWarningOutlineRegular, Input, rankByName, StateDot, Toast,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ModelLabelOwner, ModelSelectInjected } from './slots.ts'
 import css from './ModelSelect.module.css'
 import { orderModelProviders } from './provider-order.ts'
@@ -101,7 +101,7 @@ export function ModelSelect(
     ...group,
     provider: {
       id: group.id,
-      name: group.id === 'cantilune-account' ? accountProviderName : group.name,
+      name: group.id === 'orsus-account' ? accountProviderName : group.name,
     },
   })), [state.groups, accountProviderName])
   const choices = useMemo(() => groups.flatMap(group =>
@@ -573,7 +573,7 @@ export function ModelSelect(
               )}
               {state.failures.map(failure => (
                 <div className={css.warning} key={failure.id} data-unavailable="">
-                  <span>{t('warning.groupLoad', { name: failure.id === 'cantilune-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
+                  <span>{t('warning.groupLoad', { name: failure.id === 'orsus-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                 </div>
               ))}

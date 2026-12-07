@@ -3,7 +3,7 @@ description: "让常驻 Agent 读取当前生效章程的工具。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-tool-resident
+# @moonweaveai/orsus-experimental-tool-resident
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-resident
-  name: '@moonweaveai/cantilune-experimental-tool-resident'
+  name: '@moonweaveai/orsus-experimental-tool-resident'
 ```
 
 <a id="understand-the-implementation"></a>
@@ -61,7 +61,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-`agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 都带有 `requestId`。创建和配置以 `{ id, permission }` 条目列出 `plugins`，其权限不得超过调用者自己的权限，请求不携带角色、自主级别或预算。`agent_retire` 返回被撤销的内容，`agent_restore` 返回必须重新授予的内容。 挂载自主级别服务时，插件还会把 `classifyCantiluneCall` 注册为 Cantilune `canti_*`、项目与数据工具的分类器，因此读取为 `read`，每个变更操作采用其[操作目录](../../workspace/cantilune-tools/README.zh.md)行的动作类别。
+`agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 都带有 `requestId`。创建和配置以 `{ id, permission }` 条目列出 `plugins`，其权限不得超过调用者自己的权限，请求不携带角色、自主级别或预算。`agent_retire` 返回被撤销的内容，`agent_restore` 返回必须重新授予的内容。 挂载自主级别服务时，插件还会把 `classifyOrsusCall` 注册为 Orsus `canti_*`、项目与数据工具的分类器，因此读取为 `read`，每个变更操作采用其[操作目录](../../workspace/workspace-tools/README.zh.md)行的动作类别。
 
 #### Token 影响
 

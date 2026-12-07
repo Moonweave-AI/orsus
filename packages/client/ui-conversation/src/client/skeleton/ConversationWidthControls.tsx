@@ -3,7 +3,7 @@ import type { ConversationWidthControlsProps } from '../contract/slots.ts'
 import css from './ConversationRoot.module.css'
 
 /** localStorage key for the dragged transcript width preference (px). */
-const WIDTH_PREF_KEY = 'cantilune.conversation.contentWidth'
+const WIDTH_PREF_KEY = 'orsus.conversation.contentWidth'
 const LEGACY_WIDTH_PREF_KEY = 'dsh.conversation.contentWidth'
 /** Floor for a dragged content width; matches the layout center-column minimum. */
 const CONTENT_MIN = 640

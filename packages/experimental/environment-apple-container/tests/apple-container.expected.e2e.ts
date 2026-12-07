@@ -1,9 +1,9 @@
 /**
- * Owner-local expected acceptance test for `@moonweaveai/cantilune-experimental-environment-apple-container`.
+ * Owner-local expected acceptance test for `@moonweaveai/orsus-experimental-environment-apple-container`.
  *
  * Requires macOS 26+ on Apple silicon, Apple `container` CLI installed and started
- * (`container system start`), and a digest-pinned image in `DSH_APPLE_CONTAINER_IMAGE`
- * carrying `/opt/cantilune/helper` and `/opt/cantilune/helper.sha256`. Self-skips with an
+ * (`container system start`), and a digest-pinned image in `ORSUS_APPLE_CONTAINER_IMAGE`
+ * carrying `/opt/orsus/helper` and `/opt/orsus/helper.sha256`. Self-skips with an
  * explicit diagnostic message whenever any prerequisite is absent.
  */
 
@@ -18,14 +18,14 @@ import {
   createFakeClock,
   MemoryStorageMedia,
   mountMemoryStorageDomain,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentId,
   type EnvironmentLease,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import {
   Config,
   createEnvironmentAppleContainerPlugin,
@@ -34,12 +34,12 @@ import {
   runIsolationProbes,
 } from '../src/index.ts'
 
-const binaryPath = process.env.DSH_APPLE_CONTAINER_BIN ?? 'container'
-const testImage = process.env.DSH_APPLE_CONTAINER_IMAGE
+const binaryPath = process.env.ORSUS_APPLE_CONTAINER_BIN ?? 'container'
+const testImage = process.env.ORSUS_APPLE_CONTAINER_IMAGE
 
 function checkPrerequisites(): string | undefined {
   if (testImage === undefined || testImage.trim().length === 0) {
-    return 'DSH_APPLE_CONTAINER_IMAGE is not set to a digest-pinned image carrying /opt/cantilune/helper'
+    return 'ORSUS_APPLE_CONTAINER_IMAGE is not set to a digest-pinned image carrying /opt/orsus/helper'
   }
   if (platform() !== 'darwin') return `requires macOS 26+ on Apple silicon (found platform '${platform()}')`
   if (arch() !== 'arm64') return `requires Apple silicon (found arch '${arch()}')`

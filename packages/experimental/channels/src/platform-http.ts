@@ -1,12 +1,12 @@
 /**
  * Outbound helpers shared by the adapters that call a platform HTTP API: credential lookup and one bounded request
  * whose failure never carries the request URL or headers.
- * @module @moonweaveai/cantilune-experimental-channels/platform-http
+ * @module @moonweaveai/orsus-experimental-channels/platform-http
  */
 
-import type CredentialProvider from '@moonweaveai/cantilune-credentials'
-import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type CredentialProvider from '@moonweaveai/orsus-credentials'
+import type { CredentialRef } from '@moonweaveai/orsus-credentials'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { ChannelError } from './errors.ts'
 import type { ChannelHttpClient, ChannelHttpRequest, ChannelHttpResponse } from './types.ts'
 

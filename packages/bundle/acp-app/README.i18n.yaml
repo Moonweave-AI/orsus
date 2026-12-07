@@ -5,39 +5,39 @@
 /:
   en: 54af04fe07d4168b
   zh: e4ceb9a3f653e74b
-/moonweaveai-cantilune-acp-app:
-  en: 53e4a8377870a831
-  zh: b92c17596ba756da
-/moonweaveai-cantilune-acp-app/summary:
+/moonweaveai-orsus-acp-app:
+  en: 1f911f35c326f24c
+  zh: d6e1ee8fc724870b
+/moonweaveai-orsus-acp-app/summary:
   en: a9c25b4f78fe815e
   zh: 404b80450b716e56
-/moonweaveai-cantilune-acp-app/table-of-contents:
+/moonweaveai-orsus-acp-app/table-of-contents:
   en: 636fbd365057be75
   zh: d12fd8759c7e62e5
-/moonweaveai-cantilune-acp-app/use-this-package:
-  en: e295d35260a9d46b
-  zh: 5c4b0e08c998adb7
-/moonweaveai-cantilune-acp-app/standard-automation-workflow:
+/moonweaveai-orsus-acp-app/use-this-package:
+  en: 78db98efd5535415
+  zh: e4082cc785744950
+/moonweaveai-orsus-acp-app/standard-automation-workflow:
   en: a275f648857abadb
   zh: 128eec8a97db5542
-/moonweaveai-cantilune-acp-app/model-experience:
+/moonweaveai-orsus-acp-app/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-acp-app/model-experience/acp-coding-agent-persona:
+/moonweaveai-orsus-acp-app/model-experience/acp-coding-agent-persona:
   en: a7451ee84e5e156a
   zh: a7451ee84e5e156a
-/moonweaveai-cantilune-acp-app/model-experience/acp-coding-agent-persona/what-the-model-sees:
+/moonweaveai-orsus-acp-app/model-experience/acp-coding-agent-persona/what-the-model-sees:
   en: eab16c37bdefccf5
   zh: 93b318b3959e2c5f
-/moonweaveai-cantilune-acp-app/model-experience/acp-coding-agent-persona/token-effect:
+/moonweaveai-orsus-acp-app/model-experience/acp-coding-agent-persona/token-effect:
   en: 371d28831239e0a8
   zh: 0d2678654607b657
-/moonweaveai-cantilune-acp-app/model-experience/acp-coding-agent-persona/kv-cache-effect:
+/moonweaveai-orsus-acp-app/model-experience/acp-coding-agent-persona/kv-cache-effect:
   en: 8a5d250256381538
   zh: 0578eaa7f774753e
-/moonweaveai-cantilune-acp-app/known-limitations-and-deferred-work:
+/moonweaveai-orsus-acp-app/known-limitations-and-deferred-work:
   en: e5e9b2ef3b75e6f6
   zh: f34d43d5dd68ab60
-/moonweaveai-cantilune-acp-app/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-acp-app/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

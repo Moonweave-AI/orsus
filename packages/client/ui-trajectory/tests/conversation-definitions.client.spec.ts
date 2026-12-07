@@ -2,15 +2,15 @@ import type { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
 import type {
   SessionEventLikeEntry, SessionLiveEventEntry,
-} from '@moonweaveai/cantilune-api-session-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   ConversationNodeDefinition, ConversationViewDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { ConversationNodeAssembler, inspectRequestPrompt } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { ConversationNodeAssembler, inspectRequestPrompt } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { inspectSystemPrompt } from '../../ui-conversation/src/client/contract/system-prompt.ts'
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm/assistant-stream'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
 import { registerTrajectoryAssistantDefinition } from '../src/client/trajectory-assistant-definition.ts'
 import { registerTrajectoryCompactionDefinitions } from '../src/client/trajectory-compaction-definition.ts'
 import type { TrajectorySnapshot } from '../src/client/trajectory-contract.ts'

@@ -1,11 +1,11 @@
-import { CantiluneMark } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SidebarBrandMarkOwnerProps } from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import { OrsusMark } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SidebarBrandMarkOwnerProps } from '@moonweaveai/orsus-client-ui-sidebar/client'
 
 /**
- * Render the Cantilune mark with the presentation requested by its host surface.
+ * Render the Orsus mark with the presentation requested by its host surface.
  * @param props - Host-supplied mark presentation.
- * @returns the Cantilune mark.
+ * @returns the Orsus mark.
  */
 export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
-  return <CantiluneMark size={size} />
+  return <OrsusMark size={size} />
 }

@@ -8,17 +8,17 @@
  * image-reading tool is useful only when the exact calling route can inspect
  * its result, so unknown capability refuses instead of relying on an adapter
  * failure after filesystem and attachment work.
- * @module @moonweaveai/cantilune-tool-fs/src/read-image
+ * @module @moonweaveai/orsus-tool-fs/src/read-image
  */
 
 import { basename, extname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { AttachmentError, AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { AttachmentStore, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, ToolExecution } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-fs'
+import { AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { AttachmentStore, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, ToolExecution } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-fs'
 import { resolveRegularReadTarget } from './read-target.ts'
 
 /** Extensions `read_image` accepts; magic-byte validation at the attachment service stays authoritative. */
@@ -348,5 +348,5 @@ export function applyReadImageTool(ctx: Context): void {
     },
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'read' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-fs', effect: 'read' })
 }

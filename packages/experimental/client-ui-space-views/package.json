@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-client-ui-space-views",
+  "name": "@moonweaveai/orsus-experimental-client-ui-space-views",
   "description": "Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/client-ui-space-views"
   },
   "type": "module",
@@ -37,13 +37,13 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-remotes",
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-renderer",
-        "@moonweaveai/cantilune-client-ui-space"
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-space"
       ],
       "platform": "web"
     }
@@ -56,26 +56,26 @@
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*"
+    "@moonweaveai/orsus-experimental-automations": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
-    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
-    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-ui-space": "workspace:*",
+    "@moonweaveai/orsus-experimental-automations": "workspace:*",
+    "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

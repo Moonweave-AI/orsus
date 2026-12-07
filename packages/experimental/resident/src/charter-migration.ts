@@ -1,9 +1,9 @@
 /** Atomic migrations of the Resident storage domain. */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { StorageError } from '@moonweaveai/cantilune-storage'
-import type { Domain, DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { StorageError } from '@moonweaveai/orsus-storage'
+import type { Domain, DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { validateResidentStore } from './integrity.ts'
 import { legacyCharterRevisionTableSchema, residentDomainSpec, residentRecordSchema } from './schema.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'

@@ -2,12 +2,12 @@
  * Lightweight host-side structured JSON helper over optional `ctx.llm.stream`,
  * used by the multi-party turn router and dynamic collaboration planner with
  * strict timeout and graceful fallback when no LLM provider is mounted or configured.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/llm-json
+ * @module @moonweaveai/orsus-experimental-workspace-comms/llm-json
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { CommsContext } from './core.ts'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 
 interface StreamChunkLike {
   readonly type?: string

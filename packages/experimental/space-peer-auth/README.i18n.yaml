@@ -5,42 +5,42 @@
 /:
   en: c0f2a7ccfe3acca6
   zh: 9e2e84813cf5aef2
-/moonweaveai-cantilune-experimental-space-peer-auth:
-  en: 008a8ffcb2d8bc52
-  zh: fded2fa25778548a
-/moonweaveai-cantilune-experimental-space-peer-auth/summary:
+/moonweaveai-orsus-experimental-space-peer-auth:
+  en: 5471854eae258edf
+  zh: 1e289b04cd1683e8
+/moonweaveai-orsus-experimental-space-peer-auth/summary:
   en: 8b752f898cb245eb
   zh: 728baca09b340f8d
-/moonweaveai-cantilune-experimental-space-peer-auth/table-of-contents:
+/moonweaveai-orsus-experimental-space-peer-auth/table-of-contents:
   en: 23386452a66b2fbd
   zh: 71f91fdbc8b50adf
-/moonweaveai-cantilune-experimental-space-peer-auth/use-this-package:
+/moonweaveai-orsus-experimental-space-peer-auth/use-this-package:
   en: 11a1d195889997d8
   zh: 3ce8278a572acefc
-/moonweaveai-cantilune-experimental-space-peer-auth/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-space-peer-auth/use-this-package/minimal-configuration:
   en: a51e3684a6612ac9
   zh: ebd3222412e727f7
-/moonweaveai-cantilune-experimental-space-peer-auth/use-this-package/enterprise-browser-sign-in:
+/moonweaveai-orsus-experimental-space-peer-auth/use-this-package/enterprise-browser-sign-in:
   en: 83d24c0c97e71f53
   zh: 28f482ac7bd01b40
-/moonweaveai-cantilune-experimental-space-peer-auth/use-this-package/local-owner-binding:
+/moonweaveai-orsus-experimental-space-peer-auth/use-this-package/local-owner-binding:
   en: da3caa01771c6e74
   zh: 23d07b8664a428fc
-/moonweaveai-cantilune-experimental-space-peer-auth/understand-the-implementation:
+/moonweaveai-orsus-experimental-space-peer-auth/understand-the-implementation:
   en: 836bf3fab5f554b2
   zh: f376407ca94546a7
-/moonweaveai-cantilune-experimental-space-peer-auth/further-exploration:
+/moonweaveai-orsus-experimental-space-peer-auth/further-exploration:
   en: 8ddb9a46ce183862
   zh: 7c96bb0c483a98b6
-/moonweaveai-cantilune-experimental-space-peer-auth/model-experience:
+/moonweaveai-orsus-experimental-space-peer-auth/model-experience:
   en: 2d76aaf9c9bc66ba
   zh: 08a9d6abdb2537c6
-/moonweaveai-cantilune-experimental-space-peer-auth/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-space-peer-auth/model-experience/kv-cache-effect:
   en: ba9c3f96976eb39b
   zh: ff681181367afe8d
-/moonweaveai-cantilune-experimental-space-peer-auth/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-space-peer-auth/known-limitations-and-deferred-work:
   en: 0b98715bb60cf519
   zh: 87a9ed614ac22477
-/moonweaveai-cantilune-experimental-space-peer-auth/known-limitations-and-deferred-work/dev-note:
-  en: 53019cee165e3007
-  zh: b328241ec64dba7d
+/moonweaveai-orsus-experimental-space-peer-auth/known-limitations-and-deferred-work/dev-note:
+  en: 763a40e8317ee215
+  zh: c96c1ce7bd2b8f67

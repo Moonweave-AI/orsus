@@ -6,7 +6,7 @@
  * committed semantic updates, cancellation, and one-shot permission decisions;
  * presentation and human-interaction features stay with the harness's UI modules.
  *
- * @module @moonweaveai/cantilune-acp
+ * @module @moonweaveai/orsus-acp
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -16,8 +16,8 @@ import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import Schema from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { errorChain } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { errorChain } from '@moonweaveai/orsus-llm'
 import {
   agent as createAcpAgentApp,
   methods,
@@ -45,12 +45,12 @@ import {
   type SessionNotification,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-persistence'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-persistence'
 // Side-effect type import: declaration-merges the approval waterfall answered below.
-import type {} from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
+import type {} from '@moonweaveai/orsus-user-approval'
+import type { ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
 import { supportsAcpImagePrompts } from './content.ts'
 import { AcpMcpConfigError } from './mcp.ts'
 import { AcpModelConfigError } from './model-control.ts'
@@ -58,7 +58,7 @@ import { AcpSession } from './session.ts'
 
 const DEFAULT_SESSION_LIST_PAGE_SIZE = 100
 /** Process-shared marker identifying approval requests answered by the ACP machine policy channel. */
-const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
+const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/orsus-acp/approval-origin')
 
 function markAcpApprovalOrigin(request: ApprovalRequestEvent): void {
   if (Object.isExtensible(request)) {
@@ -194,7 +194,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
       imagePromptEnabled = await supportsAcpImagePrompts(ctx, config.provider, config.model)
       return {
         protocolVersion: PROTOCOL_VERSION,
-        agentInfo: { name: 'cantilune-acp', version: '0.0.1' },
+        agentInfo: { name: 'orsus-acp', version: '0.0.1' },
         agentCapabilities: {
           mcpCapabilities: { http: true },
           promptCapabilities: { image: imagePromptEnabled, audio: false, embeddedContext: false },
@@ -215,7 +215,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
       // No preset composition: the ACP bundle keeps the model-facing rows in
       // the host plane, so this agent reads them from the global layer. A
       // deployment that configures a roster has to join one here first
-      // (@moonweaveai/cantilune-agent-preset-registry README, "Composing a child agent").
+      // (@moonweaveai/orsus-agent-preset-registry README, "Composing a child agent").
       let record: AcpSession
       try {
         record = await AcpSession.create(ctx, {
@@ -390,7 +390,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
     Writable.toWeb(process.stdout) as WritableStream<Uint8Array>,
     Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
   )
-  const app = createAcpAgentApp({ name: 'cantilune-acp' })
+  const app = createAcpAgentApp({ name: 'orsus-acp' })
     .onRequest(methods.agent.initialize, ({ params }) => implementation.initialize(params))
     .onRequest(methods.agent.authenticate, async ({ params }) => {
       await implementation.authenticate(params)

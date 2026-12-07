@@ -1,7 +1,7 @@
 /**
  * Default {@link ZoteroTransport}: HTTPS over the runtime `fetch`. The request carries the API key in a header, so the
  * transport stays on one origin, follows no redirect, and caps every body.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/transport
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/transport
  */
 
 import { readBoundedBody } from '../body.ts'

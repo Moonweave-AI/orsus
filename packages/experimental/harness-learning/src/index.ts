@@ -3,18 +3,18 @@
  * and watchdog incidents into deterministic eval cases, invokes a learner to propose skill or charter prompt
  * changes only (loudly refusing any agent-loop or plugin edits), gates proposals against both the eval set and
  * a regression set, routes only non-regressing improvements to human approval, and publishes immutable versions.
- * @module @moonweaveai/cantilune-experimental-harness-learning
+ * @module @moonweaveai/orsus-experimental-harness-learning
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { TraceConfig, type TraceConfigInput, type TraceGradeSources, type TraceSessionSource } from '@moonweaveai/cantilune-experimental-bench'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-experimental-intervention'
-import type {} from '@moonweaveai/cantilune-experimental-watchdog'
-import type {} from '@moonweaveai/cantilune-session-query'
-import type {} from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-subagent'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { TraceConfig, type TraceConfigInput, type TraceGradeSources, type TraceSessionSource } from '@moonweaveai/orsus-experimental-bench'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-experimental-intervention'
+import type {} from '@moonweaveai/orsus-experimental-watchdog'
+import type {} from '@moonweaveai/orsus-session-query'
+import type {} from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-subagent'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import z from '@moonweaveai/schemastery'
 import { HarnessLearningError } from './errors.ts'
 import { DEFAULT_ALLOWED_TARGET_PREFIXES } from './guard.ts'
@@ -62,7 +62,7 @@ export const name = 'harness-learning'
 /** Services required before `ctx.harnessLearning` mounts; optional Cordis services are looked up lazily per stage. */
 export const inject: readonly string[] = []
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-harness-learning`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-harness-learning`. */
 export interface Config {
   /** Thresholds used when mining Session logs with the bench deterministic trace graders. */
   traceThresholds: TraceConfig

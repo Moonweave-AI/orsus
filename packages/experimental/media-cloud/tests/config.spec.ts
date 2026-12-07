@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MediaModel } from '@moonweaveai/cantilune-experimental-media'
+import type { MediaModel } from '@moonweaveai/orsus-experimental-media'
 import {
   isLoopbackHost, selectModels, validateBaseUrl, validateCredentialRef, validateModelChoices, type CatalogModel,
 } from '../src/config.ts'

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ClockError, MAX_CLOCK_DELAY_MS, systemClock } from '@moonweaveai/cantilune-util-time'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import { ClockError, MAX_CLOCK_DELAY_MS, systemClock } from '@moonweaveai/orsus-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import { createFakeClock } from '../src/index.ts'
 
 const START = new Date('2026-11-08T09:00:00.000Z')

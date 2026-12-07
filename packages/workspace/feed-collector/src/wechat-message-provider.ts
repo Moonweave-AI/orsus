@@ -1,5 +1,5 @@
 /** Host-only access to delivered subscription articles from the optional WeChat message runtime. */
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import type { FeedFlow, FeedItemBody, ParsedFeedItem } from './types.ts'
 
 /** Exact native identifier of a WeChat public account. */

@@ -57,7 +57,7 @@ async function formRequest(url, form, upstream) {
 export async function startPleromaConsent(origin, state, callbackOrigin, upstream) {
   const callback = callbackFor(origin, callbackOrigin)
   const data = await readWorkspaceJson(await formRequest(new URL('/api/v1/apps', origin), new URLSearchParams({
-    client_name: 'Cantilune Feeds', redirect_uris: callback, scopes: SCOPES,
+    client_name: 'Orsus Feeds', redirect_uris: callback, scopes: SCOPES,
   }), upstream))
   if (typeof data?.client_id !== 'string' || !TOKEN.test(data.client_id)
     || typeof data.client_secret !== 'string' || !TOKEN.test(data.client_secret)) throw new Response(null, { status: 502 })

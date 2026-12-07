@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { RequestView } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { RequestView } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type {
   TrajectoryContribution, TrajectoryConversationViewNode, TrajectoryRequestHeaderState,
 } from '../src/client/trajectory-contract.ts'

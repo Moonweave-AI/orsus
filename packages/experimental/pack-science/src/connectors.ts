@@ -2,10 +2,10 @@
  * Read-only scientific API connectors: NCBI Entrez, UniProt, RCSB PDB, AlphaFold DB, ChEMBL, Reactome,
  * ClinicalTrials.gov, and Galaxy. Every response emits a SHA-256 content-hashed evidence source descriptor
  * compatible with `ctx.evidence`.
- * @module @moonweaveai/cantilune-experimental-pack-science/connectors
+ * @module @moonweaveai/orsus-experimental-pack-science/connectors
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { ScienceSpec } from './config.ts'
 import { PackScienceError } from './errors.ts'
 import {
@@ -467,7 +467,9 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
       .map(item => readString(item, 'method'))
       .filter((m): m is string => m !== undefined)
     const infoObj = isRecord(payload.rcsb_entry_info) ? payload.rcsb_entry_info : undefined
-    const resCombined = infoObj !== undefined && Array.isArray(infoObj.resolution_combined) ? infoObj.resolution_combined[0] : undefined
+    const resCombined: unknown = infoObj !== undefined && Array.isArray(infoObj.resolution_combined)
+      ? infoObj.resolution_combined[0]
+      : undefined
     const resolutionAngstrom = typeof resCombined === 'number' && Number.isFinite(resCombined) ? resCombined : undefined
     const accInfo = isRecord(payload.rcsb_accession_info) ? payload.rcsb_accession_info : undefined
     const releaseDate = accInfo !== undefined ? readString(accInfo, 'initial_release_date') : undefined

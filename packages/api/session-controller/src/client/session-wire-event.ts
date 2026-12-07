@@ -1,7 +1,7 @@
 /** Event-local acceptance for raw Session journal responses; payloads remain owner-defined JSON. */
 
-import { validateSessionEventData, validateSurfaceMetadata } from '@moonweaveai/cantilune-session/surface'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import { validateSessionEventData, validateSurfaceMetadata } from '@moonweaveai/orsus-session/surface'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type { SessionWireEvent } from '../types.ts'
 
 /**

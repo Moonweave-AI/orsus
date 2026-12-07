@@ -1,5 +1,5 @@
-import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatJsonValue } from '@moonweaveai/orsus-session-format'
 
 /**
  * Require one plain JSON object.

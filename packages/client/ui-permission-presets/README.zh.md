@@ -3,7 +3,7 @@ description: "Web GUI 的权限预设界面：设置中的默认权限行与切�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-permission-presets
+# @moonweaveai/orsus-client-ui-permission-presets
 
 [English](README.md) | 中文
 

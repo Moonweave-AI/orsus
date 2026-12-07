@@ -3,7 +3,7 @@ description: "Open, edit, comment on, share, move, and trash the workspace's doc
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-docs
+# @moonweaveai/orsus-experimental-client-ui-docs
 
 English | [中文](README.zh.md)
 

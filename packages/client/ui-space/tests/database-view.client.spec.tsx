@@ -7,17 +7,17 @@ import { useSyncExternalStore, type ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { databaseSystemFields, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/cantilune-space/types'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { databaseSystemFields, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/orsus-space/types'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
 import SpaceController from '../../../api/space-controller/src/index.ts'
 import { SpaceScreenStore, type SpaceTitleDraft } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
@@ -68,7 +68,7 @@ interface DatabaseOptions {
 }
 
 async function database(options: DatabaseOptions = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-database-view-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-database-view-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -80,7 +80,7 @@ async function database(options: DatabaseOptions = {}) {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   const controller = new SpaceController(ctx)
   const { space } = await controller.createSpace({ title: 'Measurements' })
   const { page } = await controller.createPage({
@@ -882,7 +882,7 @@ it('dispatches each button activation and rejects missing or revoked authorizati
     name: 'Analyst',
     duty: 'Analyze this experiment',
     instructions: 'Read the referenced experiment and describe its measurements.',
-    modelId: 'cantilune-official/deepseek-flash',
+    modelId: 'orsus-official/deepseek-flash',
     toolPreset: 'workspace-write',
     mayOwnTasks: true,
     avatar: { kind: 'monogram' },

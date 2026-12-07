@@ -9,28 +9,28 @@
  * decision-table contract at the `InputTriggerSource` boundary.
  */
 import './control-row-dom.ts'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import {
   $createTextNode, $getRoot, $isElementNode, BEFORE_INPUT_COMMAND, COMMAND_PRIORITY_LOW, DELETE_CHARACTER_COMMAND,
   UNDO_COMMAND,
 } from 'lexical'
-import type { SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { InputTriggerService } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { InputTriggerService } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type {
   ClientSessionContext, SubmitEnvelope,
-} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+} from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type {
   CommandClaim, PickOutcome, SubmitAttachment, SubmitOutcome,
 } from '../src/client/contract/input.ts'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, makeTranslate, sessionSnapshot, SlotTestRuntime,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import { $replaceDetectSpanWithText } from '../src/client/input/editor/span-map.ts'

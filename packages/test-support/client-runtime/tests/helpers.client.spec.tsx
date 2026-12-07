@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { EMPTY_CONVERSATION_SNAPSHOT } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { MainPanelId, PanelInfo } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionLiveEventEntry } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/orsus-client-ui-chat/client'
+import { EMPTY_CONVERSATION_SNAPSHOT } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { MainPanelId, PanelInfo } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import {
   allowAllAccess,
@@ -21,7 +21,7 @@ import {
 const originalLanguages = [...navigator.languages]
 const originalLanguage = navigator.language
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     'trt.panel-info': { kind: 'keyed'; scope: 'root'; owner: { label: string } }
   }

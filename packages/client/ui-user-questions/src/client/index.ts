@@ -11,20 +11,20 @@
  * the generic question flow. Both use the same carrier and composer seat.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { InboxWireState } from '@moonweaveai/cantilune-agent/types'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { PendingInteractionPublisher } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { TypertClientEventListener } from '@moonweaveai/cantilune-typert-protocol'
-import type { AskUserQuestionItem, PendingUserQuestion, UserQuestionProjectionView } from '@moonweaveai/cantilune-user-questions/types'
+import type { InboxWireState } from '@moonweaveai/orsus-agent/types'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ComposerChainProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { PendingInteractionPublisher } from '@moonweaveai/orsus-client-ui-session/client'
+import type { TypertClientEventListener } from '@moonweaveai/orsus-typert-protocol'
+import type { AskUserQuestionItem, PendingUserQuestion, UserQuestionProjectionView } from '@moonweaveai/orsus-user-questions/types'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type { UserQuestionPanels, UserQuestionRecord } from '@moonweaveai/cantilune-client-ui-tool/client'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type { UserQuestionPanels, UserQuestionRecord } from '@moonweaveai/orsus-client-ui-tool/client'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { createWaterfallRequest, PendingQuestion, type QuestionRpcChannel } from './contract/slots.ts'
 import { createQuestionDraftStore } from './draft-store.ts'
 import { QuestionComposer } from './QuestionComposer.tsx'
@@ -37,7 +37,7 @@ export type {
 } from './contract/slots.ts'
 export type { QuestionKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The question composer's copy. */
     question: QuestionKey

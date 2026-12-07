@@ -1,5 +1,5 @@
-Cantilune
-Cantilune
+Orsus
+Orsus
 连接你的服务商
 密钥保存在这台设备配置的凭据存储中。
 输入 API 密钥 [password]

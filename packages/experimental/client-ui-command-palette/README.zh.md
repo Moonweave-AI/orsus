@@ -3,7 +3,7 @@ description: "打开全局命令面板，在页面间跳转、新建会话、运
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-command-palette
+# @moonweaveai/orsus-experimental-client-ui-command-palette
 
 [English](README.md) | 中文
 

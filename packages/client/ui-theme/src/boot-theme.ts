@@ -6,7 +6,7 @@
  * that the client presenters adopt.
  */
 
-import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
+import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
 import { appearanceTokens } from './appearance-tokens.ts'
 import {
   DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-sandbox-policy",
+  "name": "@moonweaveai/orsus-sandbox-policy",
   "description": "Per-call sandbox policy resolver and current model context: deployment fallbacks plus each session's mode and workspace root, shared by every enforcing capability family",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/sandbox/sandbox-policy"
   },
   "type": "module",
@@ -29,27 +29,27 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*"
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*"
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*"
   }
 }

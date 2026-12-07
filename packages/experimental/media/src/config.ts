@@ -1,6 +1,6 @@
 /**
  * Deployment settings of `ctx.media`.
- * @module @moonweaveai/cantilune-experimental-media/config
+ * @module @moonweaveai/orsus-experimental-media/config
  */
 
 import z from '@moonweaveai/schemastery'

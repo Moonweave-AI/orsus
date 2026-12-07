@@ -3,10 +3,10 @@
 import { randomUUID } from 'node:crypto'
 import { onTestFinished } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import { createInboxStub } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { SubagentActivation, SubagentStartRequest } from '../src/types.ts'
 
 const parents = new WeakMap<Context, Promise<WeakMap<Agent, Agent>>>()

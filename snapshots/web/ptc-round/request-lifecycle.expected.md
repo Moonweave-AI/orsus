@@ -3,9 +3,9 @@
 - term: Status
 - definition: Pending
 - term: Provider
-- definition: cantilune-official
+- definition: orsus-official
 - term: Model
-- definition: cantilune-v4-flash
+- definition: orsus-v4-flash
 - term: Tool calls
 - definition: "0"
 
@@ -24,9 +24,9 @@
 - term: Status
 - definition: Pending
 - term: Provider
-- definition: cantilune-official
+- definition: orsus-official
 - term: Model
-- definition: cantilune-v4-flash
+- definition: orsus-v4-flash
 - term: Tool calls
 - definition: "1"
 - term: Result
@@ -38,9 +38,9 @@
 - term: Status
 - definition: Completed
 - term: Provider
-- definition: cantilune-official
+- definition: orsus-official
 - term: Model
-- definition: cantilune-v4-flash
+- definition: orsus-v4-flash
 - term: Tool calls
 - definition: "1"
 - term: Subtool calls

@@ -12,16 +12,16 @@ import { afterEach, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentDefaultModelConfig from '@moonweaveai/cantilune-agent-default-model'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import AgentDefaultModelConfig from '@moonweaveai/orsus-agent-default-model'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import {
   createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+} from '@moonweaveai/orsus-agent-loop-testkit'
+import type { FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin } from '../src/index.ts'
 import type { CharterResolver, ResidentDisplayNameResolver, ResidentId, ResidentThreadRecord } from '../src/index.ts'
@@ -53,7 +53,7 @@ export interface Disk {
 export async function makeDisk(): Promise<Disk> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-resident-threads-'))
   roots.push(root)
-  vi.stubEnv('DSH_HOME', root)
+  vi.stubEnv('ORSUS_HOME', root)
   return { media: new MemoryStorageMedia(), sessions: join(root, 'sessions') }
 }
 

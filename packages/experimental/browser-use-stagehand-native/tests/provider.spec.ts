@@ -4,13 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { StagehandDrainError } from '../src/native.ts'
 import type { NativeBrowserConfig } from '../src/native.ts'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import BrowserUseRegistry from '@moonweaveai/cantilune-browser-use'
-import { BrowserUseProviderName } from '@moonweaveai/cantilune-browser-use/brand'
-import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import BrowserUseRegistry from '@moonweaveai/orsus-browser-use'
+import { BrowserUseProviderName } from '@moonweaveai/orsus-browser-use/brand'
+import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import * as Provider from '../src/index.ts'
 import { fixture, nativeModel, resetFixture } from './fixtures/stagehand.ts'
 
@@ -360,7 +360,7 @@ it.each([
   undefined,
   { modelName: 'openai/gpt-5.4-mini' },
   { modelName: 'openai/gpt-5.4-mini', apiKey: ' ' },
-  { modelName: 'cantilune/deepseek-chat', apiKey: 'fixture' },
+  { modelName: 'orsus/deepseek-chat', apiKey: 'fixture' },
   { modelName: 'openai/gpt-5.4-mini', apiKey: 'fixture', baseURL: 'https://fixture' },
 ])('rejects unsupported native model configuration before browser acquisition: %j', async (model) => {
   await expect(ctx.plugin(Provider, { mode: 'launch', model } as Provider.Config)).rejects.toThrow()

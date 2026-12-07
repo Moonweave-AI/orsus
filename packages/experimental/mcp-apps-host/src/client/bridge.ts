@@ -3,7 +3,7 @@
  * sandboxed app iframe. The bridge answers only the messages it implements and drops every other input.
  */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { McpAppCallResult } from '../types.ts'
 
 /** MCP Apps specification revision the bridge speaks. */

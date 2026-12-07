@@ -1,12 +1,12 @@
 /** Durable EOF refusals preserve historical generations and never fall back from the selected generation. */
 
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import { createSessionFormatCatalogWithChildren } from '@moonweaveai/cantilune-session-format-catalog'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError } from '@moonweaveai/cantilune-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import { createSessionFormatCatalogWithChildren } from '@moonweaveai/orsus-session-format-catalog'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { SessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError } from '@moonweaveai/orsus-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -36,7 +36,7 @@ const releasedPrefix: readonly SessionFormatJsonObject[] = [
   ...prefix.slice(0, 2),
   { type: 'system/message', surfaceOp: 'append', data: {
     turn: 1, step: 1, message: {
-      id: 'native-system', role: 'system', source: { kind: 'plugin', plugin: '@moonweaveai/cantilune-system-prompt' },
+      id: 'native-system', role: 'system', source: { kind: 'plugin', plugin: '@moonweaveai/orsus-system-prompt' },
       content: [{ type: 'text', text: 'Inspect the durable audit.' }],
     },
   } },
@@ -124,7 +124,7 @@ const migrationRefusals = [
     tail: { type: 'session-log-deepseek/delivery-accepted', data: {
       sessionId: id, throughSeq: prefix.length - 1, sessionFormatVersion: 3,
     } },
-    diagnostic: '@moonweaveai/cantilune-session-format-v2-to-v3 refuses this format v2 Session: format v2 delivery marker claims target format v3',
+    diagnostic: '@moonweaveai/orsus-session-format-v2-to-v3 refuses this format v2 Session: format v2 delivery marker claims target format v3',
   },
   {
     name: 'source message colliding with the generated system ID',

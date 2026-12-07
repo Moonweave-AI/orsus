@@ -1,12 +1,12 @@
 /** Session-addressed, cold-readable skill catalog Remote. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry/types'
-import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
-import { isUserInvocable } from '@moonweaveai/cantilune-skill'
-import type {} from '@moonweaveai/cantilune-working-directory'
-import type { ScopeKey } from '@moonweaveai/cantilune-scope'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-agent-preset-registry/types'
+import { SessionQueryError } from '@moonweaveai/orsus-session-query'
+import { isUserInvocable } from '@moonweaveai/orsus-skill'
+import type {} from '@moonweaveai/orsus-working-directory'
+import type { ScopeKey } from '@moonweaveai/orsus-scope'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { SkillListRequest, SkillListValue } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -67,7 +67,7 @@ export class SessionSkillCatalog extends TypertRemoteService {
     if (skillRegistry === undefined) {
       throw new RemoteError(
         'gateway/internal',
-        'skill registry is absent: neither this session\'s agent preset nor the host composition mounts @moonweaveai/cantilune-skill',
+        'skill registry is absent: neither this session\'s agent preset nor the host composition mounts @moonweaveai/orsus-skill',
         {},
       )
     }

@@ -2,9 +2,9 @@
 /** Present UI derives statuses and details from durable tool records. */
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { StartedToolCall, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { StartedToolCall, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { PresentRow } from '../src/client/PresentRow.tsx'
 import { en } from '../src/client/locales.ts'
 

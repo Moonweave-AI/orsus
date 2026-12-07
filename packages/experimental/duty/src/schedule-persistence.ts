@@ -1,6 +1,6 @@
 /** Flush the current Session state after schedule admission. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { TriggerEventId } from './types.ts'
 
 /**

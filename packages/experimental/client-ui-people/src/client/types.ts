@@ -1,9 +1,9 @@
 /**
  * Entity vocabulary of the People pages: the `person`, `team`, and `role` kinds as the Host serves them.
- * @module @moonweaveai/cantilune-experimental-client-ui-people/client
+ * @module @moonweaveai/orsus-experimental-client-ui-people/client
  */
 
-import type { EntityBase } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
 /** One standing duty of an agent; the Host stores it without running it. */
 export interface Duty {
@@ -76,7 +76,7 @@ export interface RoleEntity extends EntityBase {
   readonly holder?: string
 }
 
-declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Members and agents. */
     person: PersonEntity

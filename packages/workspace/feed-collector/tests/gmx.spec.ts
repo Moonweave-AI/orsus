@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GmxMailbox, imapLogin, imapSearch, parseImapFetch, readImapSession, type ImapChannel } from '../src/gmx.ts'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { mailboxProviders } from '../src/mailbox-providers.ts'
 import { mailboxProfile, mailboxSelection } from '../src/routes/mailbox-inputs.ts'
 
@@ -166,7 +166,7 @@ describe('GMX mailbox', () => {
     expect(hostnames).toEqual([])
     expect(await account.connectResult('owner@126.com', 'fixture-app-password')).toEqual({ ok: true, value: { account: 'owner@126.com' } })
     expect(hostnames).toEqual(['imap.126.com'])
-    expect(channel.sent[0]).toBe('A0 ID ("name" "Cantilune" "vendor" "MoonweaveAI")')
+    expect(channel.sent[0]).toBe('A0 ID ("name" "Orsus" "vendor" "MoonweaveAI")')
     expect([...records.keys()]).toEqual(['feed-collector/netease-126'])
     expect(await gmx.connection()).toBeNull()
     const alerts = mailboxProfile('Google Alerts邮件流')!

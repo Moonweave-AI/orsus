@@ -2,11 +2,11 @@
 
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain'
 import * as work from '../src/index.ts'
 
 class FakeInbox {

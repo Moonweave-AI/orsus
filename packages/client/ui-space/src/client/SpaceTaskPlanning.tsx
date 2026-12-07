@@ -1,8 +1,8 @@
 /** Task-local Agent kickoff and selection of an immutable draft's steps. */
 import { useRef, useState } from 'react'
-import { Button, IconSparkleRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { StructuredPlanState } from '@moonweaveai/cantilune-space/types'
+import { Button, IconSparkleRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { StructuredPlanState } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
 import css from './SpaceTaskPlanning.module.css'
 

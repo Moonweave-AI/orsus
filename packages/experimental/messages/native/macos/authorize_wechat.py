@@ -52,7 +52,7 @@ def save_secret(account, secret):
         data = cf.CFDataCreate(None, secret, len(secret))
         owned.append(data)
         identity = [(constant('kSecClass'), constant('kSecClassGenericPassword')),
-                    (constant('kSecAttrService'), string('Cantilune.Messages.WeChat')),
+                    (constant('kSecAttrService'), string('Orsus.Messages.WeChat')),
                     (constant('kSecAttrAccount'), string(account))]
         result = sec.SecItemAdd(dictionary(identity + [(constant('kSecValueData'), data)]), None)
         if result == -25299:
@@ -113,15 +113,15 @@ def capture(pid, executable, timeout, root, terminate_launched=False):
                 '    error = lldb.SBError()\n'
                 '    value = frame.GetThread().GetProcess().ReadMemory(address, 32, error)\n'
                 '    if error.Success() and len(value) == 32:\n'
-                '        print("CANTILUNE_CANDIDATE:" + value.hex(), flush=True)\n'
+                '        print("ORSUS_CANDIDATE:" + value.hex(), flush=True)\n'
                 '    return False\n')
-    with tempfile.TemporaryDirectory(prefix='cantilune-wechat-debug-') as temporary:
-        module = pathlib.Path(temporary) / 'cantilune_capture.py'
+    with tempfile.TemporaryDirectory(prefix='orsus-wechat-debug-') as temporary:
+        module = pathlib.Path(temporary) / 'orsus_capture.py'
         module.write_text(callback)
         setup = f'target create "{executable}"' if executable else f'process attach -p {pid}'
         script = (f'{setup}\ncommand script import "{module}"\n'
                   f'breakpoint set -n CCKeyDerivationPBKDF -c "${size} == 32"\n'
-                  'breakpoint command add -F cantilune_capture.candidate 1\n' +
+                  'breakpoint command add -F orsus_capture.candidate 1\n' +
                   ('run\n' if executable else 'process continue\n'))
         child = subprocess.Popen(['/usr/bin/xcrun', 'lldb', '--no-lldbinit'], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -143,7 +143,7 @@ def capture(pid, executable, timeout, root, terminate_launched=False):
                     continue
                 if line is None:
                     break
-                match = re.search(r'CANTILUNE_CANDIDATE:([0-9a-f]{64})', line)
+                match = re.search(r'ORSUS_CANDIDATE:([0-9a-f]{64})', line)
                 if match:
                     candidate = bytes.fromhex(match[1])
                     if valid(candidate):

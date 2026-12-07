@@ -3,7 +3,7 @@ description: "通过注册在插槽中的各视图类型渲染器显示空间已
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-space-views
+# @moonweaveai/orsus-experimental-client-ui-space-views
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 成员选择器
 
-Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/cantilune-space/types` 的 `formatMemberValue` 序列化。
+Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/orsus-space/types` 的 `formatMemberValue` 序列化。
 
 ### 列表视图
 
@@ -135,7 +135,7 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 | 失败 | 回复存在但字段未全保存或操作在等待批准时，状态会说明结果，并可打开已保存的回复。如果上次结果无法确认，请在开始新的回复前检查数据库。 |
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-space-views'
+- name: '@moonweaveai/orsus-experimental-client-ui-space-views'
   config:
     maxTitleChars: 200
     maxFieldChars: 8000

@@ -5,7 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 /** Fixture plugin name. */
 export const name = 'subagent-diagnostic-agent'
@@ -20,7 +20,7 @@ export const inject = ['agents', 'agentLoop', 'sessionPersistence']
 export async function apply(ctx: Context): Promise<void> {
   const handle = await ctx.agents.resume({
     resumeSessionId: 'subagent-diagnostic-parent' as SessionId,
-    agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+    agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
   })
   ctx.effect(() => () => handle.dispose(), 'subagent-diagnostic-agent.handle')
 }

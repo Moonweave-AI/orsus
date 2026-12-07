@@ -1,10 +1,10 @@
 /**
  * `ctx.zotero`: reads of one Zotero library with incremental sync, and approval-bound writes.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/service
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/service
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { ZoteroClient } from './client.ts'
 import type { ZoteroSpec } from './config.ts'
 import { ZoteroError } from './errors.ts'

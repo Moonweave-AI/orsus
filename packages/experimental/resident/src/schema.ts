@@ -3,14 +3,14 @@
  * The domain holds its tables in one unit because the charter amendment writes
  * a charter revision and the resident record in one transaction, and a
  * transaction cannot span domains.
- * @module @moonweaveai/cantilune-experimental-resident/src/schema
+ * @module @moonweaveai/orsus-experimental-resident/src/schema
  */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import type { ExtractionId } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import type { ExtractionId } from '@moonweaveai/orsus-experimental-memory'
 import { extractionJobSchema, type ExtractionJob } from './episodes-schema.ts'
 import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'

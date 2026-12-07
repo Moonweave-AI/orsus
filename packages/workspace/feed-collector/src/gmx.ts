@@ -1,7 +1,7 @@
 /** Read-only IMAP for fixed mailbox providers. App passwords stay in Host credentials. */
 import { randomUUID } from 'node:crypto'
 import { connect as connectTls } from 'node:tls'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 import PostalMime, { decodeWords } from 'postal-mime'
 import { FeedAccountError } from './account-errors.ts'
 import { readableAlertText } from './mail-text.ts'
@@ -256,7 +256,7 @@ async function selectInbox(channel: ImapChannel, address: string, password: stri
   const greeting = await channel.readLine()
   if (!/^\* OK(?: |$)/i.test(greeting)) throw new FeedAccountError('protocol', 'Mailbox greeting failed')
   if (identify) {
-    await channel.send('A0 ID ("name" "Cantilune" "vendor" "MoonweaveAI")')
+    await channel.send('A0 ID ("name" "Orsus" "vendor" "MoonweaveAI")')
     const identified = await readTagged(channel, 'A0')
     if (identified.status !== 'OK') throw new FeedAccountError('protocol', 'Mailbox identification failed')
   }

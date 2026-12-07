@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { evaluate } from '@moonweaveai/cordis-plugin-loader'
-import { bundlePatchPaths, composeEntries, initProfile, loadProfile, PROFILES_DIR } from '@moonweaveai/cantilune-app-boot'
+import { bundlePatchPaths, composeEntries, initProfile, loadProfile, PROFILES_DIR } from '@moonweaveai/orsus-app-boot'
 
 /**
  * The effective disabled state of one row on one platform: a `!!js` expression
@@ -42,7 +42,7 @@ describe('the shipped shell composition (real bundle layers)', () => {
 
   it('composes the confined pwsh roster on win32 and the bash roster on POSIX from the same rows', () => {
     home = mkdtempSync(join(tmpdir(), 'dsh-windows-home-'))
-    initProfile(join(home, PROFILES_DIR, 'web'), ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'])
+    initProfile(join(home, PROFILES_DIR, 'web'), ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'])
     const profile = loadProfile('dsh', 'web', anchor, home)
     const warnings: string[] = []
     const rows = composeEntries(
@@ -72,7 +72,7 @@ describe('the shipped shell composition (real bundle layers)', () => {
     // dependency closure into the profile's node_modules, so every bare
     // plugin name in the base patch must resolve from there.
     const cliManifest = JSON.parse(readFileSync(anchor, 'utf8')) as { dependencies?: Record<string, string> }
-    for (const name of ['@moonweaveai/cantilune-pwsh-sandbox', '@moonweaveai/cantilune-tool-pwsh']) {
+    for (const name of ['@moonweaveai/orsus-pwsh-sandbox', '@moonweaveai/orsus-tool-pwsh']) {
       expect(cliManifest.dependencies?.[name], `cold-start closure must reach ${name}`).toBeDefined()
     }
     expect(warnings).toEqual([])
@@ -80,7 +80,7 @@ describe('the shipped shell composition (real bundle layers)', () => {
 
   it('base-only profiles carry both stacks with the same platform gating', () => {
     home = mkdtempSync(join(tmpdir(), 'dsh-windows-home-'))
-    initProfile(join(home, PROFILES_DIR, 'base-only'), ['@moonweaveai/cantilune-base'])
+    initProfile(join(home, PROFILES_DIR, 'base-only'), ['@moonweaveai/orsus-base'])
     const profile = loadProfile('dsh', 'base-only', anchor, home)
     const warnings: string[] = []
     const rows = composeEntries(
@@ -103,13 +103,13 @@ describe('the shipped shell composition (real bundle layers)', () => {
 describe('shipped agent presets gate both shell tools by platform', () => {
   const webBundle = fileURLToPath(new URL('../../../packages/bundle/web-app/', import.meta.url))
   const webManifest = JSON.parse(readFileSync(join(webBundle, 'package.json'), 'utf8')) as {
-    cantilune?: { bundle: { patch: string[] } }
+    orsus?: { bundle: { patch: string[] } }
     dsh?: { bundle: { patch: string[] } }
   }
-  const presetRows = composeEntries([bundlePatchPaths(webBundle, (webManifest.cantilune ?? webManifest.dsh)!.bundle).flatMap(file =>
+  const presetRows = composeEntries([bundlePatchPaths(webBundle, (webManifest.orsus ?? webManifest.dsh)!.bundle).flatMap(file =>
     yaml.load(readFileSync(file, 'utf8'), { schema: entryListSchema }) as import('@moonweaveai/cordis-plugin-include').PatchOptions[])])
 
-  const definitions = presetRows.filter(row => row.name === '@moonweaveai/cantilune-agent-preset').map(row => row.config as import('@moonweaveai/cantilune-agent-preset-registry').PresetDefinition)
+  const definitions = presetRows.filter(row => row.name === '@moonweaveai/orsus-agent-preset').map(row => row.config as import('@moonweaveai/orsus-agent-preset-registry').PresetDefinition)
 
   it.each(['standard', 'ptc', 'cordis'])('preset %s gates its shell tool rows by platform', (preset) => {
     const entries: unknown = definitions.find(row => row.id === preset)!.plugins

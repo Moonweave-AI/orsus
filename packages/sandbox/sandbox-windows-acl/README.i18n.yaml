@@ -5,63 +5,63 @@
 /:
   en: 14d3fdd57b94c86f
   zh: abcd3b4f9dd908fa
-/moonweaveai-cantilune-sandbox-windows-acl:
-  en: 49c821e31145328f
-  zh: f54d1f920b452e35
-/moonweaveai-cantilune-sandbox-windows-acl/summary:
+/moonweaveai-orsus-sandbox-windows-acl:
+  en: b487ff91716fd1e6
+  zh: 405955b96fb73764
+/moonweaveai-orsus-sandbox-windows-acl/summary:
   en: 777921135c23ee55
   zh: 7c726cc63995d443
-/moonweaveai-cantilune-sandbox-windows-acl/table-of-contents:
+/moonweaveai-orsus-sandbox-windows-acl/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sandbox-windows-acl/use-this-package:
+/moonweaveai-orsus-sandbox-windows-acl/use-this-package:
   en: 58b220faa66b2f05
   zh: dda42e4197d80bfe
-/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-sandbox-windows-acl/use-this-package/when-to-choose-it:
   en: 510d0b1ef7db159d
   zh: dc2cf25b3db14c63
-/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/direct-api:
+/moonweaveai-orsus-sandbox-windows-acl/use-this-package/direct-api:
   en: 16596607bbccc2a3
   zh: 30bc370a5281bf0d
-/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/what-confinement-gives-you:
+/moonweaveai-orsus-sandbox-windows-acl/use-this-package/what-confinement-gives-you:
   en: 289e65bddf20dd79
   zh: 7ff72ed64c4b4d1c
-/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-sandbox-windows-acl/use-this-package/failures-and-recovery:
   en: 7fc0707debb1e67c
   zh: e3b5529bf82f868e
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation:
   en: c2cde86c85c2c619
   zh: a29a114e591f9d3f
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/mechanism:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation/mechanism:
   en: a37ea37f2d527693
   zh: 749b5a263d0e1534
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/modes-and-token-lists:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation/modes-and-token-lists:
   en: 9c8d9af84f9abd99
   zh: 1c82b355aa5f210f
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/the-confinement-runner:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation/the-confinement-runner:
   en: 0847de0e53e50061
   zh: 90fa3dcaf080c3be
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/verified-boundaries:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation/verified-boundaries:
   en: ad02570eae90037f
   zh: fd78c2318de18dda
-/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/header-verification-and-source-map:
-  en: d441b54cf6acf966
-  zh: 40fa9d77cadc3ddb
-/moonweaveai-cantilune-sandbox-windows-acl/further-exploration:
+/moonweaveai-orsus-sandbox-windows-acl/understand-the-implementation/header-verification-and-source-map:
+  en: 5de7989e6fe2a713
+  zh: 855440247191fa1a
+/moonweaveai-orsus-sandbox-windows-acl/further-exploration:
   en: 7850da9522bf984b
   zh: a9f2273a85bafcf9
-/moonweaveai-cantilune-sandbox-windows-acl/model-experience:
+/moonweaveai-orsus-sandbox-windows-acl/model-experience:
   en: bbb19594a2c2e4d4
   zh: 075a65d9b9182aad
-/moonweaveai-cantilune-sandbox-windows-acl/model-experience/kv-cache-effect:
+/moonweaveai-orsus-sandbox-windows-acl/model-experience/kv-cache-effect:
   en: 817eb1b7de13872e
   zh: 06fe175e41e7459b
-/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work:
+/moonweaveai-orsus-sandbox-windows-acl/known-limitations-and-deferred-work:
   en: 046831a864786b2a
   zh: 4a261fbab3396ea4
-/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651
-/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note/future-warnings-and-cleanup-surfaces:
+/moonweaveai-orsus-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note/future-warnings-and-cleanup-surfaces:
   en: 8872c7b4c8ce1cc7
   zh: c7fb4eefa013c7b0

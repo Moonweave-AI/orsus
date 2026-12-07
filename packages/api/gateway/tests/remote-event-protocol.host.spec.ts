@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRemoteJsonValue } from '@moonweaveai/cantilune-typert-protocol'
+import { isRemoteJsonValue } from '@moonweaveai/orsus-typert-protocol'
 import {
   parseRemoteEventResult,
   parseRemoteStreamClientMessage,

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-agent-default-model",
+  "name": "@moonweaveai/orsus-agent-default-model",
   "description": "Default model selection shared by Agent entry points",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/core/agent-default-model"
   },
   "type": "module",
@@ -30,17 +30,17 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/cantilune-config-editor": "workspace:*"
+    "@moonweaveai/orsus-config-editor": "workspace:*"
   },
   "peerDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-settings": "workspace:*"
+    "@moonweaveai/orsus-settings": "workspace:*"
   }
 }

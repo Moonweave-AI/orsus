@@ -1,9 +1,9 @@
 /** Target-grouped verification history opens retained evidence without moving pages or starting execution. */
 import { useState } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { Button, StateDot, IconChevronRightOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
-import type { VerificationTargetView, VerificationHistory as HistoryPage } from '@moonweaveai/cantilune-space/types'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { Button, StateDot, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
+import type { VerificationTargetView, VerificationHistory as HistoryPage } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import css from './VerificationHistory.module.css'

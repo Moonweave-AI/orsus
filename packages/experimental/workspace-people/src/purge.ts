@@ -1,12 +1,12 @@
 /**
  * The polymorphic `purge` action of the lab: handles `person` directly (retired agents and removed humans) and
  * delegates `project`, `task`, `doc`, `file`, and `goal` to their owning purge actions via `ctx.workspaceDomain.act`.
- * @module @moonweaveai/cantilune-experimental-workspace-people/purge
+ * @module @moonweaveai/orsus-experimental-workspace-people/purge
  */
 
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { bindingsOf, consequenceOf, handOver, holdingsOf } from './departure.ts'
 import { lifecycleFor } from './people.ts'
 import { PERSON_KIND, bump, dropPatch, invalid, requireManager, translate, withInFlightPerson, type PeopleEnv } from './support.ts'

@@ -10,9 +10,9 @@ import {
   type AgentUnderTest,
   type InputScript,
   type NormalizeContext,
-} from '@moonweaveai/cantilune-session-snapshot'
-import { foldGoal } from '@moonweaveai/cantilune-goal'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session-snapshot'
+import { foldGoal } from '@moonweaveai/orsus-goal'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 
 // This lifecycle proof has goal-specific timestamp normalization and semantic
@@ -23,7 +23,7 @@ const overrideFile = join(scenarioDir, 'replay.override.json')
 const stdoutExpected = join(scenarioDir, 'stdout.expected.jsonl')
 const sessionExpected = join(scenarioDir, 'session.expected.jsonl')
 const wrapupDir = join(dirname(fileURLToPath(import.meta.url)), 'goal-expected/goal-wrapup')
-const refreshing = process.env.DSH_SNAPSHOT === 'refresh'
+const refreshing = process.env.ORSUS_SNAPSHOT === 'refresh'
 
 const agent: AgentUnderTest = {
   binScript: fileURLToPath(new URL('../../../../src/bin.ts', import.meta.url)),

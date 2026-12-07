@@ -1,6 +1,6 @@
 {
   "name": "@fixture/bundle",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "private": true,
   "description": "Registry description for the fixture bundle.",
@@ -17,7 +17,7 @@
     "./search/locale/*.json": "./locale/search/*.json",
     "./review/locale/*.json": "./locale/review/*.json"
   },
-  "dsh": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

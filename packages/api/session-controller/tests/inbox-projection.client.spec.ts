@@ -1,16 +1,16 @@
 /** Inbox projection delivery and queue-operation transport. */
 
 import { describe, expect, onTestFinished } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
-import type { SessionControlFrame } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
+import type { SessionControlFrame } from '@moonweaveai/orsus-api-session-controller/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { SessionManager } from '../src/client/sessions/manager.ts'
-import { ok } from '@moonweaveai/cantilune-remote-mock'
-import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import { ok } from '@moonweaveai/orsus-remote-mock'
+import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import type { SessionRemotes } from '../src/client/sessions/remotes.ts'
 
-const it = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-api-gateway']) })
+const it = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-api-gateway']) })
 
 function makeManager(remote: ClientTestFixtures['remote']): SessionManager {
   const manager = new SessionManager(remote as unknown as SessionRemotes)

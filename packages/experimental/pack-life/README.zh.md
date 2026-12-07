@@ -1,9 +1,9 @@
 ---
 description: "领域包 life：四个生活角色模板、九个生活职责模板、14 天模拟试运行框架、带有解析器与心跳检查的账单与订阅账本、停在购物车的商务暂存，以及向所有者的结账交接。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-life
+# @moonweaveai/orsus-experimental-pack-life
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于跟踪账单和订阅并准备购买的常驻智能体。在其 Host 同时挂载 `tools`、`residents` 以及带知识插件的工作空间域的智能体配置中挂载 `@moonweaveai/cantilune-experimental-pack-life`。`heartbeat`、`autonomy` 和技能加载器是可选的：挂载后各自添加对应部分。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-life/suite` 来度量该包。
+适用于跟踪账单和订阅并准备购买的常驻智能体。在其 Host 同时挂载 `tools`、`residents` 以及带知识插件的工作空间域的智能体配置中挂载 `@moonweaveai/orsus-experimental-pack-life`。`heartbeat`、`autonomy` 和技能加载器是可选的：挂载后各自添加对应部分。在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-life/suite` 来度量该包。
 
 ### 能力表
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 | 模型工具 | `src/ledger/tools.ts`、`src/commerce/checkout.ts` | `ledger_import`、`ledger_review`、`commerce_checkout` |
 | 自主性类别 | `src/index.ts` | 暂存为 `commerce-stage`，购买控件为 `purchase-confirm`（永不允许） |
 | 技能 | `skills/commerce-staging` | 暂存流程 |
-| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 挂载 `@moonweaveai/cantilune-experimental-pack-life` |
+| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 挂载 `@moonweaveai/orsus-experimental-pack-life` |
 | 系统工具 | `image/Dockerfile` | 暂无 |
 | 评测套件 | `eval/`、`src/suite.ts` | 同步清单加载器（无模块顶层 await）、涵盖 `proactive-internal`（10）、`pi-bench`（8）和 `proagentbench`（7）的 25 项确定性无密钥任务、按子集评分器，以及 `createLifePackRunner` / `evaluateLifePackSuite` |
 | 市场清单描述符 | `eval/market.json`、`src/market.ts` | 带类型的 `LIFE_PACK_MARKET_LISTING`，声明发布者、版本、摘要固定镜像引用、动作类别权限（`read`、`write-domain`、`commerce-stage`；永不含 `trade`、`payment`、`transfer`、`purchase-confirm`）、技能、角色/职责模板和最新评测结论 |
@@ -93,7 +93,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-pack-life)定义了 `ledger_import` 和 `ledger_review`。`ledger_import` 接收文档 `text`、可选的 `format`（默认 `auto`）和可选的 `currency`，返回 `{ format, imported, duplicates, skipped, problems }`，其中问题行最多十条。`ledger_review` 在 `action: list` 时以 `{ ref, check, summary, dueAt }` 返回未处理的发现；`action: acknowledge` 带 `ref` 时把一条标为已处理并返回 `acknowledged`。发现中的商家名称和描述来自导入的文档，属于不可信文本。失败时显示固定消息，例如支持的格式名称或账本数据库无法写入，绝不显示空间的错误文本。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-pack-life)定义了 `ledger_import` 和 `ledger_review`。`ledger_import` 接收文档 `text`、可选的 `format`（默认 `auto`）和可选的 `currency`，返回 `{ format, imported, duplicates, skipped, problems }`，其中问题行最多十条。`ledger_review` 在 `action: list` 时以 `{ ref, check, summary, dueAt }` 返回未处理的发现；`action: acknowledge` 带 `ref` 时把一条标为已处理并返回 `acknowledged`。发现中的商家名称和描述来自导入的文档，属于不可信文本。失败时显示固定消息，例如支持的格式名称或账本数据库无法写入，绝不显示空间的错误文本。
 
 #### Token 影响
 
@@ -107,7 +107,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-pack-life)定义了 `commerce_checkout`，它接收商家、商品、带单价的每个购物车行、折扣、页面显示的总额、币种、购物车 URL、`oneClick` 标志和可选的截图 data URI。调用会请求所有者批准，批准文本列出这些事实并说明智能体不会付款。拒绝时返回通常的拒绝错误。批准后结果为 `{ status: "handed-off", merchant, total, currency, oneClickMerchant, next }`，其中 `next` 告诉模型停止处理这次购买。守卫拒绝的点击返回 `Not allowed (purchase-confirm): ...`，并指示停在购物车并调用 `commerce_checkout`；在标记为一键购买的商家上，结账点击会返回该商家只处理到购物车。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-pack-life)定义了 `commerce_checkout`，它接收商家、商品、带单价的每个购物车行、折扣、页面显示的总额、币种、购物车 URL、`oneClick` 标志和可选的截图 data URI。调用会请求所有者批准，批准文本列出这些事实并说明智能体不会付款。拒绝时返回通常的拒绝错误。批准后结果为 `{ status: "handed-off", merchant, total, currency, oneClickMerchant, next }`，其中 `next` 告诉模型停止处理这次购买。守卫拒绝的点击返回 `Not allowed (purchase-confirm): ...`，并指示停在购物车并调用 `commerce_checkout`；在标记为一键购买的商家上，结账点击会返回该商家只处理到购物车。
 
 #### Token 影响
 
@@ -141,7 +141,7 @@ kind: "package-reference"
 - **导入接收文本。** 仓库中没有返回 PDF 文本的服务，因此该包没有 PDF 读取器。拥有该服务的 Host 用 `registerDocumentText` 注册它；否则由模型用自己的工具读取 PDF，并把文本作为 `statement-text` 传给 `ledger_import`。
 - **退款和收入会被跳过。** 只有支出进入账本，因此退款不会抵消它所冲销的扣款。
 - **14 天试运行器为无密钥模拟运行。** `runLifeTrial` 在确定性假时钟上演练模板、心跳窗口、干预策略、账单账本检查和商务守卫，不发起真实 LLM 调用；真实 API 试运行支出仍受所有者 D1 上限约束。
-- **镜像占位内容仍在。** `image/Dockerfile` 与 `pixi.toml` 仍是占位；在镜像构建之前，`eval/manifest.json` 与 `eval/market.json` 引用全零摘要的 `cantilune/pack-life`，且当前记录的评测指标来自无密钥确定性运行器，而非付费真实模型运行。
+- **镜像占位内容仍在。** `image/Dockerfile` 与 `pixi.toml` 仍是占位；在镜像构建之前，`eval/manifest.json` 与 `eval/market.json` 引用全零摘要的 `orsus/pack-life`，且当前记录的评测指标来自无密钥确定性运行器，而非付费真实模型运行。
 - **没有 `pixi.lock`。** 添加依赖后运行 `pixi lock`。
 
 <a id="dev-note"></a>

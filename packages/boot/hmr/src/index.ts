@@ -10,8 +10,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import {
   readProfileManifest, readProfilePatches, recomposeProfile, PROFILE_PATCH_FILENAME, type RuntimeResolution,
-} from '@moonweaveai/cantilune-app-boot'
-import type {} from '@moonweaveai/cantilune-cmdline'
+} from '@moonweaveai/orsus-app-boot'
+import type {} from '@moonweaveai/orsus-cmdline'
 import { handleError } from './error.ts'
 import { PackageManifests } from './package-manifest.ts'
 import { ModuleFiles } from './module-files.ts'
@@ -386,8 +386,8 @@ class Hmr extends Service {
       let lastInputs: string | undefined
       let lastBundles = JSON.stringify(profile.startedBundles)
       const refresh = async (manifestOnly: boolean): Promise<void> => {
-        const profileManifest = readProfileManifest('cantilune', profile.dir)
-        const bundles = JSON.stringify((profileManifest.cantilune ?? profileManifest.dsh)?.profile?.bundles ?? [])
+        const profileManifest = readProfileManifest('orsus', profile.dir)
+        const bundles = JSON.stringify((profileManifest.orsus ?? profileManifest.dsh)?.profile?.bundles ?? [])
         if (manifestOnly && bundles === lastBundles) return
         const inputs = JSON.stringify([bundles, ...patchFiles.map((filename) => {
           try { return readFileSync(filename, 'utf8') }

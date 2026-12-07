@@ -1,10 +1,10 @@
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
+import { feedCatalog } from '@moonweaveai/orsus-feed-collector/catalog'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, QUIT_INSPECTION_DEADLINE_MS, type DesktopHostFeedHandlers } from '../src/host-process.ts'
 
 const roots: string[] = []
@@ -53,11 +53,11 @@ process.on('message', message => {
 `
 
 function projectWithHost(source = HTTP_HOST): string {
-  const project = mkdtempSync(join(tmpdir(), 'dsh-desktop-host-test-'))
+  const project = mkdtempSync(join(tmpdir(), 'orsus-desktop-host-test-'))
   roots.push(project)
-  const packageRoot = join(project, 'node_modules', '@moonweaveai', 'cantilune-desktop-host')
+  const packageRoot = join(project, 'node_modules', '@moonweaveai', 'orsus-desktop-host')
   mkdirSync(join(packageRoot, 'lib'), { recursive: true })
-  writeFileSync(join(packageRoot, 'package.json'), '{"name":"@moonweaveai/cantilune-desktop-host","type":"module"}\n')
+  writeFileSync(join(packageRoot, 'package.json'), '{"name":"@moonweaveai/orsus-desktop-host","type":"module"}\n')
   writeFileSync(join(packageRoot, 'lib', 'index.js'), source)
   return project
 }
@@ -372,7 +372,7 @@ describe('desktop host process', () => {
     expect(await response.json()).toEqual({ runtime, profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', runAsNode: '1', internals: true })
   })
 
-  it('spawns the Host in $DSH_HOME/workspaces/default when the profile lives under profiles/', async () => {
+  it('spawns the Host in $ORSUS_HOME/workspaces/default when the profile lives under profiles/', async () => {
     const runtime = projectWithHost()
     const dshHome = mkdtempSync(join(tmpdir(), 'desktop-dsh-home-'))
     roots.push(dshHome)

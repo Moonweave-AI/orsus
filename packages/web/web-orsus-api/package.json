@@ -1,0 +1,59 @@
+{
+  "name": "@moonweaveai/orsus-web-orsus-api",
+  "description": "Orsus Search and Fetch API providers for the Orsus web capability seam (ctx.web)",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/web/web-orsus-api"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-account": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-credentials-local": "workspace:*",
+    "@moonweaveai/orsus-account": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/orsus-account": {
+      "optional": true
+    }
+  }
+}

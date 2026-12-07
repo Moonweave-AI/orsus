@@ -1,5 +1,5 @@
 /** Public feeds for wave 2 group b04. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
@@ -481,7 +481,7 @@ export const inputSources: ReadonlyMap<string, FeedInputAdapter> = new Map([
       url.searchParams.set('fields', 'contentId,title,startTime')
       url.searchParams.set('_sort', '-startTime')
       url.searchParams.set('_limit', '20')
-      url.searchParams.set('_context', 'cantilune')
+      url.searchParams.set('_context', 'orsus')
       return url
     },
   }],

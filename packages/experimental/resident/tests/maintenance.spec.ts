@@ -1,6 +1,6 @@
 /** Summary persistence, identity publication, and serialized maintenance leases. */
 import { expect, it, vi } from 'vitest'
-import SqliteMemory from '@moonweaveai/cantilune-experimental-memory-sqlite'
+import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
 import { ResidentId, TopicKey } from '../src/index.ts'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, provisionRequest } from './harness.ts'

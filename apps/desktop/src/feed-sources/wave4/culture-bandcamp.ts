@@ -1,6 +1,6 @@
 /** Bandcamp's signed-in Music Feed and public release operations. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type LocalFeedReader } from '../../feed-descriptor.ts'
 import { date, decimal, json, list, record, text } from './d01-transport.ts'
 

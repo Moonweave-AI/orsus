@@ -1,9 +1,9 @@
 /** Host-owned Mastodon OAuth and authorized feed reads. */
 import { createHash, randomBytes } from 'node:crypto'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import type { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
+import type { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import {
   mastodonAuthorizeUrl, mastodonEndpoint, mastodonOrigin,
   mastodonRegistrationFields, mastodonRevokeFields, mastodonTokenFields, parseMastodonAccountId,
@@ -106,7 +106,7 @@ export class MastodonAccount {
       this.attempt = undefined
       const scopes = requireMastodonOAuthMetadata(await this.request(origin, 'metadata'), origin)
       const redirectUri = this.relay ? new URL('/oauth/feeds/callback', this.relay.broker).href : REDIRECT
-      const registration = await this.request(origin, 'registration', mastodonRegistrationFields('Cantilune', redirectUri, scopes))
+      const registration = await this.request(origin, 'registration', mastodonRegistrationFields('Orsus', redirectUri, scopes))
       const credentials = parseMastodonRegistration(registration)
       const verifier = randomBytes(32).toString('base64url')
       const challenge = createHash('sha256').update(verifier).digest('base64url')

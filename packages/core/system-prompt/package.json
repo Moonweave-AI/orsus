@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-system-prompt",
-  "description": "System prompt assembly registry for the Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-system-prompt",
+  "description": "System prompt assembly registry for the Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/core/system-prompt"
   },
   "type": "module",
@@ -29,16 +29,16 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

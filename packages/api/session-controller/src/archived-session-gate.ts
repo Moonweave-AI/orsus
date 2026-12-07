@@ -8,9 +8,9 @@
  */
 
 import type { Context, Plugin } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-workspace'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-workspace'
 
 /**
  * The gate as a plugin for `ctx.plugin(...)`: it loads once the Agent

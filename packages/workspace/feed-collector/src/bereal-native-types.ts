@@ -1,5 +1,5 @@
 /** Owner-safe BeReal SMS authorization views; access and refresh tokens remain on the Host. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Opaque local attempt, independent of the provider's SMS request identifier. */
 export type BeRealNativeAuthorizationState = Branded<'BeRealNativeAuthorizationState'>

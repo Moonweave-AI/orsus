@@ -78,8 +78,10 @@ interface SubagentStartRequest {
   readonly agentPreset?: string
   /** Optional short display label persisted with a session-backed child. */
   readonly label?: string
-  /** Content delivered as the child's user message. */
+  /** Content delivered as the child's initial message. */
   readonly prompt: ContentBlock[]
+  /** Optional message source attribution for the child's initial prompt; defaults to `{ kind: 'user' }`. */
+  readonly source?: MessageSource
   /**
    * The spawning agent. Its effective directory supplies the default cwd;
    * in-process children retain its origin, lineage, and delegation depth.

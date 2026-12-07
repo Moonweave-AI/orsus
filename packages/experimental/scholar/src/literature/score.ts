@@ -1,6 +1,6 @@
 /**
  * Relevance scoring of candidate papers against campaigns and interests, and the one-paragraph takeaway.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/score
+ * @module @moonweaveai/orsus-experimental-scholar/literature/score
  */
 
 import type { Candidate } from './types.ts'

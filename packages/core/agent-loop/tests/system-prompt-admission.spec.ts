@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import LlmRuntime, { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/cantilune-llm'
-import { toPiContext } from '@moonweaveai/cantilune-llm-pi-ai/src/context.ts'
-import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import LlmRuntime, { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/orsus-llm'
+import { toPiContext } from '@moonweaveai/orsus-llm-pi-ai/src/context.ts'
+import SessionStore, { Session, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
-    'test-compaction': { kind: 'test-compaction' } & import('@moonweaveai/cantilune-llm').ContextFormed
+    'test-compaction': { kind: 'test-compaction' } & import('@moonweaveai/orsus-llm').ContextFormed
   }
 }
 

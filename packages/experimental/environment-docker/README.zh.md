@@ -3,7 +3,7 @@ description: "兼容 Docker 的环境提供方：将智能体环境作为无 roo
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-environment-docker
+# @moonweaveai/orsus-experimental-environment-docker
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/cantilune/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/cantilune-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。
+当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/orsus/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/orsus-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment-docker'
+- name: '@moonweaveai/orsus-experimental-environment-docker'
   config:
     socketPath: /run/user/1000/podman/podman.sock
 ```
@@ -41,16 +41,16 @@ kind: "package-reference"
 |---|---|---|
 | `socketPath` | `''` | Engine 套接字：Unix 套接字（`unix://` 或绝对路径）或 Windows 命名管道（`npipe:////./pipe/<name>` 或 `\\.\pipe\<name>`）。为空时在加载时读取 `DOCKER_HOST`；两者都未设置则插件加载失败。 |
 | `apiVersion` | `''` | Engine API 版本前缀，须为 `1.41` 或更新。为空时使用 Engine 自身最新的版本，从其无版本前缀的 `/version` 文档读取一次，因此拒绝旧版本的 Engine（Docker Engine 29 需要 1.44 或更新）无需设置即可使用。探测会拒绝 API 早于 `1.41` 或早于显式取值的 Engine。 |
-| `namePrefix` | `cantilune` | 容器、网络与卷名称的前缀，也是 `cantilune.prefix` 标签的值。 |
+| `namePrefix` | `orsus` | 容器、网络与卷名称的前缀，也是 `orsus.prefix` 标签的值。 |
 | `dataStreams` | `''` | 辅助程序数据流（进程、终端与 PTC 输出）如何到达 Host。`sockets` 绑定挂载仅所有者可访问的 Host 目录并拨号其中的 Unix 套接字，需要 Engine 与 Host 共用内核。`admin-only` 不挂载 Host 目录：每个数据流通过 Engine exec 运行一个小型桥接程序（`bridgeRuntime`，或镜像内辅助程序的 `stream-bridge` 模式），因此在绑定挂载的 Unix 套接字到不了 Host 的环境中也可用。为空时 Linux 选 `sockets`，其他系统选 `admin-only`。Windows 上的 `sockets` 在加载时失败；探测在 Colima、Docker Desktop、OrbStack 与无 root Engine 上拒绝它。 |
-| `socketRoot` | `''` | 仅 `sockets` 模式：存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `<home>/.cantilune/environment-sockets`，加载时以 `0700` 创建它及缺失的父目录。显式路径必须为绝对路径，存在时必须是由 Host 用户拥有、权限为 `0700` 的非符号链接目录，且其父目录必须存在，否则插件加载失败。该路径还须为最长的辅助程序套接字路径（`socketRoot` 加 44 字节）留出空间，使其不超过 Unix 限制（Linux 为 107 字节，macOS 为 103 字节）；过长的根目录在加载时失败并给出允许的长度。每个环境目录以环境 id 的 12 字符哈希命名，以 `0700` 创建，并在使用前以同样方式检查（`lstat`、非符号链接、属主、无组或其他用户权限）。VM 中运行的 Engine 必须与其 VM 共享该路径。 |
+| `socketRoot` | `''` | 仅 `sockets` 模式：存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `<home>/.orsus/environment-sockets`，加载时以 `0700` 创建它及缺失的父目录。显式路径必须为绝对路径，存在时必须是由 Host 用户拥有、权限为 `0700` 的非符号链接目录，且其父目录必须存在，否则插件加载失败。该路径还须为最长的辅助程序套接字路径（`socketRoot` 加 44 字节）留出空间，使其不超过 Unix 限制（Linux 为 107 字节，macOS 为 103 字节）；过长的根目录在加载时失败并给出允许的长度。每个环境目录以环境 id 的 12 字符哈希命名，以 `0700` 创建，并在使用前以同样方式检查（`lstat`、非符号链接、属主、无组或其他用户权限）。VM 中运行的 Engine 必须与其 VM 共享该路径。 |
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `workspaceVolume`、`workspaceVolumePath` | `true`、`/workspace` | 在 `workspaceVolumePath` 挂载一个默认命名卷，使工作区在只读根文件系统之上可写。针对该挂载路径或名为 `workspace-default` 的请求卷会取代它。该卷与环境的其他对象使用同样的标签，挂起时保留，随环境删除（`keepVolumes` 时除外）。`workspaceVolumePath` 必须是规范化的绝对路径，且不在辅助进程保留目录内。 |
-| `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
+| `helperPath`、`helperIntegrityPath` | `/opt/orsus/helper`、`/opt/orsus/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
 | `bridgeRuntime` | `node` | 仅 `admin-only`：运行内置数据流桥接脚本的 Node 程序（镜像 `PATH` 上的程序名或规范化绝对路径）。为空则运行辅助程序自带的 `stream-bridge` 模式，它在 CPU 争用下启动慢数倍。 |
 | `streamLingerMs` | `3000` | 仅 `admin-only`：Host 结束输入流或控制流后，桥接程序等待辅助程序关闭其套接字的毫秒数。数据流关闭后，Host 最多等待其两倍时长让桥接 exec 停止，然后通过容器结束仍然残存的桥接进程。 |
-| `relayCommand` | `['node', '/opt/cantilune/egress-relay.mjs']` | 出站中继的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。`sockets` 下它是容器的第一个进程；`admin-only` 下它在 Engine exec 中运行，路由之前带 `--tunnel --max-streams=<n> --window=<bytes>`。镜像必须提供它。 |
+| `relayCommand` | `['node', '/opt/orsus/egress-relay.mjs']` | 出站中继的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。`sockets` 下它是容器的第一个进程；`admin-only` 下它在 Engine exec 中运行，路由之前带 `--tunnel --max-streams=<n> --window=<bytes>`。镜像必须提供它。 |
 | `egressTunnelMaxStreams` | `64` | 仅 `admin-only`：一个环境的出站隧道的并发连接数，1 到 4096；中继拒绝更多连接。 |
 | `egressTunnelWindowBytes` | `65536` | 仅 `admin-only`：每条隧道连接每个方向可未确认的数据字节数，16384 到 16 MiB；它限定每条连接缓冲的字节数。 |
 | `egressTunnelRestarts` | `3` | 仅 `admin-only`：出站中继的 exec 结束后的重启次数，以及其首次启动的重试次数，0 到 100。全部重启都失败时环境停止，`connect()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。 |
@@ -65,14 +65,14 @@ kind: "package-reference"
 | `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
 | `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
 
-本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/cantilune-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、既非 Unix 套接字也非 Windows 命名管道的 `DOCKER_HOST`、显式配置或 Engine 报告的早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/orsus-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、既非 Unix 套接字也非 Windows 命名管道的 `DOCKER_HOST`、显式配置或 Engine 报告的早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
 
 ### 创建环境
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
-import type {} from '@moonweaveai/cantilune-experimental-environment-images'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-environment-images'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
@@ -97,19 +97,19 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <details>
 <summary>实现内部机制——点击展开</summary>
 
-**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
+**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/orsus-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/cantilune-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/orsus-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 
-**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。该路径是 `sockets` 模式；`admin-only` 使用下面的隧道。
+**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`ORSUS_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。该路径是 `sockets` 模式；`admin-only` 使用下面的隧道。
 
 **出站隧道。** `dataStreams: admin-only` 下，容器不挂载出站目录并保留镜像自己的命令，因为虚拟机 Engine（Colima、Docker Desktop、OrbStack）中的容器无法连接绑定挂载上的 Host Unix 套接字。容器运行且其接入存在后，`start()` 与 `connect()` 在每次容器运行中通过一个 Engine exec 运行 `relayCommand --tunnel --max-streams=<n> --window=<bytes> <routes>`，并最多等待 `requestTimeoutMs` 以收到它的 `READY` 帧。中继监听相同的环回端口，它接受的每个连接成为 exec 的 stdin 与 stdout 上带帧协议的一条子流：9 字节头（类型、流 id、载荷长度）加至多 16 KiB 的载荷，帧类型有 `OPEN`（路由序号）、`DATA`、`END`（半关闭）、`RESET`、`WINDOW`（额度）与 `READY`。每条子流每个方向有 `egressTunnelWindowBytes` 的额度，同时至多运行 `egressTunnelMaxStreams` 条，因此缓冲区有界。Host 用接入的 `connect(socket)` 应答 `OPEN`，它与 Unix 套接字中继一样打开到代理、网关或 DNS 套接字的连接，因此策略、审计、凭据注入与污染保持不变；每次 `OPEN` 都读取当前接入，因此重新接入的出站服务无需重启中继即可生效。违反协议的帧会结束隧道。exec 结束时，隧道在 `egressTunnelRestartDelayMs` 之后重启，最多 `egressTunnelRestarts` 次；全部重启都失败时，提供方停止容器，`connect()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，其原因是种类为 `lost` 的 `TunnelError`。隧道失败不包含 Host 路径与 Engine 文本。`stop()`、`remove()` 与 `dispose()` 会关闭隧道。
 
 **重启。** 当出站接入点已挂载时，`hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；若 `ctx.egress` 尚未挂载（例如 `environment-egress` 仍在异步启动），则不会提前停止运行中的容器，并在 `ctx.egress` 挂载后自动接入（或在 `start()`/`connect()` 时惰性接入，仅在使用时出站确实缺席才以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 显式失败）。被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入；`admin-only` 模式下中继 exec 随 Host 进程结束，因此接入存在后由提供方启动新的 exec。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若已挂载的出站服务接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()`（或恢复中的 `connect()`）会重试接入并恢复 `running`。`stop()`、`reconfigure()`、`remove()` 与 `dispose()` 都会中止并等待进行中的重新接入，并释放落到已移除或已释放实例上的接入。同一进程内 `ctx.egress` 卸载后再次挂载时，提供方会丢弃过期的接入，并把每个姿态不是 `disabled` 的实例重新接入新服务。
 
-**基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机；在 Colima、Docker Desktop 与 OrbStack 上这些用例通过隧道运行，在 Linux Engine 的 `sockets` 模式下通过挂载的套接字运行。没有 Engine 套接字响应或未设置 `DSH_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
+**基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机；在 Colima、Docker Desktop 与 OrbStack 上这些用例通过隧道运行，在 Linux Engine 的 `sockets` 模式下通过挂载的套接字运行。没有 Engine 套接字响应或未设置 `ORSUS_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
 
-**名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。默认工作区卷名为 `<prefix>-vol-<id>-workspace-default`。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。`scope: 'owner'` 的卷（名称已带有环境服务追加的所有者后缀）命名为 `<prefix>-ovol-<name>` 且只带前缀标签，因此同一所有者的全部环境挂载同一个 Engine 卷；移除环境或创建失败都不会删除它。
+**名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `orsus.prefix` 与 `orsus.environment` 标签，因此无需保存状态即可移除。默认工作区卷名为 `<prefix>-vol-<id>-workspace-default`。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。`scope: 'owner'` 的卷（名称已带有环境服务追加的所有者后缀）命名为 `<prefix>-ovol-<name>` 且只带前缀标签，因此同一所有者的全部环境挂载同一个 Engine 卷；移除环境或创建失败都不会删除它。
 
 **生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。
 
@@ -150,7 +150,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 - **Docker Engine 必须高于 20.10.24。** Linux 上的 Docker Engine 20.10.24 及更早版本仍会为 `--internal` 网络添加默认路由；`probe()` 会拒绝这些版本。
 - **数据流在 Linux Engine 上使用 `sockets` 模式，其他环境使用 Engine exec。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host。此时提供方运行在 `admin-only` 模式，每个进程、终端和 PTC 数据流多一次 Engine exec 和一次本地套接字转发；它需要 `PATH` 上有 `node` 的镜像（`env-core` 及其派生镜像具备），或在 `bridgeRuntime` 为空时需要辅助程序带有 `stream-bridge` 模式。`sockets` 模式下容器用户要写入由 Host 拥有的 `0700` 套接字目录，因此它必须映射到 Host 用户（原生 Linux Engine 上使用相同的数值 `user`）；无 root Engine 会重映射用户，需要 `admin-only`。
-- **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `DSH_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
+- **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `ORSUS_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
 - **环境卷只属于一个环境。** 以 `keepVolumes` 保留的卷不会被之后的环境接管；要跨环境共享，使用 `scope: 'owner'` 的卷。
 - **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Cached editorial consent stays distinct from existing local News scopes and exposes ambiguous selection. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { AppleNewsEditorialCacheConnection, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { AppleNewsEditorialCacheConnection, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { en } from '../src/client/locales.ts'

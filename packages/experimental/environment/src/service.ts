@@ -2,13 +2,13 @@
  * Core implementation of `ctx.environments` (`EnvironmentService`): provider selection,
  * compare-and-swap durable records, reference-counted leases, idle suspend timers,
  * capacity scheduling, snapshots, and quiescent disposal.
- * @module @moonweaveai/cantilune-experimental-environment/service
+ * @module @moonweaveai/orsus-experimental-environment/service
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
-import { assertNever, deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
+import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
 import { DestroySweeper, destroyDueAt } from './destroy-sweeper.ts'
 import { EPHEMERAL_ACTOR, isEphemeralRecord } from './ephemeral.ts'

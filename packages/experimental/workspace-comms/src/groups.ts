@@ -1,17 +1,17 @@
 /**
  * The `group` kind and its actions. A group entity is a direct message or a group as one member sees it, projected from
  * the channels, read positions, and preferences that space-chat owns and from the member's open Inbox items.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/groups
+ * @module @moonweaveai/orsus-experimental-workspace-comms/groups
  */
 
 import { randomUUID } from 'node:crypto'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/cantilune-experimental-space-chat'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import {
   entityHref, entityOf, guard, humanTitle, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch,

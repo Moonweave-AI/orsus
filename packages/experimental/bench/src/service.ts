@@ -1,7 +1,7 @@
 /**
  * `ctx.bench`: suite registry, cost-capped runner over ephemeral environments, result store, baseline gate, and
  * JSON export.
- * @module @moonweaveai/cantilune-experimental-bench/service
+ * @module @moonweaveai/orsus-experimental-bench/service
  */
 
 import {
@@ -10,11 +10,11 @@ import {
   type EnvironmentRequest,
   type EnvironmentService,
   type EphemeralEnvironment,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+} from '@moonweaveai/orsus-experimental-environment'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { z } from 'zod'
 import { BenchError } from './errors.ts'
 import { BenchRunId, benchBaselineKey, benchResultKey } from './ids.ts'

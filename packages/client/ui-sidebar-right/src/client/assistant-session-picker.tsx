@@ -1,11 +1,11 @@
 /** Explicit selection of an existing authorized conversation in the assistant. */
 import { useState } from 'react'
 import { Button, Input, Menu, MenuItemButton, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconNewChatOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionHierarchyState } from '@moonweaveai/cantilune-client-ui-workspace/client'
+  IconNewChatOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionHierarchyState } from '@moonweaveai/orsus-client-ui-workspace/client'
 import css from './assistant.module.css'
 
 /** An authorized catalog row; selecting it never creates or sends a conversation. */

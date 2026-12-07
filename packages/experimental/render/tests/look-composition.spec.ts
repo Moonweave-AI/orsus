@@ -8,10 +8,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { bootComposition } from './composition.ts'
 import type { Composition } from './composition.ts'
 import { createEnvironment, mountEnvironmentBinding, PNG_1X1, ScriptedProcesses, WORKSPACE } from './support.ts'
@@ -69,7 +69,7 @@ describe('look through the real Loader', () => {
     })
     remote.fs.put(`${WORKSPACE}/chart.png`, await solid(12, 6))
     remote.fs.put(`${WORKSPACE}/paper.pdf`, '%PDF-1.7')
-    remote.fs.put(`${WORKSPACE}/.cantilune/render/saved.png`, await solid(16, 8))
+    remote.fs.put(`${WORKSPACE}/.orsus/render/saved.png`, await solid(16, 8))
     const scope = { agent, signal: new AbortController().signal }
     expect(await context.render.look({ target: 'chart.png' }, scope)).toMatchObject({ kind: 'file', fullWidth: 12 })
     expect(await context.render.look({ target: 'paper.pdf' }, scope)).toMatchObject({ kind: 'pdf-page', fullWidth: 1 })
@@ -132,7 +132,7 @@ describe('look through the real Loader', () => {
     expect(skill?.content).not.toContain('{{maxRounds}}')
     expect(skill?.description).toContain('Check a diagram, chart, page')
     expect(skill?.invocation).toEqual({ modelInvocable: true, userInvocable: true })
-    const entry = [...booted.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/cantilune-experimental-render')
+    const entry = [...booted.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/orsus-experimental-render')
     await entry?.fiber?.dispose()
     expect(await booted.context.skills.get(VISUAL_CHECK_SKILL)).toBeUndefined()
   })

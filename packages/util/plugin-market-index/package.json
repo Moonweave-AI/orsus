@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-plugin-market-index",
+  "name": "@moonweaveai/orsus-plugin-market-index",
   "description": "Plugin market index format 1: JSON validation, relative icon resolution, and pinned install arguments",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/util/plugin-market-index"
   },
   "type": "module",
@@ -27,7 +27,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-package-manifest": "workspace:*",
     "semver": "^7.8.5"
   },
   "peerDependencies": {

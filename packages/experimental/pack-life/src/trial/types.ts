@@ -1,9 +1,9 @@
 /**
  * Vocabulary for the deterministic 14-day daily-life simulated trial and its structured report.
- * @module @moonweaveai/cantilune-experimental-pack-life/trial/types
+ * @module @moonweaveai/orsus-experimental-pack-life/trial/types
  */
 
-import type { AgendaClass } from '@moonweaveai/cantilune-experimental-heartbeat'
+import type { AgendaClass } from '@moonweaveai/orsus-experimental-heartbeat'
 
 /** Optional overrides for a simulated daily-life trial run; omitted values come from the validated pack config. */
 export interface TrialRunOptions {

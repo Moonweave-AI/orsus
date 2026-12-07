@@ -3,7 +3,7 @@
  * Reads `sci-agent-exam.jsonl` from the directory `datasets.sci-agent-exam` names, one JSON object per line
  * (`id`, `subject`, `question`, `choices`, `answer`). `choices` maps the letters A to D to their text. License:
  * not verified here; the owner records it before the first download. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/sci-agent-exam
+ * @module @moonweaveai/orsus-experimental-bench/suites/sci-agent-exam
  */
 
 import { z } from 'zod'

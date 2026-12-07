@@ -5,7 +5,7 @@
  *
  * Usage: `node --import tsx/esm scripts/seed-v7-demo.ts --home <empty directory> --password <owner password>`
  *
- * Refuses the default home (`~/.dsh` / `DSH_HOME`) and any home that already holds a Space.
+ * Refuses the default home (`~/.dsh` / `ORSUS_HOME`) and any home that already holds a Space.
  * @module scripts/seed-v7-demo
  */
 
@@ -15,36 +15,36 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as storageSqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import * as storageSqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as storageDomain from '@moonweaveai/orsus-storage-domain'
 import {
   SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader,
-} from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionProjectionCache from '@moonweaveai/cantilune-session-projection-cache'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import type {} from '@moonweaveai/cantilune-tool-todo'
-import * as sessionPersistenceJsonl from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { MessageId, ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
-import * as resident from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId, type MemberRef, type PluginPermission } from '@moonweaveai/cantilune-experimental-resident/types'
-import * as humanInbox from '@moonweaveai/cantilune-experimental-human-inbox'
-import * as agentBus from '@moonweaveai/cantilune-experimental-agent-bus'
-import * as spaceChat from '@moonweaveai/cantilune-experimental-space-chat'
-import * as autonomy from '@moonweaveai/cantilune-experimental-autonomy'
-import * as org from '@moonweaveai/cantilune-experimental-org'
-import * as objectives from '@moonweaveai/cantilune-experimental-objectives'
-import { GoalsDomain } from '@moonweaveai/cantilune-experimental-client-ui-goals-dashboards'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import * as peoplePlugin from '@moonweaveai/cantilune-experimental-workspace-people'
-import * as workPlugin from '@moonweaveai/cantilune-experimental-workspace-work'
-import * as knowledgePlugin from '@moonweaveai/cantilune-experimental-workspace-knowledge'
-import * as commsPlugin from '@moonweaveai/cantilune-experimental-workspace-comms'
+} from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionProjectionCache from '@moonweaveai/orsus-session-projection-cache'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import type {} from '@moonweaveai/orsus-tool-todo'
+import * as sessionPersistenceJsonl from '@moonweaveai/orsus-session-persistence-jsonl'
+import { MessageId, ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
+import * as resident from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId, type MemberRef, type PluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
+import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
+import * as agentBus from '@moonweaveai/orsus-experimental-agent-bus'
+import * as spaceChat from '@moonweaveai/orsus-experimental-space-chat'
+import * as autonomy from '@moonweaveai/orsus-experimental-autonomy'
+import * as org from '@moonweaveai/orsus-experimental-org'
+import * as objectives from '@moonweaveai/orsus-experimental-objectives'
+import { GoalsDomain } from '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import * as peoplePlugin from '@moonweaveai/orsus-experimental-workspace-people'
+import * as workPlugin from '@moonweaveai/orsus-experimental-workspace-work'
+import * as knowledgePlugin from '@moonweaveai/orsus-experimental-workspace-knowledge'
+import * as commsPlugin from '@moonweaveai/orsus-experimental-workspace-comms'
 import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { DEMO_SKILLS, DEMO_TEAMS } from './seed-people-demo.ts'
 import { seedSteps } from './seed-work-demo.ts'
@@ -54,7 +54,7 @@ import { DEMO_AGENTS as COMMS_AGENTS, DEMO_CONVERSATIONS, DEMO_HUMANS } from './
 const DAY_MS = 86_400_000
 const MIN_MS = 60_000
 const execFileAsync = promisify(execFile)
-const ORG_PROFILE_PKG = '@moonweaveai/cantilune-experimental-org-system-profile'
+const ORG_PROFILE_PKG = '@moonweaveai/orsus-experimental-org-system-profile'
 const ORG_PROFILE_DIR = resolve(import.meta.dirname, '..', 'packages', 'experimental', 'org-system-profile')
 
 /** Summary counts returned after seeding a v7 demo home. */
@@ -208,7 +208,7 @@ const V7_CREDENTIALS: readonly { readonly name: string; readonly provider: strin
   { name: 'SLACK_BOT_TOKEN', provider: 'Slack', ageDays: 90 },
 ]
 
-const SEED_SUPPORT_PLUGINS = ['@moonweaveai/cantilune-skill-filesystem'] as const
+const SEED_SUPPORT_PLUGINS = ['@moonweaveai/orsus-skill-filesystem'] as const
 
 function canonicalSeedPluginPermissions(
   perms: Readonly<Record<string, 'read' | 'ask' | 'write'>> | undefined,
@@ -219,26 +219,26 @@ function canonicalSeedPluginPermissions(
   const writeOrAsk = (level: PluginPermission): PluginPermission => (level === 'read' ? 'ask' : level)
   for (const [key, level] of Object.entries(perms)) {
     if (key === 'content' || key === 'files') {
-      set('@moonweaveai/cantilune-tool-fs', level)
-      set('@moonweaveai/cantilune-tool-fs-search', 'read')
-      set('@moonweaveai/cantilune-experimental-workspace-domain', writeOrAsk(level))
-      set('@moonweaveai/cantilune-experimental-workspace-knowledge', level)
-      set('@moonweaveai/cantilune-tool-todo', writeOrAsk(level))
-      set('@moonweaveai/cantilune-tool-skill', 'read')
-      set('@moonweaveai/cantilune-experimental-tool-memory', level)
+      set('@moonweaveai/orsus-tool-fs', level)
+      set('@moonweaveai/orsus-tool-fs-search', 'read')
+      set('@moonweaveai/orsus-experimental-workspace-domain', writeOrAsk(level))
+      set('@moonweaveai/orsus-experimental-workspace-knowledge', level)
+      set('@moonweaveai/orsus-tool-todo', writeOrAsk(level))
+      set('@moonweaveai/orsus-tool-skill', 'read')
+      set('@moonweaveai/orsus-experimental-tool-memory', level)
     } else if (key === 'terminal' || key === 'shell') {
-      set('@moonweaveai/cantilune-tool-bash', writeOrAsk(level))
-      set('@moonweaveai/cantilune-tool-pwsh', writeOrAsk(level))
+      set('@moonweaveai/orsus-tool-bash', writeOrAsk(level))
+      set('@moonweaveai/orsus-tool-pwsh', writeOrAsk(level))
     } else if (key === 'web') {
-      set('@moonweaveai/cantilune-tool-web', 'read')
+      set('@moonweaveai/orsus-tool-web', 'read')
     } else if (key === 'browser') {
-      set('@moonweaveai/cantilune-browser-use', level)
+      set('@moonweaveai/orsus-browser-use', level)
     } else if (key === 'github') {
       set('mcp:github', level)
     } else if (key === 'calendar') {
-      set('@moonweaveai/cantilune-tool-schedule', level)
+      set('@moonweaveai/orsus-tool-schedule', level)
     } else if (key === 'agents') {
-      set('@moonweaveai/cantilune-experimental-tool-agent-bus', level)
+      set('@moonweaveai/orsus-experimental-tool-agent-bus', level)
     } else {
       set(key, level)
     }
@@ -313,7 +313,7 @@ async function seedAcmeWebGitRepo(acmeWebRoot: string): Promise<void> {
   await writeFile(join(acmeWebRoot, 'README.md'), [
     '# Acme Web',
     '',
-    'Customer web application and authentication client for Cantilune 2.0.',
+    'Customer web application and authentication client for Orsus 2.0.',
     '',
     '## Auth SLA',
     '',
@@ -498,14 +498,14 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
     name: `dsh-profile-${profile}`,
     private: true,
     dependencies: { [ORG_PROFILE_PKG]: `link:${ORG_PROFILE_DIR}` },
-    cantilune: { profile: { bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', ORG_PROFILE_PKG] } },
+    orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', ORG_PROFILE_PKG] } },
   }
   await writeFile(join(dir, 'package.json'), `${JSON.stringify(manifest, undefined, 2)}\n`)
   await writeFile(join(dir, 'cordis.yml'), '[]\n')
   await writeFile(join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n')
   await writeFile(join(dir, 'cordis.patch.yml'), [
     '- id: ui-settings-account',
-    '  name: "@moonweaveai/cantilune-client-ui-settings-account"',
+    '  name: "@moonweaveai/orsus-client-ui-settings-account"',
     '  config:',
     '    version: 1',
     '    step: done',
@@ -515,19 +515,19 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
     '    usage: detailed',
     '    developerTools: true',
     '- id: ui-settings-general',
-    '  name: "@moonweaveai/cantilune-client-ui-settings-general"',
+    '  name: "@moonweaveai/orsus-client-ui-settings-general"',
     '  config:',
     '    welcomeNoticeVersion: "2026-09-28.1"',
     '- id: ui-settings-models',
-    '  name: "@moonweaveai/cantilune-client-ui-settings-models"',
+    '  name: "@moonweaveai/orsus-client-ui-settings-models"',
     '  config:',
     '    credentialOnboarding: false',
     '- id: ui-settings',
-    '  name: "@moonweaveai/cantilune-client-ui-settings"',
+    '  name: "@moonweaveai/orsus-client-ui-settings"',
     '  config:',
     '    enabled: true',
     '- id: space-peer-auth',
-    '  name: "@moonweaveai/cantilune-experimental-space-peer-auth"',
+    '  name: "@moonweaveai/orsus-experimental-space-peer-auth"',
     '  config:',
     '    localOwner:',
     '      waitForOrganizationPages: false',
@@ -535,11 +535,11 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
     `      spaceId: ${JSON.stringify(spaceId)}`,
     `      principalId: ${JSON.stringify(owner)}`,
     '- id: org',
-    '  name: "@moonweaveai/cantilune-experimental-org"',
+    '  name: "@moonweaveai/orsus-experimental-org"',
     '  config:',
     `    ownerPrincipal: ${JSON.stringify(owner)}`,
     '- id: client-ui-goals-dashboards',
-    '  name: "@moonweaveai/cantilune-experimental-client-ui-goals-dashboards"',
+    '  name: "@moonweaveai/orsus-experimental-client-ui-goals-dashboards"',
     '  config:',
     `    spaceId: ${JSON.stringify(spaceId)}`,
     '',
@@ -915,7 +915,7 @@ async function persistDurableSession(
 
 /**
  * Seed one isolated DSH home with unified v7 demo entities and Desktop/Web profiles.
- * @param home - isolated target home directory (must not be `~/.dsh` or `DSH_HOME`).
+ * @param home - isolated target home directory (must not be `~/.dsh` or `ORSUS_HOME`).
  * @param password - local throwaway password for seeded members.
  * @param ownerName - display name of the Space owner.
  * @param now - epoch milliseconds used for relative due dates and file timestamps.
@@ -929,10 +929,10 @@ export async function seedV7Demo(
 ): Promise<SeedV7Summary> {
   const resolved = resolve(home)
   const forbidden = new Set([
-    resolve(homedir(), '.cantilune'),
+    resolve(homedir(), '.orsus'),
     resolve(homedir(), '.dsh'),
-    ...process.env.CANTILUNE_HOME === undefined ? [] : [resolve(process.env.CANTILUNE_HOME)],
-    ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)],
+    ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
+    ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
   ])
   if (forbidden.has(resolved)) throw new Error(`seed-v7-demo: refusing to seed default home ${resolved}`)
   await mkdir(join(resolved, 'storages'), { recursive: true })
@@ -944,7 +944,7 @@ export async function seedV7Demo(
 
   const ctx = new Context()
   await ctx.plugin(Storage)
-  await ctx.plugin(storageSqlite, { path: join(resolved, 'storages', 'cantilune.sqlite') })
+  await ctx.plugin(storageSqlite, { path: join(resolved, 'storages', 'orsus.sqlite') })
   await ctx.plugin(storageDomain, { backend: 'sqlite', routes: {} })
   await ctx.plugin(sessionPersistenceJsonl, sessionPersistenceJsonl.Config({ root: join(resolved, 'sessions') }))
   ctx.provide('sessions', { get: () => undefined, list: () => [], assertPersistenceWrite: () => undefined } as never)
@@ -1306,7 +1306,7 @@ export async function seedV7Demo(
     return created.id
   }
   await seedGoal({
-    title: 'Ship Cantilune 2.0',
+    title: 'Ship Orsus 2.0',
     desc: '2.0 ships stable by year end: login, export and the announcement all have to close.',
     owner: 'yuki',
     people: ['atlas', 'quill', 'sam', 'ming'],

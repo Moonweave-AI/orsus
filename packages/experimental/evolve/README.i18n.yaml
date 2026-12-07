@@ -5,51 +5,51 @@
 /:
   en: a1fef7422c6b552d
   zh: 529c4aef28fb72cc
-/moonweaveai-cantilune-experimental-evolve:
-  en: d0969105d5ca92f6
-  zh: 2575ff217bf16294
-/moonweaveai-cantilune-experimental-evolve/summary:
+/moonweaveai-orsus-experimental-evolve:
+  en: 0a24ffacfb8de805
+  zh: b9190dcbca455325
+/moonweaveai-orsus-experimental-evolve/summary:
   en: dbbb0059f324d86c
   zh: b64ccac76f511a48
-/moonweaveai-cantilune-experimental-evolve/table-of-contents:
+/moonweaveai-orsus-experimental-evolve/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-evolve/use-this-package:
+/moonweaveai-orsus-experimental-evolve/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-evolve/use-this-package/when-to-choose-it:
-  en: 12c75aebaebe3945
-  zh: d1f16a29e3c01210
-/moonweaveai-cantilune-experimental-evolve/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-evolve/use-this-package/when-to-choose-it:
+  en: dd5862632f4624aa
+  zh: 84267694364e2a6e
+/moonweaveai-orsus-experimental-evolve/use-this-package/minimal-configuration:
   en: 5de3635ed528d942
   zh: 7cdfe6d01b00a81c
-/moonweaveai-cantilune-experimental-evolve/use-this-package/running-an-evolution-loop:
+/moonweaveai-orsus-experimental-evolve/use-this-package/running-an-evolution-loop:
   en: 7fc5a352fc174ee4
   zh: c8a8aab869a49191
-/moonweaveai-cantilune-experimental-evolve/understand-the-implementation:
+/moonweaveai-orsus-experimental-evolve/understand-the-implementation:
   en: e3102650db354a79
   zh: fe4558c1bd8ec14d
-/moonweaveai-cantilune-experimental-evolve/further-exploration:
+/moonweaveai-orsus-experimental-evolve/further-exploration:
   en: 066dd9f6d7003d54
   zh: b7046a803ec79dff
-/moonweaveai-cantilune-experimental-evolve/model-experience:
+/moonweaveai-orsus-experimental-evolve/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-evolve/model-experience/evolution-engine:
+/moonweaveai-orsus-experimental-evolve/model-experience/evolution-engine:
   en: 7a5cd23fe1622912
   zh: c7963794ed5ee0f7
-/moonweaveai-cantilune-experimental-evolve/model-experience/evolution-engine/what-the-model-sees:
+/moonweaveai-orsus-experimental-evolve/model-experience/evolution-engine/what-the-model-sees:
   en: d3a540f9330d96c9
   zh: b8968a09ce7f5fe0
-/moonweaveai-cantilune-experimental-evolve/model-experience/evolution-engine/token-effect:
+/moonweaveai-orsus-experimental-evolve/model-experience/evolution-engine/token-effect:
   en: 733efc81bfb08dca
   zh: 532c6abc93c05193
-/moonweaveai-cantilune-experimental-evolve/model-experience/evolution-engine/kv-cache-effect:
+/moonweaveai-orsus-experimental-evolve/model-experience/evolution-engine/kv-cache-effect:
   en: a663110d1b0c097f
   zh: 96d829aaebd12e2f
-/moonweaveai-cantilune-experimental-evolve/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-evolve/known-limitations-and-deferred-work:
   en: 3a727a41bf287cd0
   zh: 0526846058682ab5
-/moonweaveai-cantilune-experimental-evolve/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-evolve/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

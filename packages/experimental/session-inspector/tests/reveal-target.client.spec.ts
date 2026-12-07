@@ -1,9 +1,9 @@
 /** Inspector ranks precise and nearby reveal candidates from the loaded Chat model. */
 
 import { expect, it } from 'vitest'
-import { ConversationLocationIndex } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { ConversationLocationIndex } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { ChatConversationViewNode } from '@moonweaveai/orsus-client-ui-chat/client'
 import { resolveChatRevealTargets } from '../src/client/views/chat-node/reveal-target.ts'
 
 function node(key: string, anchorSeq: number, kind = 'user', turnNumber = 1, stepNumber = 1): ChatConversationViewNode {

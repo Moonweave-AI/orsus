@@ -1,16 +1,16 @@
 /**
- * Deployment configuration of `@moonweaveai/cantilune-experimental-environment-egress`:
+ * Deployment configuration of `@moonweaveai/orsus-experimental-environment-egress`:
  * Schemastery loader schema and load-time resolution into explicit validated settings.
- * @module @moonweaveai/cantilune-experimental-environment-egress/config
+ * @module @moonweaveai/orsus-experimental-environment-egress/config
  */
 
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
-import { credentialRef, isCredentialRefName } from '@moonweaveai/cantilune-credentials'
-import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { credentialRef, isCredentialRefName } from '@moonweaveai/orsus-credentials'
+import type { EgressPosture } from '@moonweaveai/orsus-experimental-environment'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/orsus-util-time'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import z from '@moonweaveai/schemastery'
 import { environmentSocketPaths, MAX_UNIX_SOCKET_PATH_BYTES } from './sockets.ts'
 import { isValidServiceName, normalizeDomainList, normalizeHostname, normalizeRepositoryPath } from './policy.ts'
@@ -29,8 +29,8 @@ const HTTP_METHOD_NAME = /^[A-Z]+$/
 const QUERY_PARAM_NAME = /^[A-Za-z0-9_.-]+$/
 const RESERVED_CONTAINER_SOCKET_PATHS: readonly string[] = [
   '/workspace',
-  '/opt/cantilune',
-  '/run/cantilune-helper',
+  '/opt/orsus',
+  '/run/orsus-helper',
 ]
 
 /** Default domain patterns allowed under `'strict'` posture (and during tainted turns). */
@@ -66,7 +66,7 @@ export const DEFAULT_BALANCED_ALLOW_DOMAINS: readonly string[] = [
   'developer.mozilla.org',
 ]
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-egress`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-egress`. */
 export interface Config {
   /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
   posture: EgressPosture
@@ -170,8 +170,8 @@ const gitServiceSchema: z<GitCredentialServiceInput> = z.object({
 export const Config: z<ConfigInput, Config> = z.object({
   posture: z.union([z.const('balanced'), z.const('strict'), z.const('disabled')]).default('balanced'),
   socketRoot: z.string().default(''),
-  containerSocketDirectory: z.string().default('/run/cantilune-egress'),
-  gatewayHostname: z.string().default('gateway.cantilune.internal'),
+  containerSocketDirectory: z.string().default('/run/orsus-egress'),
+  gatewayHostname: z.string().default('gateway.orsus.internal'),
   containerProxyPort: z.number().step(1).default(3128),
   dnsForwarderEnabled: z.boolean().default(true),
   containerDnsPort: z.number().step(1).default(5353),
@@ -440,8 +440,8 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
 
   const defaultDirName = host.runtimeDir !== undefined || host.uid === undefined
-    ? 'cantilune-egress'
-    : `cantilune-egress-${host.uid}`
+    ? 'orsus-egress'
+    : `orsus-egress-${host.uid}`
   const socketRoot = config.socketRoot !== ''
     ? absolutePath('socketRoot', config.socketRoot)
     : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, defaultDirName))

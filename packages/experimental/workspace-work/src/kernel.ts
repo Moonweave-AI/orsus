@@ -1,17 +1,17 @@
 /**
  * Shared machinery of the work kinds: reading a kind page, staging a checked multi-row write, and turning rows into
  * entities.
- * @module @moonweaveai/cantilune-experimental-workspace-work/kernel
+ * @module @moonweaveai/orsus-experimental-workspace-work/kernel
  */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   WorkspaceActionInvalid, EntityId,
   type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary,
   type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import type {
   AutomationRecord, BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, RunRecord, ScheduleRecord, TaskRecord, ViewRecord,
   workDomainSpec,
@@ -190,7 +190,7 @@ export function adapterOf<R extends Row>(
 }
 
 /**
- * Resolve a user or model query string (raw ID, `cantilune://<kind>/<id>` or legacy `dsh://<kind>/<id>` URI,
+ * Resolve a user or model query string (raw ID, `orsus://<kind>/<id>` or legacy `orsus://<kind>/<id>` URI,
  * case-insensitive ID, exact title/name, or
  * substring match) against rows in one Space.
  * @param rows - candidate rows visible to the viewer.
@@ -210,13 +210,9 @@ export function resolveKindRef<R extends Row>(
   const raw = query.trim()
   if (raw === '') return { status: 'none' }
   const lowerRaw = raw.toLowerCase()
-  const canonicalPrefix = `cantilune://${kind}/`
-  const legacyPrefix = `dsh://${kind}/`
-  const normalized = lowerRaw.startsWith(canonicalPrefix)
-    ? raw.slice(canonicalPrefix.length).trim()
-    : lowerRaw.startsWith(legacyPrefix)
-      ? raw.slice(legacyPrefix.length).trim()
-      : raw
+  const prefixes = [`orsus://${kind}/`, `cantilune://${kind}/`, `dsh://${kind}/`]
+  const matchedPrefix = prefixes.find(prefix => lowerRaw.startsWith(prefix))
+  const normalized = matchedPrefix !== undefined ? raw.slice(matchedPrefix.length).trim() : raw
   if (normalized === '') return { status: 'none' }
   const lower = normalized.toLowerCase()
 

@@ -5,23 +5,23 @@
  * messages.
  */
 
-import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { FsVersion } from '@moonweaveai/cantilune-fs'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
+import { SessionId } from '@moonweaveai/orsus-session'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/orsus-ptc-runtime'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { FsVersion } from '@moonweaveai/orsus-fs'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
 
 const testToolSignal = new AbortController().signal
 

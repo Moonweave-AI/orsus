@@ -1,15 +1,15 @@
 /**
  * Session-query service error containment and model-safe translation.
  *
- * @module @moonweaveai/cantilune-tool-session-query/service-boundary
+ * @module @moonweaveai/orsus-tool-session-query/service-boundary
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import {
   SessionQueryError,
   type SessionQueryErrorCode,
-} from '@moonweaveai/cantilune-session-query'
+} from '@moonweaveai/orsus-session-query'
 
 interface ModelSafeServiceFailure {
   readonly code: SessionQueryErrorCode | 'SESSION_QUERY_TOOL_FAILED'

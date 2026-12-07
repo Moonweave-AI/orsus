@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { userAgent } from '@moonweaveai/cantilune-llm'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import LlmRuntime, { userAgent } from '@moonweaveai/orsus-llm'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { discoverModels } from '../src/discovery.ts'
 
@@ -178,8 +178,8 @@ describe('draft-provider model discovery', () => {
       body: JSON.stringify({
         models: {
           'lobechat-deepseek-chat': {
-            id: 'deepseek/cantilune-v4-flash',
-            name: 'Cantilune V4 Flash',
+            id: 'deepseek/orsus-v4-flash',
+            name: 'Orsus V4 Flash',
             limit: { context: 1_048_576, output: 384_000 },
           },
           'bare-route': {},
@@ -194,7 +194,7 @@ describe('draft-provider model discovery', () => {
     expect(await ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url })).toEqual([
       {
         id: 'lobechat-deepseek-chat',
-        name: 'Cantilune V4 Flash',
+        name: 'Orsus V4 Flash',
         contextWindow: 1_048_576,
         maxTokens: 384_000,
       },
@@ -461,7 +461,7 @@ describe('draft-provider model discovery', () => {
     const ctx = await harness()
 
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai' })).resolves.not.toHaveLength(0)
-    await expect(ctx.llm.discoverModels('llm-cantilune', { baseURL: 'https://api.deepseek.com' }))
+    await expect(ctx.llm.discoverModels('llm-orsus', { baseURL: 'https://api.deepseek.com' }))
       .rejects.toMatchObject({ code: 'NO_DISCOVERY' })
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: '' }))
       .rejects.toMatchObject({ code: 'INVALID_DISCOVERY' })
@@ -537,7 +537,7 @@ const RECORDED_LISTINGS = [
       { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
       // The router's own aggregate route reports no completion cap.
       { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000 },
-      { id: 'deepseek/cantilune-v4-flash', name: 'Cantilune: Cantilune V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
+      { id: 'deepseek/orsus-v4-flash', name: 'Orsus: Orsus V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
     ],
   },
   {
@@ -551,13 +551,13 @@ const RECORDED_LISTINGS = [
     ],
   },
   {
-    name: 'Cantilune GET /models',
-    file: 'cantilune-2026-09-02.json',
+    name: 'Orsus GET /models',
+    file: 'orsus-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'cantilune-v4-flash', name: 'cantilune-v4-flash' },
+      { id: 'orsus-v4-flash', name: 'orsus-v4-flash' },
       { id: 'deepseek-v4-pro', name: 'deepseek-v4-pro' },
-      { id: 'cantilune-v4-flash-vision-exp', name: 'cantilune-v4-flash-vision-exp' },
+      { id: 'orsus-v4-flash-vision-exp', name: 'orsus-v4-flash-vision-exp' },
     ],
   },
   {

@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, IconCloseOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BonusNotice } from './bonus-notices.ts'
 import css from './AccountNotice.module.css'
 import { dismissNotice } from './notice-transition.ts'

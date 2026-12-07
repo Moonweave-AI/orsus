@@ -1,10 +1,10 @@
 /**
- * Role and duty templates shipped by the systems pack, aligned with `@moonweaveai/cantilune-experimental-resident`
+ * Role and duty templates shipped by the systems pack, aligned with `@moonweaveai/orsus-experimental-resident`
  * charter vocabulary (`ActionClass`, `AutonomyLevel`, `DutyKind`, `DutyOutput`, `DutySpec`).
- * @module @moonweaveai/cantilune-experimental-pack-systems/templates/roles
+ * @module @moonweaveai/orsus-experimental-pack-systems/templates/roles
  */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import type {
   ActionClass,
   AutonomyLevel,
@@ -16,7 +16,7 @@ import type {
   SkillRef,
   TopicKeyRule,
   TriggerSpec,
-} from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident/types'
 import type { SystemsSkillName } from '../skills.ts'
 
 /** Template describing one systems-engineering resident role and its default autonomy matrix. */

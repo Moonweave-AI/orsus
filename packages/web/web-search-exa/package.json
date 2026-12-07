@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-web-search-exa",
-  "description": "Exa-backed search provider for the Cantilune web capability seam (ctx.web)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-web-search-exa",
+  "description": "Exa-backed search provider for the Orsus web capability seam (ctx.web)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/web/web-search-exa"
   },
   "type": "module",
@@ -27,17 +27,17 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   }
 }

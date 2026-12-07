@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import McpResources from '@moonweaveai/cantilune-mcp-resources'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import type { Config } from '@moonweaveai/cantilune-mcp-client'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import McpResources from '@moonweaveai/orsus-mcp-resources'
+import { createScope } from '@moonweaveai/orsus-scope'
+import type { Config } from '@moonweaveai/orsus-mcp-client'
 
 // ---- Mock MCP SDK ----
 
@@ -51,7 +51,7 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 
 // vi.mock is hoisted above static imports, so the module under test sees the
 // mocked SDK even through a static import.
-import { apply, name, inject, Config as ConfigSchema } from '@moonweaveai/cantilune-mcp-client/src/index.ts'
+import { apply, name, inject, Config as ConfigSchema } from '@moonweaveai/orsus-mcp-client/src/index.ts'
 
 // ---- Helpers ----
 
@@ -459,7 +459,7 @@ describe('apply (plugin lifecycle)', () => {
   it('connects an OAuth server with the credential store and answers connection tests through the prober', async () => {
     ctx.provide('credentials', {} as never)
     await ctx.plugin(McpResources)
-    await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Cantilune', clientMetadataUrl: 'https://client.example/c.json' } })
+    await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Orsus', clientMetadataUrl: 'https://client.example/c.json' } })
     expect(mockConnect).toHaveBeenCalled()
     expect(ctx.mcpResources.list()).toEqual([expect.objectContaining({ name: 'signed', oauth: true })])
     expect(await ctx.mcpResources.test(stdioConfig)).toMatchObject({ ok: true, tools: [{ name: 'remote' }] })

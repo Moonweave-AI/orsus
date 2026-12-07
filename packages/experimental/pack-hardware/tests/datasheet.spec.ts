@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import type { EvidenceService, SourceInput, SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
+import type { EvidenceService, SourceInput, SourceRecord } from '@moonweaveai/orsus-experimental-evidence'
 import {
   Config,
   generateRegisterHeader,
@@ -57,7 +57,7 @@ describe('datasheet extraction, evidence linking, and C register header generati
     })
 
     const header = generateRegisterHeader(spec, { guardPrefix: settings.registerHeaderGuardPrefix })
-    expect(header).toContain('#ifndef DSH_HW_TMP420_SPI_REGS_H')
+    expect(header).toContain('#ifndef ORSUS_HW_TMP420_SPI_REGS_H')
     expect(header).toContain('#define TMP420_SPI_BASE_ADDR 0x40013000U')
     expect(header).toContain('#define TMP420_SPI_CTRL_OFFSET 0x0000U')
     expect(header).toContain('#define TMP420_SPI_CTRL_RESET 0x00000001U')

@@ -1,6 +1,6 @@
 - insert:
     - id: demo-mcp
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         serverName: demo
         transport: streamable-http

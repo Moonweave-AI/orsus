@@ -13,23 +13,23 @@ import {
   SESSION_FORMAT_VERSION,
   KNOWN_SESSION_EVENT_TYPES,
   SessionLogOffset,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 import type {
   SessionEvent,
   SessionHeader,
   SessionId,
   SessionLogOffset as SessionLogOffsetType,
-} from '@moonweaveai/cantilune-session'
-import { parseSessionFormatLogFilename, sessionFormatLogFilename, SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatRecovery, SessionFormatRestore } from '@moonweaveai/cantilune-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
-import { assertV4RowAdmission, assertReleasedV4Relationships } from '@moonweaveai/cantilune-session-format-v3-to-v4'
+} from '@moonweaveai/orsus-session'
+import { parseSessionFormatLogFilename, sessionFormatLogFilename, SessionFormatUnsupportedMigrationError } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatRecovery, SessionFormatRestore } from '@moonweaveai/orsus-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
+import { assertV4RowAdmission, assertReleasedV4Relationships } from '@moonweaveai/orsus-session-format-v3-to-v4'
 import {
   SessionFormatUnsupportedError,
   sessionFormatVersionRefusal,
   type SessionStorageMetadata,
-} from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-session-persistence'
 
 /** Physical encoding selected for JSONL session artifacts. */
 export type JsonlCompression = 'zstd' | 'none'

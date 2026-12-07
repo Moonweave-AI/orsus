@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /** Inspect the public Codex provider composition without invoking the product. */
 
-import { resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
-import type {} from '@moonweaveai/cantilune-subagent'
-import type {} from '@moonweaveai/cantilune-tools'
+import { resolveConfigPath } from '@moonweaveai/orsus-app-boot'
+import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-tools'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

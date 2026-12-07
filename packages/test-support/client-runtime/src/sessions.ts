@@ -1,27 +1,27 @@
 /** Test-owned Session Controller faces over declarative fixtures. */
 import type { Context } from '@moonweaveai/cordis'
-import type { AttachmentIdType } from '@moonweaveai/cantilune-attachment'
+import type { AttachmentIdType } from '@moonweaveai/orsus-attachment'
 import {
   createScope, MutableSessionEventSource, scopeOf, SESSION_SEARCH_RESULT_LIMIT,
-} from '@moonweaveai/cantilune-api-session-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   AgentContext, ISessions, ProjectionsFace, SessionBinding, SessionFace, SessionListState,
   SessionEventLikeEntry, SessionLiveEventEntry, SessionSearchResultItem,
   SessionReference, SessionReferenceSource, SessionRetainInfo, SessionRetainOptions,
   SessionSnapshot, SessionSummary, SessionTarget, SubmissionHandle,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import { scopeIdentityOf } from '@moonweaveai/cantilune-api-session-controller/src/client/scope.ts'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import { scopeIdentityOf } from '@moonweaveai/orsus-api-session-controller/src/client/scope.ts'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { sessionSnapshot } from './fixtures.ts'
 import type {
   SessionFixture, SessionFixtureSnapshot, Stabilizer,
 } from './fixtures.ts'
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     testFixture: unknown
     testView: unknown

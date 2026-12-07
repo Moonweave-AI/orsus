@@ -117,7 +117,7 @@ test('the device page authorizes and disconnects through the official SDK on use
     },
     MusicKit: {
       async configure(config) {
-        assert.equal(config.app.name, 'Cantilune Feeds')
+        assert.equal(config.app.name, 'Orsus Feeds')
         assert.equal(config.developerToken.split('.').length, 3)
       },
       getInstance: () => music,
@@ -131,7 +131,7 @@ test('the device page authorizes and disconnects through the official SDK on use
   const settle = () => new Promise(resolve => setImmediate(resolve))
   await settle()
   assert.equal(authorizations, 0)
-  assert.equal(await browser.cantiluneAppleMusicDevice.read(), null)
+  assert.equal(await browser.orsusAppleMusicDevice.read(), null)
   clicks.get('connect')()
   await settle()
   assert.equal(authorizations, 1)

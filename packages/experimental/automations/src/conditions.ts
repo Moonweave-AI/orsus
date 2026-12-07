@@ -1,10 +1,10 @@
 /**
  * Condition evaluation and trigger matching. Both are pure: they read a record snapshot and an event.
  * A test that needs data it does not have fails.
- * @module @moonweaveai/cantilune-experimental-automations/conditions
+ * @module @moonweaveai/orsus-experimental-automations/conditions
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { AutomationCondition, AutomationEvent, AutomationTrigger, RecordSnapshot } from './types.ts'
 
 const MINUTE_MS = 60_000

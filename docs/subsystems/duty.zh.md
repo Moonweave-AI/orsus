@@ -29,7 +29,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 ### CloudEvents 规范化
 
-**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送、信息源条目和页面变更统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed`、`page` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`cantilune:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
+**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送、信息源条目和页面变更统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed`、`page` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`orsus:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
 
 ## 准入管线
 

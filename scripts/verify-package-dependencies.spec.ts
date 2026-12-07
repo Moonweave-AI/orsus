@@ -66,26 +66,26 @@ function facts(manifest: PackageDependencyManifest): PackageDependencyFacts {
     manifest,
     workspaceNames: new Set([
       CORDIS,
-      '@moonweaveai/cantilune-runtime',
-      '@moonweaveai/cantilune-types',
-      '@moonweaveai/cantilune-stale',
+      '@moonweaveai/orsus-runtime',
+      '@moonweaveai/orsus-types',
+      '@moonweaveai/orsus-stale',
       '@moonweaveai/schemastery',
     ]),
     allSourceUses: new Map([
-      ['@moonweaveai/cantilune-runtime', ['packages/core/probe/src/index.ts']],
-      ['@moonweaveai/cantilune-types', ['packages/core/probe/src/types.ts']],
+      ['@moonweaveai/orsus-runtime', ['packages/core/probe/src/index.ts']],
+      ['@moonweaveai/orsus-types', ['packages/core/probe/src/types.ts']],
     ]),
     hostRuntimeSourceUses: new Map([
-      ['@moonweaveai/cantilune-runtime', ['packages/core/probe/src/index.ts']],
+      ['@moonweaveai/orsus-runtime', ['packages/core/probe/src/index.ts']],
     ]),
     hostRuntimeExportUses: [{
-      packageName: '@moonweaveai/cantilune-runtime',
-      specifier: '@moonweaveai/cantilune-runtime',
+      packageName: '@moonweaveai/orsus-runtime',
+      specifier: '@moonweaveai/orsus-runtime',
       exportName: 'runtimeValue',
       sourcePath: 'packages/core/probe/src/index.ts',
       line: 1,
       column: 10,
-      sourceLine: "import { runtimeValue } from '@moonweaveai/cantilune-runtime'",
+      sourceLine: "import { runtimeValue } from '@moonweaveai/orsus-runtime'",
     }],
     peerRequiredHostDependencies: new Set(),
     configurationOnlyDevDependencies: new Set(),
@@ -207,45 +207,45 @@ function rootTypeRemoval(path: string, entry: string): string {
 describe('package dependency scope', () => {
   it('keeps the measured Host relay roster explicit', () => {
     expect(PACKAGE_DEPENDENCY_POLICY.clientFaceExclude).toEqual([
-      '@moonweaveai/cantilune-api-session-controller',
-      '@moonweaveai/cantilune-api-workspace-controller',
+      '@moonweaveai/orsus-api-session-controller',
+      '@moonweaveai/orsus-api-workspace-controller',
     ])
     expect(PACKAGE_DEPENDENCY_POLICY.hostPackages).toEqual([
-      '@moonweaveai/cantilune-llm',
-      '@moonweaveai/cantilune-session',
+      '@moonweaveai/orsus-llm',
+      '@moonweaveai/orsus-session',
     ])
     expect(PACKAGE_DEPENDENCY_POLICY.requiredServicePeers).toEqual({
-      '@moonweaveai/cantilune-api-terminal-controller': ['@moonweaveai/cantilune-subprocess'],
+      '@moonweaveai/orsus-api-terminal-controller': ['@moonweaveai/orsus-subprocess'],
     })
     expect(PACKAGE_DEPENDENCY_POLICY.configurationOnlyDevDependencies).toEqual({
-      '@moonweaveai/cantilune-client-locale': ['@moonweaveai/cantilune-api-remotes'],
-      '@moonweaveai/cantilune-client-ui-conversation': [
-        '@moonweaveai/cantilune-api-remotes',
-        '@moonweaveai/cantilune-client-ui-workspace',
+      '@moonweaveai/orsus-client-locale': ['@moonweaveai/orsus-api-remotes'],
+      '@moonweaveai/orsus-client-ui-conversation': [
+        '@moonweaveai/orsus-api-remotes',
+        '@moonweaveai/orsus-client-ui-workspace',
       ],
-      '@moonweaveai/cantilune-client-ui-model-selection': ['@moonweaveai/cantilune-client-ui-input-trigger'],
-      '@moonweaveai/cantilune-client-ui-sidebar': ['@moonweaveai/cantilune-client-ui-workspace'],
-      '@moonweaveai/cantilune-client-ui-subagent': ['@moonweaveai/cantilune-client-ui-input-trigger'],
-      '@moonweaveai/cantilune-client-ui-theme': ['@moonweaveai/cantilune-api-remotes'],
-      '@moonweaveai/cantilune-client-ui-tool': ['@moonweaveai/cantilune-api-remotes'],
+      '@moonweaveai/orsus-client-ui-model-selection': ['@moonweaveai/orsus-client-ui-input-trigger'],
+      '@moonweaveai/orsus-client-ui-sidebar': ['@moonweaveai/orsus-client-ui-workspace'],
+      '@moonweaveai/orsus-client-ui-subagent': ['@moonweaveai/orsus-client-ui-input-trigger'],
+      '@moonweaveai/orsus-client-ui-theme': ['@moonweaveai/orsus-api-remotes'],
+      '@moonweaveai/orsus-client-ui-tool': ['@moonweaveai/orsus-api-remotes'],
     })
     expect(PACKAGE_DEPENDENCY_POLICY.duplicateSafePackages).toEqual([
-      '@moonweaveai/cantilune-brand',
-      '@moonweaveai/cantilune-lazy-require',
-      '@moonweaveai/cantilune-typert-protocol',
-      '@moonweaveai/cantilune-util-code-language',
-      '@moonweaveai/cantilune-util-crypto',
-      '@moonweaveai/cantilune-util-values',
+      '@moonweaveai/orsus-brand',
+      '@moonweaveai/orsus-lazy-require',
+      '@moonweaveai/orsus-typert-protocol',
+      '@moonweaveai/orsus-util-code-language',
+      '@moonweaveai/orsus-util-crypto',
+      '@moonweaveai/orsus-util-values',
     ])
-    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/cantilune-deque']).toEqual(['Deque'])
+    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/orsus-deque']).toEqual(['Deque'])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/schemastery']).toEqual(['default'])
-    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/cantilune-session/types']).toBeUndefined()
-    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/cantilune-typert-protocol']).toBeUndefined()
-    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/cantilune-scope']).toEqual([
+    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/orsus-session/types']).toBeUndefined()
+    expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@moonweaveai/orsus-typert-protocol']).toBeUndefined()
+    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/orsus-scope']).toEqual([
       'carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget',
     ])
-    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/cantilune-typert-protocol']).toBeUndefined()
-    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/cantilune-experimental-translator'])
+    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/orsus-typert-protocol']).toBeUndefined()
+    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@moonweaveai/orsus-experimental-translator'])
       .toEqual(['TranslationError'])
   })
 
@@ -360,16 +360,16 @@ const CORDIS_PEER = { peerDependencies: { [CORDIS]: 'workspace:~' }, devDependen
 describe('experimental packages and Host build entries', () => {
   it('applies the published policy to an experimental Client package that declares browser packages as peers', async () => {
     const root = writeWorkspace({
-      'packages/client/ui-probe/package.json': { name: '@moonweaveai/cantilune-client-ui-probe', ...CORDIS_PEER },
+      'packages/client/ui-probe/package.json': { name: '@moonweaveai/orsus-client-ui-probe', ...CORDIS_PEER },
       'packages/experimental/client-ui-probe/package.json': {
-        name: '@moonweaveai/cantilune-experimental-client-ui-probe',
+        name: '@moonweaveai/orsus-experimental-client-ui-probe',
         dsh: { client: {} },
-        peerDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-client-ui-probe': 'workspace:*' },
-        devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-client-ui-probe': 'workspace:*' },
+        peerDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-client-ui-probe': 'workspace:*' },
+        devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-client-ui-probe': 'workspace:*' },
       },
       'packages/experimental/client-ui-probe/src/index.ts': 'export function apply() {}\n',
       'packages/experimental/client-ui-probe/src/client/index.ts':
-        "import { Button } from '@moonweaveai/cantilune-client-ui-probe'\nexport const control = Button\n",
+        "import { Button } from '@moonweaveai/orsus-client-ui-probe'\nexport const control = Button\n",
     })
 
     const state = await readPackageDependencyState(root, policy())
@@ -378,7 +378,7 @@ describe('experimental packages and Host build entries', () => {
       ['packages/experimental/client-ui-probe/package.json', 'client-host'],
     )
     expect(collectPackageDependencyViolations(state)).toEqual([
-      'packages/experimental/client-ui-probe/package.json: @moonweaveai/cantilune-client-ui-probe (existing non-Cordis peer, '
+      'packages/experimental/client-ui-probe/package.json: @moonweaveai/orsus-client-ui-probe (existing non-Cordis peer, '
       + 'packages/experimental/client-ui-probe/src/client/index.ts) must be devDependencies-only at workspace:*; '
       + 'found devDependencies + peerDependencies',
     ])
@@ -386,11 +386,11 @@ describe('experimental packages and Host build entries', () => {
 
   it('accepts an experimental package in the configured Host roster', async () => {
     const root = writeWorkspace({
-      'packages/experimental/host-probe/package.json': { name: '@moonweaveai/cantilune-experimental-host-probe', ...CORDIS_PEER },
+      'packages/experimental/host-probe/package.json': { name: '@moonweaveai/orsus-experimental-host-probe', ...CORDIS_PEER },
       'packages/experimental/host-probe/src/index.ts': 'export function apply() {}\n',
     })
 
-    const state = await readPackageDependencyState(root, policy({ hostPackages: ['@moonweaveai/cantilune-experimental-host-probe'] }))
+    const state = await readPackageDependencyState(root, policy({ hostPackages: ['@moonweaveai/orsus-experimental-host-probe'] }))
 
     expect(state.policyViolations).toEqual([])
     expect(state.facts.map(fact => [fact.manifestPath, fact.role])).toEqual(
@@ -401,7 +401,7 @@ describe('experimental packages and Host build entries', () => {
   it('reads Host Worker entries from the package build configuration', async () => {
     const root = writeWorkspace({
       'packages/g/inspect/package.json': {
-        name: '@moonweaveai/cantilune-inspect-probe',
+        name: '@moonweaveai/orsus-inspect-probe',
         dsh: { client: {} },
         dependencies: { ws: '^8.0.0' },
         ...CORDIS_PEER,
@@ -430,9 +430,9 @@ describe('experimental packages and Host build entries', () => {
 
   it('evaluates every build face and keeps only Host entries outside the Client source tree', async () => {
     const root = writeWorkspace({
-      'packages/g/faces/package.json': { name: '@moonweaveai/cantilune-faces-probe' },
+      'packages/g/faces/package.json': { name: '@moonweaveai/orsus-faces-probe' },
       'packages/g/faces/tsdown.config.ts': [
-        'export default ({ env }: { env: { DSH_BUILD_FACE?: string } }) => env.DSH_BUILD_FACE === \'host\'',
+        'export default ({ env }: { env: { ORSUS_BUILD_FACE?: string } }) => env.ORSUS_BUILD_FACE === \'host\'',
         "  ? [{ entry: '' }, { entry: { runner: './lib/types/runner.js' }, platform: 'neutral' }]",
         "  : [{ entry: ['lib/types/index.js', 'src/helper.ts', 'lib/types/optional/*.js'] },",
         "    { entry: { 'client.node': 'lib/types/client/index.js' }, platform: 'node' },",
@@ -444,7 +444,7 @@ describe('experimental packages and Host build entries', () => {
       'packages/g/faces/src/helper.ts': 'export {}\n',
       'packages/g/faces/src/client/index.ts': 'export {}\n',
     })
-    const subject = pkg('@moonweaveai/cantilune-faces-probe', 'packages/g/faces/package.json')
+    const subject = pkg('@moonweaveai/orsus-faces-probe', 'packages/g/faces/package.json')
 
     expect((await readHostBuildEntries(root, subject)).map(path => relative(root, path).split(sep).join('/'))).toEqual([
       'packages/g/faces/src/helper.ts',
@@ -461,12 +461,12 @@ describe('experimental packages and Host build entries', () => {
     ["export default { entry: 'lib/types/missing.js' }", 'tsdown entry lib/types/missing.js has no source module'],
   ])('rejects a build configuration Host entry discovery cannot follow: %s', async (config, message) => {
     const root = writeWorkspace({
-      'packages/g/broken/package.json': { name: '@moonweaveai/cantilune-broken-probe' },
+      'packages/g/broken/package.json': { name: '@moonweaveai/orsus-broken-probe' },
       'packages/g/broken/tsdown.config.ts': `${config}\n`,
       'packages/g/broken/src/index.ts': 'export {}\n',
     })
 
-    await expect(readHostBuildEntries(root, pkg('@moonweaveai/cantilune-broken-probe', 'packages/g/broken/package.json')))
+    await expect(readHostBuildEntries(root, pkg('@moonweaveai/orsus-broken-probe', 'packages/g/broken/package.json')))
       .rejects.toThrow(`packages/g/broken/tsdown.config.ts: ${message}`)
   })
 })
@@ -726,7 +726,7 @@ describe('face-aware source classification', () => {
   })
 
   it('fails when a managed Host package has no Host entry', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-package-missing-host-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-package-missing-host-'))
     roots.push(root)
     const subject = pkg('@f/host', 'packages/g/host/package.json')
 
@@ -735,7 +735,7 @@ describe('face-aware source classification', () => {
   })
 
   it('classifies Host values, required services, and Client build inputs separately', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-package-faces-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-package-faces-'))
     roots.push(root)
     const subject = pkg('@f/dual', 'packages/g/dual/package.json', {
       dsh: { client: { inject: ['@f/injected'] } },
@@ -810,8 +810,8 @@ describe('face-aware source classification', () => {
       "export * from '@f/star'",
       "void import('@f/dynamic')",
       "void require('@f/required')",
-      "import { createLazyRequire as lazy } from '@moonweaveai/cantilune-lazy-require'",
-      "import * as lazyModule from '@moonweaveai/cantilune-lazy-require'",
+      "import { createLazyRequire as lazy } from '@moonweaveai/orsus-lazy-require'",
+      "import * as lazyModule from '@moonweaveai/orsus-lazy-require'",
       "void lazy('@f/lazy', import.meta.url)",
       "void lazyModule.createLazyRequire('@f/lazy-namespace', import.meta.url)",
       'void defaultValue; void local; void namespace',
@@ -828,8 +828,8 @@ describe('face-aware source classification', () => {
       { specifier: '@f/root', exportName: 'default' },
       { specifier: '@f/root', exportName: 'value' },
       { specifier: '@f/star', exportName: '*' },
-      { specifier: '@moonweaveai/cantilune-lazy-require', exportName: '*' },
-      { specifier: '@moonweaveai/cantilune-lazy-require', exportName: 'createLazyRequire' },
+      { specifier: '@moonweaveai/orsus-lazy-require', exportName: '*' },
+      { specifier: '@moonweaveai/orsus-lazy-require', exportName: 'createLazyRequire' },
     ])
     expect(uses.find(use => use.specifier === '@f/root' && use.exportName === 'value')).toMatchObject({
       line: 1,
@@ -916,8 +916,8 @@ describe('dependency sections', () => {
   it('validates every third-party range before writing any manifest in a repair batch', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-dependency-batch-'))
     roots.push(root)
-    const valid = { ...facts({ name: '@moonweaveai/cantilune-first' }), manifestPath: 'first.json' }
-    const base = facts({ name: '@moonweaveai/cantilune-second' })
+    const valid = { ...facts({ name: '@moonweaveai/orsus-first' }), manifestPath: 'first.json' }
+    const base = facts({ name: '@moonweaveai/orsus-second' })
     const invalid: PackageDependencyFacts = {
       ...base,
       manifestPath: 'second.json',
@@ -940,9 +940,9 @@ describe('dependency sections', () => {
 
   it('moves browser-only third-party imports to development dependencies without changing their ranges', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:*', external: '^1.2.3' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-types': 'workspace:*' },
+      name: '@moonweaveai/orsus-probe',
+      dependencies: { '@moonweaveai/orsus-runtime': 'workspace:*', external: '^1.2.3' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-types': 'workspace:*' },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
     const base = facts(manifest)
@@ -967,15 +967,15 @@ describe('dependency sections', () => {
 
   it('does not leak repository configuration into captured dependency facts', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-client-locale',
-      dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-types': 'workspace:*' },
+      name: '@moonweaveai/orsus-client-locale',
+      dependencies: { '@moonweaveai/orsus-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-types': 'workspace:*' },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
     const base = facts(manifest)
     const subject: PackageDependencyFacts = {
       ...base,
-      workspaceNames: new Set([...base.workspaceNames, '@moonweaveai/cantilune-api-remotes']),
+      workspaceNames: new Set([...base.workspaceNames, '@moonweaveai/orsus-api-remotes']),
     }
 
     expect(collectPackageDependencyViolations({
@@ -985,15 +985,15 @@ describe('dependency sections', () => {
 
   it('requires non-workspace Host runtime imports in dependencies', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-types': 'workspace:*', external: '^1.0.0' },
+      name: '@moonweaveai/orsus-probe',
+      dependencies: { '@moonweaveai/orsus-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-types': 'workspace:*', external: '^1.0.0' },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
     const subject: PackageDependencyFacts = {
       ...facts(manifest),
       hostRuntimeSourceUses: new Map([
-        ['@moonweaveai/cantilune-runtime', ['packages/core/probe/src/index.ts']],
+        ['@moonweaveai/orsus-runtime', ['packages/core/probe/src/index.ts']],
         ['external', ['packages/core/probe/src/index.ts']],
       ]),
       allSourceUses: new Map([
@@ -1025,14 +1025,14 @@ describe('dependency sections', () => {
 
   it('accepts Host dependencies, development-only inputs, and shared Cordis', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
+      name: '@moonweaveai/orsus-probe',
       dependencies: {
-        '@moonweaveai/cantilune-runtime': 'workspace:*',
+        '@moonweaveai/orsus-runtime': 'workspace:*',
         '@moonweaveai/schemastery': 'workspace:~',
         external: '^1.0.0',
       },
       devDependencies: {
-        '@moonweaveai/cantilune-types': 'workspace:*',
+        '@moonweaveai/orsus-types': 'workspace:*',
         [CORDIS]: 'workspace:~',
       },
       peerDependencies: { [CORDIS]: 'workspace:~' },
@@ -1043,20 +1043,20 @@ describe('dependency sections', () => {
   })
 
   it('lists managed Host runtime dependencies for fix review', () => {
-    const subject = facts({ name: '@moonweaveai/cantilune-probe' })
+    const subject = facts({ name: '@moonweaveai/orsus-probe' })
     expect(formatManagedRuntimeDependencies({
       facts: [subject], packages: [], policyViolations: [], workspaceNames: subject.workspaceNames,
     })).toEqual([
       'verify-package-dependencies: 1 managed Host runtime edge(s) remain in dependencies across 1 package(s):',
-      '  @moonweaveai/cantilune-probe -> @moonweaveai/cantilune-runtime: @moonweaveai/cantilune-runtime#runtimeValue',
+      '  @moonweaveai/orsus-probe -> @moonweaveai/orsus-runtime: @moonweaveai/orsus-runtime#runtimeValue',
     ])
   })
 
   it('reports an unapproved Host runtime export without rewriting its dependency section', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-types': 'workspace:*' },
+      name: '@moonweaveai/orsus-probe',
+      dependencies: { '@moonweaveai/orsus-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-types': 'workspace:*' },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
     const subject = facts(manifest)
@@ -1070,23 +1070,23 @@ describe('dependency sections', () => {
     }
 
     expect(safetyViolations).toEqual([
-      'packages/core/probe/src/index.ts:1:10: @moonweaveai/cantilune-runtime#runtimeValue is not classified as '
-      + 'safe or peer-required — import { runtimeValue } from \'@moonweaveai/cantilune-runtime\'',
+      'packages/core/probe/src/index.ts:1:10: @moonweaveai/orsus-runtime#runtimeValue is not classified as '
+      + 'safe or peer-required — import { runtimeValue } from \'@moonweaveai/orsus-runtime\'',
     ])
     expect(fixPackageDependencies('/unused', state)).toEqual([])
-    expect(manifest.dependencies).toEqual({ '@moonweaveai/cantilune-runtime': 'workspace:*' })
+    expect(manifest.dependencies).toEqual({ '@moonweaveai/orsus-runtime': 'workspace:*' })
   })
 
   it('keeps an edge as a peer when one imported export requires shared identity', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-types': 'workspace:*' },
+      name: '@moonweaveai/orsus-probe',
+      dependencies: { '@moonweaveai/orsus-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-types': 'workspace:*' },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
     const subject: PackageDependencyFacts = {
       ...facts(manifest),
-      peerRequiredHostDependencies: new Set(['@moonweaveai/cantilune-runtime']),
+      peerRequiredHostDependencies: new Set(['@moonweaveai/orsus-runtime']),
     }
     expect(collectHostDependencyExportPolicyViolations(
       [subject],
@@ -1094,7 +1094,7 @@ describe('dependency sections', () => {
       {
         safeHostDependencyExports: {},
         peerRequiredHostExports: {
-          '@moonweaveai/cantilune-runtime': ['runtimeValue'],
+          '@moonweaveai/orsus-runtime': ['runtimeValue'],
         },
       },
     )).toEqual([])
@@ -1103,28 +1103,28 @@ describe('dependency sections', () => {
     expect(manifest.dependencies).toBeUndefined()
     expect(manifest.peerDependencies).toMatchObject({
       [CORDIS]: 'workspace:~',
-      '@moonweaveai/cantilune-runtime': 'workspace:*',
+      '@moonweaveai/orsus-runtime': 'workspace:*',
     })
     expect(manifest.devDependencies).toMatchObject({
       [CORDIS]: 'workspace:~',
-      '@moonweaveai/cantilune-runtime': 'workspace:*',
+      '@moonweaveai/orsus-runtime': 'workspace:*',
     })
     expect(formatPeerRequiredRuntimeDependencies({
       facts: [subject], packages: [], policyViolations: [], workspaceNames: subject.workspaceNames,
     })).toEqual([
       'verify-package-dependencies: 1 Host runtime edge(s) remain in peerDependencies for shared exports or required services across 1 package(s):',
-      '  @moonweaveai/cantilune-probe -> @moonweaveai/cantilune-runtime: @moonweaveai/cantilune-runtime#runtimeValue',
+      '  @moonweaveai/orsus-probe -> @moonweaveai/orsus-runtime: @moonweaveai/orsus-runtime#runtimeValue',
     ])
   })
 
   it('requires both peer and development declarations for a service without a value import', () => {
-    const dependency = '@moonweaveai/cantilune-runtime'
+    const dependency = '@moonweaveai/orsus-runtime'
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
+      name: '@moonweaveai/orsus-probe',
       devDependencies: {
         [CORDIS]: 'workspace:~',
         [dependency]: 'workspace:*',
-        '@moonweaveai/cantilune-types': 'workspace:*',
+        '@moonweaveai/orsus-types': 'workspace:*',
       },
       peerDependencies: { [CORDIS]: 'workspace:~' },
     }
@@ -1160,39 +1160,39 @@ describe('dependency sections', () => {
 
   it('reports wrong sections, workspace ranges, and stale peer metadata', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      dependencies: { '@moonweaveai/cantilune-types': 'workspace:^' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      peerDependencies: { [CORDIS]: 'workspace:*', '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      peerDependenciesMeta: { '@moonweaveai/cantilune-missing': { optional: true } },
+      name: '@moonweaveai/orsus-probe',
+      dependencies: { '@moonweaveai/orsus-types': 'workspace:^' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-runtime': 'workspace:*' },
+      peerDependencies: { [CORDIS]: 'workspace:*', '@moonweaveai/orsus-runtime': 'workspace:*' },
+      peerDependenciesMeta: { '@moonweaveai/orsus-missing': { optional: true } },
     }
     const state = {
       facts: [facts(manifest)], packages: [], policyViolations: [], workspaceNames: facts(manifest).workspaceNames,
     }
     const violations = collectPackageDependencyViolations(state)
     expect(violations).toEqual(expect.arrayContaining([
-      expect.stringContaining('@moonweaveai/cantilune-runtime'),
-      expect.stringContaining('@moonweaveai/cantilune-types'),
+      expect.stringContaining('@moonweaveai/orsus-runtime'),
+      expect.stringContaining('@moonweaveai/orsus-types'),
       expect.stringContaining(`${CORDIS} must be matching peerDependencies + devDependencies`),
-      expect.stringContaining('dependencies.@moonweaveai/cantilune-types must use workspace:*'),
-      expect.stringContaining('peerDependenciesMeta.@moonweaveai/cantilune-missing has no matching'),
+      expect.stringContaining('dependencies.@moonweaveai/orsus-types must use workspace:*'),
+      expect.stringContaining('peerDependenciesMeta.@moonweaveai/orsus-missing has no matching'),
     ]))
   })
 
   it('repairs owned relationships without changing unrelated dependencies', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-package-dependencies-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-package-dependencies-'))
     roots.push(root)
     const manifestPath = 'package.json'
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
+      name: '@moonweaveai/orsus-probe',
       dependencies: { '@moonweaveai/schemastery': 'workspace:*', external: '^1.0.0' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-runtime': 'workspace:*' },
       peerDependencies: {
         [CORDIS]: 'workspace:~',
-        '@moonweaveai/cantilune-runtime': 'workspace:*',
-        '@moonweaveai/cantilune-stale': 'workspace:*',
+        '@moonweaveai/orsus-runtime': 'workspace:*',
+        '@moonweaveai/orsus-stale': 'workspace:*',
       },
-      peerDependenciesMeta: { '@moonweaveai/cantilune-stale': { optional: true } },
+      peerDependenciesMeta: { '@moonweaveai/orsus-stale': { optional: true } },
     }
     writeFileSync(join(root, manifestPath), `${JSON.stringify(manifest, null, 2)}\n`)
     const subject = { ...facts(manifest), manifestPath }
@@ -1203,12 +1203,12 @@ describe('dependency sections', () => {
     expect(fixed.dependencies).toEqual({
       '@moonweaveai/schemastery': 'workspace:~',
       external: '^1.0.0',
-      '@moonweaveai/cantilune-runtime': 'workspace:*',
+      '@moonweaveai/orsus-runtime': 'workspace:*',
     })
     expect(fixed.devDependencies).toEqual({
       [CORDIS]: 'workspace:~',
-      '@moonweaveai/cantilune-types': 'workspace:*',
-      '@moonweaveai/cantilune-stale': 'workspace:*',
+      '@moonweaveai/orsus-types': 'workspace:*',
+      '@moonweaveai/orsus-stale': 'workspace:*',
     })
     expect(fixed.peerDependencies).toEqual({ [CORDIS]: 'workspace:~' })
     expect(fixed.peerDependenciesMeta).toBeUndefined()
@@ -1216,12 +1216,12 @@ describe('dependency sections', () => {
 
   it('repairs an in-memory manifest for benchmark simulation', () => {
     const manifest: PackageDependencyManifest = {
-      name: '@moonweaveai/cantilune-probe',
-      peerDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-runtime': 'workspace:*' },
-      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/cantilune-runtime': 'workspace:*' },
+      name: '@moonweaveai/orsus-probe',
+      peerDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-runtime': 'workspace:*' },
+      devDependencies: { [CORDIS]: 'workspace:~', '@moonweaveai/orsus-runtime': 'workspace:*' },
     }
     repairPackageDependencyManifest(facts(manifest))
-    expect(manifest.dependencies).toEqual({ '@moonweaveai/cantilune-runtime': 'workspace:*' })
+    expect(manifest.dependencies).toEqual({ '@moonweaveai/orsus-runtime': 'workspace:*' })
     expect(manifest.peerDependencies).toEqual({ [CORDIS]: 'workspace:~' })
   })
 })

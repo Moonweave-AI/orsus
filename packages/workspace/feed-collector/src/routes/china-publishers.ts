@@ -1,6 +1,6 @@
 /** Anonymous article search and detail on Chinese publishers' public web endpoints. */
 import { createHash, randomBytes } from 'node:crypto'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { JSDOM } from 'jsdom'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'

@@ -50,9 +50,9 @@ it('fails closed when a publishing route or its unique label is missing', () => 
 it('keeps the packaged source separate from the workflow commit', () => {
   const f = fixture()
   f.source.commit = 'b'.repeat(40)
-  f.source.sourceRef = 'dsh-v1.0.0'
+  f.source.sourceRef = 'orsus-v1.0.0'
   expect(resolveDesktopPublishRoute('owner/repo', f.run, { source: f.source }, f.jobs, f.routes))
-    .toMatchObject({ commit: 'b'.repeat(40), sourceRef: 'dsh-v1.0.0', channel: 'nightly' })
+    .toMatchObject({ commit: 'b'.repeat(40), sourceRef: 'orsus-v1.0.0', channel: 'nightly' })
 })
 
 it('accepts a retained package that did not request publication during packaging', () => {

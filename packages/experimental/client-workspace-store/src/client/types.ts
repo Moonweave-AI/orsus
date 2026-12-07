@@ -1,15 +1,15 @@
 /**
  * Public vocabulary of the workspace store: the kind map areas extend, per-kind views, store state, results, and the
  * Remote port the store reads. Everything here is JSON-compatible data, callbacks, or types.
- * @module @moonweaveai/cantilune-experimental-client-workspace-store/client
+ * @module @moonweaveai/orsus-experimental-client-workspace-store/client
  */
 
 import type {
   ActFailure, ActivityFilter, ActivityId, ActivityPage, ActResult, EntityId, EntityPage, EntityPatch, I18nText, WorkspaceChange,
   WorkspaceEntity, WorkspaceGetRequest, WorkspaceQueryRequest, WorkspaceActRequest, WorkspaceUndoRequest,
-} from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 
 /** Fields every cached entity carries. Each kind's own fields extend it. */
 export interface EntityBase {
@@ -29,7 +29,7 @@ export interface LabelEntity extends EntityBase {
  * interface from its own package:
  *
  * ```ts ignore-check
- * declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
+ * declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
  *   interface WorkspaceKinds { goal: GoalEntity }
  * }
  * ```

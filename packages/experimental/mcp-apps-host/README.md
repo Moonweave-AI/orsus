@@ -3,7 +3,7 @@ description: "Render interactive MCP Apps returned by MCP tools in a sandboxed f
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-mcp-apps-host
+# @moonweaveai/orsus-experimental-mcp-apps-host
 
 English | [中文](README.zh.md)
 

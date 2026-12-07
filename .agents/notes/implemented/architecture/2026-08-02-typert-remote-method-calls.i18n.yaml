@@ -9,14 +9,14 @@
   en: 14a83a0440499136
   zh: 15587f8e821c5a17
 /agent-note-typert-gateway-targeted-method-calls/decision:
-  en: 04a8a057161461e0
-  zh: 9e698f6eced70d47
+  en: 11fb2f01234c5d79
+  zh: 90b7ff565d48301c
 /agent-note-typert-gateway-targeted-method-calls/components-and-cordis-services:
-  en: 14a05a4ab7a4704e
-  zh: 03afc21788b70a1e
+  en: 8a9fa221e702fd1c
+  zh: 6d4f9e4f4e501d2c
 /agent-note-typert-gateway-targeted-method-calls/business-declarations:
-  en: 534858c1de4a442a
-  zh: 0c4a1f79d0fc19a1
+  en: c1a0e3710b867368
+  zh: 4468125c0f547d0c
 /agent-note-typert-gateway-targeted-method-calls/decorators-and-the-explicit-gateway-facet:
   en: 161dccf2b4cf565d
   zh: fa587fe0b46bf551
@@ -36,14 +36,14 @@
   en: c5bcd6eb76bf3d42
   zh: 9df2fbb364643186
 /agent-note-typert-gateway-targeted-method-calls/the-remote-package-entry:
-  en: e5746cd3c5987c68
-  zh: efa47638829ad25a
+  en: d25bd2d5c1f0f418
+  zh: eeaac982b5e729a5
 /agent-note-typert-gateway-targeted-method-calls/strict-consumer-api-types:
   en: 983f55c0ed4a8edc
   zh: 5a736e00e4b57e6a
 /agent-note-typert-gateway-targeted-method-calls/client-typert-and-the-api-gateway-client-face:
-  en: e97a361201a5936b
-  zh: 792bfdcbf9305c23
+  en: 9e09de901ca29faf
+  zh: f6ff58d732bf0b64
 /agent-note-typert-gateway-targeted-method-calls/cross-environment-isomorphism-constraints:
   en: 5d14e1b7afc53efb
   zh: e2f4b5814083738f
@@ -60,17 +60,17 @@
   en: e8f9d48c42e27fb6
   zh: 445bc192d67c71f1
 /agent-note-typert-gateway-targeted-method-calls/package-boundaries:
-  en: a507f64d84dbb619
-  zh: 56cf1e2821b9612d
+  en: c0e2c60e63b02392
+  zh: 67c6ae10ccc21f98
 /agent-note-typert-gateway-targeted-method-calls/shipped-scope-and-deferred-work:
-  en: f034157824f3b671
-  zh: 347a2b5e5c674be6
+  en: ba795293c90c7169
+  zh: ef80544936d96329
 /agent-note-typert-gateway-targeted-method-calls/alternatives-considered:
   en: eaa3ffe5ca14005c
   zh: 1f0b455e30ade872
 /agent-note-typert-gateway-targeted-method-calls/verification:
-  en: f42a4cd287fb050f
-  zh: be945b0d9e445bee
+  en: ce807f389d86f0be
+  zh: 392057224ce3d226
 /agent-note-typert-gateway-targeted-method-calls/consequences:
   en: abab48251550f584
   zh: 2568c46d78dbefdf

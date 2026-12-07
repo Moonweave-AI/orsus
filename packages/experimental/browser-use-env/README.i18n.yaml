@@ -5,48 +5,48 @@
 /:
   en: 5d5f5d965ac7611e
   zh: 31cbdecff7d772ea
-/moonweaveai-cantilune-experimental-browser-use-env:
-  en: 454d703fb20b3053
-  zh: c09d1f7851dc1807
-/moonweaveai-cantilune-experimental-browser-use-env/summary:
+/moonweaveai-orsus-experimental-browser-use-env:
+  en: 42300ed388638f1c
+  zh: 8513fa6dd0f07c6d
+/moonweaveai-orsus-experimental-browser-use-env/summary:
   en: eb788e4f2c6035a9
   zh: d5b9812e88aecf4d
-/moonweaveai-cantilune-experimental-browser-use-env/table-of-contents:
+/moonweaveai-orsus-experimental-browser-use-env/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-browser-use-env/use-this-package:
+/moonweaveai-orsus-experimental-browser-use-env/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-browser-use-env/use-this-package/when-to-choose-it:
-  en: a4994986d5e6d34f
-  zh: 8a25661df537a6aa
-/moonweaveai-cantilune-experimental-browser-use-env/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-browser-use-env/use-this-package/when-to-choose-it:
+  en: f50939f439e7c728
+  zh: ac142ee403450eac
+/moonweaveai-orsus-experimental-browser-use-env/use-this-package/minimal-configuration:
   en: aa7559ccadf151a9
   zh: fb1692633a0e2d4a
-/moonweaveai-cantilune-experimental-browser-use-env/understand-the-implementation:
-  en: 8992d33bd73fe6b4
-  zh: 97858109e02ba842
-/moonweaveai-cantilune-experimental-browser-use-env/further-exploration:
+/moonweaveai-orsus-experimental-browser-use-env/understand-the-implementation:
+  en: a9544b66c942554b
+  zh: 47c7a42e434adee2
+/moonweaveai-orsus-experimental-browser-use-env/further-exploration:
   en: 2b9dd18148c9b700
   zh: 527c4076e0af1ef7
-/moonweaveai-cantilune-experimental-browser-use-env/model-experience:
+/moonweaveai-orsus-experimental-browser-use-env/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-browser-use-env/model-experience/environment-browser:
+/moonweaveai-orsus-experimental-browser-use-env/model-experience/environment-browser:
   en: 8c39e18d2ff875cb
   zh: b2cfb26a43463a5f
-/moonweaveai-cantilune-experimental-browser-use-env/model-experience/environment-browser/what-the-model-sees:
+/moonweaveai-orsus-experimental-browser-use-env/model-experience/environment-browser/what-the-model-sees:
   en: 5766db2798242d74
   zh: 8e43da996d2f6f8b
-/moonweaveai-cantilune-experimental-browser-use-env/model-experience/environment-browser/token-effect:
+/moonweaveai-orsus-experimental-browser-use-env/model-experience/environment-browser/token-effect:
   en: 0b9dbe63b99be38a
   zh: 1898044b215a007a
-/moonweaveai-cantilune-experimental-browser-use-env/model-experience/environment-browser/kv-cache-effect:
+/moonweaveai-orsus-experimental-browser-use-env/model-experience/environment-browser/kv-cache-effect:
   en: e2c2dddb94c18136
   zh: 46e07ec574885596
-/moonweaveai-cantilune-experimental-browser-use-env/known-limitations-and-deferred-work:
-  en: 28d2a80c5ad37953
-  zh: ccdc95b5cd20d265
-/moonweaveai-cantilune-experimental-browser-use-env/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-browser-use-env/known-limitations-and-deferred-work:
+  en: 453c6c2c208340a3
+  zh: d5c847d3d3cfd5ae
+/moonweaveai-orsus-experimental-browser-use-env/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

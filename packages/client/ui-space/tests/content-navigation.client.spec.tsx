@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import type {} from '../../../api/space-controller/src/index.ts'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { SpaceContentReference } from '../src/client/SpaceContentReference.tsx'
 import { SpaceReferenceBrowser } from '../src/client/SpaceReferenceBrowser.tsx'
@@ -69,7 +69,7 @@ it('browses page descendants and inserts an exact block target rather than its p
 
 it('opens linked project files without adopting them as pages or losing unsaved text', async () => {
   const { host, controller, store, spaceId } = await fixture()
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-reference-files-')); disposers.push(() => rm(root, { recursive: true, force: true }))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-reference-files-')); disposers.push(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'project'); await mkdir(join(directory, 'nested'), { recursive: true })
   await writeFile(join(directory, 'nested', 'guide.md'), '# Live guide\nsecond line\n')
   await host.ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })

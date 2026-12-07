@@ -1,10 +1,10 @@
 /**
  * Pure translation between the harness lifecycle and the automation-only ACP wire.
- * @module @moonweaveai/cantilune-acp/codec
+ * @module @moonweaveai/orsus-acp/codec
  */
 
 import type { StopReason } from '@agentclientprotocol/sdk'
-import type { TurnEndReason } from '@moonweaveai/cantilune-session'
+import type { TurnEndReason } from '@moonweaveai/orsus-session'
 
 /**
  * Map a harness turn ending to ACP's terminal reason vocabulary.

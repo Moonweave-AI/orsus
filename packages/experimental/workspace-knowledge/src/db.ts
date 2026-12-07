@@ -3,7 +3,7 @@
 /**
  * Database doc rows, views, and schema actions on the `doc` kind: `createDbRow`, `updateDbRow`, `deleteDbRows`,
  * `duplicateDbRow`, `saveDbViews`, and `importDbCsv`.
- * @module @moonweaveai/cantilune-experimental-workspace-knowledge/db
+ * @module @moonweaveai/orsus-experimental-workspace-knowledge/db
  */
 
 import { randomUUID } from 'node:crypto'
@@ -11,7 +11,7 @@ import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityPatch, type InferObject, type SchemaKit, type SemanticField,
   type WorkspaceActor, type WorkspaceDomainService,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
   DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,

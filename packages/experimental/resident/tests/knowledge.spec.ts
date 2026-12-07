@@ -1,6 +1,6 @@
 /** The resident package keeps the knowledge-assistant charter and does not answer questions. */
 import { describe, expect, it } from 'vitest'
-import * as residentEntry from '@moonweaveai/cantilune-experimental-resident'
+import * as residentEntry from '@moonweaveai/orsus-experimental-resident'
 import { knowledgeAssistantCharter } from '../src/templates/knowledge.ts'
 
 describe('knowledge assistant charter', () => {

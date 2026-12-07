@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ShieldAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActorName } from './Activity.tsx'
 import { dueTone, fieldSpec, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelChip } from './ManageLabels.tsx'

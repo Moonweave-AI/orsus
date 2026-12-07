@@ -2,7 +2,7 @@
  * Pure next-fire computation for `schedule` triggers: fixed intervals, weekly times, and five-field cron
  * expressions evaluated at a fixed UTC offset. Browser-safe, so an editor can preview upcoming runs with the
  * same function the engine uses.
- * @module @moonweaveai/cantilune-experimental-automations/next-fire
+ * @module @moonweaveai/orsus-experimental-automations/next-fire
  */
 
 const MINUTE_MS = 60_000

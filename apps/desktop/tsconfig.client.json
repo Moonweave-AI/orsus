@@ -17,7 +17,7 @@
       "path": "../../packages/client/ui-settings-account"
     },
     {
-      "path": "../../packages/credentials/cantilune-account"
+      "path": "../../packages/credentials/orsus-account"
     },
     {
       "path": "../../packages/client/product-analytics/tsconfig.client.json"

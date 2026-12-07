@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -17,7 +17,7 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '@moonweaveai/cantilune-fs'
+} from '@moonweaveai/orsus-fs'
 
 /** A minimal in-memory fake implementing the provider primitives. */
 class FakeFileSystem extends FileSystem {

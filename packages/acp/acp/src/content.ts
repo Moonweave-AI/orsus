@@ -2,10 +2,10 @@
 
 import type { ContentBlock as AcpContentBlock } from '@agentclientprotocol/sdk'
 import type { Context } from '@moonweaveai/cordis'
-import { isImageAdmissionError } from '@moonweaveai/cantilune-attachment'
-import type { ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/cantilune-attachment'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import { isImageAdmissionError } from '@moonweaveai/orsus-attachment'
+import type { ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/orsus-attachment'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 
 /** Raster formats shared by ACP image blocks and the core attachment vocabulary. */
 const IMAGE_MEDIA_TYPES: readonly ImageMediaType[] = [

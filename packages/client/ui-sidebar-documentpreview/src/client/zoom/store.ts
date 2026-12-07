@@ -1,6 +1,6 @@
 /** Tab-local zoom preferences for renderers without additional view state. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { FIT_WIDTH, type ZoomPreference } from './types.ts'
 
 /** Tab-lifetime callback supplied by a zoomable renderer registration. */

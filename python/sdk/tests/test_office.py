@@ -7,18 +7,18 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-import cantilune_runtime
+import orsus_runtime
 import pytest
 
-from cantilune.errors import SdkProtocolError
-from cantilune.office import ConversionResult, OfficeError, OfficeOptions, convert, recalculate, render_images
+from orsus.errors import SdkProtocolError
+from orsus.office import ConversionResult, OfficeError, OfficeOptions, convert, recalculate, render_images
 
 
 @pytest.fixture
 def office_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     receipt = tmp_path / "arguments.json"
     script = Path(__file__).parent / "fixtures" / "office_cli.py"
-    monkeypatch.setattr(cantilune_runtime, "resolve_office_launch_args",
+    monkeypatch.setattr(orsus_runtime, "resolve_office_launch_args",
                         lambda: (sys.executable, str(script), str(receipt)))
     return receipt
 

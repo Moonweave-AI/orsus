@@ -33,35 +33,35 @@
  * accent row derived only from each logged call/result slice.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SkillEntry } from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SkillEntry } from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
 // Type-only: the forwarded `plugin-manager/changed` declaration.
-import type {} from '@moonweaveai/cantilune-plugin-manager/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { InputTriggerServiceContract, InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import { fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
-import { rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-plugin-manager/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { InputTriggerServiceContract, InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import { fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
+import { rankByName } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { SkillRow } from './SkillRow.tsx'
 import { SkillReference, type SkillReferenceInjected } from './SkillReference.tsx'
 import { skillReferenceRule } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
 import { en, NS, zh, type SkillKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** A skill-catalog fetch waiting for initial history and its RPC result. */
     skillCatalog: unknown
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The dedicated skill tool row's copy. */
     skill: SkillKey

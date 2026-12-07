@@ -4,11 +4,11 @@
  * {@link Source} values that the renderer binds to hooks.
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   ActivityFilter, ActivityId, ActivityPage, ActResult, EntityId, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { deriveSource, sameElements } from './select.ts'
 import type {
   ActOptions, EntityBase, EntityOf, KindName, KindView, LinkStatus, OptimisticEdit, ReadResult, Source, StoreFailure, StoreResult,

@@ -1,6 +1,6 @@
 /**
  * Structured Stage 2 plugin market listing types for domain packs, environment images, and `capability_request` wiring.
- * @module @moonweaveai/cantilune-experimental-plugin-market-bundle/types
+ * @module @moonweaveai/orsus-experimental-plugin-market-bundle/types
  */
 
 /** Convenience reference names of the nine built-in Stage 2 domain packs. */
@@ -114,7 +114,7 @@ export interface Stage2PackMarketEntry {
   readonly name: Stage2PackName
   /** Entry kind, always `'pack'`. */
   readonly kind: 'pack'
-  /** Workspace npm package name (`@moonweaveai/cantilune-experimental-pack-<domain>`). */
+  /** Workspace npm package name (`@moonweaveai/orsus-experimental-pack-<domain>`). */
   readonly packageName: string
   /** Official publisher scope (`@moonweaveai`). */
   readonly publisher: string
@@ -154,7 +154,7 @@ export interface Stage2ImageMarketEntry {
   readonly version: string
   /** Concise description of the image layer. */
   readonly description: string
-  /** Digest-pinned OCI reference (`cantilune/<name>@sha256:<64 hex>`). */
+  /** Digest-pinned OCI reference (`orsus/<name>@sha256:<64 hex>`). */
   readonly ref: string
   /** Pinned `sha256:<64 hex>` digest matching `ref` (never floating `latest` or all-zero placeholder). */
   readonly digest: string

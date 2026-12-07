@@ -1,9 +1,9 @@
 /**
  * Response cache over a {@link ScholarCacheStore}: freshness, eviction, and the in-memory store.
- * @module @moonweaveai/cantilune-experimental-scholar/cache
+ * @module @moonweaveai/orsus-experimental-scholar/cache
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { ScholarCacheKey } from './ids.ts'
 import type { ScholarCacheEntry, ScholarCachePayload, ScholarCacheStore } from './types.ts'
 import type { ScholarOperation, ScholarSource } from './ids.ts'

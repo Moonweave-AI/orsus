@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { ExecStdioTransport, resolveExecStdioTransportConfig, type ExecSession } from '@moonweaveai/cantilune-remote-helper'
+import { ExecStdioTransport, resolveExecStdioTransportConfig, type ExecSession } from '@moonweaveai/orsus-remote-helper'
 import { assertSocketRootUsable, createDefaultSocketRoot, longestSocketPathBytes, prepareSocketDirectory, socketDirectoryOf, socketRootLengthProblem } from '../src/index.ts'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { ENV_ID } from './support/fixtures.ts'
 
 const CAPABILITY = '0'.repeat(64)
@@ -49,7 +49,7 @@ describe.skipIf(process.platform === 'win32')('owner-only socket directory', () 
     }))
     onTestFinished(async () => { await transport.close() })
     const channel = await transport.open()
-    const socket = await channel.openStream({ path: '/run/cantilune-helper/h-1/s', capability: CAPABILITY })
+    const socket = await channel.openStream({ path: '/run/orsus-helper/h-1/s', capability: CAPABILITY })
     expect(socket.destroyed).toBe(false)
     socket.destroy()
   })
@@ -117,9 +117,9 @@ describe.skipIf(process.platform === 'win32')('default socket root', () => {
   it('creates the root and its missing parents as owner-only directories', async () => {
     const home = await mkdtemp(join(tmpdir(), 'dsh-home-'))
     onTestFinished(async () => { await rm(home, { recursive: true, force: true }) })
-    const root = join(home, '.cantilune', 'environment-sockets')
+    const root = join(home, '.orsus', 'environment-sockets')
     createDefaultSocketRoot(root)
-    expect((await lstat(join(home, '.cantilune'))).mode & 0o777).toBe(0o700)
+    expect((await lstat(join(home, '.orsus'))).mode & 0o777).toBe(0o700)
     expect((await lstat(root)).mode & 0o777).toBe(0o700)
     assertSocketRootUsable(root)
     createDefaultSocketRoot(root)

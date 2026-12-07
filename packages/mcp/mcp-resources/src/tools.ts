@@ -1,12 +1,12 @@
 /**
  * Three shared tools adapt model arguments to scoped resource operations.
  *
- * @module @moonweaveai/cantilune-mcp-resources
+ * @module @moonweaveai/orsus-mcp-resources
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, type ToolExecution } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { defineTool, type ToolExecution } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { McpResourceRequest } from './index.ts'
 import { renderResourceResult } from './render.ts'
 
@@ -40,7 +40,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       }, exec),
     })
     yield ctx.tools.register(listResourcesTool)
-    yield ctx.tools.attestEffect(listResourcesTool, { plugin: '@moonweaveai/cantilune-mcp-resources', effect: 'read' })
+    yield ctx.tools.attestEffect(listResourcesTool, { plugin: '@moonweaveai/orsus-mcp-resources', effect: 'read' })
 
     const listTemplatesTool = defineTool({
       name: 'list_mcp_resource_templates',
@@ -52,7 +52,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       }, exec),
     })
     yield ctx.tools.register(listTemplatesTool)
-    yield ctx.tools.attestEffect(listTemplatesTool, { plugin: '@moonweaveai/cantilune-mcp-resources', effect: 'read' })
+    yield ctx.tools.attestEffect(listTemplatesTool, { plugin: '@moonweaveai/orsus-mcp-resources', effect: 'read' })
 
     const readResourceTool = defineTool({
       name: 'read_mcp_resource',
@@ -65,7 +65,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       execute: (args, exec) => request(args.server, { method: 'resources/read', uri: args.uri }, exec),
     })
     yield ctx.tools.register(readResourceTool)
-    yield ctx.tools.attestEffect(readResourceTool, { plugin: '@moonweaveai/cantilune-mcp-resources', effect: 'read' })
+    yield ctx.tools.attestEffect(readResourceTool, { plugin: '@moonweaveai/orsus-mcp-resources', effect: 'read' })
   }, 'mcpResources.resourceTools')
   // oxlint-disable-next-line typescript/no-misused-promises -- all collected tool disposers are synchronous
   return dispose

@@ -1,8 +1,8 @@
 /** Navigation shortcuts only act on current, eligible panel registrations. */
-import type { ShortcutContext, ShortcutFixedCommand, ShortcutFixedInput, ShortcutGesture } from '@moonweaveai/cantilune-client-shortcuts/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ShortcutContext, ShortcutFixedCommand, ShortcutFixedInput, ShortcutGesture } from '@moonweaveai/orsus-client-shortcuts/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { expect, it, vi } from 'vitest'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { SidebarPanelMetadata } from '../src/client/contract/slots.ts'
 import { installJumpShortcuts } from '../src/client/jump-shortcuts.ts'
 

@@ -1,23 +1,23 @@
 /**
  * Capability catalog (`ctx.capabilities`): one ranked index of plugin market entries, allow-listed MCP registry
  * servers, skills, environment images, and domain packs, refreshed on a schedule and on demand.
- * @module @moonweaveai/cantilune-experimental-capability-catalog
+ * @module @moonweaveai/orsus-experimental-capability-catalog
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-experimental-bench'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-experimental-environment'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-plugin-manager'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import type {} from '@moonweaveai/cantilune-experimental-environment-images'
-import type {} from '@moonweaveai/cantilune-plugin-market'
-import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/orsus-experimental-bench'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-plugin-manager'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-user-approval'
+import type {} from '@moonweaveai/orsus-experimental-environment-images'
+import type {} from '@moonweaveai/orsus-plugin-market'
+import type {} from '@moonweaveai/orsus-skill'
 import { ApprovalLedger } from './approvals.ts'
 import { CapabilityInstallations } from './install-service.ts'
 import type { CapabilityInstallService } from './install-types.ts'
@@ -65,7 +65,7 @@ declare module '@moonweaveai/cordis' {
 /** Cordis plugin name. */
 export const name = 'capability-catalog'
 
-const PLUGIN = '@moonweaveai/cantilune-experimental-capability-catalog'
+const PLUGIN = '@moonweaveai/orsus-experimental-capability-catalog'
 
 /** Services required before `ctx.capabilities` starts; every source mounts when its own service is present. */
 export const inject: string[] = []
@@ -132,7 +132,7 @@ export interface InstallConfig {
   timeoutSeconds: number
 }
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-capability-catalog`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-capability-catalog`. */
 export interface Config {
   /** Seconds between scheduled refreshes. */
   refreshIntervalSeconds: number
@@ -158,7 +158,7 @@ export type ConfigInput = Partial<Config>
 const trustLevel = z.union([z.const('official'), z.const('verified'), z.const('listed'), z.const('unknown')])
 const MAX_TIMER_SECONDS = Math.floor(MAX_CLOCK_DELAY_MS / 1000)
 const DEFAULT_TRUST: TrustConfig = {
-  publishers: { cantilune: 'official', moonweaveai: 'official' },
+  publishers: { orsus: 'official', moonweaveai: 'official' },
   defaultLevel: 'unknown',
   weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
 }

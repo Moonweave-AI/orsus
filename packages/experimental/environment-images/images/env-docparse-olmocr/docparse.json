@@ -12,7 +12,7 @@
       "version": "0.4.27",
       "summary": "scanned and born-digital PDFs on a GPU: Markdown text with LaTeX math; no figure crops, tables, or references.",
       "argv": [
-        "/opt/docparse/venv/bin/python", "/opt/cantilune/docparse/olmocr-adapter.py",
+        "/opt/docparse/venv/bin/python", "/opt/orsus/docparse/olmocr-adapter.py",
         "--model-dir", "/opt/docparse/models/olmocr", "--timeout-s", "3500"
       ],
       "extensions": [".pdf"],

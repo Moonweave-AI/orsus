@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-format-v0-to-v1",
+  "name": "@moonweaveai/orsus-session-format-v0-to-v1",
   "description": "Frozen released-v0 Session codec and identity migration to v1",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/session/session-format-v0-to-v1"
   },
   "type": "module",
@@ -26,7 +26,7 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "sessionFormatMigration": {
       "from": 0,
       "to": 1,
@@ -39,14 +39,14 @@
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-session-format": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*"
+    "@moonweaveai/orsus-session-format": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*"
   }
 }

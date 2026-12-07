@@ -4,9 +4,9 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { UserTextNode, UserTextRule, UserTextTransformContext } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { UserTextRegistry } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/user-text-registry.ts'
-import { collapseWhitespaceRule, trimWhitespaceRule } from '@moonweaveai/cantilune-client-ui-conversation/src/client/user-text/whitespace-rules.ts'
+import type { UserTextNode, UserTextRule, UserTextTransformContext } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { UserTextRegistry } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/user-text-registry.ts'
+import { collapseWhitespaceRule, trimWhitespaceRule } from '@moonweaveai/orsus-client-ui-conversation/src/client/user-text/whitespace-rules.ts'
 import { formatTables } from '../src/client/format-tables.ts'
 import { createSecretRule } from '../src/client/secret-rule.ts'
 

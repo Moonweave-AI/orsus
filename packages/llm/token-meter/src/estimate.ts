@@ -3,11 +3,11 @@
  * pure context-breakdown projection, so both surfaces price identical content
  * to identical numbers.
  *
- * @module @moonweaveai/cantilune-token-meter/estimate
+ * @module @moonweaveai/orsus-token-meter/estimate
  */
 
-import type { ContentBlock, Message } from '@moonweaveai/cantilune-llm'
-import type { EpochHeader } from '@moonweaveai/cantilune-session'
+import type { ContentBlock, Message } from '@moonweaveai/orsus-llm'
+import type { EpochHeader } from '@moonweaveai/orsus-session'
 
 /** Fixed text-density estimate used until exact tokenization is needed. */
 const CHARS_PER_TOKEN = 4

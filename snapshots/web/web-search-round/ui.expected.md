@@ -6,12 +6,12 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Use web_search once with queries ["Cantilune snapshot search","Cantilune multi-query search"]. Then reply exactly SEARCH_DONE and stop. {{clock}}
+- text: Use web_search once with queries ["Orsus snapshot search","Orsus multi-query search"]. Then reply exactly SEARCH_DONE and stop. {{clock}}
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Searched the web" [expanded]
-- button "Search Cantilune snapshot search, Cantilune multi-query search"
+- button "Search Orsus snapshot search, Orsus multi-query search"
 - paragraph: SEARCH_DONE
 - button "Copy"
 - button "Good response"
@@ -21,7 +21,7 @@
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
+- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
 - button "29 tok · Cache hit 0%": 29 tokCache hit 0%

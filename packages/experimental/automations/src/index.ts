@@ -1,23 +1,23 @@
 /**
  * Space automation engine: triggers, conditions, and data, agent, and external actions, with the
  * authorizer's access rechecked at dispatch. Provided as `ctx.automations`.
- * @module @moonweaveai/cantilune-experimental-automations
+ * @module @moonweaveai/orsus-experimental-automations
  */
 
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-experimental-duty'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-space'
-import type {} from '@moonweaveai/cantilune-credentials'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-schedule'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-experimental-duty'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-space'
+import type {} from '@moonweaveai/orsus-credentials'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-schedule'
 import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
@@ -103,7 +103,7 @@ export interface Config {
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
-  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Cantilune-Webhook-Secret` or `Authorization: Bearer`. */
+  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Orsus-Webhook-Secret` or `Authorization: Bearer`. */
   webhookSecret: string
 }
 
@@ -211,7 +211,7 @@ function secretsMatch(expected: string, actual: string | undefined): boolean {
 }
 
 function readWebhookSecret(req: IncomingMessage): string | undefined {
-  const explicit = req.headers['x-cantilune-webhook-secret']
+  const explicit = req.headers['x-orsus-webhook-secret']
   if (typeof explicit === 'string' && explicit !== '') return explicit
   const auth = req.headers['authorization']
   if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim()

@@ -2,7 +2,7 @@
  * Evidence ledger and verifier integration for `ctx.evolve`: records complete experiment-run
  * reproducibility tuples, per-candidate lineage/measurement claims, and final improvement verdicts
  * in `ctx.evidence`, and provides the `evolve-stability` verifier for `ctx.verifiers`.
- * @module @moonweaveai/cantilune-experimental-evolve/evidence-recorder
+ * @module @moonweaveai/orsus-experimental-evolve/evidence-recorder
  */
 
 import {
@@ -11,8 +11,8 @@ import {
   type ContentHash,
   type EvidenceService,
   type RunId,
-} from '@moonweaveai/cantilune-experimental-evidence'
-import type { Finding, Verdict, Verifier, VerifierService } from '@moonweaveai/cantilune-experimental-verify'
+} from '@moonweaveai/orsus-experimental-evidence'
+import type { Finding, Verdict, Verifier, VerifierService } from '@moonweaveai/orsus-experimental-verify'
 import { z } from 'zod'
 import { EvolveError } from './errors.ts'
 import type { CandidateId } from './ids.ts'

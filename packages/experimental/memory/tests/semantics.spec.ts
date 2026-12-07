@@ -1,5 +1,5 @@
 /** As-of visibility, trust weighting, ordering, and request resolution. */
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 import {
   FactId, MemoryError, ResidentId, TRUST_LEVELS, compareListedFacts, compareRecallItems, formatActor,

@@ -1,5 +1,5 @@
 //! Authorized one-shot WCDB4 reader. Source connections are read-only; keys stay native.
-use cantilune_message_store::{credentials, Message};
+use orsus_message_store::{credentials, Message};
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 use std::{io::Read, path::PathBuf};
@@ -8,20 +8,20 @@ use zeroize::Zeroizing;
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let stream_args: Vec<_> = std::env::args().skip(1).collect();
     if stream_args == ["--bundle-probe"] {
-        println!("cantilune-wechat-scan/1");
+        println!("orsus-wechat-scan/1");
         return Ok(());
     }
     if stream_args == ["--bundle-probe", "wechat-articles"] {
-        println!("cantilune-wechat-scan/wechat-articles-1");
+        println!("orsus-wechat-scan/wechat-articles-1");
         return Ok(());
     }
     if stream_args.first().map(String::as_str) == Some("--authorize-credentials") {
         if stream_args.len() != 2 {
             return Err("invalid_arguments".into());
         }
-        let config: cantilune_message_store::wechat::ScanConfig =
+        let config: orsus_message_store::wechat::ScanConfig =
             serde_json::from_str(&stream_args[1])?;
-        cantilune_message_store::wechat::scan(&config, |_| Ok(()))
+        orsus_message_store::wechat::scan(&config, |_| Ok(()))
             .map_err(std::io::Error::other)?;
         return Ok(());
     }
@@ -29,7 +29,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if stream_args.len() != 2 {
             return Err("invalid_arguments".into());
         }
-        cantilune_message_store::wechat::stream(
+        orsus_message_store::wechat::stream(
             stream_args[1].as_bytes(),
             &mut std::io::stdout().lock(),
         )?;
@@ -73,20 +73,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or("invalid_path")?;
-        if !cantilune_message_store::wechat::is_message_shard(name) {
+        if !orsus_message_store::wechat::is_message_shard(name) {
             continue;
         }
         if std::fs::symlink_metadata(&path)?.file_type().is_symlink() {
             return Err("symlink_source_refused".into());
         }
-        let snapshot = cantilune_message_store::source_snapshot::SourceSnapshot::capture(&path)?;
+        let snapshot = orsus_message_store::source_snapshot::SourceSnapshot::capture(&path)?;
         let path = snapshot.path();
         let mut salt = [0; 16];
         std::fs::File::open(path)?.read_exact(&mut salt)?;
         let salt_hex: String = salt.iter().map(|b| format!("{b:02x}")).collect();
         let key = Zeroizing::new(
             credentials::named_entry(
-                "Cantilune.Messages.WeChat",
+                "Orsus.Messages.WeChat",
                 &format!("{identity}:{salt_hex}"),
             )?
             .get_secret()

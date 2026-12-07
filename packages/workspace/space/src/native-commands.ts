@@ -1,8 +1,8 @@
 /** Durable result receipts for explicitly authorized native application commands. @module dsh-space/native-commands */
 
 import { createHash } from 'node:crypto'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
 
 export type { NativeCommandRequest, NativeCommandRecord } from './native-command-spec.ts'
 import type { NativeCommandRequest, NativeCommandRecord } from './native-command-spec.ts'

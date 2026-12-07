@@ -32,13 +32,13 @@ mise.toml
 dist-exe/
 /dist/
 apps/desktop/.desktop-build/
-python/sdk-runtime/src/cantilune_runtime/runtime/
+python/sdk-runtime/src/orsus_runtime/runtime/
 python/**/__pycache__/
 python/**/.pytest_cache/
 packages/**/__pycache__/
 apps/web/dist/
 .artifacts/
-.dsh-build/
+.orsus-build/
 .dsh-report/
 .playwright-mcp/
 .orig

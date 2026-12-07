@@ -1,10 +1,10 @@
 /** Real Location readers expose the store/source cycle reached by raw Node inspection. */
 
-import type { ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { ConversationLocationIndex } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { ChatConversationViewNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { ConversationLocationIndex } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session/types'
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationStepDataMap {
     'inspector-test': { readonly text: string }
   }

@@ -6,13 +6,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { FiberState } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-worktree'
+import type {} from '@moonweaveai/orsus-experimental-worktree'
 import { chromium } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot } from './support.ts'
 
-const BUNDLE = '@moonweaveai/cantilune-experimental-tool-worktree'
+const BUNDLE = '@moonweaveai/orsus-experimental-tool-worktree'
 const exec = promisify(execFile)
 
 it('persists the Git Worktrees switch and removes its capability while retaining checkouts', async () => {
@@ -57,10 +57,10 @@ it('persists the Git Worktrees switch and removes its capability while retaining
     .filter(entry => ['worktree', 'tool-worktree'].includes(entry.options.id) && entry.fiber?.state === FiberState.ACTIVE)
   const selectedBundles = async (): Promise<string[]> => {
     const manifest = JSON.parse(await readFile(join(scaffold.harnessHome, 'profiles/scaffold/package.json'), 'utf8')) as {
-      cantilune?: { profile: { bundles: string[] } }
+      orsus?: { profile: { bundles: string[] } }
       dsh?: { profile: { bundles: string[] } }
     }
-    return (manifest.cantilune ?? manifest.dsh)!.profile.bundles
+    return (manifest.orsus ?? manifest.dsh)!.profile.bundles
   }
   const openPlugins = async () => {
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()

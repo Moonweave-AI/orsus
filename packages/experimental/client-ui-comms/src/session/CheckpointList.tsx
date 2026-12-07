@@ -1,6 +1,6 @@
 /** Checkpoint list of the Session chrome: create a checkpoint, branch from one, and request a revert to one. */
 import { useState, type ReactNode } from 'react'
-import { IconBranchOutlineRegular, IconClockOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconBranchOutlineRegular, IconClockOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CheckpointEntity } from '../kinds.ts'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'

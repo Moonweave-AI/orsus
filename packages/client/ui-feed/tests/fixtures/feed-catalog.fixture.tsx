@@ -1,7 +1,7 @@
 /** Isolated, synthetic catalog used by component tests and browser visual checks. */
 import { useState } from 'react'
-import type { FeedSource, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
-import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { FeedSource, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
+import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import { FeedPage } from '../../src/client/FeedPage.tsx'
 import { en, zh } from '../../src/client/locales.ts'
 

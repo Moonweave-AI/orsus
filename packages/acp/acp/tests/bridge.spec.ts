@@ -4,12 +4,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AttachmentError } from '@moonweaveai/cantilune-attachment'
-import { ToolCallId, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionHeader } from '@moonweaveai/cantilune-session'
-import { SessionPersistenceRevision, type SessionPersistenceSnapshot } from '@moonweaveai/cantilune-session-persistence'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import { AttachmentError } from '@moonweaveai/orsus-attachment'
+import { ToolCallId, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionHeader } from '@moonweaveai/orsus-session'
+import { SessionPersistenceRevision, type SessionPersistenceSnapshot } from '@moonweaveai/orsus-session-persistence'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 import { makeBridgeHarness, textResponse, type BridgeHarness } from './harness.ts'
 import { startHttpMcpFixture } from '../../../mcp/mcp-client/tests/http-fixture.ts'
 
@@ -48,7 +48,7 @@ describe('automation-only ACP bridge', () => {
 
     expect(response).toEqual({
       protocolVersion: PROTOCOL_VERSION,
-      agentInfo: { name: 'cantilune-acp', version: '0.0.1' },
+      agentInfo: { name: 'orsus-acp', version: '0.0.1' },
       agentCapabilities: {
         mcpCapabilities: { http: true },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },

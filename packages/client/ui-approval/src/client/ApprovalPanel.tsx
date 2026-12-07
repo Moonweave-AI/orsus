@@ -1,6 +1,6 @@
 /** Inline approval card for one pending approval waterfall. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ApprovalComposerProps, ApprovalGrantScope, PendingApproval } from './contract/slots.ts'
 import { classifyApproval } from './risk.ts'
 import css from './ApprovalPanel.module.css'

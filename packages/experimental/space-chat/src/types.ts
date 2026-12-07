@@ -1,21 +1,21 @@
 /**
  * Browser-safe space-chat vocabulary: branded ids, channels, messages, and the
  * `ctx.spaceChat` Service Definition.
- * @module @moonweaveai/cantilune-experimental-space-chat/types
+ * @module @moonweaveai/orsus-experimental-space-chat/types
  */
 
 import type { SpaceChatError } from './errors.ts'
 import type { ChatAttachmentId } from './ids.ts'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { CircleId, EnvelopeId } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import type { BusEnvelope, BusThread, SendReceipt } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import type { MemberRef, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { DropReason, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { CircleId, EnvelopeId } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import type { BusEnvelope, BusThread, SendReceipt } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import type { MemberRef, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { DropReason, TriggerEvent } from '@moonweaveai/orsus-experimental-duty/types'
 
-export type { BusEnvelope, BusThread, CircleId, EnvelopeId, SendReceipt, ThreadId } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-export type { MemberRef, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-export type { TriggerEvent } from '@moonweaveai/cantilune-experimental-duty/types'
+export type { BusEnvelope, BusThread, CircleId, EnvelopeId, SendReceipt, ThreadId } from '@moonweaveai/orsus-experimental-agent-bus/types'
+export type { MemberRef, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+export type { TriggerEvent } from '@moonweaveai/orsus-experimental-duty/types'
 export { ChatAttachmentId } from './ids.ts'
 
 /** Identifies one chat channel. */

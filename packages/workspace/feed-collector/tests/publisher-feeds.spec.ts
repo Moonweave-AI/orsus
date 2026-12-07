@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { expect, it, vi } from 'vitest'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -26,9 +26,9 @@ it('dispatches licensed identifiers separately from public storefront and busine
 })
 
 it.each([
-  { name: 'Associated Press AP', source: 'ap', refName: 'CANTILUNE_FEED_AP_SEAT', resource: 'Riley Example', flows: ['F5'] },
-  { name: 'Nextdoor', source: 'nextdoor', refName: 'CANTILUNE_FEED_NEXTDOOR_SEAT', resource: 'agency:652558', flows: ['F3', 'F4', 'F5'] },
-  { name: 'Expedia', source: 'expedia', refName: 'CANTILUNE_FEED_EXPEDIA_SEAT', resource: 'newsroom', flows: ['F5'] },
+  { name: 'Associated Press AP', source: 'ap', refName: 'ORSUS_FEED_AP_SEAT', resource: 'Riley Example', flows: ['F5'] },
+  { name: 'Nextdoor', source: 'nextdoor', refName: 'ORSUS_FEED_NEXTDOOR_SEAT', resource: 'agency:652558', flows: ['F3', 'F4', 'F5'] },
+  { name: 'Expedia', source: 'expedia', refName: 'ORSUS_FEED_EXPEDIA_SEAT', resource: 'newsroom', flows: ['F5'] },
 ])('views $name only as the Host owner and drops an in-flight result when the seat is withdrawn', async ({ name, source, refName, resource, flows }) => {
   const ctx = new Context()
   const ref = credentialRef(refName)

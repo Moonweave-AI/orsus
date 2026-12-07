@@ -2,12 +2,12 @@
 
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
-import { LlmAttemptId, ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { ChatNode, ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { SessionEventLikeEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm/assistant-stream'
+import { LlmAttemptId, ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { ChatNode, ChatSnapshot } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { SessionEventLikeEntry } from '@moonweaveai/orsus-api-session-controller/client'
 // These Client-only fold modules have no plain-Node package export and are compiled into this worker.
 import { ConversationNodeAssembler } from '../../packages/client/ui-conversation/src/client/conversation/assembler.ts'
 import { ConversationEventRegistry } from '../../packages/client/ui-conversation/src/client/conversation/event-registry.ts'
@@ -258,12 +258,12 @@ function preparingTool(tool: 'write' | 'bash', characters: number, definitions: 
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/cantilune-brand': import.meta.resolve('@moonweaveai/cantilune-brand'),
-  '@moonweaveai/cantilune-client-store': import.meta.resolve('@moonweaveai/cantilune-client-store'),
-  '@moonweaveai/cantilune-llm/assistant-stream': import.meta.resolve('@moonweaveai/cantilune-llm/assistant-stream'),
-  '@moonweaveai/cantilune-session/surface': import.meta.resolve('@moonweaveai/cantilune-session/surface'),
-  '@moonweaveai/cantilune-token-meter/client': import.meta.resolve('@moonweaveai/cantilune-token-meter/client'),
-  '@moonweaveai/cantilune-util-values': import.meta.resolve('@moonweaveai/cantilune-util-values'),
+  '@moonweaveai/orsus-brand': import.meta.resolve('@moonweaveai/orsus-brand'),
+  '@moonweaveai/orsus-client-store': import.meta.resolve('@moonweaveai/orsus-client-store'),
+  '@moonweaveai/orsus-llm/assistant-stream': import.meta.resolve('@moonweaveai/orsus-llm/assistant-stream'),
+  '@moonweaveai/orsus-session/surface': import.meta.resolve('@moonweaveai/orsus-session/surface'),
+  '@moonweaveai/orsus-token-meter/client': import.meta.resolve('@moonweaveai/orsus-token-meter/client'),
+  '@moonweaveai/orsus-util-values': import.meta.resolve('@moonweaveai/orsus-util-values'),
 })
 const scope = new Context()
 try {

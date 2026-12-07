@@ -1,10 +1,10 @@
 version: 1
-scenario: cantilune-messages-empty-text-history
+scenario: orsus-messages-empty-text-history
 profile: headless
 composition: default
 recording: authored
 header:
-  class: cantilune-messages-empty-text-history
+  class: orsus-messages-empty-text-history
   pin: true
-  systemPromptSource: cantilune-messages-replay
+  systemPromptSource: orsus-messages-replay
   toolSchemasSource: text-turn

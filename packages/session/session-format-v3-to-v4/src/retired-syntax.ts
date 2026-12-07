@@ -1,6 +1,6 @@
 /** Retired native syntax remains a hard refusal even after a recoverable physical-row failure. */
 
-import { SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
 
 function assertBlock(block: unknown, subject: string): void {
   if (isSessionFormatJsonObject(block) && block['type'] === 'tool-result') {

@@ -1,14 +1,14 @@
 # Session-title snapshot composition: the optional first-prompt provider uses
-# the ordinary Cantilune route while the every other capability stay
+# the ordinary Orsus route while the every other capability stay
 # identical to the base example.
 - insert:
     - id: session-title-provider
-      name: '@moonweaveai/cantilune-session-title-first-prompt-llm'
+      name: '@moonweaveai/orsus-session-title-first-prompt-llm'
       config:
         targetWords: 5
         targetCjkCharacters: 10
         maxInputBytes: 4096
         maxOutputTokens: 32
         timeoutMs: 5000
-        provider: cantilune-official
-        model: cantilune-v4-flash
+        provider: orsus-official
+        model: orsus-v4-flash

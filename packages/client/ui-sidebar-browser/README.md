@@ -3,7 +3,7 @@ description: "Right-Sidebar browser tabs for sandboxed HTTP(S) pages, including 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-sidebar-browser
+# @moonweaveai/orsus-client-ui-sidebar-browser
 
 English | [中文](README.zh.md)
 

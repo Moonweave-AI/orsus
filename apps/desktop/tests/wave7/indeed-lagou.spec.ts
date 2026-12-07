@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /** The captured Indeed recommendation template is distinct from keyword alerts and account notices. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import FeedController from '@moonweaveai/cantilune-feed-collector'
-import type { DesktopFeedProvider } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import FeedController from '@moonweaveai/orsus-feed-collector'
+import type { DesktopFeedProvider } from '@moonweaveai/orsus-feed-collector/desktop-provider'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { openCliFeedDescriptors, runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError, FeedPublicVerificationRequiredError, feedPageActorKey } from '../../src/feed-descriptor.ts'
 import { indeedCompanyJobs, indeedLagouFeeds, indeedRecommendedMail } from '../../src/feed-sources/wave7/indeed-lagou.ts'

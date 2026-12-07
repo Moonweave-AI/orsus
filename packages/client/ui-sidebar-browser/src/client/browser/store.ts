@@ -1,6 +1,6 @@
 /** Persisted Browser tab snapshots shared by the body and title slots. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { BrowserTabState } from './BrowserPersistence.ts'
 
 /** All Browser tabs in one Session-scoped store. */

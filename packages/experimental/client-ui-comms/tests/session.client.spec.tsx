@@ -2,8 +2,8 @@
 /** Session chrome panel: states, rename, close and reopen, checkpoints, and the allowance popover. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { SessionPanel, type SessionPanelProps } from '../src/session/SessionPanel.tsx'
 import { en, zh } from '../src/session/locales.ts'

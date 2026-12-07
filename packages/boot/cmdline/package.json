@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-cmdline",
+  "name": "@moonweaveai/orsus-cmdline",
   "description": "Immutable command-line handoff from a dsh launcher to any app plugin that injects cmdlineArgs",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/boot/cmdline"
   },
   "type": "module",

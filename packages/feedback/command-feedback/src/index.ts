@@ -5,15 +5,15 @@
  * authoritative log-only event and does not start model work. The append is
  * eager but unflushed, so acknowledgement reports that the entry is logged,
  * not that it reached disk.
- * @module @moonweaveai/cantilune-command-feedback
+ * @module @moonweaveai/orsus-command-feedback
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
-import type { CommandInvocation, CommandResult } from '@moonweaveai/cantilune-commands'
-import { SessionUseDenied, type Session, type SessionStore } from '@moonweaveai/cantilune-session'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
-import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import { CommandDefinitionId } from '@moonweaveai/orsus-commands/brand'
+import type { CommandInvocation, CommandResult } from '@moonweaveai/orsus-commands'
+import { SessionUseDenied, type Session, type SessionStore } from '@moonweaveai/orsus-session'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/orsus-anonymous-user-id'
+import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 import type {
   FeedbackCategory,
   FeedbackRecord,
@@ -132,7 +132,7 @@ export class SessionFeedbackService extends TypertRemoteService {
 export function apply(ctx: Context): void {
   ctx.plugin(SessionFeedbackService)
   ctx.commands.register({
-    definitionId: CommandDefinitionId('@moonweaveai/cantilune-command-feedback'),
+    definitionId: CommandDefinitionId('@moonweaveai/orsus-command-feedback'),
     name: 'feedback',
     description: 'Record feedback about this session',
     input: { hint: '<text>' },

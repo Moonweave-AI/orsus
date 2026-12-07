@@ -1,10 +1,10 @@
 /**
  * Loud validation of build-domain role and duty templates, guaranteeing every template enforces `stamp-design` and
  * `professional-seal` as never-class actions.
- * @module @moonweaveai/cantilune-experimental-pack-build/templates/validate
+ * @module @moonweaveai/orsus-experimental-pack-build/templates/validate
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PackBuildError } from '../errors.ts'
 import { BUILD_NEVER_ACTIONS } from '../safety/guard.ts'
 import type { BuildDutyTemplate, BuildDutyTrigger, BuildRoleTemplate } from './types.ts'

@@ -1,7 +1,7 @@
 /** Session-authorized, version-checked Office bytes shared by concurrent preview reads. */
-import type { OfficeToPdfPriority, OfficeToPdfGeneration } from '@moonweaveai/cantilune-office-to-pdf/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { WorkspaceFileStat } from '@moonweaveai/cantilune-api-workspace-files/types'
+import type { OfficeToPdfPriority, OfficeToPdfGeneration } from '@moonweaveai/orsus-office-to-pdf/types'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { WorkspaceFileStat } from '@moonweaveai/orsus-api-workspace-files/types'
 import type { DocumentFileBytes, SessionFile } from '../rpc.ts'
 
 /** PDF bytes and conversion metadata owned by Office preview. */

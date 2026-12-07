@@ -14,10 +14,10 @@ import type { Context } from '@moonweaveai/cordis'
 import type {
   ApprovalRequestId, CordisDynamicPluginId, DynamicCordisInvokeResult,
   DynamicCordisInventoryRow,
-} from '@moonweaveai/cantilune-api-remotes/client'
-import type { ClientModuleSystem } from '@moonweaveai/cantilune-client-modules/client'
-import type { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-api-remotes/client'
+import type { ClientModuleSystem } from '@moonweaveai/orsus-client-modules/client'
+import type { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 // The Client Remote assembly is the one place the two planes meet: it mounts the
 // `dynamicCordisRunner` namespace and re-exports its payload vocabulary, so this
 // package names what it sends without importing a Host package.
@@ -55,7 +55,7 @@ export { ClientTimerService } from './timer.ts'
 export type {
   ApprovalRequestId, CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId,
   DynamicCordisPackage,
-} from '@moonweaveai/cantilune-api-remotes/client'
+} from '@moonweaveai/orsus-api-remotes/client'
 
 
 /**

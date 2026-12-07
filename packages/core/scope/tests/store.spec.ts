@@ -8,7 +8,7 @@ import {
   type Scope,
   type ScopeKey,
   type ScopeLayer,
-} from '@moonweaveai/cantilune-scope'
+} from '@moonweaveai/orsus-scope'
 
 class TestLayer implements ScopeLayer {
   readonly named: NamedEntries<number>

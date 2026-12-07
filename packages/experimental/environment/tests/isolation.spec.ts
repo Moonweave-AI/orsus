@@ -9,21 +9,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
-import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
-import TerminalSessionService from '@moonweaveai/cantilune-terminal'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
+import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { SessionId } from '@moonweaveai/orsus-session'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
+import TerminalSessionService from '@moonweaveai/orsus-terminal'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '../src/index.ts'
 import { environmentOverlay } from '../src/binding.ts'
 import EnvironmentSandboxPolicy from '../src/sandbox-world.ts'
@@ -31,7 +31,7 @@ import EnvironmentWorkingDirectory from '../src/directory-world.ts'
 import { createFakeProvider } from './support.ts'
 
 const note = '/workspace/note.txt'
-const IMAGE = `cantilune/env-core@sha256:${'c'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'c'.repeat(64)}`
 
 /** Helper connection that answers file requests from memory and refuses everything else, recording every method. */
 function recordingHelper(
@@ -43,9 +43,9 @@ function recordingHelper(
     requests,
     ready: Promise.resolve({
       protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+      executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: async <T>(method: string, params: unknown, result: { parse(value: unknown): T }): Promise<T> => {
       requests.push(method)
       const path = (params as { path?: string; target?: { targetKey: string } }).path ?? (params as { target?: { targetKey: string } }).target?.targetKey ?? ''
@@ -107,8 +107,8 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(AgentPresets, { default: 'standard' })
     await ctx.agentPresets.register({ id: 'standard', plugins: [
-      { id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs' },
-      { id: 'tool-bash', name: '@moonweaveai/cantilune-tool-bash' },
+      { id: 'tool-fs', name: '@moonweaveai/orsus-tool-fs' },
+      { id: 'tool-bash', name: '@moonweaveai/orsus-tool-bash' },
     ] })
     await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-04T08:00:00.000Z')), hostWorkspacePath: () => workspace }),
       Config({ defaultImage: IMAGE, providers: ['docker'] }))
@@ -223,10 +223,10 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     expect(plain.rows.map(row => row.id)).toEqual([
       'environment-sandbox-policy', 'environment-fs', 'environment-subprocess', 'environment-sandbox', 'environment-working-directory', 'environment-shell',
     ])
-    const full = environmentOverlay('environment:a', { ...base, terminals: true, ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' } })
+    const full = environmentOverlay('environment:a', { ...base, terminals: true, ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' } })
     expect(full.isolate).toEqual([...plain.isolate, 'terminals', 'ptcRuntime'])
     expect(full.rows.map(row => row.id)).toEqual([...plain.rows.map(row => row.id), 'environment-terminals', 'environment-terminal-bash', 'environment-ptc-runtime'])
-    expect(full.rows.at(-1)?.config).toEqual({ launch: { kind: 'embedded', executable: '/opt/cantilune/helper' } })
+    expect(full.rows.at(-1)?.config).toEqual({ launch: { kind: 'embedded', executable: '/opt/orsus/helper' } })
     expect(full.rows[0]?.config).toEqual({ workspacePath: '/workspace' })
   })
 

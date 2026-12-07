@@ -1,4 +1,4 @@
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { gunzipSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { decodeYangshipinNativeEnvelope, encodeYangshipinNativeEnvelope, resolve
 import { parseYangshipinNativePage } from '../src/yangshipin-native-collections.ts'
 
 const guid = '10000000000040008000000000000001'
-const client = { ...resolveYangshipinNativeClient(undefined, 1_048_576), userAgent: 'Cantilune/fixture' }
+const client = { ...resolveYangshipinNativeClient(undefined, 1_048_576), userAgent: 'Orsus/fixture' }
 
 function page(): YangshipinJceStruct {
   const poster = { 0: 'https://img.yangshipin.cn/fixture.jpg', 1: { 0: 'Native followed video' }, 2: { 0: 'Native video summary' },
@@ -31,7 +31,7 @@ function fixture() {
     expect(typeof url === 'string' ? url : url instanceof URL ? url.href : url.url).toBe('https://jacc.ysp.cctv.cn')
     expect(init?.redirect).toBe('error')
     expect(init?.method).toBe('POST')
-    expect(new Headers(init?.headers).get('user-agent')).toBe('Cantilune/fixture')
+    expect(new Headers(init?.headers).get('user-agent')).toBe('Orsus/fixture')
     if (!(init?.body instanceof Uint8Array)) throw new Error('Expected binary native request')
     const body = Buffer.from(init.body), inner = gunzipSync(body.subarray(89, -1)), outer = decodeYangshipinJce(inner.subarray(16, -1))
     const head = yangshipinJceStruct(outer[0]), requestId = Number(head[0]), command = Number(head[1])
@@ -56,7 +56,7 @@ function fixture() {
 
 it('resolves carrier facts and validates the exact native SMS calling code without owner SDK configuration', () => {
   expect(client.system).toBeTruthy()
-  expect(client.device).toContain('Cantilune Desktop')
+  expect(client.device).toContain('Orsus Desktop')
   expect(client).toMatchObject({ screenWidth: 0, screenHeight: 0, densityDpi: 0 })
   expect(yangshipinNativeMobile('86', '13800000000')).toBe('13800000000')
   expect(() => yangshipinNativeMobile('1', '13800000000')).toThrow()
@@ -71,7 +71,7 @@ it('issues a native actor from SMS then reads the exact following channel after 
   expect(f.requests[0]?.command).toBe(24680)
   expect(f.requests[0]?.data).toEqual({ 0: '1400227916', 1: '13800000000', 2: '', 3: 'ONE', 4: '', 5: '', 6: '86' })
   const header = f.requests[0]!.head, qua = yangshipinJceStruct(header[2])
-  expect(qua).toMatchObject({ 0: '3.5.6.26102', 1: '305060', 4: 3, 9: 'Cantilune', 21: client.device })
+  expect(qua).toMatchObject({ 0: '3.5.6.26102', 1: '305060', 4: 3, 9: 'Orsus', 21: client.device })
   expect(qua[10]).toBeUndefined()
   expect(qua[29]).toBeUndefined()
   f.granted()

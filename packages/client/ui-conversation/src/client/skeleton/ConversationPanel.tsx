@@ -1,5 +1,5 @@
 /** Root-scoped main occupant; Session binding belongs to its Conversation child. */
-import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '../contract/slots.ts'
 
 /**

@@ -35,10 +35,10 @@
       "hasDocument": true,
       "namespaces": [
         {
-          "ns": "llm-cantilune",
+          "ns": "llm-orsus",
           "schema": {},
           "value": {
-            "apiKeyEnv": "CANTILUNE_API_KEY"
+            "apiKeyEnv": "ORSUS_API_KEY"
           },
           "applies": "live",
           "secrets": [
@@ -57,7 +57,7 @@
   "credentialsDescribe": {
     "ok": true,
     "value": {
-      "CANTILUNE_API_KEY": {
+      "ORSUS_API_KEY": {
         "configured": true,
         "source": "file",
         "writable": true
@@ -68,22 +68,22 @@
     "ok": true,
     "value": {
       "default": {
-        "provider": "cantilune-official",
-        "model": "cantilune-v4-flash"
+        "provider": "orsus-official",
+        "model": "orsus-v4-flash"
       },
       "routableProviders": [
-        "cantilune-official",
+        "orsus-official",
         "openai",
         "acme-gateway"
       ],
       "groups": [
         {
-          "id": "cantilune-official",
-          "name": "Cantilune",
+          "id": "orsus-official",
+          "name": "Orsus",
           "models": [
             {
-              "id": "cantilune-v4-flash",
-              "name": "Cantilune-V4-Flash",
+              "id": "orsus-v4-flash",
+              "name": "Orsus-V4-Flash",
               "description": "快速响应",
               "reasoning": {
                 "efforts": [
@@ -199,7 +199,7 @@
         }
       },
       {
-        "definitionId": "@moonweaveai/cantilune-command-goal",
+        "definitionId": "@moonweaveai/orsus-command-goal",
         "name": "goal",
         "description": "Set or view the goal for a long-running task",
         "input": {
@@ -208,7 +208,7 @@
         }
       },
       {
-        "definitionId": "@moonweaveai/cantilune-permission-presets",
+        "definitionId": "@moonweaveai/orsus-permission-presets",
         "name": "permission",
         "description": "Switch the permission preset (sandbox mode + approval policy)",
         "input": {
@@ -216,7 +216,7 @@
         }
       },
       {
-        "definitionId": "@moonweaveai/cantilune-plan-mode",
+        "definitionId": "@moonweaveai/orsus-plan-mode",
         "name": "plan",
         "description": "Enter or leave plan mode",
         "input": {
@@ -2297,7 +2297,7 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "# Markdown fixture\n\nAssistant output renders **strong text**, *emphasis*, and `inline code`.\n\n- first item\n  - nested item\n\n| Area | State |\n| --- | --- |\n| history | rendered |\n| streaming | stable |\n\n[Cantilune](https://www.deepseek.com)\n\n```ts\nconst markdown = true\n```"
+                  "text": "# Markdown fixture\n\nAssistant output renders **strong text**, *emphasis*, and `inline code`.\n\n- first item\n  - nested item\n\n| Area | State |\n| --- | --- |\n| history | rendered |\n| streaming | stable |\n\n[Orsus](https://www.deepseek.com)\n\n```ts\nconst markdown = true\n```"
                 }
               ],
               "source": {
@@ -2331,7 +2331,7 @@
                   "index": 0,
                   "block": {
                     "type": "text",
-                    "text": "# Markdown fixture\n\nAssistant output renders **strong text**, *emphasis*, and `inline code`.\n\n- first item\n  - nested item\n\n| Area | State |\n| --- | --- |\n| history | rendered |\n| streaming | stable |\n\n[Cantilune](https://www.deepseek.com)\n\n```ts\nconst markdown = true\n```"
+                    "text": "# Markdown fixture\n\nAssistant output renders **strong text**, *emphasis*, and `inline code`.\n\n- first item\n  - nested item\n\n| Area | State |\n| --- | --- |\n| history | rendered |\n| streaming | stable |\n\n[Orsus](https://www.deepseek.com)\n\n```ts\nconst markdown = true\n```"
                   }
                 }
               },
@@ -4728,7 +4728,7 @@
                   "type": "tool-call",
                   "id": "fx-call-70",
                   "name": "web_search",
-                  "arguments": "{\"queries\":[\"cantilune harness architecture\"]}"
+                  "arguments": "{\"queries\":[\"orsus harness architecture\"]}"
                 }
               ],
               "source": {
@@ -4764,7 +4764,7 @@
                     "type": "tool-call",
                     "id": "fx-call-70",
                     "name": "web_search",
-                    "arguments": "{\"queries\":[\"cantilune harness architecture\"]}"
+                    "arguments": "{\"queries\":[\"orsus harness architecture\"]}"
                   }
                 }
               },
@@ -4806,7 +4806,7 @@
             "step": 0,
             "callId": "fx-call-70",
             "name": "web_search",
-            "arguments": "{\"queries\":[\"cantilune harness architecture\"]}"
+            "arguments": "{\"queries\":[\"orsus harness architecture\"]}"
           }
         }
       },
@@ -4831,17 +4831,17 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "Search results for cantilune harness architecture."
+                  "text": "Search results for orsus harness architecture."
                 }
               ],
               "isError": false
             },
             "meta": {
-              "answer": "Cantilune is a plugin-based agent harness on vendored Cordis where **every capability is a plugin**.",
+              "answer": "Orsus is a plugin-based agent harness on vendored Cordis where **every capability is a plugin**.",
               "sources": [
                 {
-                  "url": "https://github.com/Moonweave-AI/cantilune",
-                  "title": "Cantilune — plugin-based agent harness",
+                  "url": "https://github.com/Moonweave-AI/orsus",
+                  "title": "Orsus — plugin-based agent harness",
                   "snippet": "Everything is a plugin: session, tools, agent-loop, and LLM adapters all mount on the same Cordis context.",
                   "publishedAt": "2026-07-01"
                 },

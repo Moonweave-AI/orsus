@@ -2,13 +2,13 @@
  * Pure session projections for subagent identity (mode/label) and active-turn
  * duration.
  *
- * @module @moonweaveai/cantilune-subagent/projection
+ * @module @moonweaveai/orsus-subagent/projection
  */
 
 import { z } from 'zod'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { foldSubagentDescriptor } from './descriptor.ts'
 import type { SubagentDescriptorData } from './descriptor.ts'
 import type { SubagentIdentityProjection, SubagentTimingProjection } from './projection-types.ts'
@@ -50,7 +50,7 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
   lastTurnCompleted: z.boolean().optional(),
 }).strict()
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     subagentTiming: TimingState
     subagent: IdentityState

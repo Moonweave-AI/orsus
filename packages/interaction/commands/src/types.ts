@@ -4,12 +4,12 @@
  * reaches a Host-only symbol, so a Client compilation face reads the same
  * `commands/change` signature the Host emits.
  *
- * @module @moonweaveai/cantilune-commands/types
+ * @module @moonweaveai/orsus-commands/types
  */
 
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { CommandDefinitionId, CommandId } from './brand.ts'
-import type { EncodedImageAttachment } from '@moonweaveai/cantilune-attachment/types'
+import type { EncodedImageAttachment } from '@moonweaveai/orsus-attachment/types'
 
 /** One browser-submitted command attachment: encoded image input or a staged file receipt. */
 export type CommandSubmitAttachment =
@@ -90,7 +90,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * A resolved slash command entered its handler. Log-only (never model
@@ -113,7 +113,7 @@ declare module '@moonweaveai/cantilune-session/types' {
       commandId: CommandId
       kind: 'success' | 'error'
       text?: string
-      sourceEventSeq?: import('@moonweaveai/cantilune-session/types').SessionSeq
+      sourceEventSeq?: import('@moonweaveai/orsus-session/types').SessionSeq
     }
   }
 }

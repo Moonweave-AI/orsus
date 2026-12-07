@@ -5,8 +5,8 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { credentialGrantDomainSpec, ResidentCredentialGrantLedger } from '@moonweaveai/cantilune-experimental-workforce'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { credentialGrantDomainSpec, ResidentCredentialGrantLedger } from '@moonweaveai/orsus-experimental-workforce'
 import {
   Config as ResidentConfig,
   createResidentPlugin,
@@ -14,7 +14,7 @@ import {
   ResidentId,
   type ApprovalRef,
   type CharterDraft,
-} from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-resident'
 import {
   bootEgressHarness,
   MemoryCredentials,

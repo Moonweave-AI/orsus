@@ -3,7 +3,7 @@ description: "The session-header background-job list: expandable streaming outpu
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-jobs
+# @moonweaveai/orsus-client-ui-jobs
 
 English | [中文](README.zh.md)
 

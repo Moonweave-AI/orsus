@@ -12,9 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
-import { defineDomain, domainTable, scopedTable } from '@moonweaveai/cantilune-storage-domain'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import LocalCredentialProvider from '@moonweaveai/orsus-credentials-local'
+import { defineDomain, domainTable, scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 import type { WorkspaceActor } from '../src/types.ts'
 import { setup } from './harness.ts'
@@ -26,7 +26,7 @@ afterEach(async () => {
 
 describe('Multi-User x Multi-Space tenant isolation matrix', () => {
   it('#19 isolates User A, User B, and signed-out API keys inside LocalCredentialProvider', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'cantilune-tenant-cred-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-tenant-cred-'))
     const ctx = new Context()
     cleanups.push(async () => {
       await ctx.fiber.dispose()
@@ -39,7 +39,7 @@ describe('Multi-User x Multi-Space tenant isolation matrix', () => {
       watch: false,
       debounceMs: 0,
       storage: 'file',
-      keychainService: 'cantilune-isolation-test',
+      keychainService: 'orsus-isolation-test',
       migrate: false,
     }).await()
 

@@ -1,13 +1,13 @@
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/cantilune-session'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/orsus-session'
 import SessionPersistence, {
   SessionPersistenceCorruptionError,
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-session-persistence'
 import type {
   SessionAccess,
   SessionHandle,
@@ -15,8 +15,8 @@ import type {
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
   SessionPersistenceStatOptions,
-} from '@moonweaveai/cantilune-session-persistence'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+} from '@moonweaveai/orsus-session-persistence'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionObservationReader } from '../src/observation.ts'
 

@@ -8,11 +8,11 @@ import type { ReactNode } from 'react'
 import {
   Button, FileTypeIcon, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
   IconNowrapFillRegular, IconWrapFillRegular, Menu, PathLabel, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import { fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
-import type { WorkspaceChangedFile } from '@moonweaveai/cantilune-workspace-changes/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import { fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
+import type { WorkspaceChangedFile } from '@moonweaveai/orsus-workspace-changes/types'
 import { changedFileUrl, changesDiffUrl, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress, type ChangeReviewMutation } from '../changes.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'

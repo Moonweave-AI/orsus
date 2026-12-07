@@ -6,8 +6,8 @@ import {
   requestMethod,
   supportsOperation,
   supportsTransientOpen,
-} from '@moonweaveai/cantilune-lsp-stdio'
-import type { WireServerCapabilities } from '@moonweaveai/cantilune-lsp-stdio/src/protocol.ts'
+} from '@moonweaveai/orsus-lsp-stdio'
+import type { WireServerCapabilities } from '@moonweaveai/orsus-lsp-stdio/src/protocol.ts'
 
 const RANGE = { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } }
 

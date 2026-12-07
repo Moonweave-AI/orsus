@@ -1,6 +1,6 @@
-- region "欢迎使用 Cantilune":
+- region "欢迎使用 Orsus":
   - complementary:
-    - strong: Cantilune
+    - strong: Orsus
     - list:
       - listitem: 欢迎
       - listitem: 额度
@@ -9,12 +9,12 @@
       - listitem: 完成
     - heading "一分钟完成设置" [level=2]
     - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
-  - progressbar "欢迎使用 Cantilune"
+  - progressbar "欢迎使用 Orsus"
   - text: 1 / 5
-  - heading "欢迎使用 Cantilune" [level=1]:
+  - heading "欢迎使用 Orsus" [level=1]:
     - text: 欢迎使用
-    - emphasis: Cantilune
-  - paragraph: Cantilune 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。
+    - emphasis: Orsus
+  - paragraph: Orsus 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。
   - list:
     - listitem:
       - strong: 委派，再评审

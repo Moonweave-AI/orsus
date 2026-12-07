@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { LookRequest, LookResult, RenderRequest, RenderResult, RenderService } from '@moonweaveai/cantilune-experimental-render'
-import { Config as VerifyConfig, createVerifyPlugin } from '@moonweaveai/cantilune-experimental-verify'
-import { SkillRegistry } from '@moonweaveai/cantilune-skill'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { LookRequest, LookResult, RenderRequest, RenderResult, RenderService } from '@moonweaveai/orsus-experimental-render'
+import { Config as VerifyConfig, createVerifyPlugin } from '@moonweaveai/orsus-experimental-verify'
+import { SkillRegistry } from '@moonweaveai/orsus-skill'
 import {
   Config,
   MANUSCRIPT_POLISH_STAGES,

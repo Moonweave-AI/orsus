@@ -1,6 +1,6 @@
 /**
  * Typed failures of `ctx.media`.
- * @module @moonweaveai/cantilune-experimental-media/errors
+ * @module @moonweaveai/orsus-experimental-media/errors
  */
 
 /**

@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { once } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer, RemoteHelperTransportError, RemoteOperationError } from '@moonweaveai/cantilune-remote-helper'
+import { SshRpcPeer, RemoteHelperTransportError, RemoteOperationError } from '@moonweaveai/orsus-remote-helper'
 
 describe('SSH helper protocol', () => {
   it('validates responses and retains typed operation errors', async () => {

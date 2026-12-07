@@ -3,7 +3,7 @@ description: "能力目录：把插件市场条目、白名单内的 MCP 注册�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-capability-catalog
+# @moonweaveai/orsus-experimental-capability-catalog
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-capability-catalog'
+- name: '@moonweaveai/orsus-experimental-capability-catalog'
   config:
     refreshIntervalSeconds: 3600
     registry:
@@ -43,7 +43,7 @@ kind: "package-reference"
       - /abs/path/to/packages/experimental/pack-finance
     trust:
       publishers:
-        cantilune: official
+        orsus: official
         acme: verified
 ```
 
@@ -55,7 +55,7 @@ kind: "package-reference"
 | `registry.allow` | 配置 `registry` 时必填 | 允许进入目录的服务器名，例如 `io.github.owner/server`。空列表在加载时失败；其他服务器不经校验直接忽略。 |
 | `registry.pageSize`、`registry.maxPages`、`registry.maxBytes` | `100`、`50`、`4194304` | 每次请求的服务器数、一次读取最多翻的页数、可接受的最大页面正文字节数。 |
 | `packs` | `[]` | 领域包目录的绝对路径（`packages/experimental/pack-<name>`）。 |
-| `trust.publishers` | `cantilune` 与 `moonweaveai` 为 `official` | 每个发布者名的信任等级：`official`、`verified`、`listed` 或 `unknown`。等级只适用于条目证据所验证的发布者（已验证的权限签名、注册表或镜像目录）；仅自称发布者的条目为 `unknown`。 |
+| `trust.publishers` | `orsus` 与 `moonweaveai` 为 `official` | 每个发布者名的信任等级：`official`、`verified`、`listed` 或 `unknown`。等级只适用于条目证据所验证的发布者（已验证的权限签名、注册表或镜像目录）；仅自称发布者的条目为 `unknown`。 |
 | `trust.defaultLevel` | `unknown` | 未列出的发布者所取的等级。 |
 | `trust.weights` | `1`、`0.75`、`0.4`、`0` | 各等级对得分的贡献，顺序同上；信任度较高的等级权重不得低于较低者。 |
 | `ranking` | `0.6`、`0.2`、`0.2` | 得分中 `relevance`、`evaluator`、`trust` 的权重，不得全为零。 |
@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { CapabilityEntryId } from '@moonweaveai/cantilune-experimental-capability-catalog'
+import { CapabilityEntryId } from '@moonweaveai/orsus-experimental-capability-catalog'
 
 declare const ctx: Context
 
@@ -88,7 +88,7 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
 declare const ctx: Context
 declare const agent: Agent
@@ -101,7 +101,7 @@ const plan = ctx.capabilityInstalls.plan({ entry: 'plugin:diagram-render@1.0.0',
 
 **条目。** 条目包含 `id`（`<kind>:<name>@<version>`，带品牌的 `CapabilityEntryId`）、`kind`（`plugin`、`mcp-server`、`skill`、`environment-image`、`pack`）、`name`、`description`、`publisher`、`publisherEvidence`、`version`、`digest`、`permissions`、`network`、`credentials`、`costNotes`，bench 评测过该条目时的 `evaluator`，以及安装来源不同于 `<name>@<version>` 时的 `installTarget`。`description` 是对设计记录的补充，因为设计记录中没有可供相关度匹配的文本。`publisherEvidence` 说明发布者为何可信：`signature`（已验证的权限签名）、`registry`（白名单内的官方注册表）、`catalog`（镜像目录）或 `none`（条目只是自称，技能与领域包即如此）。来源没有固定内容时 `digest` 为 `undefined`，已固定的插件为 `git:<commit>`；使用方必须把 `undefined` 视为未固定。`permissions` 是形如 `effect:write`、`secrets`、`tool:Bash`、`transport:stdio`、`runs-in-environment`、`unverified`、`undeclared` 的标签；`credentials` 只存名称，不存值。
 
-**来源。** 来源是 `{ name, read(signal) }`，通过返回撤销函数的 `registerSource()` 注册；插件自己的来源经 `ctx.effect()` 注册。插件市场来源遍历 `ctx.pluginMarket` 的每个已配置索引，取每个插件的默认版本；只有市场验证了权限签名，声明的权限才算已验证，签名的发布者才算发布者，因此自称 `cantilune` 的未签名插件为 `unknown`。注册表来源通过可注入的传输逐页读取 `/v0/servers?version=latest`，保留白名单内的名称，见到全部名称后即停止；白名单中注册表从未列出的名称会带原因被驳回，标为密钥的远程 `headers` 与包环境变量一样成为凭据名称，内容固定值合并每个包的摘要。技能来源读取 `ctx.skills.snapshot()`，因此本地、插件内置与注册表技能都经技能注册表的提供方到达，第三方技能带有发布者、版本与摘要。镜像来源读取 `ctx.environmentImages.list()`。领域包来源读取每个目录的 `package.json` 与 `eval/manifest.json`，并通过 `ctx.bench` 取该包套件与版本最近一次已结束的 bench 运行，按包自身的阈值判定。
+**来源。** 来源是 `{ name, read(signal) }`，通过返回撤销函数的 `registerSource()` 注册；插件自己的来源经 `ctx.effect()` 注册。插件市场来源遍历 `ctx.pluginMarket` 的每个已配置索引，取每个插件的默认版本；只有市场验证了权限签名，声明的权限才算已验证，签名的发布者才算发布者，因此自称 `orsus` 的未签名插件为 `unknown`。注册表来源通过可注入的传输逐页读取 `/v0/servers?version=latest`，保留白名单内的名称，见到全部名称后即停止；白名单中注册表从未列出的名称会带原因被驳回，标为密钥的远程 `headers` 与包环境变量一样成为凭据名称，内容固定值合并每个包的摘要。技能来源读取 `ctx.skills.snapshot()`，因此本地、插件内置与注册表技能都经技能注册表的提供方到达，第三方技能带有发布者、版本与摘要。镜像来源读取 `ctx.environmentImages.list()`。领域包来源读取每个目录的 `package.json` 与 `eval/manifest.json`，并通过 `ctx.bench` 取该包套件与版本最近一次已结束的 bench 运行，按包自身的阈值判定。
 
 **逐来源失败。** 整体读取失败的来源成为带类型化 `CAPABILITY_SOURCE_*` 代码的 `SourceReport`，并附中英文消息，写明来源名以及其上一次成功的条目继续使用。来源无法使用的单项会被逐项拒绝，原因从不引用出错的值：记录格式错误的注册表服务器、已弃用的服务器、没有可读清单的包目录、没有兼容版本的插件。意外失败的原始错误文本不会复制进报告。
 

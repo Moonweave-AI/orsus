@@ -1,12 +1,12 @@
 /**
  * Audit stream producers that read events other packages already emit: `environment/lifecycle` and `egress/audit`.
- * @module @moonweaveai/cantilune-experimental-watchdog/audit-producers
+ * @module @moonweaveai/orsus-experimental-watchdog/audit-producers
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
-import type { EnvironmentLifecycleEvent } from '@moonweaveai/cantilune-experimental-environment'
-import type { AuditDetailValue, AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { EgressAuditEvent } from '@moonweaveai/orsus-experimental-environment-egress'
+import type { EnvironmentLifecycleEvent } from '@moonweaveai/orsus-experimental-environment'
+import type { AuditDetailValue, AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/orsus-experimental-human-inbox/types'
 
 /** Source name recorded as the actor of a lifecycle record. */
 const LIFECYCLE_SOURCE = 'environment'

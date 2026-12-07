@@ -11,18 +11,18 @@
  * history outside the direct-parent continuation path.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
-import type { ModelSelection } from '@moonweaveai/cantilune-api-session-controller/types'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { ModelSelection } from '@moonweaveai/orsus-api-session-controller/types'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { CommandUiContract, SelectOption } from '@moonweaveai/cantilune-client-ui-commands/client'
+import type { CommandUiContract, SelectOption } from '@moonweaveai/orsus-client-ui-commands/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.model seat).
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
-import { IconDataOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import { IconDataOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
@@ -36,7 +36,7 @@ export { ModelDirectoryResolver } from './service.ts'
 export type { ModelLabelOwner, ModelSelectInjected } from './slots.ts'
 export type { ModelKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The model selection surfaces' copy (/model popup + composer seat). */
     model: ModelKey
@@ -52,7 +52,7 @@ function rowId(providerId: string, modelId: string): string {
 function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): SelectOption[] {
   const rows: SelectOption[] = []
   for (const group of orderModelProviders(directory.groups)) {
-    const name = group.id === 'cantilune-account' ? t('provider.account') : group.name
+    const name = group.id === 'orsus-account' ? t('provider.account') : group.name
     for (const model of group.models) {
       rows.push({
         id: rowId(group.id, model.id),
@@ -68,7 +68,7 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
   for (const failure of directory.failures) {
     rows.push({
       id: `failure/${failure.id}`,
-      label: failure.id === 'cantilune-account' ? t('provider.account') : failure.name,
+      label: failure.id === 'orsus-account' ? t('provider.account') : failure.name,
       detail: t('option.loadError', { message: failure.message }),
     })
   }

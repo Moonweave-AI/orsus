@@ -1,12 +1,12 @@
 /**
  * Portable page, project, and conversation links, plus legacy prose page links.
- * @module @moonweaveai/cantilune-space/src/references
+ * @module @moonweaveai/orsus-space/src/references
  */
 
 import { z } from 'zod'
 
 const PAGE_LINK = /\[\[([0-9a-fA-F-]{8,})\]\]/g
-const LINK_PREFIX = '#cantilune-content='
+const LINK_PREFIX = '#orsus-content='
 const identifier = z.string().min(1)
 const offset = z.number().int().nonnegative()
 
@@ -70,7 +70,7 @@ export function parseContentReferenceLink(value: string): SpaceContentReference 
  * @returns valid references in authored order.
  */
 export function contentReferences(text: string): SpaceContentReference[] {
-  return [...text.matchAll(/#cantilune-content=[^\s)<>"']+/g)].flatMap((match) => {
+  return [...text.matchAll(/#orsus-content=[^\s)<>"']+/g)].flatMap((match) => {
     const reference = parseContentReferenceLink(match[0])
     return reference === null ? [] : [reference]
   })
@@ -97,7 +97,7 @@ export function pageReferenceOccurrences(text: string): PageReferenceOccurrence[
   for (const match of text.matchAll(PAGE_LINK)) {
     if (match[1] !== undefined) found.push({ pageId: match[1], offset: match.index, length: match[0].length })
   }
-  for (const match of text.matchAll(/#cantilune-content=[^\s)<>"']+/g)) {
+  for (const match of text.matchAll(/#orsus-content=[^\s)<>"']+/g)) {
     const ref = parseContentReferenceLink(match[0])
     if (ref?.type !== 'page') continue
     found.push({ pageId: ref.pageId, spaceId: ref.spaceId,
@@ -141,8 +141,8 @@ export interface AuthoredReference {
 }
 
 const WIKI_TARGET = /\[\[\s*([0-9a-fA-F-]{8,})(?=[\s#|\]])/g
-const CONTENT_TOKEN = /cantilune-content=[^\s)<>"']*/g
-const PROJECT_TOKEN = /cantilune-project=[^)>"'\n]*/g
+const CONTENT_TOKEN = /orsus-content=[^\s)<>"']*/g
+const PROJECT_TOKEN = /orsus-project=[^)>"'\n]*/g
 const NAMED_ENTITIES: Readonly<Record<string, string>> = { num: '#', equals: '=', percnt: '%', lbrack: '[', lsqb: '[',
   rbrack: ']', rsqb: ']' }
 

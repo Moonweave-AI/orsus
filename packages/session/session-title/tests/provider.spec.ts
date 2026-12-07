@@ -1,17 +1,17 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '@moonweaveai/cantilune-llm'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
-import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '@moonweaveai/orsus-llm'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
+import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/orsus-agent-loop'
 import SessionTitleService, {
   SessionTitleProviderId,
   type SessionTitleProvider,
   type SessionTitleProviderRequest,
   type SessionTitleProviderResult,
   type SessionTitleSnapshot,
-} from '@moonweaveai/cantilune-session-title'
+} from '@moonweaveai/orsus-session-title'
 
 const CONFIG = {
   fallbackMaxWords: 5,

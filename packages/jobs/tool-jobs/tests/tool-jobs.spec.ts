@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { emitAgentEvent } from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, type ContentBlock, type ImageBlock } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/cantilune-scope'
-import { JobId } from '@moonweaveai/cantilune-jobs'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@moonweaveai/cantilune-jobs'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import AgentRegistry, { emitAgentEvent } from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, type ContentBlock, type ImageBlock } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/orsus-scope'
+import { JobId } from '@moonweaveai/orsus-jobs'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@moonweaveai/orsus-jobs'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
 import { publicJob, renderModelDelta, statusLine } from '../src/render.ts'
 
-declare module '@moonweaveai/cantilune-jobs' {
+declare module '@moonweaveai/orsus-jobs' {
   interface JobKindMap {
     'test-task': 'test-task'
   }

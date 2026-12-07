@@ -1,8 +1,8 @@
 /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
-import type { AccountOAuthProvider, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { AccountOAuthProvider, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { PasswordRecovery, type PasswordRecoveryActions } from './PasswordRecovery.tsx'

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cantilune import CantiluneHarness
+from orsus import OrsusHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'apps' / 'cli' / 'lib' / 'bin.js'
@@ -14,15 +14,15 @@ CLI = ROOT / 'apps' / 'cli' / 'lib' / 'bin.js'
 
 @pytest.mark.skipif(not CLI.exists(), reason='requires the built dsh profile runtime')
 def test_account_provider_signout_snapshot(tmp_path: Path) -> None:
-    with CantiluneHarness(
+    with OrsusHarness(
         dsh_bin=str(CLI),
         dsh_home=str(tmp_path / 'home'),
         cwd=str(tmp_path),
         profile='sdk',
         patches=(str(ROOT / 'snapshots' / 'sdk' / 'account-provider-signout' / 'cordis.yml'),),
-        provider='cantilune-account',
-        model='cantilune-v4-flash',
-        env={'DSH_TELEMETRY_DISABLED': '1', 'DSH_SNAPSHOT': 'replay'},
+        provider='orsus-account',
+        model='orsus-v4-flash',
+        env={'ORSUS_TELEMETRY_DISABLED': '1', 'ORSUS_SNAPSHOT': 'replay'},
     ) as harness:
         result = harness.run('Reply with exactly: SDK snapshot')
     ending = next(event for event in reversed(result.events) if event['type'] == 'turn/end')

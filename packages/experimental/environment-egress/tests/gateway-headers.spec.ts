@@ -6,7 +6,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { sendGateway } from './support/gateway-client.ts'
 import { bootEgressHarness, startLoopbackHttpsUpstream, type BootedEgressHarness } from './support/harness.ts'
 
@@ -119,7 +119,7 @@ describe('gateway headers and git configuration', () => {
     it('rewrites a repository below the prefix and nothing that merely starts with it', async () => {
       const { attach } = await boot()
       const { env } = await attach('agent-1')
-      const gateway = env.CANTILUNE_GATEWAY_URL!
+      const gateway = env.ORSUS_GATEWAY_URL!
 
       expect(rewritten(env, 'https://github.com/org/repo.git')).toBe(`${gateway}/gh/org/repo.git`)
       expect(rewritten(env, 'https://github.com/org.git')).toBe(`${gateway}/gh/org.git`)

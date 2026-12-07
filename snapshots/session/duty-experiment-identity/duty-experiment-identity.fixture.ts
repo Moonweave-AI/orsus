@@ -1,8 +1,8 @@
 /** Alternate two charter versions across queued duty triggers through the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
 import { Config as DutyConfig, createDutyPlugin, TriggerEventId, type TriggerEvent } from '../../../packages/experimental/duty/src/index.ts'
 import { Config as ResidentConfig, DutyId, apply as resident, residentIdentityFields } from '../../../packages/experimental/resident/src/index.ts'
 import { TopicKey } from '../../../packages/experimental/resident/src/types.ts'

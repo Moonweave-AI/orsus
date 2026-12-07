@@ -1,7 +1,7 @@
 /**
- * Stdio entrypoint for the bundled `lib/mcp-server.js` started by `@moonweaveai/cantilune-mcp-client` inside
+ * Stdio entrypoint for the bundled `lib/mcp-server.js` started by `@moonweaveai/orsus-mcp-client` inside
  * science environments. Configuration arrives via {@link SCIENCE_MCP_CONFIG_ENV}.
- * @module @moonweaveai/cantilune-experimental-pack-science/mcp-server
+ * @module @moonweaveai/orsus-experimental-pack-science/mcp-server
  */
 
 import { SCIENCE_MCP_CONFIG_ENV, startScienceMcpServer } from './mcp.ts'

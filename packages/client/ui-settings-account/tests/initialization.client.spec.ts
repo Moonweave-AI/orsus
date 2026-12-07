@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Account frames continue while eligible Platform logins initialize model defaults. */
 import { expect, it, vi, afterEach } from 'vitest'
-import type { AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import { apply, type AccountSectionInjected } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unknown-grant'] as const)('initializes eligible account models and keeps reading account state: %s', async (outcome) => {
-  vi.stubGlobal('dshDesktop', {})
-  vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test')
+  vi.stubGlobal('orsusDesktop', {})
+  vi.stubEnv('ORSUS_CLIENT_VERSION', '0.0.0-test')
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const observed: { status: string | undefined; failed: boolean | undefined }[] = []
   const abort = new AbortController()
@@ -87,7 +87,7 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
       { status: 'signed-out', failed: false },
     ])
     if (!eligible || outcome === 'accepted' || outcome === 'pending') expect(log).not.toHaveBeenCalled()
-    else expect(log).toHaveBeenCalledWith('[cantilune-account] default model initialization failed', {
+    else expect(log).toHaveBeenCalledWith('[orsus-account] default model initialization failed', {
       reason: outcome === 'refused' ? 'refused' : 'disconnected',
     })
     expect(operations?.hooks.account.getSnapshot()).toMatchObject({ view: { status: 'signed-out' }, failed: false })

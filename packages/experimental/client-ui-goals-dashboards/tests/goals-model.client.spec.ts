@@ -4,7 +4,7 @@ import {
   agoText, daysLeft, fmtNumber, fmtShortDate, goalFraction, goalHealth, isLive, isoDateOf, keyResultFraction,
   reasonKey,
 } from '../src/goals/model.ts'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en } from '../src/goals/locales.ts'
 
 const kr = (start: number, current: number, target: number) => ({ start, current, target })

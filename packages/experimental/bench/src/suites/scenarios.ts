@@ -1,7 +1,7 @@
 /**
  * The internal labelled scenario set of the proactive evaluation: the file format, its validation at load, and the
  * prompt a resident model receives for one scenario.
- * @module @moonweaveai/cantilune-experimental-bench/suites/scenarios
+ * @module @moonweaveai/orsus-experimental-bench/suites/scenarios
  */
 
 import { existsSync } from 'node:fs'

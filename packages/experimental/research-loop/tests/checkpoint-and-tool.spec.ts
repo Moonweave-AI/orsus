@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ActionClassification, ClassifierCall, ToolClassifier } from '@moonweaveai/cantilune-experimental-autonomy/types'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ActionClassification, ClassifierCall, ToolClassifier } from '@moonweaveai/orsus-experimental-autonomy/types'
 import {
   Config,
   ResearchLoopError,
@@ -196,7 +196,7 @@ describe('campaign model tool, autonomy publish classification, config validatio
     const toolDef = ctx.tools.get('campaign', agent)
     expect(toolDef).toBeDefined()
     expect(ctx.tools.attestedEffect(toolDef!)).toMatchObject({
-      plugin: '@moonweaveai/cantilune-experimental-research-loop',
+      plugin: '@moonweaveai/orsus-experimental-research-loop',
       effect: 'varies',
     })
     expect(ctx.tools.effectLease(toolDef!, { action: 'status' })?.effect).toBe('read')

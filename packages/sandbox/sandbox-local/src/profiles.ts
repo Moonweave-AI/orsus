@@ -1,14 +1,14 @@
 /**
  * Internal platform-profile builders for the local sandbox provider.
  *
- * @module @moonweaveai/cantilune-sandbox-local/profiles
+ * @module @moonweaveai/orsus-sandbox-local/profiles
  */
 
 import { existsSync, statSync } from 'node:fs'
 import { dirname, sep } from 'node:path'
 import { grantArgs as landlockGrantArgs } from '@moonweaveai/node-addon-system/landlock-run'
-import { SandboxReadDenyUnenforceableError, writableRoots } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxPolicy, SandboxReadDeny } from '@moonweaveai/cantilune-sandbox'
+import { SandboxReadDenyUnenforceableError, writableRoots } from '@moonweaveai/orsus-sandbox'
+import type { SandboxPolicy, SandboxReadDeny } from '@moonweaveai/orsus-sandbox'
 
 /**
  * Build the bwrap profile arguments for one file-effect policy.
@@ -172,7 +172,7 @@ function sbplString(path: string): string {
  * Build the sandbox-exec arguments and SBPL profile for one policy. The
  * writable roots come from the shared {@link writableRoots} helper (canonical,
  * deduplicated) so the Seatbelt grant and the in-process fs fence
- * (`@moonweaveai/cantilune-fs-sandbox`) can never drift apart.
+ * (`@moonweaveai/orsus-fs-sandbox`) can never drift apart.
  * @param policy - file-effect policy to express as an SBPL profile.
  * @returns sandbox-exec arguments before the trailing separator and command argv.
  */

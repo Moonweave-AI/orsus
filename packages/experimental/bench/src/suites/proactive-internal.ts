@@ -1,7 +1,7 @@
 /**
  * Suite `proactive-internal`: the labelled scenario set decided by a model that acts as the resident. Paid; the run
  * is estimated and capped by `ctx.bench`. Loaded through the bench plugin's `suites` list.
- * @module @moonweaveai/cantilune-experimental-bench/suites/proactive-internal
+ * @module @moonweaveai/orsus-experimental-bench/suites/proactive-internal
  */
 
 import { DecisionLedger } from './proactive.ts'

@@ -1,7 +1,7 @@
 /**
  * Workspace Files tree and UTF-8 editor tab (`kind: 'files'`) plus document preview `Edit` toolbar action.
  * Reads directory listings and files via `remote.workspaceFiles` and saves mutations via `POST api/workbench.file`.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/WorkspaceFilesTab
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/WorkspaceFilesTab
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -18,9 +18,9 @@ import {
   Save,
   Trash2,
 } from 'lucide-react'
-import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/cantilune-api-workspace-files/types'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { fetchEnvironmentList, fetchEnvironmentRead, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
 import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'

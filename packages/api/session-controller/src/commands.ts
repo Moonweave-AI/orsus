@@ -3,26 +3,26 @@
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/cantilune-agent'
-import { AttachmentError } from '@moonweaveai/cantilune-attachment'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/orsus-agent'
+import { AttachmentError } from '@moonweaveai/orsus-attachment'
 import type {
   AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
-} from '@moonweaveai/cantilune-attachment'
-import type { FileUploadReceiptId } from '@moonweaveai/cantilune-client-file-upload/types'
-import type {} from '@moonweaveai/cantilune-client-file-upload'
+} from '@moonweaveai/orsus-attachment'
+import type { FileUploadReceiptId } from '@moonweaveai/orsus-client-file-upload/types'
+import type {} from '@moonweaveai/orsus-client-file-upload'
 import {
   ReasoningEffortId, assistantStreamChunks, createUserMessage, freezeMessage,
-} from '@moonweaveai/cantilune-llm'
-import type { MessageSource } from '@moonweaveai/cantilune-llm'
-import { buildForkSeed } from '@moonweaveai/cantilune-session/fork'
-import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/cantilune-session'
-import { SessionQueryError, type SessionObservation } from '@moonweaveai/cantilune-session-query'
-import { SessionTitleInvalidError } from '@moonweaveai/cantilune-session-title'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
-import type { Workspace } from '@moonweaveai/cantilune-workspace'
+} from '@moonweaveai/orsus-llm'
+import type { MessageSource } from '@moonweaveai/orsus-llm'
+import { buildForkSeed } from '@moonweaveai/orsus-session/fork'
+import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/orsus-session'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
+import { SessionTitleInvalidError } from '@moonweaveai/orsus-session-title'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
+import type { Workspace } from '@moonweaveai/orsus-workspace'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,

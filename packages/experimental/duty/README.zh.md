@@ -3,7 +3,7 @@ description: "常驻智能体 duty 准入管线、触发源注册表、静默时
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-duty
+# @moonweaveai/orsus-experimental-duty
 
 [English](README.md) | 中文
 
@@ -34,7 +34,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-duty'
+- name: '@moonweaveai/orsus-experimental-duty'
   config:
     triageModel: 'anthropic/claude-3-5-haiku-20241022'
     globalDailyActivationCap: 400
@@ -123,9 +123,9 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送、信息源条目和页面变更统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed`、`page` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`cantilune:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
+**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送、信息源条目和页面变更统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed`、`page` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`orsus:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
 
-**信息源与页面来源。** `createDutyFeedSource` 通过注入的 `FeedReader`（`@moonweaveai/cantilune-feed-collector` 中的 `createDutySubscriptionReader` 是其实现）轮询每个常驻 agent 的信息源订阅，用注入的 `embed` 函数向量化新条目，并为每个“讲同一件事的条目聚类”准入一个 `untrusted` 事件，引用在 `settleSeconds` 之前加入的所有来源。之后的条目加入开放聚类而不产生新事件，聚类在 `windowSeconds` 后关闭。`createDutyPageWatchSource` 通过注入的 `fetchPage` 抓取没有信息源的页面，该函数必须在常驻 agent 的生活环境内运行，并在规范化文本发生变化时准入事件。设置经 `resolveFeedSourceConfig` 与 `resolvePageWatchConfig` 填入默认值，不合法的值抛出 `TypeError`。见[触发源适配器](../../../docs/subsystems/duty.zh.md)。
+**信息源与页面来源。** `createDutyFeedSource` 通过注入的 `FeedReader`（`@moonweaveai/orsus-feed-collector` 中的 `createDutySubscriptionReader` 是其实现）轮询每个常驻 agent 的信息源订阅，用注入的 `embed` 函数向量化新条目，并为每个“讲同一件事的条目聚类”准入一个 `untrusted` 事件，引用在 `settleSeconds` 之前加入的所有来源。之后的条目加入开放聚类而不产生新事件，聚类在 `windowSeconds` 后关闭。`createDutyPageWatchSource` 通过注入的 `fetchPage` 抓取没有信息源的页面，该函数必须在常驻 agent 的生活环境内运行，并在规范化文本发生变化时准入事件。设置经 `resolveFeedSourceConfig` 与 `resolvePageWatchConfig` 填入默认值，不合法的值抛出 `TypeError`。见[触发源适配器](../../../docs/subsystems/duty.zh.md)。
 
 ### 准入管线阶段
 
@@ -147,8 +147,8 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- 与 `@moonweaveai/cantilune-experimental-resident` 配合使用，定义章程、职责和静默时段。
-- 与 `@moonweaveai/cantilune-experimental-memory` 配合使用，在 duty 线程激活时启用自动上下文检索。
+- 与 `@moonweaveai/orsus-experimental-resident` 配合使用，定义章程、职责和静默时段。
+- 与 `@moonweaveai/orsus-experimental-memory` 配合使用，在 duty 线程激活时启用自动上下文检索。
 
 <a id="model-experience"></a>
 ## 模型体验

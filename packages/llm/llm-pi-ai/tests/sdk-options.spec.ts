@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
 
 const streamSimple = vi.hoisted(() => vi.fn())
 

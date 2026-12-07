@@ -1,8 +1,8 @@
 /** A person's run of a directory agent reaches only the task's pages, and only while the run executes. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { type SpaceDirectoryAgent, type SpaceDirectoryRunHost } from '../src/index.ts'
 import { contentReferenceLink } from '../src/references.ts'
@@ -407,8 +407,8 @@ describe('links a directory run may write', () => {
     const conversation = contentReferenceLink({ type: 'session', sessionId: 'another-conversation' })
     for (const body of [`[[${host.outside}#block]]`, `[[ ${host.outside}|name]]`, `https://example.test/page${url}`,
       `[a](${url.replace('-content', '\\-content')})`, `[a](${url.replace('#', '&#35;').replace('=', '&equals;')})`,
-      `\\[\\[${host.outside}\\]\\]`, '[a](<#cantilune-content={"type":"page","spaceId":"s","pageId":"p"}>)',
-      `[a](${project})`, `[a](#cantilune-project=space=${host.space.id}&path=a.ts)`, `[a](${conversation})`]) {
+      `\\[\\[${host.outside}\\]\\]`, '[a](<#orsus-content={"type":"page","spaceId":"s","pageId":"p"}>)',
+      `[a](${project})`, `[a](#orsus-project=space=${host.space.id}&path=a.ts)`, `[a](${conversation})`]) {
       await refusalOf(host.write(body))
     }
     expect(host.registry.getRun(host.run.id).outputRevisionIds).toEqual([])
@@ -417,7 +417,7 @@ describe('links a directory run may write', () => {
   it('treats unknown character references as text and refuses a malformed link on an inner line', async () => {
     const host = await running()
     await host.write('Plain &copy; &#x110000; &#1114112; text')
-    await refusalOf(host.write('[a](#cantilune-content=%7Bbroken)\nnext line'))
+    await refusalOf(host.write('[a](#orsus-content=%7Bbroken)\nnext line'))
     await refusalOf(host.write(`[a](${link(host.space.id, host.outside).replace('#', '&#x23;')})`))
     expect(host.registry.getRun(host.run.id).outputRevisionIds).toHaveLength(1)
   })

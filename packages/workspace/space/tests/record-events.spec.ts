@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { type SpaceRecordEvent } from '../src/index.ts'
 
@@ -72,7 +72,7 @@ describe('record events', () => {
     const added = await space.addProperty(database, 'Go', 'button', 'owner', revision)
     const buttonId = added.database?.properties.find(item => item.type === 'button')?.id ?? ''
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: false,
+      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read', mayOwnTasks: false,
       avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     await space.addTrigger(spaceId, database, buttonId, agent.id)
@@ -104,7 +104,7 @@ describe('automation reads', () => {
   it('lists the property automations and buttons of one space and marks button properties', async () => {
     const { space, spaceId, database, propertyId, revision } = await boot()
     const agent = await space.upsertAgent({
-      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: false,
+      spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'orsus/default', toolPreset: 'read', mayOwnTasks: false,
       avatar: { kind: 'monogram' }, shareLevel: 'interact',
     })
     const added = await space.addProperty(database, 'Go', 'button', 'owner', revision)

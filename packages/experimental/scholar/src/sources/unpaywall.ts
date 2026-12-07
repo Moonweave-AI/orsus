@@ -1,6 +1,6 @@
 /**
  * Unpaywall adapter: DOI lookup only; search goes through OpenAlex.
- * @module @moonweaveai/cantilune-experimental-scholar/sources/unpaywall
+ * @module @moonweaveai/orsus-experimental-scholar/sources/unpaywall
  */
 
 import { z } from 'zod'

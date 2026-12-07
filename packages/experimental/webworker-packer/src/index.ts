@@ -1,6 +1,6 @@
 /**
  * Build-time packer for the browser runtime's VFS image.
- * @module @moonweaveai/cantilune-experimental-webworker-packer
+ * @module @moonweaveai/orsus-experimental-webworker-packer
  */
 export {
   WRAPPER_CONTRACT,

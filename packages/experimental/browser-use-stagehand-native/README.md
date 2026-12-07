@@ -3,7 +3,7 @@ description: "Control Chromium through Stagehand native browser operations and e
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-browser-use-stagehand-native
+# @moonweaveai/orsus-experimental-browser-use-stagehand-native
 
 English | [中文](README.zh.md)
 
@@ -30,8 +30,8 @@ Mount this provider in a profile that supplies Agents, Sessions, the tool regist
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-browser-use'
-- name: '@moonweaveai/cantilune-experimental-browser-use-stagehand-native'
+- name: '@moonweaveai/orsus-browser-use'
+- name: '@moonweaveai/orsus-experimental-browser-use-stagehand-native'
   config:
     mode: launch
     headless: true
@@ -71,11 +71,11 @@ The focused checks exercise native model configuration, lifetime, Loader composi
 pnpm exec vitest run packages/experimental/browser-use-stagehand-native/tests
 ```
 
-The opt-in installed-browser tests use a controlled local page and the built attachment Worker. Set `DSH_BROWSER_EXECUTABLE` to the installed Chromium executable. Native inference is tested only when `DSH_STAGEHAND_MODEL` and `DSH_STAGEHAND_MODEL_API_KEY` are also supplied.
+The opt-in installed-browser tests use a controlled local page and the built attachment Worker. Set `ORSUS_BROWSER_EXECUTABLE` to the installed Chromium executable. Native inference is tested only when `ORSUS_STAGEHAND_MODEL` and `ORSUS_STAGEHAND_MODEL_API_KEY` are also supplied.
 
 ```sh
 pnpm run build
-env -u NODE_USE_ENV_PROXY DSH_STAGEHAND_E2E=1 pnpm exec vitest run --config vitest.e2e.config.ts packages/experimental/browser-use-stagehand-native/tests/native.e2e.ts
+env -u NODE_USE_ENV_PROXY ORSUS_STAGEHAND_E2E=1 pnpm exec vitest run --config vitest.e2e.config.ts packages/experimental/browser-use-stagehand-native/tests/native.e2e.ts
 ```
 
 -----
@@ -134,7 +134,7 @@ Unchanged guidance preserves its prompt prefix. Mounting or removing the provide
 
 #### What the model sees
 
-The [`stagehand_` tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-browser-use-stagehand-native) defines navigation, tab management, screenshots, actions, observation, and extraction. Results contain current page facts or validated structured data. Supported screenshots appear as durable image attachments. Errors remain visible so the model can inspect state before retrying.
+The [`stagehand_` tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-browser-use-stagehand-native) defines navigation, tab management, screenshots, actions, observation, and extraction. Results contain current page facts or validated structured data. Supported screenshots appear as durable image attachments. Errors remain visible so the model can inspect state before retrying.
 
 #### Token effect
 

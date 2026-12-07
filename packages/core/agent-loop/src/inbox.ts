@@ -1,20 +1,20 @@
 /**
  * Driver-owned durable agent inbox projection and command facade.
  *
- * @module @moonweaveai/cantilune-agent-loop/inbox
+ * @module @moonweaveai/orsus-agent-loop/inbox
  */
 
-import type { MessageId } from '@moonweaveai/cantilune-llm'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import type SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { Session, SessionEventMap, UserMessage } from '@moonweaveai/cantilune-session'
+import type { MessageId } from '@moonweaveai/orsus-llm'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import type SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { Session, SessionEventMap, UserMessage } from '@moonweaveai/orsus-session'
 import type {
   AgentEventDispatch,
   Inbox as InboxContract,
   InboxState,
   InboxTarget,
   InboxWireState,
-} from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-agent'
 import { z } from 'zod'
 
 /** Wire validation for pending agent input reconstructed from durable inbox splices. */

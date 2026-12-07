@@ -1,0 +1,11 @@
+- menu "模型":
+  - group "Orsus 账号":
+    - text: Orsus 账号
+    - menuitemradio "DeepSeek-V4.1-Flash 1017"
+  - group "Orsus":
+    - text: Orsus
+    - menuitemradio "DeepSeek-V4.1-Flash 1017" [checked]
+    - menuitemradio "DeepSeek-V4-Pro"
+  - group "External":
+    - text: External
+    - menuitemradio "DeepSeek-V4.1-Flash"

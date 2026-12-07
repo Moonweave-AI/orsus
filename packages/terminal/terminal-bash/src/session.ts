@@ -2,13 +2,13 @@
 
 import { Buffer } from 'node:buffer'
 import type { IDisposable, Terminal as HeadlessTerminalType } from '@xterm/headless'
-import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
 import type {
   SubprocessOutcome,
   SubprocessTerminalForeground,
   SubprocessTerminalHandle,
-} from '@moonweaveai/cantilune-subprocess'
-import { TerminalError } from '@moonweaveai/cantilune-terminal'
+} from '@moonweaveai/orsus-subprocess'
+import { TerminalError } from '@moonweaveai/orsus-terminal'
 import type {
   TerminalBackendSession,
   TerminalReadRequest,
@@ -21,7 +21,7 @@ import type {
   TerminalSignal,
   TerminalSignalResult,
   TerminalWaitReason,
-} from '@moonweaveai/cantilune-terminal'
+} from '@moonweaveai/orsus-terminal'
 import type { ResolvedConfig } from './config.ts'
 import { CONTROLLED_PROMPT, TerminalSanitizer } from './sanitize.ts'
 

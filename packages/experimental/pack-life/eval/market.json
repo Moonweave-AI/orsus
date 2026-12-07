@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "id": "pack:@moonweaveai/cantilune-experimental-pack-life@0.2.1-rc.2",
+  "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.2.1-rc.2",
   "kind": "pack",
   "packName": "life",
-  "packageName": "@moonweaveai/cantilune-experimental-pack-life",
+  "packageName": "@moonweaveai/orsus-experimental-pack-life",
   "publisher": "moonweaveai",
   "version": "0.2.1-rc.2",
   "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
-  "image": "cantilune/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "image": "orsus/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-  "suiteExport": "@moonweaveai/cantilune-experimental-pack-life/suite",
+  "suiteExport": "@moonweaveai/orsus-experimental-pack-life/suite",
   "patchPath": "./cordis.patch.yml",
   "permissions": {
     "requiredActionClasses": [

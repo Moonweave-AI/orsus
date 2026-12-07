@@ -1,11 +1,11 @@
 /** Shared fixtures for the unit specs: resolved settings over a fake engine, specs, and a temporary socket root. */
 import { mkdtemp, rm } from 'node:fs/promises'
-import { EnvironmentError, EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError, EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/orsus-experimental-environment'
 import { expect } from 'vitest'
 import { Config, resolveDockerSpec, type ConfigInput, type DockerSpec, type HostFacts } from '../../src/index.ts'
 
 export const DIGEST = `sha256:${'b'.repeat(64)}`
-export const IMAGE = ImageRef(`cantilune/env-core@${DIGEST}`)
+export const IMAGE = ImageRef(`orsus/env-core@${DIGEST}`)
 export const ENV_ID = EnvironmentId('env_1')
 
 export const HOST: HostFacts = { dockerHost: undefined, homeDir: '/home/dsh', platform: 'linux' }

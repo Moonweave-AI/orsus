@@ -1,12 +1,12 @@
 /**
  * Model-facing result rendering for the bash tool.
  *
- * @module @moonweaveai/cantilune-tool-bash/render
+ * @module @moonweaveai/orsus-tool-bash/render
  */
 
-import type { ShellRunResult, ShellSandboxInfo, CollectedOutput } from '@moonweaveai/cantilune-shell'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
+import type { ShellRunResult, ShellSandboxInfo, CollectedOutput } from '@moonweaveai/orsus-shell'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/orsus-sandbox'
 
 /** Append the truncation notice (with the full-output spill path) to a stream's text. */
 function streamText(output: CollectedOutput): string {
@@ -121,8 +121,8 @@ export function renderJobRead(
 
 /**
  * The exit-status parse is the shared marker-contract half of the shell-tool
- * rendering story, owned by `@moonweaveai/cantilune-shell` so `dsh-tool-pwsh` reuses
+ * rendering story, owned by `@moonweaveai/orsus-shell` so `dsh-tool-pwsh` reuses
  * it (its renderer emits the same markers). Re-exported here to keep
  * `../src/render.ts` a single import root for bash-tool consumers.
  */
-export { parseExitStatus, type ParsedExitStatus } from '@moonweaveai/cantilune-shell'
+export { parseExitStatus, type ParsedExitStatus } from '@moonweaveai/orsus-shell'

@@ -383,7 +383,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
   commandId: CommandId
   kind: 'success' | 'error'
   text?: string
-  sourceEventSeq?: import('@moonweaveai/cantilune-session/types').SessionSeq
+  sourceEventSeq?: import('@moonweaveai/orsus-session/types').SessionSeq
 }
 ```
 
@@ -1048,15 +1048,15 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 /** Records that the configured endpoint accepted one delivery through `throughSeq`. */
 'session-log-cantilune/delivery-accepted': {
   /** Session identity the accepted delivery carried; inherited fork markers retain the parent's id. */
-  sessionId: import('@moonweaveai/cantilune-session/types').SessionId
+  sessionId: import('@moonweaveai/orsus-session/types').SessionId
   /** Accepted Session format generation; absence identifies version 0. */
   sessionFormatVersion?: number
   /** Last canonical event included in the accepted request. */
-  throughSeq: import('@moonweaveai/cantilune-session/types').SessionSeq
+  throughSeq: import('@moonweaveai/orsus-session/types').SessionSeq
 }
 ```
 
-来源：[`packages/session/session-log-cantilune/src/types.ts:81`](../packages/session/session-log-cantilune/src/types.ts)
+来源：[`packages/session/session-log-orsus/src/types.ts:81`](../packages/session/session-log-orsus/src/types.ts)
 
 ### `session-log-deepseek/*`
 
@@ -1069,7 +1069,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'session-log-deepseek/delivery-accepted': SessionEventMap['session-log-cantilune/delivery-accepted']
 ```
 
-来源：[`packages/session/session-log-cantilune/src/types.ts:90`](../packages/session/session-log-cantilune/src/types.ts)
+来源：[`packages/session/session-log-orsus/src/types.ts:90`](../packages/session/session-log-orsus/src/types.ts)
 
 ### `space/*`
 
@@ -1560,11 +1560,11 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 #### `web/cantilune-search-llm-request` — log-only
 
 ```ts persistence-catalog
-/** Secret-free auxiliary Cantilune search request recorded before dispatch. */
-'web/cantilune-search-llm-request': CantiluneSearchLlmRequest
+/** Secret-free auxiliary Orsus search request recorded before dispatch. */
+'web/cantilune-search-llm-request': OrsusSearchLlmRequest
 ```
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:89`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:89`](../packages/web/web-search-orsus/src/provider.ts)
 
 <a id="webdeepseek-search-llm-request--log-only"></a>
 
@@ -1572,10 +1572,10 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 ```ts persistence-catalog
 /** Retains the released search request identifier when reading historical Sessions. */
-'web/deepseek-search-llm-request': CantiluneSearchLlmRequest
+'web/deepseek-search-llm-request': OrsusSearchLlmRequest
 ```
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:91`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:91`](../packages/web/web-search-orsus/src/provider.ts)
 
 ### `working-directory/*`
 
@@ -4475,24 +4475,6 @@ SHA-256: `252253281e869dd6da08ba46e2db84f354eae50478d5933d6d0bdec246867757`
 
 [`AssistantStreamRecord`](#persistence-type-sha256-db1a09d97f92eb7e3e389eeb322f05ffa17a0b8e84f83217d1e1e1b0af2b8c47) 的数组。
 
-<a id="persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c"></a>
-
-<a id="persistence-type-cantilunesearchllmrequest"></a>
-
-<a id="persistence-type-packageswebweb-search-cantilunesrcprovidertscantilunesearchllmrequest"></a>
-
-### `CantiluneSearchLlmRequest`
-
-SHA-256: `abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c`
-
-来源：[`packages/web/web-search-cantilune/src/provider.ts:55`](../packages/web/web-search-cantilune/src/provider.ts)
-
-| 属性 | 存在性 | 类型 |
-|---|---|---|
-| `apiVersion` | 必需 | `string` |
-| `body` | 必需 | [`{ max_tokens, messages, model, thinking?, … }`](#persistence-type-sha256-9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee) |
-| `endpoint` | 必需 | `string` |
-
 <a id="persistence-type-sha256-c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b"></a>
 
 <a id="persistence-type-capabilityinstalleddata"></a>
@@ -6126,6 +6108,24 @@ SHA-256: `3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f`
 - `null`
 - `number`
 
+<a id="persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c"></a>
+
+<a id="persistence-type-orsussearchllmrequest"></a>
+
+<a id="persistence-type-packageswebweb-search-orsussrcprovidertsorsussearchllmrequest"></a>
+
+### `OrsusSearchLlmRequest`
+
+SHA-256: `abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c`
+
+来源：[`packages/web/web-search-orsus/src/provider.ts:55`](../packages/web/web-search-orsus/src/provider.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `apiVersion` | 必需 | `string` |
+| `body` | 必需 | [`{ max_tokens, messages, model, thinking?, … }`](#persistence-type-sha256-9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee) |
+| `endpoint` | 必需 | `string` |
+
 <a id="persistence-type-sha256-7f450bc80c6e80f13dd397f64358b88c7ad4554b730c0e604124e9e86fdeac75"></a>
 
 <a id="persistence-type-packagesexperimentalresidentsrctypestspageref"></a>
@@ -7053,7 +7053,7 @@ SHA-256: `b2d2a01e51341a3bfec809198952c8c830a7899f4cb6ecd3c1dc0b5d9a2af943`
 
 SHA-256: `4e887768586528565381dadbddee6cef555874148089f4579e0b4b1ad096fc9c`
 
-来源：[`packages/llm/llm/src/types.ts:62`](../packages/llm/llm/src/types.ts) · [`packages/web/web-search-cantilune/src/provider.ts:66`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/llm/llm/src/types.ts:62`](../packages/llm/llm/src/types.ts) · [`packages/web/web-search-orsus/src/provider.ts:66`](../packages/web/web-search-orsus/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10348,7 +10348,7 @@ SHA-256: `2235d957bf4b7c6cf959231d480f0ba1f3a6d72d82981493fb6c7c963021d3d5`
 
 SHA-256: `9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee`
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:61`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:61`](../packages/web/web-search-orsus/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10489,7 +10489,7 @@ SHA-256: `1da987a7042fa77361d6cec0a044a4d8840cddbe99d6abcf805e134b7a3e05a7`
 
 SHA-256: `9a2a9029f8d7ede05336980d8342737557f487b913bfd28853d0ab5214600ab5`
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:64`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:64`](../packages/web/web-search-orsus/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10502,7 +10502,7 @@ SHA-256: `9a2a9029f8d7ede05336980d8342737557f487b913bfd28853d0ab5214600ab5`
 
 SHA-256: `8bb8c3751a6ce64b61aba1ec7ae798c00a5803c4d868a0430873216c6569ed52`
 
-来源：[`packages/session/session-log-cantilune/src/types.ts:81`](../packages/session/session-log-cantilune/src/types.ts)
+来源：[`packages/session/session-log-orsus/src/types.ts:81`](../packages/session/session-log-orsus/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10950,7 +10950,7 @@ SHA-256: `b1df2fc94c7b7a4099c6107394fd9cbce0909d05aac23f94f9597e32081f37ed`
 
 SHA-256: `37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1`
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:82`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:82`](../packages/web/web-search-orsus/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -12021,7 +12021,7 @@ SHA-256: `656edf989c581ae942c2d53eeec5264920c88808ff3fd9fe50dcbb5b49213492`
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
-| `data` | 必需 | [`CantiluneSearchLlmRequest`](#persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c) |
+| `data` | 必需 | [`OrsusSearchLlmRequest`](#persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c) |
 | `ignorable` | 可选 | `true` |
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
@@ -12037,7 +12037,7 @@ SHA-256: `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52`
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
-| `data` | 必需 | [`CantiluneSearchLlmRequest`](#persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c) |
+| `data` | 必需 | [`OrsusSearchLlmRequest`](#persistence-type-sha256-abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c) |
 | `ignorable` | 可选 | `true` |
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
@@ -12049,7 +12049,7 @@ SHA-256: `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52`
 
 SHA-256: `2d11ca7b0d4493e244b74eba093227866b33249841e59a1e9bf56afed38604c3`
 
-来源：[`packages/web/web-search-cantilune/src/provider.ts:71`](../packages/web/web-search-cantilune/src/provider.ts)
+来源：[`packages/web/web-search-orsus/src/provider.ts:71`](../packages/web/web-search-orsus/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

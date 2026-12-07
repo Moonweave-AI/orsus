@@ -1,16 +1,16 @@
 /** Catalog-backed Session management page and work-status summary. */
 import { useMemo } from 'react'
 import clsx from 'clsx'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@moonweaveai/cantilune-api-workspace-controller/default-workspace'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import {
   Button, IconBranchOutlineRegular, IconCheckCircleOutlineRegular, IconNewChatOutlineRegular,
   IconPinOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, Input, relativeTime,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { type ConversationSessionMenuInjected, SessionActionsMenu } from '../session-actions/ConversationNavigation.tsx'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
 import {

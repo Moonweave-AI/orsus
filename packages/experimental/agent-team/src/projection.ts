@@ -1,10 +1,10 @@
 /** Team state projected incrementally from committed Session events, with a durable-only client view. */
 
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent, SessionEventMap, SessionId } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { SessionEvent, SessionEventMap, SessionId } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import { pickOrgFields } from './org-bridge.ts'
 import type {
   OrgMemberIdentity,
@@ -306,7 +306,7 @@ export interface TeamProjectionState extends TeamState {
   readonly failure?: string
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     agentTeam: TeamProjectionState
   }

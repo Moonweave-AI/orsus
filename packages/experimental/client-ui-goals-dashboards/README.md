@@ -3,7 +3,7 @@ description: "View shared goals with linked projects, read one set of work count
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-goals-dashboards
+# @moonweaveai/orsus-experimental-client-ui-goals-dashboards
 
 English | [中文](README.zh.md)
 
@@ -47,7 +47,7 @@ Sign in to Space before opening the editor. A change in member identity or permi
 The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` still loads.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-goals-dashboards'
+- name: '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
   config:
     spaceId: space-1
     automations:

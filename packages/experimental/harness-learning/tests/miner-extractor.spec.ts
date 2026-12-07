@@ -6,9 +6,9 @@ import {
   resolveTraceSettings,
   type BenchTraceReport,
   type TraceSessionSource,
-} from '@moonweaveai/cantilune-experimental-bench'
-import { NotificationId } from '@moonweaveai/cantilune-experimental-intervention'
-import { WatchdogIncidentId } from '@moonweaveai/cantilune-experimental-watchdog/types'
+} from '@moonweaveai/orsus-experimental-bench'
+import { NotificationId } from '@moonweaveai/orsus-experimental-intervention'
+import { WatchdogIncidentId } from '@moonweaveai/orsus-experimental-watchdog/types'
 import {
   extractEvalCasesFromIncidents,
   mineIncidents,
@@ -84,12 +84,12 @@ describe('trace miner and eval case extractor', () => {
     expect(firstIncidents.filter(incident => incident.category === 'negative-feedback')).toHaveLength(1)
 
     const casesA = extractEvalCasesFromIncidents(firstIncidents, {
-      workspaceRef: 'cantilune',
+      workspaceRef: 'orsus',
       skillVersions: { 'triage-bugs': '1.0.0' },
       charterRef: 'research-resident@1.0.0',
     }, 50)
     const casesB = extractEvalCasesFromIncidents(secondIncidents, {
-      workspaceRef: 'cantilune',
+      workspaceRef: 'orsus',
       skillVersions: { 'triage-bugs': '1.0.0' },
       charterRef: 'research-resident@1.0.0',
     }, 50)

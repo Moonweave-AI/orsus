@@ -1,6 +1,6 @@
 /**
  * Pure helpers for document pages: trash retention default, per-block authorship and Space-name comparison.
- * @module @moonweaveai/cantilune-space/src/page-docs
+ * @module @moonweaveai/orsus-space/src/page-docs
  */
 
 import type { ProseBlock } from './spec.ts'

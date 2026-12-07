@@ -1,7 +1,7 @@
 /** The Work panel's hierarchical path, derived from the current Space, viewer and Work selection. */
-import type { Crumb } from '@moonweaveai/cantilune-client-ui-layout/client'
-import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { Crumb } from '@moonweaveai/orsus-client-ui-layout/client'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import { crumbSignature } from './breadcrumbs.ts'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen, TeamWorkbenchSelection } from './store-types.ts'

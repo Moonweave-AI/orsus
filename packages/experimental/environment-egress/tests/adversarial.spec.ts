@@ -16,7 +16,7 @@ import { connect as netConnect } from 'node:net'
 import { join } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { buildDnsQueryPacket } from '../src/dns.ts'
 import { askDnsSocket } from './support/dns-client.ts'
 import {
@@ -306,7 +306,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
       expect(attachment.env[caKey]).toBeUndefined()
     }
     expect(attachment.mounts).toHaveLength(1)
-    expect(attachment.mounts[0]?.target).toBe('/run/cantilune-egress')
+    expect(attachment.mounts[0]?.target).toBe('/run/orsus-egress')
 
     const proxy = harness.ctx.egress.getForwardProxyAddress(envId)!
 

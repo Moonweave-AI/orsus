@@ -1,12 +1,12 @@
 /**
  * Helper links: the SSH runtime seam of the provider and its default
- * `@moonweaveai/cantilune-ssh` implementation.
- * @module @moonweaveai/cantilune-experimental-environment-ssh/link
+ * `@moonweaveai/orsus-ssh` implementation.
+ * @module @moonweaveai/orsus-experimental-environment-ssh/link
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import { SshConnection } from '@moonweaveai/cantilune-ssh'
+import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
+import { SshConnection } from '@moonweaveai/orsus-ssh'
 import type { SshAliasConnectionConfig } from './alias.ts'
 
 /** One live, non-reconnecting helper session to an SSH host. */
@@ -37,7 +37,7 @@ export interface SshHelperLinkFactory {
 }
 
 /**
- * Link factory over `@moonweaveai/cantilune-ssh`: each link owns one `SshConnection` in its own
+ * Link factory over `@moonweaveai/orsus-ssh`: each link owns one `SshConnection` in its own
  * Cordis context, so aliases never share the `ctx.ssh` slot of the Host context.
  */
 export const sshConnectionLinks: SshHelperLinkFactory = {

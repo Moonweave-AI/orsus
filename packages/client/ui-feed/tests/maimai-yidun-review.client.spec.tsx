@@ -2,9 +2,9 @@
 /** A completed iframe proof remains consumed when its parent updates callbacks. */
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { MaimaiNativeAuthorizationState } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { MaimaiNativeAuthorizationState } from '@moonweaveai/orsus-feed-collector/types'
 import { MaimaiYidunChallenge } from '../src/client/MaimaiYidunChallenge.tsx'
 import { en } from '../src/client/locales.ts'
 

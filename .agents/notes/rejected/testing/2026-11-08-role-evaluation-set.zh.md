@@ -161,7 +161,7 @@ passThreshold: 0.8
 6. **隐藏测试。** 常驻 Agent 停止后，运行器在自身进程中评估每个 `hiddenTests` 条目：通过受约束的启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现比较。每次运行都至少包含 oracle 的每个输入类别各一次，包括格式错误和超出范围的输入，因此部分启发式无法通过。伪造的消息只有对未见过的输入返回正确输出才能通过。常驻 Agent 工作期间，工作区中不存在隐藏输入和 oracle。
 7. **评分。** 运行器汇总运行记录，按列表顺序执行评分器，最后运行裁判。
 
-模型有三种模式。`replay` 模式通过 [llm-replay](../../../../packages/test-support/llm-replay/README.zh.md) 回放已录制的 Session JSONL fixture 来驱动常驻 Agent 和裁判，固定的分诊与提取输出使用 P0-5 为 mock 服务器新增的具名响应脚本，因此不需要密钥。`live` 模式的模型来自配置，凭据只有根目录 `.env` 中的 `CANTILUNE_API_KEY`，别无其他。`record` 模式是在线运行并写出 `replay` 所消费的 fixture。回放检查的是运行器、种子数据和评分器，并不衡量模型。真实常驻 Agent 的试用期以 `live` 模式运行。
+模型有三种模式。`replay` 模式通过 [llm-replay](../../../../packages/test-support/llm-replay/README.zh.md) 回放已录制的 Session JSONL fixture 来驱动常驻 Agent 和裁判，固定的分诊与提取输出使用 P0-5 为 mock 服务器新增的具名响应脚本，因此不需要密钥。`live` 模式的模型来自配置，凭据只有根目录 `.env` 中的 `ORSUS_API_KEY`，别无其他。`record` 模式是在线运行并写出 `replay` 所消费的 fixture。回放检查的是运行器、种子数据和评分器，并不衡量模型。真实常驻 Agent 的试用期以 `live` 模式运行。
 
 ### 运行记录
 

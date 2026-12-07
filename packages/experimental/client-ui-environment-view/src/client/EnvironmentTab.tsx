@@ -1,9 +1,9 @@
 /** The Environment tab: the live surface of the Session's bound environment with a Take over toggle. @module */
 
 import { useEffect, type ReactNode } from 'react'
-import { Button, SegmentedControl } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import { Button, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { ViewSurface } from '../types.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
 import type { NS } from './locales.ts'

@@ -1,16 +1,16 @@
 /**
  * Provider of `ctx.automations`: stores rules, matches events to them, rechecks the authorizer's access before
  * each action, and records every dispatch as a run.
- * @module @moonweaveai/cantilune-experimental-automations/service
+ * @module @moonweaveai/orsus-experimental-automations/service
  */
 
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import type { DutyService } from '@moonweaveai/cantilune-experimental-duty'
-import { TriggerEventId } from '@moonweaveai/cantilune-experimental-duty'
-import type { HumanInboxService, InboxChange } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { DutyService } from '@moonweaveai/orsus-experimental-duty'
+import { TriggerEventId } from '@moonweaveai/orsus-experimental-duty'
+import type { HumanInboxService, InboxChange } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import type { ExternalAutonomy, ExternalAutonomyDecision } from './autonomy-gate.ts'
 import { evaluateCondition, triggerMatches } from './conditions.ts'
 import { agentPayload, approvalRequest, outcomeOf } from './dispatch.ts'

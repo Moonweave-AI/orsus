@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import { Session, SessionId, SessionLogOffset, SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
-import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import { Session, SessionId, SessionLogOffset, SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session'
+import { remoteMethods } from '@moonweaveai/orsus-typert-protocol'
 import MessageFeedbackService from '../src/index.ts'
 import type {
   MessageFeedbackItem,

@@ -1,6 +1,6 @@
 /**
  * The text of personalization context. Owner-written values are JSON strings, so they cannot pass for the frame around them.
- * @module @moonweaveai/cantilune-experimental-user-model/render
+ * @module @moonweaveai/orsus-experimental-user-model/render
  */
 
 import type { BoundaryItem, UserModelItem } from './types.ts'

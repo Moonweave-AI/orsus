@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react'
 import { Copy, Download, TriangleAlert } from 'lucide-react'
-import { Dialog, QuietArea, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Dialog, QuietArea, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { useDo, useT, useWork, type Block } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 
@@ -27,7 +27,7 @@ const stamp = (day: number, hour: number): string => `${compact(day)}T${pad(Math
  * @param today - epoch day of today.
  * @returns the text, CRLF separated.
  */
-export const toIcs = (blocks: readonly Block[], today: number): string => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cantilune//Calendar//EN', ...blocks.flatMap(b => ['BEGIN:VEVENT', `UID:${b.id}@cantilune`, `DTSTART:${stamp(today + b.day, b.from)}`, `DTEND:${stamp(today + b.day, b.to)}`, `SUMMARY:${b.title[0]}`, `CATEGORIES:${b.kind}`, ...(b.repeat === undefined ? [] : [`RRULE:FREQ=${b.repeat === 'weekly' ? 'WEEKLY' : 'DAILY;BYDAY=MO,TU,WE,TH,FR'}`]), 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
+export const toIcs = (blocks: readonly Block[], today: number): string => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Orsus//Calendar//EN', ...blocks.flatMap(b => ['BEGIN:VEVENT', `UID:${b.id}@orsus`, `DTSTART:${stamp(today + b.day, b.from)}`, `DTEND:${stamp(today + b.day, b.to)}`, `SUMMARY:${b.title[0]}`, `CATEGORIES:${b.kind}`, ...(b.repeat === undefined ? [] : [`RRULE:FREQ=${b.repeat === 'weekly' ? 'WEEKLY' : 'DAILY;BYDAY=MO,TU,WE,TH,FR'}`]), 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
 
 /** One parsed event; `error` names why it cannot be placed on the grid. */
 export interface IcsEvent { summary: string; day: number; from: number; to: number; error?: string }
@@ -65,7 +65,7 @@ export function IcsDialog({ onClose }: { onClose: () => void }) {
   const ev = useMemo(() => (src.trim() === '' ? [] : parseIcs(src, work.today)), [src, work.today])
   const ok = ev.filter(e => e.error === undefined)
   const download = (): void => {
-    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); a.download = 'cantilune.ics'; a.click() } catch (error) { void error } // a blocked download still reports below
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); a.download = 'orsus.ics'; a.click() } catch (error) { void error } // a blocked download still reports below
     push({ v: 'success', title: t('cal.calendarExported') })
     onClose()
   }

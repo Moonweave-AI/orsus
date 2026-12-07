@@ -1,21 +1,21 @@
 /**
  * Persistent shell PTY backend over the subprocess terminal primitive, shared
  * sandbox policy, bounded output, and provider-owned session cleanup.
- * @module @moonweaveai/cantilune-terminal-bash
+ * @module @moonweaveai/orsus-terminal-bash
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
-import { TerminalBackendCleanupError } from '@moonweaveai/cantilune-terminal'
-import type { TerminalBackend, TerminalBackendSpawnSpec, TerminalSendOperation } from '@moonweaveai/cantilune-terminal'
-import type { SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import { assertReadDenyAbsent } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxExecutionPolicy } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import { ENCODING_PREAMBLE } from '@moonweaveai/cantilune-pwsh-local'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import { TerminalBackendCleanupError } from '@moonweaveai/orsus-terminal'
+import type { TerminalBackend, TerminalBackendSpawnSpec, TerminalSendOperation } from '@moonweaveai/orsus-terminal'
+import type { SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import { assertReadDenyAbsent } from '@moonweaveai/orsus-sandbox'
+import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type {} from '@moonweaveai/orsus-session-projection'
+import { ENCODING_PREAMBLE } from '@moonweaveai/orsus-pwsh-local'
 import { type Config, type ResolvedConfig, resolveConfig, type ShellDialect, validateConfig } from './config.ts'
 import { LocalPtySession } from './session.ts'
 import { CONTROLLED_PROMPT } from './sanitize.ts'
@@ -70,9 +70,9 @@ function childEnvironment(spec: TerminalBackendSpawnSpec, dialect: ShellDialect)
     TERM: 'dumb',
     PAGER: 'cat',
     GIT_PAGER: 'cat',
-    DSH_SHELL: '1',
-    DSH_SESSION_ID: spec.owner.id,
-    DSH_PTY_SESSION_ID: spec.sessionId,
+    ORSUS_SHELL: '1',
+    ORSUS_SESSION_ID: spec.owner.id,
+    ORSUS_PTY_SESSION_ID: spec.sessionId,
   }
   if (dialect === 'pwsh') {
     // pwsh ignores PS1/PROMPT_COMMAND; its prompt is installed by the startup

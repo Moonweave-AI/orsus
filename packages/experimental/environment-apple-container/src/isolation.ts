@@ -1,7 +1,7 @@
 /**
  * Explicit mount isolation policy, private per-instance directory lifecycle, and guest-side
  * isolation probes (`/proc`, other environments' volumes, Host home, and host runtime sockets).
- * @module @moonweaveai/cantilune-experimental-environment-apple-container/isolation
+ * @module @moonweaveai/orsus-experimental-environment-apple-container/isolation
  */
 
 import { createHash } from 'node:crypto'
@@ -13,12 +13,12 @@ import {
   volumeMountPathProblem,
   type EnvironmentId,
   type EnvironmentVolumeSpec,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import {
   RemoteOperationError,
   targetSchema,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-remote-helper'
 import { z } from 'zod'
 import type {
   IsolationProbeCheck,
@@ -64,7 +64,7 @@ export function containerNameOf(id: EnvironmentId): string {
   const cleaned = id.toLowerCase().replace(/[^a-z0-9-]+/gu, '-').replace(/^-+|-+$/gu, '')
   const suffix = createHash('sha256').update(id).digest('hex').slice(0, 12)
   const prefix = cleaned.length === 0 ? 'env' : cleaned.slice(0, 32).replace(/-+$/u, '')
-  return `cantilune-${prefix}-${suffix}`
+  return `orsus-${prefix}-${suffix}`
 }
 
 /**

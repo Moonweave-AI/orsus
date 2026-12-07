@@ -3,11 +3,11 @@
  * the plan that annotates one with the rows the test provides itself. `webApp`
  * and `bundleRoster` (`./bundle-roster.ts`) read rosters from the bundle patch
  * files; a spec may also build one inline with {@link ClientRoster.of}.
- * @module @moonweaveai/cantilune-client-test-runtime/src/assembly/roster
+ * @module @moonweaveai/orsus-client-test-runtime/src/assembly/roster
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { WebBootEntry, WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
-import { PLATFORM_MODULES } from '@moonweaveai/cantilune-client-web/src/platform.ts'
+import type { WebBootEntry, WebBootGraph } from '@moonweaveai/orsus-client-modules/client'
+import { PLATFORM_MODULES } from '@moonweaveai/orsus-client-web/src/platform.ts'
 
 /** One browser plugin row as `dsh.client` declares it, keyed by package name. */
 export interface ClientRosterRow {

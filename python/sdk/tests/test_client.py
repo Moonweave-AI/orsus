@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from cantilune import CantiluneHarness, HarnessClient, HarnessConfig, Notification, RunResult, SdkProtocolError
-from cantilune.errors import JsonRpcError
+from orsus import OrsusHarness, HarnessClient, HarnessConfig, Notification, RunResult, SdkProtocolError
+from orsus.errors import JsonRpcError
 
 
 def test_high_level_sdk_runs_turn_and_preserves_auto_review_errors(tmp_path: Path) -> None:
@@ -25,11 +25,11 @@ import sys
 
 env_dump = os.environ["ENV_DUMP"]
 json.dump({
-    "CANTILUNE_API_KEY": os.environ.get("CANTILUNE_API_KEY"),
-    "CANTILUNE_BASE_URL": os.environ.get("CANTILUNE_BASE_URL"),
-    "DSH_CWD": os.environ.get("DSH_CWD"),
-    "DSH_SESSION_ROOT": os.environ.get("DSH_SESSION_ROOT"),
-    "DSH_CORDIS_CONFIG": os.environ.get("DSH_CORDIS_CONFIG"),
+    "ORSUS_API_KEY": os.environ.get("ORSUS_API_KEY"),
+    "ORSUS_BASE_URL": os.environ.get("ORSUS_BASE_URL"),
+    "ORSUS_CWD": os.environ.get("ORSUS_CWD"),
+    "ORSUS_SESSION_ROOT": os.environ.get("ORSUS_SESSION_ROOT"),
+    "ORSUS_CORDIS_CONFIG": os.environ.get("ORSUS_CORDIS_CONFIG"),
 }, open(env_dump, "w"))
 
 for line in sys.stdin:
@@ -164,7 +164,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(
+    with OrsusHarness(
         reasoning_effort="max",
         max_tokens=4096,
         cwd=str(tmp_path),
@@ -172,8 +172,8 @@ for line in sys.stdin:
         env={
             "ENV_DUMP": str(env_dump),
             "INIT_DUMP": str(init_dump),
-            "CANTILUNE_API_KEY": "env-key",
-            "CANTILUNE_BASE_URL": "http://127.0.0.1:4321",
+            "ORSUS_API_KEY": "env-key",
+            "ORSUS_BASE_URL": "http://127.0.0.1:4321",
         },
     ) as harness:
         result = harness.run("say hello", session_id="main")
@@ -204,14 +204,14 @@ for line in sys.stdin:
     for event in ptc_events:
         assert not {"description", "parameters", "schema"}.intersection(event["data"])
     dumped_env = json.loads(env_dump.read_text())
-    assert dumped_env["CANTILUNE_API_KEY"] == "env-key"
-    assert dumped_env["CANTILUNE_BASE_URL"] == "http://127.0.0.1:4321"
-    assert dumped_env["DSH_CWD"] is None
-    assert dumped_env["DSH_SESSION_ROOT"] is None
-    assert dumped_env["DSH_CORDIS_CONFIG"] is None
+    assert dumped_env["ORSUS_API_KEY"] == "env-key"
+    assert dumped_env["ORSUS_BASE_URL"] == "http://127.0.0.1:4321"
+    assert dumped_env["ORSUS_CWD"] is None
+    assert dumped_env["ORSUS_SESSION_ROOT"] is None
+    assert dumped_env["ORSUS_CORDIS_CONFIG"] is None
     assert json.loads(init_dump.read_text()) == {
         "cwd": str(tmp_path),
-        "provider": "cantilune-official",
+        "provider": "orsus-official",
         "model": "deepseek-flash",
         "reasoningEffort": "max",
         "maxTokens": 4096,
@@ -243,7 +243,7 @@ for line in sys.stdin:
     )
 
     seen: list[str] = []
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         cwd=str(tmp_path),
     ) as harness:
@@ -281,7 +281,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         cwd=str(tmp_path),
     ) as harness:
@@ -306,7 +306,7 @@ import sys
 for line in sys.stdin:
     msg = json.loads(line)
     if msg.get("method") == "initialize":
-        json.dump({"process": os.getcwd(), "environment": os.environ.get("DSH_CWD"), "wire": msg["params"]["cwd"]}, open(os.environ["CAPTURE"], "w"))
+        json.dump({"process": os.getcwd(), "environment": os.environ.get("ORSUS_CWD"), "wire": msg["params"]["cwd"]}, open(os.environ["CAPTURE"], "w"))
         print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"serverInfo": {"name": "fake-runtime"}}}), flush=True)
     elif msg.get("method") == "shutdown":
         print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {}}), flush=True)
@@ -315,7 +315,7 @@ for line in sys.stdin:
     )
     monkeypatch.chdir(tmp_path)
 
-    with CantiluneHarness(
+    with OrsusHarness(
         cwd=".",
         runtime_cwd=".",
         _launch_args=(sys.executable, str(script)),
@@ -356,7 +356,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         cwd=str(tmp_path),
     ) as harness:
@@ -405,7 +405,7 @@ for line in sys.stdin:
     )
 
     seen: list[str] = []
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         cwd=str(tmp_path),
     ) as harness:
@@ -460,7 +460,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         cwd=str(tmp_path),
     ) as harness:
@@ -495,7 +495,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(_launch_args=(sys.executable, str(script)), cwd=str(tmp_path)) as harness:
+    with OrsusHarness(_launch_args=(sys.executable, str(script)), cwd=str(tmp_path)) as harness:
         result = harness.run("one turn", session_id="main")
         assert harness.client._notifications.qsize() == 0
 
@@ -535,7 +535,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    with CantiluneHarness(_launch_args=(sys.executable, str(script)), cwd=str(tmp_path)) as harness:
+    with OrsusHarness(_launch_args=(sys.executable, str(script)), cwd=str(tmp_path)) as harness:
         first = harness.run("first turn", session_id="main")
         second = harness.run("second turn", session_id="main")
 
@@ -567,7 +567,7 @@ for line in sys.stdin:
     )
 
     with HarnessClient(_launch_args=(sys.executable, str(script))) as client:
-        init = client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        init = client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         assert init.serverInfo.name == "fake-dsh"
 
         client.session_prompt("main", [{"type": "text", "text": "fix it"}])
@@ -714,7 +714,7 @@ for line in sys.stdin:
         raise RuntimeError("bad notification filter")
 
     with HarnessClient(_launch_args=(sys.executable, str(script))) as client:
-        client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         with (
             client.subscribe_notifications(broken_filter) as broken,
             client.subscribe_notifications(lambda notification: notification.method == "tick") as healthy,
@@ -751,7 +751,7 @@ for line in sys.stdin:
     )
 
     with HarnessClient(_launch_args=(sys.executable, str(script))) as client:
-        client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         with pytest.raises(ValueError):
             client.session_prompt("main", [{"type": "text", "text": "fix it"}])
 
@@ -778,7 +778,7 @@ for line in sys.stdin:
     )
 
     with HarnessClient(_launch_args=(sys.executable, str(script))) as client:
-        client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
 
         request = client.next_request()
         assert request.id == "bridge-req-1"
@@ -810,7 +810,7 @@ for line in sys.stdin:
     )
 
     with HarnessClient(_launch_args=(sys.executable, str(script))) as client:
-        init = client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        init = client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         assert init.serverInfo.name == "fake-dsh"
 
 
@@ -835,7 +835,7 @@ time.sleep(60)
     ) as client:
         start = time.monotonic()
         try:
-            client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+            client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         except TimeoutError as exc:
             assert time.monotonic() - start < 2
             assert "bridge is still starting" in str(exc)
@@ -873,7 +873,7 @@ for line in sys.stdin:
     client.start()
     proc = client._proc
     assert proc is not None
-    client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+    client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
     start = time.monotonic()
     client.close()
     assert time.monotonic() - start < 2
@@ -912,7 +912,7 @@ Path(os.environ["QUIESCED_MARKER"]).write_text("quiesced")
         _launch_args=(sys.executable, str(script)),
     )
     client.start()
-    client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+    client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
     client.close()
 
     assert marker.read_text() == "quiesced"
@@ -942,7 +942,7 @@ for line in sys.stdin:
     assert proc is not None
 
     with pytest.raises(JsonRpcError, match="bad initialize") as excinfo:
-        client.initialize(provider="cantilune-official", cwd=".", model="dsagent")
+        client.initialize(provider="orsus-official", cwd=".", model="dsagent")
 
     assert excinfo.value.code == -32000
     assert "initialize diagnostic" in str(excinfo.value)
@@ -951,32 +951,32 @@ for line in sys.stdin:
 
 
 def test_public_signatures_omit_unsupported_wire_parameters() -> None:
-    from cantilune import CantiluneHarnessConfig, Session
+    from orsus import OrsusHarnessConfig, Session
 
     assert "session_root" not in inspect.signature(HarnessClient.initialize).parameters
     assert "system_prompt" not in inspect.signature(HarnessClient.initialize).parameters
     assert "profile" not in inspect.signature(HarnessClient.session_prompt).parameters
-    assert "profile" not in inspect.signature(CantiluneHarness.run).parameters
+    assert "profile" not in inspect.signature(OrsusHarness.run).parameters
     assert "profile" not in inspect.signature(Session.run).parameters
-    assert "system_prompt" not in CantiluneHarnessConfig.__dataclass_fields__
-    assert "max_tokens" in CantiluneHarnessConfig.__dataclass_fields__
-    assert "reasoning_effort" in CantiluneHarnessConfig.__dataclass_fields__
+    assert "system_prompt" not in OrsusHarnessConfig.__dataclass_fields__
+    assert "max_tokens" in OrsusHarnessConfig.__dataclass_fields__
+    assert "reasoning_effort" in OrsusHarnessConfig.__dataclass_fields__
     assert "max_tokens" in inspect.signature(HarnessClient.initialize).parameters
     assert "reasoning_effort" in inspect.signature(HarnessClient.initialize).parameters
     assert "client_name" not in HarnessConfig.__dataclass_fields__
     assert "client_version" not in HarnessConfig.__dataclass_fields__
-    assert {"cantilune_bin", "dsh_bin", "profile", "patches", "cantilune_home", "dsh_home"} <= set(
-        CantiluneHarnessConfig.__dataclass_fields__
+    assert {"orsus_bin", "dsh_bin", "profile", "patches", "orsus_home", "dsh_home"} <= set(
+        OrsusHarnessConfig.__dataclass_fields__
     )
-    assert {"cantilune_bin", "dsh_bin", "profile", "patches", "cantilune_home", "dsh_home"} <= set(
+    assert {"orsus_bin", "dsh_bin", "profile", "patches", "orsus_home", "dsh_home"} <= set(
         HarnessConfig.__dataclass_fields__
     )
-    assert "initialize_timeout_seconds" in CantiluneHarnessConfig.__dataclass_fields__
+    assert "initialize_timeout_seconds" in OrsusHarnessConfig.__dataclass_fields__
     assert "initialize_timeout_seconds" in HarnessConfig.__dataclass_fields__
-    assert CantiluneHarnessConfig().initialize_timeout_seconds == 30.0
+    assert OrsusHarnessConfig().initialize_timeout_seconds == 30.0
     assert HarnessConfig().initialize_timeout_seconds == 30.0
     for removed in ("cordis", "session_root", "runtime_bin", "bridge_bin", "launch_args_override"):
-        assert removed not in CantiluneHarnessConfig.__dataclass_fields__
+        assert removed not in OrsusHarnessConfig.__dataclass_fields__
         assert removed not in HarnessConfig.__dataclass_fields__
     assert "_launch_args" not in HarnessConfig.__dataclass_fields__
     assert "session_root" not in RunResult.__dataclass_fields__
@@ -1003,7 +1003,7 @@ for line in sys.stdin:
 
     client = HarnessClient(_launch_args=(sys.executable, str(script)))
     client.start()
-    client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+    client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
     client.close()
     client.close()
 
@@ -1026,7 +1026,7 @@ sys.exit(42)
         _launch_args=(sys.executable, str(script)),
     ) as client:
         with pytest.raises(Exception, match="fatal bridge exploded"):
-            client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+            client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
 
 
 def test_client_serializes_concurrent_writes(tmp_path: Path) -> None:
@@ -1057,7 +1057,7 @@ with open(os.environ["SEEN"], "w") as seen:
         ),
         _launch_args=(sys.executable, str(script)),
     ) as client:
-        client.initialize(provider="cantilune-official", cwd="/workspace", model="dsagent")
+        client.initialize(provider="orsus-official", cwd="/workspace", model="dsagent")
         threads = [
             threading.Thread(target=client.notify, args=(f"notice-{index}", {"index": index}))
             for index in range(50)
@@ -1084,9 +1084,9 @@ import sys
 
 json.dump({
     "argv": sys.argv[1:],
-    "CANTILUNE_HOME": os.environ.get("CANTILUNE_HOME"),
-    "DSH_HOME": os.environ.get("DSH_HOME"),
-    "DSH_CORDIS_CONFIG": os.environ.get("DSH_CORDIS_CONFIG"),
+    "ORSUS_HOME": os.environ.get("ORSUS_HOME"),
+    "ORSUS_HOME": os.environ.get("ORSUS_HOME"),
+    "ORSUS_CORDIS_CONFIG": os.environ.get("ORSUS_CORDIS_CONFIG"),
 }, open(os.environ["ENV_DUMP"], "w"))
 for line in sys.stdin:
     msg = json.loads(line)
@@ -1098,7 +1098,7 @@ for line in sys.stdin:
 """.strip()
     )
 
-    module_dir = tmp_path / "cantilune_runtime"
+    module_dir = tmp_path / "orsus_runtime"
     module_dir.mkdir()
     (module_dir / "__init__.py").write_text(
         f"""
@@ -1108,7 +1108,7 @@ def resolve_bundled_launch_args(mode=None):
     )
 
     monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.delitem(sys.modules, "cantilune_runtime", raising=False)
+    monkeypatch.delitem(sys.modules, "orsus_runtime", raising=False)
 
 
 def test_client_default_launch_uses_bundled_dsh_sdk_profile_and_explicit_home(
@@ -1120,23 +1120,23 @@ def test_client_default_launch_uses_bundled_dsh_sdk_profile_and_explicit_home(
     patch.write_text("[]\n")
     _install_fake_bundled_dsh(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("DSH_HOME", str(tmp_path / "ambient-home"))
-    monkeypatch.delenv("DSH_CORDIS_CONFIG", raising=False)
+    monkeypatch.setenv("ORSUS_HOME", str(tmp_path / "ambient-home"))
+    monkeypatch.delenv("ORSUS_CORDIS_CONFIG", raising=False)
 
     with HarnessClient(HarnessConfig(
         profile="sdk",
         patches=("sdk.patch.yml",),
         dsh_home=str(home),
-        env={"ENV_DUMP": str(env_dump), "DSH_HOME": str(tmp_path / "env-home")},
+        env={"ENV_DUMP": str(env_dump), "ORSUS_HOME": str(tmp_path / "env-home")},
     )) as client:
-        init = client.initialize(provider="cantilune-official", cwd="/workspace", model="deepseek-v4-pro")
+        init = client.initialize(provider="orsus-official", cwd="/workspace", model="deepseek-v4-pro")
 
     assert init.serverInfo.name == "bundled-runtime"
     assert json.loads(env_dump.read_text()) == {
         "argv": ["--profile", "sdk", "--patch", str(patch)],
-        "CANTILUNE_HOME": str(home),
-        "DSH_HOME": str(home),
-        "DSH_CORDIS_CONFIG": None,
+        "ORSUS_HOME": str(home),
+        "ORSUS_HOME": str(home),
+        "ORSUS_CORDIS_CONFIG": None,
     }
 
 
@@ -1146,18 +1146,18 @@ def test_client_accepts_explicit_environment_dsh_home(
     env_dump = tmp_path / "env.json"
     home = tmp_path / "environment-home"
     _install_fake_bundled_dsh(tmp_path, monkeypatch)
-    monkeypatch.delenv("CANTILUNE_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
 
     with HarnessClient(
-        HarnessConfig(profile="custom", env={"ENV_DUMP": str(env_dump), "DSH_HOME": str(home)})
+        HarnessConfig(profile="custom", env={"ENV_DUMP": str(env_dump), "ORSUS_HOME": str(home)})
     ) as client:
-        client.initialize(provider="cantilune-official", cwd="/workspace", model="deepseek-v4-pro")
+        client.initialize(provider="orsus-official", cwd="/workspace", model="deepseek-v4-pro")
 
     assert json.loads(env_dump.read_text()) == {
         "argv": ["--profile", "custom"],
-        "CANTILUNE_HOME": str(home),
-        "DSH_HOME": str(home),
-        "DSH_CORDIS_CONFIG": None,
+        "ORSUS_HOME": str(home),
+        "ORSUS_HOME": str(home),
+        "ORSUS_CORDIS_CONFIG": None,
     }
 
 
@@ -1165,16 +1165,16 @@ def test_client_rejects_an_implicit_default_dsh_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _install_fake_bundled_dsh(tmp_path, monkeypatch)
-    monkeypatch.delenv("CANTILUNE_HOME", raising=False)
-    monkeypatch.delenv("DSH_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
 
-    with pytest.raises(ValueError, match="explicit cantilune_home"):
+    with pytest.raises(ValueError, match="explicit orsus_home"):
         HarnessClient(HarnessConfig(env={})).start()
 
 
 def test_client_reports_missing_bundled_runtime_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delitem(sys.modules, "cantilune_runtime", raising=False)
+    monkeypatch.delitem(sys.modules, "orsus_runtime", raising=False)
     monkeypatch.setattr(sys, "path", [])
 
-    with pytest.raises(FileNotFoundError, match="Install cantilune-runtime-bin"):
+    with pytest.raises(FileNotFoundError, match="Install orsus-runtime-bin"):
         HarnessClient(HarnessConfig(dsh_home="/explicit/home")).start()

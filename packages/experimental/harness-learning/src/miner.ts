@@ -1,7 +1,7 @@
 /**
  * Trace miner: collects failed or costly turns, deterministic bench trace grader findings, negative intervention
  * feedback, and watchdog incidents into deterministic, deduplicated {@link MinedIncident} records.
- * @module @moonweaveai/cantilune-experimental-harness-learning/miner
+ * @module @moonweaveai/orsus-experimental-harness-learning/miner
  */
 
 import { createHash } from 'node:crypto'
@@ -15,8 +15,8 @@ import {
   type TraceFinding,
   type TraceGradeSources,
   type TraceSessionSource,
-} from '@moonweaveai/cantilune-experimental-bench'
-import type { WatchdogIncident } from '@moonweaveai/cantilune-experimental-watchdog/types'
+} from '@moonweaveai/orsus-experimental-bench'
+import type { WatchdogIncident } from '@moonweaveai/orsus-experimental-watchdog/types'
 import { HarnessLearningError } from './errors.ts'
 import { MinedIncidentId } from './ids.ts'
 import type {

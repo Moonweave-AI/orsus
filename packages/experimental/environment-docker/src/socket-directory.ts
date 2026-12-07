@@ -1,13 +1,13 @@
 /**
  * Per-environment Host directories that carry helper stream sockets into a container.
- * @module @moonweaveai/cantilune-experimental-environment-docker/socket-directory
+ * @module @moonweaveai/orsus-experimental-environment-docker/socket-directory
  */
 
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { EnvironmentError, type EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError, type EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 
 /** Owner-only: no group or world permission bits. */
 const OWNER_ONLY = 0o077
@@ -111,7 +111,7 @@ export function assertSocketRootUsable(root: string, expectedUid: number | undef
 }
 
 /**
- * Create the owner-only directory bind-mounted at `/run/cantilune-helper` of one environment.
+ * Create the owner-only directory bind-mounted at `/run/orsus-helper` of one environment.
  * Both `root` and the per-environment directory must be non-symlink directories owned by the Host effective
  * user with mode `0700`; the exec-stdio transport rejects anything wider before it dials a socket. The
  * container user creates sockets in the directory, so it must map to the Host user (same uid on Linux).

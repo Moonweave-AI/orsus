@@ -3,7 +3,7 @@
  * Decides on the `CONNECT` host and cleartext TLS ClientHello SNI, and on every plain HTTP request, without
  * ever decrypting TLS, terminating TLS, or requiring any CA certificate inside environments.
  * Destinations are resolved once, refused when any address is non-public, and dialed by that address.
- * @module @moonweaveai/cantilune-experimental-environment-egress/forward-proxy
+ * @module @moonweaveai/orsus-experimental-environment-egress/forward-proxy
  */
 
 import { rm } from 'node:fs/promises'
@@ -16,8 +16,8 @@ import {
 } from 'node:http'
 import { connect as netConnect, createServer as createTcpServer, isIP, type Server as TcpServer, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
 import { endToEndHeaders } from './headers.ts'

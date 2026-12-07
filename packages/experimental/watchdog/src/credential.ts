@@ -3,9 +3,9 @@
 import { timingSafeEqual } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import type { Context } from '@moonweaveai/cordis'
-import type { ConnectionUnaryPeer } from '@moonweaveai/cantilune-client-connection'
-import type { PeerScope } from '@moonweaveai/cantilune-typert-protocol'
-import { MAX_CLOCK_DELAY_MS, type Clock } from '@moonweaveai/cantilune-util-time'
+import type { ConnectionUnaryPeer } from '@moonweaveai/orsus-client-connection'
+import type { PeerScope } from '@moonweaveai/orsus-typert-protocol'
+import { MAX_CLOCK_DELAY_MS, type Clock } from '@moonweaveai/orsus-util-time'
 import { WatchdogConfigError } from './errors.ts'
 import { WATCHDOG_METHODS } from './types.ts'
 
@@ -13,7 +13,7 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/
 const BEARER_PATTERN = /^Bearer ([a-f0-9]{64})$/
 
 /** The watchdog subnamespace of the ambient DSH variables stripped from subprocesses. */
-export const WatchdogTokenEnv = z.string().pattern(/^DSH_WATCHDOG_[A-Z0-9_]+$/).default('DSH_WATCHDOG_TOKEN')
+export const WatchdogTokenEnv = z.string().pattern(/^ORSUS_WATCHDOG_[A-Z0-9_]+$/).default('ORSUS_WATCHDOG_TOKEN')
 
 /**
  * Read a credential only from the subprocess-scrubbed watchdog namespace.

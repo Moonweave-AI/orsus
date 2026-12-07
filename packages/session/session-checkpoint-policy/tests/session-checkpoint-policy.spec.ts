@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
-import LlmRuntime, { ToolCallId, type GenerateOptions, LlmAdapter, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionPersistence, { type SessionHandle, type SessionPersistenceSnapshot } from '@moonweaveai/cantilune-session-persistence'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
+import { agentEvents, type Agent } from '@moonweaveai/orsus-agent'
+import LlmRuntime, { ToolCallId, type GenerateOptions, LlmAdapter, type StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionPersistence, { type SessionHandle, type SessionPersistenceSnapshot } from '@moonweaveai/orsus-session-persistence'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/orsus-tools'
 import * as checkpointPolicy from '../src/index.ts'
 
 const contexts: Context[] = []

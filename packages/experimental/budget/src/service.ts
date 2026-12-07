@@ -1,20 +1,20 @@
 /**
  * Budget ledger service: accounts, usage rows, and derived breakers.
- * @module @moonweaveai/cantilune-experimental-budget/service
+ * @module @moonweaveai/orsus-experimental-budget/service
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { lastAssistantStreamChunk, type GenerateOptions, type StreamChunk, type TokenUsage } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-llm-retry/types'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-token-meter'
-import type {} from '@moonweaveai/cantilune-agent'
-import { admitResidentModelCall, residentBindingForSession, type ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
-import type { ResidentId, ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { lastAssistantStreamChunk, type GenerateOptions, type StreamChunk, type TokenUsage } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-llm-retry/types'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-token-meter'
+import type {} from '@moonweaveai/orsus-agent'
+import { admitResidentModelCall, residentBindingForSession, type ResidentBindingService } from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
 import { dailyMicros, DEFAULT_LIMIT_RATIOS, followDailyLimit, limitsFromDaily, limitState, ownerKey } from './ledger.ts'

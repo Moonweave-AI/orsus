@@ -1,13 +1,13 @@
-import OTel from '@moonweaveai/cantilune-otel'
+import OTel from '@moonweaveai/orsus-otel'
 /** Desktop-only collector policy and bounded shutdown against an unresponsive receiver. */
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
-import * as Telemetry from '@moonweaveai/cantilune-host-product-telemetry-otel'
-import Analytics from '@moonweaveai/cantilune-client-product-analytics'
+import { loadOverlayPatches } from '@moonweaveai/orsus-app-boot'
+import * as Telemetry from '@moonweaveai/orsus-host-product-telemetry-otel'
+import Analytics from '@moonweaveai/orsus-client-product-analytics'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
 afterEach(() => { vi.unstubAllEnvs() })
@@ -20,8 +20,8 @@ it.each(['desktop', 'web'])('limits collection and its shutdown to the Desktop l
   onTestFinished(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed })
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('missing collector address')
-  vi.stubEnv('DSH_CLIENT_VERSION', 'test-version')
-  vi.stubEnv('DSH_PRODUCT_ANALYTICS_OTLP_URL', `http://127.0.0.1:${address.port}/logs`)
+  vi.stubEnv('ORSUS_CLIENT_VERSION', 'test-version')
+  vi.stubEnv('ORSUS_PRODUCT_ANALYTICS_OTLP_URL', `http://127.0.0.1:${address.port}/logs`)
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('profileContext', {
@@ -29,7 +29,7 @@ it.each(['desktop', 'web'])('limits collection and its shutdown to the Desktop l
     cwd: '/workspace', home: '/home', startedBundles: [], overlays: [], telemetryDisabledEnv: undefined,
   })
   const identity = vi.fn().mockResolvedValue(undefined)
-  ctx.provide('cantiluneAccount', { getDeviceIdentity: identity } as never)
+  ctx.provide('orsusAccount', { getDeviceIdentity: identity } as never)
   await ctx.plugin(OTel)
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()

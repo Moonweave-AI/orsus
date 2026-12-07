@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { allowAllAccess, makeTranslate, RemoteError, sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
+import { allowAllAccess, makeTranslate, RemoteError, sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   SessionListState, SessionSummary, SessionSnapshot,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SubagentAddress, SubagentCatalogEntry } from '@moonweaveai/cantilune-subagent/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { SubagentAddress, SubagentCatalogEntry } from '@moonweaveai/orsus-subagent/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import {
   SubagentCatalogAction, SubagentHeaderLineage,
   type SubagentCatalogActionProps, type SubagentHeaderLineageProps,

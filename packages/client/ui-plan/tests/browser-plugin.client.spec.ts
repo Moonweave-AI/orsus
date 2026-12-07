@@ -5,16 +5,16 @@
  * outcomes into null (admitted) or a user-visible failure line; teardown
  * empties the seat (HMR safety).
  */
-import { ConversationEventRegistry } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { ConversationEventRegistry } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ChatSnapshot } from '@moonweaveai/orsus-client-ui-chat/client'
 import { EMPTY_CHAT_SNAPSHOT } from '../../ui-chat/src/client/contract/snapshot.ts'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { PlanChip } from '../src/client/PlanModeControl.tsx'
 import { PlanCards, PlanReviewOpen, type PlanCardsInjected, type PlanOpenInjected, type PlanReviewOpenInjected } from '../src/client/PlanCard.tsx'
 import { PlanPreview, PlanTitle } from '../src/client/PlanPreview.tsx'
@@ -22,9 +22,9 @@ import { submittedPlan } from '../src/client/plan.ts'
 import type { PlanChipInjected } from '../src/client/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
-import { createSidebarRightController } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/service.ts'
-import { SidebarRightTabRegistry } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/tab-registry.ts'
-import { createSidebarRightStore } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/stores.ts'
+import { createSidebarRightController } from '@moonweaveai/orsus-client-ui-sidebar-right/src/client/service.ts'
+import { SidebarRightTabRegistry } from '@moonweaveai/orsus-client-ui-sidebar-right/src/client/tab-registry.ts'
+import { createSidebarRightStore } from '@moonweaveai/orsus-client-ui-sidebar-right/src/client/stores.ts'
 
 function providePreview(ctx: Context) {
   const events = new ConversationEventRegistry(ctx)

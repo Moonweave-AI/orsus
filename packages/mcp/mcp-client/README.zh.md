@@ -3,7 +3,7 @@ description: "面向部署方与维护者的 MCP 客户端桥接说明，用于�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-mcp-client
+# @moonweaveai/orsus-mcp-client
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ```yaml
 - id: mcp-github
-  name: '@moonweaveai/cantilune-mcp-client'
+  name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: github
     transport: stdio
@@ -43,7 +43,7 @@ kind: "package-reference"
       GITHUB_TOKEN: !!js process.env.GITHUB_TOKEN
 
 - id: mcp-web
-  name: '@moonweaveai/cantilune-mcp-client'
+  name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: web
     transport: streamable-http
@@ -74,7 +74,7 @@ kind: "package-reference"
 | `relayCommand` | `node` | 环境放置、streamable-http：环境内运行端口转发中继的可执行文件 |
 | `maxForwardedConnections` | `16` | 环境放置、streamable-http：同时打开的转发连接数上限 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-mcp-client)是每个受支持字段的穷尽式真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-mcp-client)是每个受支持字段的穷尽式真源。
 
 启动后，服务器的工具会以 `mcp__<serverName>__<tool>` 形式出现——试着用一条提示词调用其中一个。如果初始连接失败，harness 仍会启动，但该服务器的工具不会出现，并会记录一条错误。设置 `failOnStartupError: true` 会拒绝插件激活；[app-boot 的启动策略](../../boot/app-boot/README.zh.md)仍允许可选 MCP 配置项失败，而不中止 harness。
 
@@ -102,7 +102,7 @@ kind: "package-reference"
 
 ### 环境内的服务器
 
-在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/cantilune-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
+在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/orsus-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
 
 包根导出 `RelayTunnel`，供需要连接到环境内服务的 Host 使用 TCP 流。使用方须先关闭隧道，再释放子进程运行时。
 
@@ -162,7 +162,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 ### 环境清洗（stdio）
 
-子进程环境以子进程 seam 的 `scrubbedParentEnv()` 为基座——删除匹配 `/KEY|PASSWORD|SECRET|TOKEN/i` 的环境名称与所有 `DSH_*` 名称——再在其上合并配置的 `env`，因此显式覆盖得以保留。实际 spawn 由 MCP SDK 负责；本包共享清洗定义，而非 spawn 路径。
+子进程环境以子进程 seam 的 `scrubbedParentEnv()` 为基座——删除匹配 `/KEY|PASSWORD|SECRET|TOKEN/i` 的环境名称与所有 `ORSUS_*` 名称——再在其上合并配置的 `env`，因此显式覆盖得以保留。实际 spawn 由 MCP SDK 负责；本包共享清洗定义，而非 spawn 路径。
 
 </details>
 
@@ -177,7 +177,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 - [历史MCP 客户端插件 Agent Note](../../../.agents/notes/archived/feature/2026-07-07-mcp-client-plugin.md)——命名不变式、发现与执行设计、备选方案与后果。
 - [规范工具输出约定 reference](../../core/tools/README.zh.md)——MCP 结果如何映射进规范工具输出约定。
 - [第三方记忆 MCP 指南](../../../docs/user/guide/mcp-memory.zh.md)——使用本包的三份记忆服务器 overlay。
-- [生成配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-mcp-client)——每个受支持配置字段及其源声明。
+- [生成配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-mcp-client)——每个受支持配置字段及其源声明。
 
 -----
 

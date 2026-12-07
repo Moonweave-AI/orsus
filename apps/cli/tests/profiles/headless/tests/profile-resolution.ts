@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, unlink, write
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { resolveExampleLaunch, type ExampleMode } from '@moonweaveai/cantilune-loader-smoke'
+import { resolveExampleLaunch, type ExampleMode } from '@moonweaveai/orsus-loader-smoke'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
 
@@ -18,7 +18,7 @@ const pluginName = 'profile-resolution-plugin'
 const sourceProbeName = 'source-probe'
 const externalName = 'profile-resolution-external'
 const externalLeafName = 'profile-resolution-external-leaf'
-const marker = 'DSH_PROFILE_RESOLUTION '
+const marker = 'ORSUS_PROFILE_RESOLUTION '
 
 interface ResolutionEvidence {
   execArgv: string[]
@@ -58,7 +58,7 @@ export function testProfileResolution(mode: ExampleMode): void {
   it.each(['installed', 'npm-link'] as const)(`resolves a %s profile dependency graph in ${mode} mode`, {
     timeout: processTimeoutMs + 15_000, retry: 0,
   }, async (layout) => {
-    // The child reports loaded module paths in the form DSH_HOME was given; hand it the native realpath so
+    // The child reports loaded module paths in the form ORSUS_HOME was given; hand it the native realpath so
     // Windows 8.3 tmpdir names and macOS /var symlinks match the expectations computed below.
     const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'dsh-profile-resolution-')))
     const links: string[] = []
@@ -114,11 +114,11 @@ export function testProfileResolution(mode: ExampleMode): void {
       const ancestorLeaf = join(home, 'node_modules', externalLeafName)
       await writePackage(pluginDir, {
         name: pluginName, version: '1.0.0', exports, dependencies: { [externalName]: '*' },
-        peerDependencies: { '@moonweaveai/cantilune-tools': '*' }, devDependencies: { '@moonweaveai/cantilune-tools': '*' },
+        peerDependencies: { '@moonweaveai/orsus-tools': '*' }, devDependencies: { '@moonweaveai/orsus-tools': '*' },
       }, {
         'index.mjs': [
           `export { external } from '${externalName}'`,
-          "import Tools from '@moonweaveai/cantilune-tools'",
+          "import Tools from '@moonweaveai/orsus-tools'",
           'export { Tools as PluginTools }',
           'export function apply() {}',
         ].join('\n'),
@@ -138,20 +138,20 @@ export function testProfileResolution(mode: ExampleMode): void {
       }
       const staleTools = join(root, 'stale-tools')
       const staleToolsLink = join(sharedModules, '@moonweaveai', 'dsh-tools')
-      await writePackage(staleTools, { name: '@moonweaveai/cantilune-tools', version: '0.0.0', exports }, {
-        'index.mjs': "export default class Tools {}\nexport const TOOL_RUNTIME_SCHEDULER = Symbol()\nthrow new Error('STALE_DSH_TOOLS')",
-        'index.cjs': "throw new Error('STALE_DSH_TOOLS')",
+      await writePackage(staleTools, { name: '@moonweaveai/orsus-tools', version: '0.0.0', exports }, {
+        'index.mjs': "export default class Tools {}\nexport const TOOL_RUNTIME_SCHEDULER = Symbol()\nthrow new Error('STALE_ORSUS_TOOLS')",
+        'index.cjs': "throw new Error('STALE_ORSUS_TOOLS')",
       })
       const sourceDir = join(sourcePackageDir, 'src')
-      const toolsCjsExpression = mode === 'lib' ? "require.resolve('@moonweaveai/cantilune-tools')" : 'null'
+      const toolsCjsExpression = mode === 'lib' ? "require.resolve('@moonweaveai/orsus-tools')" : 'null'
       await mkdir(sourceDir, { recursive: true })
       // The ESM-only source hook does not map CommonJS exports to source, so its CJS probe uses a fixture-owned peer.
       await writePackage(sourcePackageDir, {
-        name: 'source-package', version: '1.0.0', peerDependencies: { '@moonweaveai/cantilune-tools': '*', [leafName]: '*' },
+        name: 'source-package', version: '1.0.0', peerDependencies: { '@moonweaveai/orsus-tools': '*', [leafName]: '*' },
       }, {
         'src/query.mjs': [
           "import { createRequire } from 'node:module'",
-          "import Tools from '@moonweaveai/cantilune-tools'",
+          "import Tools from '@moonweaveai/orsus-tools'",
           'export { Tools as SourceTools }',
           'const require = createRequire(import.meta.url)',
           `export const sourceToolsCjs = ${toolsCjsExpression}`,
@@ -178,12 +178,12 @@ export function testProfileResolution(mode: ExampleMode): void {
       // The probe imports from the profile, where the bundle's transitive dependencies need fallback.
       await writePackage(profileDir, {
         name: 'resolution-profile', private: true, dependencies: { [bundleName]: '*', [pluginName]: '*' },
-        dsh: { profile: { bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-headless', bundleName] } },
+        dsh: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-headless', bundleName] } },
       }, {
         'probe.mjs': [
           "import { createRequire } from 'node:module'",
           "import { getEnvironmentData } from 'node:worker_threads'",
-          "import Tools, { TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/cantilune-tools'",
+          "import Tools, { TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/orsus-tools'",
           `import { leaf } from '${leafName}'`,
           `import { leaf as bridgeLeaf } from '${bridgeName}'`,
           `import { external } from '${externalName}'`,
@@ -198,7 +198,7 @@ export function testProfileResolution(mode: ExampleMode): void {
           '  ctx.effect(() => ready.onReady(() => {',
           `    const cjs = require('${leafName}').leaf`,
           `    const externalCjs = require('${externalName}').external`,
-          "    const entries = getEnvironmentData('@moonweaveai/cantilune-app-boot/profile-resolution').resolution.entries",
+          "    const entries = getEnvironmentData('@moonweaveai/orsus-app-boot/profile-resolution').resolution.entries",
           '    const evidence = {',
           '      execArgv: process.execArgv, esm: leaf, cjs,',
           '      sameEsmLeaf: leaf === bridgeLeaf,',
@@ -226,7 +226,7 @@ export function testProfileResolution(mode: ExampleMode): void {
         'cordis.patch.yml': JSON.stringify([
           { id: 'headless-startup', disabled: true },
           { id: 'headless-runner', disabled: true },
-          { id: 'llm-cantilune', disabled: true },
+          { id: 'llm-orsus', disabled: true },
           { insert: [
             { id: 'external-plugin', name: pluginName },
             { id: 'resolution-probe', name: join(profileDir, 'probe.mjs') },
@@ -247,7 +247,7 @@ export function testProfileResolution(mode: ExampleMode): void {
         mode, sourceImport: 'tsx/esm', tsconfigPath: join(repoRoot, 'tsconfig.json'),
         configArgs: ['--profile', 'headless'],
         env: {
-          DSH_HOME: home, DSH_AGENTS_HOME: join(root, 'agents'), DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_HOME: home, ORSUS_AGENTS_HOME: join(root, 'agents'), ORSUS_TELEMETRY_DISABLED: '1',
           NODE_OPTIONS: undefined, TSX_TSCONFIG_PATH: undefined,
         },
       })

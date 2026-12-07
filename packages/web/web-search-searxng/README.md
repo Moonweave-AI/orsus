@@ -3,7 +3,7 @@ description: "The SearXNG search provider for ctx.web: one JSON search request b
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-web-search-searxng
+# @moonweaveai/orsus-web-search-searxng
 
 English | [中文](README.zh.md)
 
@@ -34,17 +34,17 @@ Choose this backend when search should call a SearXNG instance instead of a vend
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/orsus-web'
   config:
     searchProvider: searxng
-- name: '@moonweaveai/cantilune-web-search-searxng'
+- name: '@moonweaveai/orsus-web-search-searxng'
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
 | `baseURL` | `http://127.0.0.1:8080` | Instance origin. `/search` is appended. Blank restores the default |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-web-search-searxng) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-web-search-searxng) is the exhaustive source for every accepted field and its JSDoc.
 
 ### What a search returns
 

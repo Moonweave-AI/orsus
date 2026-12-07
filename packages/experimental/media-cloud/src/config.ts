@@ -1,10 +1,10 @@
 /**
  * Settings and validation shared by the hosted media providers.
- * @module @moonweaveai/cantilune-experimental-media-cloud/config
+ * @module @moonweaveai/orsus-experimental-media-cloud/config
  */
 
-import { isCredentialRefName } from '@moonweaveai/cantilune-credentials'
-import type { MediaModel, MediaProvider, MediaProviderMethods } from '@moonweaveai/cantilune-experimental-media'
+import { isCredentialRefName } from '@moonweaveai/orsus-credentials'
+import type { MediaModel, MediaProvider, MediaProviderMethods } from '@moonweaveai/orsus-experimental-media'
 import z from '@moonweaveai/schemastery'
 
 /** Request limits every hosted provider shares. */

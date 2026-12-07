@@ -15,7 +15,7 @@ const ieeeSearch = {
   pageNumber: 1,
 }
 
-const pubmedSearch = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=all%5Bsb%5D&reldate=7&datetype=edat&retmax=20&sort=pub_date&retmode=json&tool=cantilune'
+const pubmedSearch = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=all%5Bsb%5D&reldate=7&datetype=edat&retmax=20&sort=pub_date&retmode=json&tool=orsus'
 
 /** Session-backed flows that have no fixed public document. */
 export const feeds: readonly OpenCliFeedDescriptor[] = [
@@ -91,7 +91,7 @@ async function readPubmedRecent({ fetch }: { fetch: typeof globalThis.fetch }): 
   if (ids.length !== result.idlist.length || ids.length > 20) throw new Error('Invalid PubMed identifiers')
   if (!ids.length) return []
   const summary = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi')
-  summary.search = new URLSearchParams({ db: 'pubmed', id: ids.join(','), retmode: 'json', tool: 'cantilune' }).toString()
+  summary.search = new URLSearchParams({ db: 'pubmed', id: ids.join(','), retmode: 'json', tool: 'orsus' }).toString()
   const summaryResponse = await fetch(summary)
   if (!summaryResponse.ok) throw new Error(`PubMed returned HTTP ${summaryResponse.status}`)
   const response = record(await summaryResponse.json())

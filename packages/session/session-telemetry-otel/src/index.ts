@@ -1,19 +1,19 @@
 /**
- * OpenTelemetry Service Provider for the Cantilune telemetry capability.
+ * OpenTelemetry Service Provider for the Orsus telemetry capability.
  *
  * Authorizes feedback-bounded capture and hands complete event strings to the
  * Session-log reporter. This plugin owns resource identity and an outer
  * shutdown deadline; the reporter owns byte-bounded SDK delivery.
  *
- * @module @moonweaveai/cantilune-session-telemetry-otel
+ * @module @moonweaveai/orsus-session-telemetry-otel
  */
 
 import { createRequire } from 'node:module'
 import z from '@moonweaveai/schemastery'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-command-feedback'
-import type {} from '@moonweaveai/cantilune-message-feedback'
-import { Session, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-command-feedback'
+import type {} from '@moonweaveai/orsus-message-feedback'
+import { Session, type SessionEvent } from '@moonweaveai/orsus-session'
 import {
   SessionTelemetryBackend,
   SessionTelemetryCoordinator,
@@ -21,10 +21,10 @@ import {
   type SessionTelemetryRecord,
   type SessionTelemetrySeverity,
   type SessionTelemetrySharingStatus,
-} from '@moonweaveai/cantilune-session-telemetry'
-import { APP_IDENTITY } from '@moonweaveai/cantilune-llm'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
-import type { LogExporterOptions, SessionLogProcessorOptions, SessionLogReporter } from '@moonweaveai/cantilune-otel'
+} from '@moonweaveai/orsus-session-telemetry'
+import { APP_IDENTITY } from '@moonweaveai/orsus-llm'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/orsus-anonymous-user-id'
+import type { LogExporterOptions, SessionLogProcessorOptions, SessionLogReporter } from '@moonweaveai/orsus-otel'
 import { SeverityNumber } from '@opentelemetry/api-logs'
 
 /** Session-sharing policy selected by {@link Config.mode}. */
@@ -188,7 +188,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
     this.shutdownTimeoutMillis = shutdownTimeoutMillis
     const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
     const reporter = ctx.otel.createSessionLogReporter({
-      scope: { name: '@moonweaveai/cantilune-session-telemetry-otel', version },
+      scope: { name: '@moonweaveai/orsus-session-telemetry-otel', version },
       exporter: { ...config.exporter, url },
       ...(config.processor === undefined ? {} : { processor: config.processor }),
       ...(config.maxRequestBytes === undefined ? {} : { maxRequestBytes: config.maxRequestBytes }),

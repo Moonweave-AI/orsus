@@ -1,9 +1,9 @@
 /**
  * Format detection and dispatch of the ledger parsers.
- * @module @moonweaveai/cantilune-experimental-pack-life/ledger/parse
+ * @module @moonweaveai/orsus-experimental-pack-life/ledger/parse
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PackLifeError } from '../errors.ts'
 import { parseReceiptText } from './receipts.ts'
 import { parsePayExport, parseStatementCsv, parseStatementText, STATEMENT_LINE } from './statements.ts'

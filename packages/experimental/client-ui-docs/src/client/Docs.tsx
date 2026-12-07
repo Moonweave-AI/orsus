@@ -1,8 +1,8 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Docs main panel: the open doc or database, its comments column, banners, and the dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { CommentsPanel } from './Comments.tsx'
 import type { DocsController, DocsModel, Outcome } from './controller.ts'
 import { DbPage } from './DbPage.tsx'

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import * as Spawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import * as Spawn from '@moonweaveai/orsus-subagent-spawn-in-process'
 import PtcWorkflowEngine from '../src/index.ts'
 import { mountPtcRuntime } from './setup.ts'
 
@@ -22,7 +22,7 @@ async function harness(): Promise<Context> {
   await mountAgentLoopTestDependencies(built, { workingDirectory: true })
   await mountPtcRuntime(built)
   await built.plugin(AgentLoop, { agents: [] })
-  await built.plugin(LlmCantilune)
+  await built.plugin(LlmOrsus)
   await built.plugin(SubagentRuntime)
   await built.plugin(Spawn, { providerName: 'spawn' })
   await built.plugin(PtcWorkflowEngine, { provider: 'spawn' })
@@ -45,12 +45,12 @@ const judged = await agent(
 )
 return { prose, containsFour: judged === null ? null : judged.containsFour }`
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('PTC workflow engine with-key e2e', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('PTC workflow engine with-key e2e', () => {
   it('runs a two-phase script in the Node PTC runtime over real children, one through the structured runtime', async () => {
     ctx = await harness()
     const parentHandle = await ctx.agents.create({
       sessionId: 'wf-ptc-e2e-session' as never,
-      agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      agentOptions: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     })
 
     const events: string[] = []

@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import type { ToolClassifier } from '@moonweaveai/cantilune-experimental-autonomy'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { ToolClassifier } from '@moonweaveai/orsus-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { describe, expect, it } from 'vitest'
 import * as PackHardware from '../src/index.ts'
 import {

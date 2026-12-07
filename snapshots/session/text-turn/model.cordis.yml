@@ -2,7 +2,7 @@
 # selection in session JSONL instead of duplicating it across manifests.
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: !!js process.env.DSH_SNAPSHOT_PROVIDER
-    model: !!js process.env.DSH_SNAPSHOT_MODEL
+    provider: !!js process.env.ORSUS_SNAPSHOT_PROVIDER
+    model: !!js process.env.ORSUS_SNAPSHOT_MODEL

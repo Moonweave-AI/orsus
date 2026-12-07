@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { Context } from '@moonweaveai/cordis'
-import { createScope, scopeOf } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createScope, scopeOf } from '@moonweaveai/orsus-api-session-controller/client'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSyncExternalStore } from 'react'
@@ -483,7 +483,7 @@ describe('ApprovalPanel', () => {
       callId: 'call-1' as ToolCallId,
       reason: 'Run this exact command',
       actorName: 'Scout',
-      pluginId: '@moonweaveai/cantilune-tool-bash',
+      pluginId: '@moonweaveai/orsus-tool-bash',
     })
     const renderSlot = vi.fn(() => <code>pnpm test</code>)
     render(<ApprovalPanel {...panelProps(pending, renderSlot)} pendingCount={() => 3} />)
@@ -499,7 +499,7 @@ describe('ApprovalPanel', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(document.querySelector('[data-approval-details]')).toBeTruthy()
-    expect(screen.getByText('@moonweaveai/cantilune-tool-bash')).toBeTruthy()
+    expect(screen.getByText('@moonweaveai/orsus-tool-bash')).toBeTruthy()
     expect(screen.getByText('This request only')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
     expect(document.querySelector('[data-approval-details]')).toBeNull()
@@ -515,7 +515,7 @@ describe('ApprovalPanel', () => {
       const pending = new PendingApproval(id('s1'), {
         toolName: 'write',
         actorName: 'Scout',
-        pluginId: '@moonweaveai/cantilune-tool-fs',
+        pluginId: '@moonweaveai/orsus-tool-fs',
         capability: 'write',
       })
       const applyScopeGrant = vi.fn(async () => {})

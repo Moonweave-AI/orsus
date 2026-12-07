@@ -1,7 +1,7 @@
 /** Original-text command candidates restricted to confirmed execution ranges. */
-import type { UserTextRule, UserTextNode } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { UserTextRule, UserTextNode } from '@moonweaveai/orsus-client-ui-conversation/client'
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface UserTextDataMap {
     /** The executed command name, without the leading slash. */
     command: { readonly name: string }

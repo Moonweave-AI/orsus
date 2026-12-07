@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-pack-science",
+  "name": "@moonweaveai/orsus-experimental-pack-science",
   "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/pack-science"
   },
   "type": "module",
@@ -47,49 +47,49 @@
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/server": "2.2.0",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
-    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-util-time": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-experimental-bench": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-verify": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-verify": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-verify": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-experimental-autonomy": {
+    "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-verify": {
+    "@moonweaveai/orsus-experimental-verify": {
       "optional": true
     },
-    "@moonweaveai/cantilune-skill": {
+    "@moonweaveai/orsus-skill": {
       "optional": true
     },
-    "@moonweaveai/cantilune-tools": {
+    "@moonweaveai/orsus-tools": {
       "optional": true
     }
   },
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

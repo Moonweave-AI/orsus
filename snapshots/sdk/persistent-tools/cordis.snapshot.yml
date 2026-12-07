@@ -1,23 +1,23 @@
 # Replay layer for the TypeScript SDK minimal customization patch.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
           - id: deepseek-official
             name: DeepSeek
             models:
               - id: deepseek-v4-flash
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

@@ -2,17 +2,17 @@
  * Mail and calendar connectors for resident agents, provided as `ctx.connectors`: the account registry, the push
  * listener, duty delivery of inbound changes, the `connector_cursor` storage domain, and the connector model
  * tools. Provider modules are the `google`, `microsoft`, and `imap-caldav` subpaths.
- * @module @moonweaveai/cantilune-experimental-connectors
+ * @module @moonweaveai/orsus-experimental-connectors
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-credentials'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-duty'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-tools'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-credentials'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-duty'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-tools'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, resolveConnectorsConfig, type ConfigInput } from './config.ts'
 import { createFetchHttpClient } from './http.ts'
 import { createCursorStore, openConnectorCursorDomain } from './schema.ts'

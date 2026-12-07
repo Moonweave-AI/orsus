@@ -17,7 +17,7 @@ it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold
   const bundle = join(root, "Harness ' $(false).app")
   const binary = join(bundle, 'Contents', 'MacOS', 'Electron')
   mkdirSync(join(bundle, 'Contents', 'MacOS'), { recursive: true })
-  writeFileSync(binary, '#!/bin/sh\nprintf "%s\\n" "$DSH_HOME" "$DSH_DESKTOP_DEV_APP" "$DSH_DESKTOP_OPEN_DEVTOOLS" "$DSH_DESKTOP_DSH_DIR" "$DSH_DESKTOP_PRIMARY_RUNTIME_DIR" "$@"\n', { mode: 0o755 })
+  writeFileSync(binary, '#!/bin/sh\nprintf "%s\\n" "$ORSUS_HOME" "$ORSUS_DESKTOP_DEV_APP" "$ORSUS_DESKTOP_OPEN_DEVTOOLS" "$ORSUS_DESKTOP_ORSUS_DIR" "$ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR" "$@"\n', { mode: 0o755 })
   const launcher = join(root, 'launcher')
   const home = join(root, "home ' $(false)")
   const runtimeDir = join(root, 'project')
@@ -37,26 +37,26 @@ it('uses canonical staging for default paths and isolates the unspecified half o
   const userData = join(root, 'electron-user-data')
   const canonical = { directory: root, home, userData, isolated: false }
   expect(resolveDevelopmentLocations(root, {})).toEqual(canonical)
-  expect(resolveDevelopmentLocations(root, { DSH_HOME: `${root}/unused/../home`, DSH_DESKTOP_USER_DATA_DIR: userData })).toEqual(canonical)
+  expect(resolveDevelopmentLocations(root, { ORSUS_HOME: `${root}/unused/../home`, ORSUS_DESKTOP_USER_DATA_DIR: userData })).toEqual(canonical)
 
   const alternateHome = join(root, 'acceptance-home')
   const alternateBrowser = join(root, 'acceptance-browser')
-  const customHome = resolveDevelopmentLocations(root, { DSH_HOME: alternateHome })
-  const customBrowser = resolveDevelopmentLocations(root, { DSH_DESKTOP_USER_DATA_DIR: alternateBrowser })
+  const customHome = resolveDevelopmentLocations(root, { ORSUS_HOME: alternateHome })
+  const customBrowser = resolveDevelopmentLocations(root, { ORSUS_DESKTOP_USER_DATA_DIR: alternateBrowser })
   expect(customHome).toEqual({ directory: customHome.directory, home: alternateHome,
     userData: join(customHome.directory, 'electron-user-data'), isolated: true })
   expect(customBrowser).toEqual({ directory: customBrowser.directory, home: join(customBrowser.directory, 'home'),
     userData: alternateBrowser, isolated: true })
   expect(customHome.directory).not.toBe(customBrowser.directory)
   expect(customHome.directory.startsWith(join(root, 'instances'))).toBe(true)
-  expect(resolveDevelopmentLocations(root, { DSH_HOME: alternateHome })).toEqual(customHome)
+  expect(resolveDevelopmentLocations(root, { ORSUS_HOME: alternateHome })).toEqual(customHome)
 })
 
 it('builds the isolated macOS launcher without replacing the canonical app or registering dsh URLs', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-development-isolated-app-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const staging = join(root, 'development')
-  const canonicalApp = join(staging, 'Cantilune Dev.app')
+  const canonicalApp = join(staging, 'Orsus Dev.app')
   mkdirSync(canonicalApp, { recursive: true })
   const canonicalMarker = join(canonicalApp, 'canonical-marker')
   writeFileSync(canonicalMarker, 'existing canonical launch settings\n')
@@ -74,19 +74,19 @@ it('builds the isolated macOS launcher without replacing the canonical app or re
     return Buffer.alloc(0)
   })
   try {
-    const locations = resolveDevelopmentLocations(staging, { DSH_HOME: join(root, 'acceptance-home') })
+    const locations = resolveDevelopmentLocations(staging, { ORSUS_HOME: join(root, 'acceptance-home') })
     const runtimeDir = join(locations.directory, 'project')
     const executable = prepareDevelopmentApp({ ...locations, electron, appRoot: root, runtimeDir,
       primaryRuntime: join(root, 'bundled runtime'), mainPort: 19229, rendererPort: 19222, hostPort: 19230, openDevtools: '0' })
-    expect(executable).toBe(join(locations.directory, 'Cantilune Dev (Isolated).app', 'Contents', 'MacOS', 'HarnessDev'))
+    expect(executable).toBe(join(locations.directory, 'Orsus Dev (Isolated).app', 'Contents', 'MacOS', 'HarnessDev'))
     expect(readFileSync(canonicalMarker, 'utf8')).toBe('existing canonical launch settings\n')
-    expect(readFileSync(executable, 'utf8')).toContain("export DSH_DESKTOP_DEV_APP='0'")
-    expect(readFileSync(executable, 'utf8')).toContain(`export DSH_DESKTOP_DSH_DIR='${runtimeDir}'`)
+    expect(readFileSync(executable, 'utf8')).toContain("export ORSUS_DESKTOP_DEV_APP='0'")
+    expect(readFileSync(executable, 'utf8')).toContain(`export ORSUS_DESKTOP_ORSUS_DIR='${runtimeDir}'`)
     expect(exec.mock.calls.filter(([command]) => command.endsWith('/lsregister'))).toEqual([])
     expect(exec.mock.calls.find(([, args]) => Array.isArray(args) && args[1] === 'CFBundleURLTypes')?.[1])
-      .toEqual(['-replace', 'CFBundleURLTypes', '-json', '[]', join(locations.directory, 'Cantilune Dev (Isolated).app', 'Contents', 'Info.plist')])
+      .toEqual(['-replace', 'CFBundleURLTypes', '-json', '[]', join(locations.directory, 'Orsus Dev (Isolated).app', 'Contents', 'Info.plist')])
     expect(exec.mock.calls.find(([, args]) => Array.isArray(args) && args[1] === 'CFBundleIdentifier')?.[1])
-      .toEqual(expect.arrayContaining([expect.stringMatching(/^"com\.cantilune\.harness\.dev\.[a-f0-9]{12}\.[a-f0-9]{12}"$/u)]))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^"com\.orsus\.harness\.dev\.[a-f0-9]{12}\.[a-f0-9]{12}"$/u)]))
   } finally {
     exec.mockReset()
   }

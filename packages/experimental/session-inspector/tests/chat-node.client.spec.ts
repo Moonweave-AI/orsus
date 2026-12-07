@@ -1,10 +1,10 @@
 /** Chat inspection follows grouping while content updates stay on keyed row sources. */
 
-import type { ChatConversationViewNode, ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { ChatSnapshotBuilder } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
-import { ConversationGroupStore } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/group-store.ts'
-import type { ConversationBinding, ConversationSnapshot, GroupKey, GroupSnapshot, NodeKey } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ChatConversationViewNode, ChatSnapshot } from '@moonweaveai/orsus-client-ui-chat/client'
+import { ChatSnapshotBuilder } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { ConversationGroupStore } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/group-store.ts'
+import type { ConversationBinding, ConversationSnapshot, GroupKey, GroupSnapshot, NodeKey } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { ChatNodeModel } from '../src/client/views/chat-node/model.ts'
 

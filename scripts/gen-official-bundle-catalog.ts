@@ -27,7 +27,7 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
       dependencies?: Record<string, string>
       optionalDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
-      cantilune?: { bundle?: { patch?: unknown } }
+      orsus?: { bundle?: { patch?: unknown } }
       dsh?: { bundle?: { patch?: unknown } }
     }
     if (manifests.has(manifest.name)) throw new Error(`duplicate workspace package ${manifest.name}`)
@@ -35,7 +35,7 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
     manifests.set(manifest.name, {
       path,
       private: manifest.private === true,
-      bundle: (manifest.cantilune ?? manifest.dsh)?.bundle?.patch !== undefined,
+      bundle: (manifest.orsus ?? manifest.dsh)?.bundle?.patch !== undefined,
       runtime: runtime.flatMap(section => Object.keys(manifest[section] ?? {})),
     })
   }
@@ -46,11 +46,11 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
     if (names.includes(name)) throw new Error(`${name}: on-demand providers must not be installed by the DSH distribution`)
     for (const dependency of manifests.get(name)?.runtime ?? []) checkInstallation(dependency)
   }
-  if (!manifests.has('@moonweaveai/cantilune')) throw new Error('Official catalog requires the DSH installation manifest')
-  checkInstallation('@moonweaveai/cantilune')
+  if (!manifests.has('@moonweaveai/orsus')) throw new Error('Official catalog requires the DSH installation manifest')
+  checkInstallation('@moonweaveai/orsus')
   return names.map((packageName) => {
     const entry = manifests.get(packageName)
-    if (entry === undefined || !entry.path.startsWith('packages/') || !packageName.startsWith('@moonweaveai/cantilune-') || entry.private || !entry.bundle) {
+    if (entry === undefined || !entry.path.startsWith('packages/') || !packageName.startsWith('@moonweaveai/orsus-') || entry.private || !entry.bundle) {
       throw new Error(`${packageName}: Official catalog entries must be public DSH bundle packages`)
     }
     const parentURL = pathToFileURL(resolve(root, entry.path)).href

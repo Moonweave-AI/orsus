@@ -1,9 +1,9 @@
-/** Official Cantilune occupants for the generic browser-brand slots. */
+/** Official Orsus occupants for the generic browser-brand slots. */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import { BrandWordmark } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import { BrandWordmark } from '@moonweaveai/orsus-client-ui-primitives'
 import { createElement } from 'react'
 import { OfficialBrandMark } from './Brand.tsx'
 
@@ -17,7 +17,7 @@ export const inject = ['slots']
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {
-  if (process.env.DSH_CLIENT_BUILD_PROFILE !== 'official') return
+  if (process.env.ORSUS_CLIENT_BUILD_PROFILE !== 'official') return
   ctx.slots.inject('sidebar.brand.mark', () =>
     ctx.slots.inject('sidebar.brand.name', function* () {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, OfficialBrandMark)

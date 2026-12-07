@@ -36,14 +36,14 @@ const make = (files: Record<string, string>): string => {
 
 /** A merge-form declaration file wrapping `members` in the session module. */
 const merge = (members: string): string =>
-  `declare module '@moonweaveai/cantilune-session/types' {\n  interface SessionEventMap {\n${members}\n  }\n}\n`
+  `declare module '@moonweaveai/orsus-session/types' {\n  interface SessionEventMap {\n${members}\n  }\n}\n`
 
 afterEach(() => {
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true })
 })
 
 /** The manifest that marks a fixture package as the owning session package. */
-const OWNER_MANIFEST = '{ "name": "@moonweaveai/cantilune-session" }\n'
+const OWNER_MANIFEST = '{ "name": "@moonweaveai/orsus-session" }\n'
 
 describe('gen-persistence-catalog collectLogEvents', () => {
   it('generates required interpreter types from plugin-owned event declarations', () => {
@@ -77,12 +77,12 @@ describe('gen-persistence-catalog collectLogEvents', () => {
 
   it('hard-errors on a top-level interface outside the owning package', () => {
     expect(() => collectLogEvents(make({
-      'packages/group/alien/package.json': '{ "name": "@moonweaveai/cantilune-alien" }\n',
+      'packages/group/alien/package.json': '{ "name": "@moonweaveai/orsus-alien" }\n',
       'packages/group/alien/src/types.ts':
         'export interface SessionEventMap {\n  /** Not the real vocabulary. */\n  \'alien/event\': { turn: number }\n}\n',
     })),
     ).toThrow(
-      /top-level interface SessionEventMap .* is outside @moonweaveai\/cantilune-session \(package @moonweaveai\/cantilune-alien\)/,
+      /top-level interface SessionEventMap .* is outside @moonweaveai\/orsus-session \(package @moonweaveai\/orsus-alien\)/,
     )
   })
 
@@ -105,7 +105,7 @@ describe('gen-persistence-catalog collectLogEvents', () => {
   it('hard-errors on an extends clause (inherited keys would escape the catalog)', () => {
     expect(() => collectLogEvents(make({
       'packages/group/fix/src/types.ts':
-        'interface Extra { \'fix/hidden\': { turn: number } }\ndeclare module \'@moonweaveai/cantilune-session/types\' {\n  interface SessionEventMap extends Extra {\n    /** Declared directly. */\n    \'fix/direct\': { turn: number }\n  }\n}\n',
+        'interface Extra { \'fix/hidden\': { turn: number } }\ndeclare module \'@moonweaveai/orsus-session/types\' {\n  interface SessionEventMap extends Extra {\n    /** Declared directly. */\n    \'fix/direct\': { turn: number }\n  }\n}\n',
     }))).toThrow(/uses extends; inherited keys would join keyof SessionEventMap without a catalog row/)
   })
 

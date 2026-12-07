@@ -142,7 +142,7 @@ export function parseRoboflowUniversePage(body: string, view: 'featured' | 'tren
   const section = nodes.findIndex(node => node.tagName === 'h2' && label(node) === `Projects by ${title}`)
   const handle = nodes.findIndex(node => label(node) === `@${workspace}`)
   const rows = title && section > owner && handle > owner && handle < section
-    ? projectList(nodes, section, `Cantilune subscription · Roboflow Universe @${workspace} public projects`, workspace)
+    ? projectList(nodes, section, `Orsus subscription · Roboflow Universe @${workspace} public projects`, workspace)
     : []
   if (!rows.length) throw new Error('Roboflow Universe workspace projects unavailable')
   return rows

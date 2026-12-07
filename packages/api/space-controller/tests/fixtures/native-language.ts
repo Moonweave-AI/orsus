@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-space/types'
 import type {} from '../../src/index.ts'
 import type {} from '../../src/project-run.ts'
 import type {} from '../../src/native-review.ts'
@@ -110,8 +110,8 @@ async function prompt(ctx: Context, agent: Agent, text: string, signal: AbortSig
  * @param ctx - actual shipped Web services in the test's isolated home.
  */
 export async function apply(ctx: Context): Promise<void> {
-  const home = process.env['DSH_HOME']
-  const workspace = process.env['CANTILUNE_NATIVE_LANGUAGE_WORKSPACE']
+  const home = process.env['ORSUS_HOME']
+  const workspace = process.env['ORSUS_NATIVE_LANGUAGE_WORKSPACE']
   check(home !== undefined && workspace !== undefined, 'native language fixture needs its isolated home and workspace')
   const deadline = AbortSignal.timeout(600_000)
   let requests = 0
@@ -158,7 +158,7 @@ async function exercise(ctx: Context, workspace: string, deadline: AbortSignal, 
   const registry = ctx.spaceRegistry
   const space = (await api.createSpace({ title: SPACE })).space
   capture(space.id)
-  const modelId = process.env['CANTILUNE_SPACE_TEST_MODEL'] ?? 'cantilune-official/deepseek-flash'
+  const modelId = process.env['ORSUS_SPACE_TEST_MODEL'] ?? 'orsus-official/deepseek-flash'
   const slash = modelId.indexOf('/')
   check(slash > 0, 'the fixture model must use an explicit provider/model')
   const preset = ctx.permissionPresets.catalog().defaultPreset

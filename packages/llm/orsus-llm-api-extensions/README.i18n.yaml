@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/orsus-llm-api-extensions/README.md
+/:
+  en: 8805672f8507e16d
+  zh: 07696ec60f8d86e8
+/moonweaveai-orsus-llm-api-extensions:
+  en: f5e47c2a4235a57e
+  zh: ba5bb56641a6941b
+/moonweaveai-orsus-llm-api-extensions/summary:
+  en: c452a7fbe2bd9eb5
+  zh: 7c21706af1c2b18b
+/moonweaveai-orsus-llm-api-extensions/table-of-contents:
+  en: 6b7f62c318c9aad6
+  zh: 5e22d58884e60c87
+/moonweaveai-orsus-llm-api-extensions/service:
+  en: 7216e35111269f27
+  zh: 3403018435d7f884
+/moonweaveai-orsus-llm-api-extensions/model-experience:
+  en: 0bb356f520ab1cba
+  zh: e4422d3ac73f0b34
+/moonweaveai-orsus-llm-api-extensions/model-experience/kv-cache-effect:
+  en: 83eb7f1e6ce80b45
+  zh: 516811171411ffca
+/moonweaveai-orsus-llm-api-extensions/known-limitations-and-deferred-work:
+  en: 440169524f1a1323
+  zh: 935424afe40201b7
+/moonweaveai-orsus-llm-api-extensions/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

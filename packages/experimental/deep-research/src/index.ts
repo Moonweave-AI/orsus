@@ -3,15 +3,15 @@
  * sub-question planning, breadth-first web and scholar search, source reading via `web_fetch`, browser, and S2-10
  * document parsers, evidence-backed claim extraction, multi-source verification with contradiction marking,
  * and structured cited report generation.
- * @module @moonweaveai/cantilune-experimental-deep-research
+ * @module @moonweaveai/orsus-experimental-deep-research
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-scholar'
-import type {} from '@moonweaveai/cantilune-experimental-verify'
-import type {} from '@moonweaveai/cantilune-web'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-scholar'
+import type {} from '@moonweaveai/orsus-experimental-verify'
+import type {} from '@moonweaveai/orsus-web'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { CITATION_VERIFIER_KIND, createCitationVerifier } from './citation-verifier.ts'
 import type { ResearchRunId } from './ids.ts'
 import { lookupPorts, type DeepResearchPorts } from './ports.ts'

@@ -9,27 +9,27 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 // Type-only: activate the `ctx.get('subprocess')` and `ctx.get('sessionProjections')` Context declarations.
-import type {} from '@moonweaveai/cantilune-subprocess'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { SessionProjectionStateMap } from '@moonweaveai/cantilune-session-projection/types'
-import type { CommandDefinition } from '@moonweaveai/cantilune-commands'
-import type { FileSystem, FsTarget } from '@moonweaveai/cantilune-fs'
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, Message } from '@moonweaveai/cantilune-llm'
-import { scopeOf } from '@moonweaveai/cantilune-scope'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { WorkingDirectoryService } from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-subprocess'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { SessionProjectionStateMap } from '@moonweaveai/orsus-session-projection/types'
+import type { CommandDefinition } from '@moonweaveai/orsus-commands'
+import type { FileSystem, FsTarget } from '@moonweaveai/orsus-fs'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, Message } from '@moonweaveai/orsus-llm'
+import { scopeOf } from '@moonweaveai/orsus-scope'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { WorkingDirectoryService } from '@moonweaveai/orsus-working-directory'
 // Type-only: merges the token-meter projection states into SessionProjectionStateMap.
-import type {} from '@moonweaveai/cantilune-token-meter'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { assertObjectJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { ToolDefinition, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { AskUserQuestionOption } from '@moonweaveai/cantilune-user-questions'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-token-meter'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { assertObjectJsonSchema } from '@moonweaveai/orsus-tools'
+import type { ToolDefinition, ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { AskUserQuestionOption } from '@moonweaveai/orsus-user-questions'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { record, requireString, stringify } from './values.ts'
 import { z as zod } from 'zod'
 import type { LoadedMod } from './chain.ts'
@@ -46,7 +46,7 @@ export interface AgentBinding {
 }
 
 /** The mods API version string `$.session.version()` reports. */
-export const MODS_API_VERSION: SessionVersion = Object.freeze({ version: 'claude-code-mods/0.1', engine: 'cantilune' })
+export const MODS_API_VERSION: SessionVersion = Object.freeze({ version: 'claude-code-mods/0.1', engine: 'orsus' })
 
 /** Largest file `$.fs.read` returns and `$.fs.write` accepts, Claude Code's own limit. */
 export const FS_MAX_BYTES = 4 * 1024 * 1024

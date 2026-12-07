@@ -10,9 +10,9 @@
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the SlotMap merge declaring the directory-flow holes.
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { BrowseFlowInjected } from './flow.ts'
 import { BrowseDirectoryFlow } from './flow.ts'
 

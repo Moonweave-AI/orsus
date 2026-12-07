@@ -3,10 +3,10 @@
  * - `design_tokens_validate`: W3C DTCG parser, validator, alias resolver, and CSS/JSON exporter.
  * - `design_contrast_check`: WCAG 2.1 AA/AAA and APCA Lc color contrast checker.
  * - `design_svg_check`: SVG structural, security, `viewBox`, `currentColor`, and SVGO-readiness inspector.
- * @module @moonweaveai/cantilune-experimental-pack-design/tools
+ * @module @moonweaveai/orsus-experimental-pack-design/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { ResolvedConfig, WcagLevel } from './config.ts'
 import { checkContrastBatch, type ContrastPairInput } from './contrast.ts'
 import { PackDesignError } from './errors.ts'

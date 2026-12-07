@@ -1,18 +1,18 @@
 /** Registers the sidebar shell and global panel navigation. */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { ReactNode } from 'react'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 // Type-only: pulls the Session root standard-props merge.
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 // Type-only: pulls the `ctx.remote.memberPreferences` namespace.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type { SidebarPanelMetadata, SidebarPlacesInjected, SidebarRootInjected } from './contract/slots.ts'
 import { createPlaces, placesFromHost, type PlacesPort } from './places.ts'
 import { FavoritesSection } from './PlacesSection.tsx'
@@ -47,7 +47,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Sidebar controls and global panel copy. */
     sidebar: SidebarKey

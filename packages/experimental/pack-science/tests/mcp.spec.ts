@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { hashContent } from '@moonweaveai/orsus-experimental-evidence'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import { SCIENCE_MCP_CONFIG_ENV, SCIENCE_MCP_TOOL_NAMES, startScienceMcpServer } from '../src/mcp.ts'
 import type { ScienceTransport } from '../src/index.ts'
 
@@ -133,7 +133,7 @@ describe('science connectors unified MCP stdio server', () => {
     }
   })
 
-  it('refuses missing, malformed, or invalid DSH_SCIENCE_MCP_CONFIG without echoing secrets', async () => {
+  it('refuses missing, malformed, or invalid ORSUS_SCIENCE_MCP_CONFIG without echoing secrets', async () => {
     const stdin = new PassThrough()
     const stdout = new PassThrough()
     await expect(startScienceMcpServer({ env: {}, stdin, stdout })).rejects.toMatchObject({ code: 'PACK_SCIENCE_CONFIG' })

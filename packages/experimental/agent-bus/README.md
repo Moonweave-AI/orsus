@@ -3,7 +3,7 @@ description: "Envelopes, threads, and delivery limits between resident agents, c
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-agent-bus
+# @moonweaveai/orsus-experimental-agent-bus
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ English | [中文](README.zh.md)
 Mount this package with `ctx.residents`, `ctx.humanInbox`, and `ctx.storageDomain`. Circle membership and coordinator lookup come from a registered directory. When `ctx.org` is mounted, the plugin registers one that expands circle roles and open assignments; it names no coordinator or owner.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-agent-bus'
+- name: '@moonweaveai/orsus-experimental-agent-bus'
   config:
     maxHop: 6
     perThreadTokenBudget: 200000
@@ -41,7 +41,7 @@ Mount this package with `ctx.residents`, `ctx.humanInbox`, and `ctx.storageDomai
 | `perThreadTokenBudget` | `200000` | Provider tokens from turns caused by envelopes in the thread. Crossing it freezes the thread. |
 | `perPairMessagesPerHour` | `30` | Messages one sender may address to one recipient in the last hour. |
 
-A non-integer or non-positive value fails when the loader validates the config. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-agent-bus) lists the fields.
+A non-integer or non-positive value fails when the loader validates the config. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-agent-bus) lists the fields.
 
 ### Service
 

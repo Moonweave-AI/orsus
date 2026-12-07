@@ -1,19 +1,19 @@
 /** The optional namespace and both UI contributions leave with the plugin. */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { InjectParams, StoredEntry } from '@moonweaveai/cantilune-client-ui-slots'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { InjectParams, StoredEntry } from '@moonweaveai/orsus-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import type { CotTranslationPreferences, CotTranslationSnapshot } from '../src/preferences.ts'
 import type { TranslationBodyInjected } from '../src/client/TranslationBody.tsx'
 import type { TranslationFormInjected } from '../src/client/preferences-form.ts'
 import { inject, mountTranslation } from '../src/client/mount.ts'
 
-const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-client-ui-cot-translation', descriptors: [] }
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-client-ui-cot-translation', descriptors: [] }
 const sourceSessionId = SessionId('reasoning-source')
 
 async function fixture(failure = false, preferences: CotTranslationPreferences = { provider: 'bing', targetLanguage: 'auto' }) {
@@ -23,8 +23,8 @@ async function fixture(failure = false, preferences: CotTranslationPreferences =
   class TestRemote extends Service {
     constructor() { super(ctx, 'remote') }
     $on(event: string, listener: () => void) {
-      expect(['settings/document-updated', 'llm/adapters-updated', 'cantilune-account/session-expired',
-        'cantilune-account/model-sign-in-required', 'credentials/record-updated', 'credentials/reference-updated']).toContain(event)
+      expect(['settings/document-updated', 'llm/adapters-updated', 'orsus-account/session-expired',
+        'orsus-account/model-sign-in-required', 'credentials/record-updated', 'credentials/reference-updated']).toContain(event)
       let group = listeners.get(event)
       if (group === undefined) { group = new Set(); listeners.set(event, group) }
       group.add(listener)
@@ -103,7 +103,7 @@ it('registers translated reasoning and preferences, adopts accepted choices, and
     b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google'], preferences: { provider: 'bing', targetLanguage: 'ja' } })
     b.scope.publish({ value: { provider: 'bing', targetLanguage: 'ja' } })
     await vi.waitFor(() => { expect(body.hooks.preferences.getSnapshot()).toEqual({ provider: 'bing', targetLanguage: 'ja' }) })
-    expect(b.ctx.slots.entries('plugins.bundle.config')[0]?.options).toMatchObject({ key: '@moonweaveai/cantilune-experimental-cot-translation-bundle' })
+    expect(b.ctx.slots.entries('plugins.bundle.config')[0]?.options).toMatchObject({ key: '@moonweaveai/orsus-experimental-cot-translation-bundle' })
     expect(b.ctx.slots.entries('plugins.bundle.config')[0]!.inject!()).toHaveProperty('hooks.translationForm')
     const request = { text: 'original', provider: 'bing' as const, targetLanguage: 'ja' }, signal = new AbortController().signal
     expect(await body.translate(request, signal)).toBe('translated')
@@ -130,7 +130,7 @@ it.each(['limits', 'registration'])('rolls back the Remote when %s fails', async
 
 it('loads the browser entry through its generated optional Remote contribution', async () => {
   const b = await fixture()
-  vi.doMock('@moonweaveai/cantilune-experimental-client-ui-cot-translation/remote', () => ({ default: contribution }))
+  vi.doMock('@moonweaveai/orsus-experimental-client-ui-cot-translation/remote', () => ({ default: contribution }))
   try {
     const browser = await import('../src/client/index.ts')
     expect(browser.inject).toEqual(inject)
@@ -141,7 +141,7 @@ it('loads the browser entry through its generated optional Remote contribution',
     expect(b.unmount).toHaveBeenCalledOnce()
   } finally {
     await b.ctx.fiber.dispose()
-    vi.doUnmock('@moonweaveai/cantilune-experimental-client-ui-cot-translation/remote')
+    vi.doUnmock('@moonweaveai/orsus-experimental-client-ui-cot-translation/remote')
   }
 })
 
@@ -356,7 +356,7 @@ it('retains an invalidation raised synchronously while a refreshed snapshot is b
 
 it('advertises eligible paid routes without changing Bing selection or sending a translation', async () => {
   const b = await fixture()
-  b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google', 'cantilune-account', 'cantilune-official'],
+  b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google', 'orsus-account', 'orsus-official'],
     preferences: { provider: 'bing', targetLanguage: 'auto' } })
   try {
     const dispose = await mountTranslation(b.ctx, contribution)
@@ -371,10 +371,10 @@ it('advertises eligible paid routes without changing Bing selection or sending a
   } finally { await b.ctx.fiber.dispose() }
 })
 
-it.each(['cantilune-account', 'cantilune-official'] as const)('binds selected paid route %s and delegates unavailable cache lookup to the Host', async (provider) => {
+it.each(['orsus-account', 'orsus-official'] as const)('binds selected paid route %s and delegates unavailable cache lookup to the Host', async (provider) => {
   const b = await fixture(false, { provider, targetLanguage: 'auto' })
   const catalog: CotTranslationSnapshot = { maxTextChars: 12,
-    availableProviders: ['bing', 'google', 'cantilune-account', 'cantilune-official'], preferences: { provider, targetLanguage: 'auto' } }
+    availableProviders: ['bing', 'google', 'orsus-account', 'orsus-official'], preferences: { provider, targetLanguage: 'auto' } }
   b.setCatalog(catalog)
   try {
     const dispose = await mountTranslation(b.ctx, contribution)
@@ -396,7 +396,7 @@ it.each(['cantilune-account', 'cantilune-official'] as const)('binds selected pa
   } finally { await b.ctx.fiber.dispose() }
 })
 
-it.each(['llm/adapters-updated', 'cantilune-account/session-expired', 'cantilune-account/model-sign-in-required',
+it.each(['llm/adapters-updated', 'orsus-account/session-expired', 'orsus-account/model-sign-in-required',
   'credentials/record-updated', 'credentials/reference-updated'])('refreshes eligibility when %s is forwarded', async (event) => {
   const b = await fixture()
   try {
@@ -404,10 +404,10 @@ it.each(['llm/adapters-updated', 'cantilune-account/session-expired', 'cantilune
     const settings = b.ctx.slots.entries('plugins.bundle.config')[0]!.inject!()
     const hooks = settings.hooks as { availableProviders: { getSnapshot: () => readonly string[] } }
     expect(hooks.availableProviders.getSnapshot()).toEqual(['bing', 'google'])
-    b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google', 'cantilune-official'],
+    b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google', 'orsus-official'],
       preferences: { provider: 'bing', targetLanguage: 'auto' } })
     b.emitEvent(event)
-    await vi.waitFor(() => { expect(hooks.availableProviders.getSnapshot()).toContain('cantilune-official') })
+    await vi.waitFor(() => { expect(hooks.availableProviders.getSnapshot()).toContain('orsus-official') })
     expect(b.translate).not.toHaveBeenCalled()
     await dispose()
   } finally { await b.ctx.fiber.dispose() }

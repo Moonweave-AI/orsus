@@ -1,4 +1,4 @@
-use cantilune_message_store::source_snapshot::SourceSnapshot;
+use orsus_message_store::source_snapshot::SourceSnapshot;
 use rusqlite::{Connection, OpenFlags};
 use std::fs;
 
@@ -62,7 +62,7 @@ fn refuses_database_and_wal_symlinks() {
 
 #[test]
 fn scans_numbered_message_shards_without_requesting_search_or_resource_keys() {
-    use cantilune_message_store::wechat::is_message_shard;
+    use orsus_message_store::wechat::is_message_shard;
     for name in ["message_0.db", "message_12.db"] {
         assert!(is_message_shard(name));
     }

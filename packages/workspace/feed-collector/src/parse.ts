@@ -1,5 +1,5 @@
 /** Bounded-response normalization for RSS, Atom, and JSON Feed with rich media metadata extraction. */
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { SyntaxValidator } from 'fast-xml-validator'
 import { parseFeed as parseDocument } from 'feedsmith'
 import {

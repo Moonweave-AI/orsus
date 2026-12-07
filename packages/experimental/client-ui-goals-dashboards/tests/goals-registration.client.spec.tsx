@@ -2,11 +2,11 @@
 /** Browser registration of the Goals main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import { IconGoalOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { ActivityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { StoreResult, WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { IconGoalOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ActivityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { PANEL_ID, inject, personName, registerGoals as apply } from '../src/goals/mount.ts'
 import { en } from '../src/goals/locales.ts'
 

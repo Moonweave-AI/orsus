@@ -1,11 +1,11 @@
 /**
  * Client-side polymorphic entity registry (`ctx.entityRegistry`) and navigation router (`ctx.entityRouter`).
  * Features microtask-coalesced batch hydration, reactive store subscription forwarding, and zero prop-drilling.
- * @module @moonweaveai/cantilune-client-ui-entity-surface/client/registry
+ * @module @moonweaveai/orsus-client-ui-entity-surface/client/registry
  */
 
 import type { ReactNode } from 'react'
-import type { EntityStatusTone, EntitySurfaceRef } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { EntityStatusTone, EntitySurfaceRef } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Resolved client display state for one entity reference. */
 export interface EntitySnapshot {

@@ -3,13 +3,13 @@ description: "客户端多态实体渲染核心：ctx.entityRegistry、ctx.entit
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-entity-surface
+# @moonweaveai/orsus-client-ui-entity-surface
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
-`@moonweaveai/cantilune-client-ui-entity-surface` 提供浏览器侧多态实体渲染核心：包含微任务批量水合与 120ms 防闪烁骨架屏的 `ctx.entityRegistry`、统一侧边预览/主面板路由 `ctx.entityRouter`、`entity.chip` 与 `entity.embed` 槽位组件，以及 `[[` 和 `@` 实体自动补全来源。各业务插件按需注册自身实体适配器，外壳层零硬编码依赖任何领域包。
+`@moonweaveai/orsus-client-ui-entity-surface` 提供浏览器侧多态实体渲染核心：包含微任务批量水合与 120ms 防闪烁骨架屏的 `ctx.entityRegistry`、统一侧边预览/主面板路由 `ctx.entityRouter`、`entity.chip` 与 `entity.embed` 槽位组件，以及 `[[` 和 `@` 实体自动补全来源。各业务插件按需注册自身实体适配器，外壳层零硬编码依赖任何领域包。
 
 ## 目录
 
@@ -18,14 +18,14 @@ kind: "package-reference"
 - [延伸阅读](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
-- [开发笔记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
 ## 使用本包
 
-各领域 UI 插件注入 `entityRegistry`（以及可选的 `entityRouter`），并在 `ctx.effect()` 中调用 `ctx.entityRegistry.register(...)` 注册适配器。位于 `AppFrame` 内的任意组件只需渲染 `<EntityChip kind id />`、`<EntityEmbedCard kind id />` 或在 Markdown 中书写 `[标题](dsh://<kind>/<id>)` 即可自动获得三层实体渲染与路由能力，无需逐层透传回调函数。
+各领域 UI 插件注入 `entityRegistry`（以及可选的 `entityRouter`），并在 `ctx.effect()` 中调用 `ctx.entityRegistry.register(...)` 注册适配器。位于 `AppFrame` 内的任意组件只需渲染 `<EntityChip kind id />`、`<EntityEmbedCard kind id />` 或在 Markdown 中书写 `[标题](orsus://<kind>/<id>)` 即可自动获得三层实体渲染与路由能力，无需逐层透传回调函数。
 
 -----
 
@@ -51,15 +51,15 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- [`@moonweaveai/cantilune-entity-ref`](../../context/entity-ref/README.zh.md) — 前后端共享的 `dsh://` URI 编解码器与扫描器。
-- [`@moonweaveai/cantilune-client-ui-layout`](../ui-layout/README.zh.md) — 挂载 `EntitySurfaceContext` 的外壳框架。
+- [`@moonweaveai/orsus-entity-ref`](../../context/entity-ref/README.zh.md) — 前后端共享的 `orsus://` URI 编解码器与扫描器。
+- [`@moonweaveai/orsus-client-ui-layout`](../ui-layout/README.zh.md) — 挂载 `EntitySurfaceContext` 的外壳框架。
 
 -----
 
 <a id="model-experience"></a>
 ## 模型体验
 
-不直接向模型注入提示词；当模型使用 `[标题](dsh://<kind>/<id>)` 引用实体时提供语义化富交互展示。
+无，因为本包仅在浏览器侧渲染实体标签、悬停预览和嵌入卡片，不向模型添加输入或工具。
 
 #### KV 缓存影响
 
@@ -72,7 +72,7 @@ kind: "package-reference"
 - **展示丰富度取决于已挂载适配器** — 未注册适配器的实体类型将降级为中性标签胶囊，直至对应领域 UI 插件加载完成。
 
 <a id="dev-note"></a>
-### 开发笔记
+### 开发备注
 
 <details>
 <summary>维护者工作记录 — 点击展开</summary>

@@ -2,14 +2,14 @@
 
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
 
 async function boot() {
   const ctx = new Context()

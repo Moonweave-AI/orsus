@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-user-questions'
+import '@moonweaveai/orsus-user-questions'
 
 /** Snapshot-only answering UI standing in for the live root Session's client. */
 export const name = 'child-question-answerer'

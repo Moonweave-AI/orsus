@@ -3,7 +3,7 @@ description: "Web skill references and the dedicated skill tool row for the dsh 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-skill
+# @moonweaveai/orsus-client-ui-skill
 
 English | [中文](README.zh.md)
 

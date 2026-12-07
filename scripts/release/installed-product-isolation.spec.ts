@@ -8,7 +8,7 @@ import { EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS } from '../experimental-package-po
 import { verifyInstalledProductIsolation } from './installed-product-isolation.ts'
 
 const roots: string[] = []
-const experimental = '@moonweaveai/cantilune-experimental-example'
+const experimental = '@moonweaveai/orsus-experimental-example'
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'dsh-installed-isolation-'))
@@ -30,11 +30,11 @@ afterEach(() => {
 describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS)])('installed default-product isolation: %s', (experimental) => {
   it('ignores development dependencies and unrelated installed experimental packages', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', {
+    const entry = writePackage(root, '@moonweaveai/orsus', {
       dependencies: { core: '1.0.0' },
       devDependencies: { [experimental]: '1.0.0' },
     })
-    writePackage(root, 'core', { peerDependencies: { '@moonweaveai/cantilune': '1.0.0' } })
+    writePackage(root, 'core', { peerDependencies: { '@moonweaveai/orsus': '1.0.0' } })
     writePackage(root, experimental, {})
 
     expect(verifyInstalledProductIsolation(entry)).toBe(2)
@@ -44,32 +44,32 @@ describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIO
     'rejects a transitive experimental %s',
     (section) => {
       const root = fixture()
-      const entry = writePackage(root, '@moonweaveai/cantilune', { dependencies: { thirdParty: '1.0.0' } })
+      const entry = writePackage(root, '@moonweaveai/orsus', { dependencies: { thirdParty: '1.0.0' } })
       writePackage(root, 'thirdParty', { [section]: { [experimental]: '1.0.0' } })
 
       expect(() => verifyInstalledProductIsolation(entry)).toThrow(
-        `@moonweaveai/cantilune -> thirdParty -> ${experimental}`,
+        `@moonweaveai/orsus -> thirdParty -> ${experimental}`,
       )
     },
   )
 
   it('skips the entry package\'s optional bundles, which must be installed, and still rejects other experimental edges', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', { dependencies: { core: '1.0.0', [experimental]: '1.0.0' } })
+    const entry = writePackage(root, '@moonweaveai/orsus', { dependencies: { core: '1.0.0', [experimental]: '1.0.0' } })
     writePackage(root, 'core', {})
-    writePackage(root, experimental, { dependencies: { '@moonweaveai/cantilune-experimental-inner': '1.0.0' } })
+    writePackage(root, experimental, { dependencies: { '@moonweaveai/orsus-experimental-inner': '1.0.0' } })
     expect(verifyInstalledProductIsolation(entry, [experimental])).toBe(2)
 
     writePackage(root, 'core', { dependencies: { [experimental]: '1.0.0' } })
     expect(() => verifyInstalledProductIsolation(entry, [experimental])).toThrow(`core -> ${experimental}`)
 
-    const missing = writePackage(root, '@moonweaveai/cantilune-missing', { dependencies: { absent: '1.0.0' } })
-    expect(() => verifyInstalledProductIsolation(missing, ['absent'])).toThrow('optional bundle is missing: @moonweaveai/cantilune-missing -> absent')
+    const missing = writePackage(root, '@moonweaveai/orsus-missing', { dependencies: { absent: '1.0.0' } })
+    expect(() => verifyInstalledProductIsolation(missing, ['absent'])).toThrow('optional bundle is missing: @moonweaveai/orsus-missing -> absent')
   })
 
   it('rejects experimental identities hidden behind an installed alias', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', { dependencies: { safeName: 'file:../prototype' } })
+    const entry = writePackage(root, '@moonweaveai/orsus', { dependencies: { safeName: 'file:../prototype' } })
     writePackage(root, 'safeName', { name: experimental })
 
     expect(() => verifyInstalledProductIsolation(entry)).toThrow(experimental)
@@ -77,7 +77,7 @@ describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIO
 
   it('rejects experimental npm aliases even when an optional package is omitted', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', {
+    const entry = writePackage(root, '@moonweaveai/orsus', {
       optionalDependencies: { safeName: `npm:${experimental}@1.0.0` },
     })
 
@@ -86,7 +86,7 @@ describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIO
 
   it('follows nested installations rather than an unrelated hoisted package', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', { dependencies: { core: '1.0.0' } })
+    const entry = writePackage(root, '@moonweaveai/orsus', { dependencies: { core: '1.0.0' } })
     writePackage(root, 'core', {})
     writePackage(entry, 'core', { dependencies: { [experimental]: '1.0.0' } })
 
@@ -95,14 +95,14 @@ describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIO
 
   it('permits missing optional packages and optional peers but rejects missing dependencies', () => {
     const root = fixture()
-    const entry = writePackage(root, '@moonweaveai/cantilune', {
+    const entry = writePackage(root, '@moonweaveai/orsus', {
       dependencies: { optional: '1.0.0' },
       optionalDependencies: { optional: '1.0.0' },
       peerDependencies: { peer: '1.0.0' },
       peerDependenciesMeta: { peer: { optional: true } },
     })
     expect(verifyInstalledProductIsolation(entry)).toBe(1)
-    writePackage(root, '@moonweaveai/cantilune', { dependencies: { missing: '1.0.0' } })
+    writePackage(root, '@moonweaveai/orsus', { dependencies: { missing: '1.0.0' } })
     expect(() => verifyInstalledProductIsolation(entry)).toThrow('dependency is missing')
   })
 })

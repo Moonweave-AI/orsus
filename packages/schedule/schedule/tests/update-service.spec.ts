@@ -1,8 +1,8 @@
 /** Host timing updates share delivery FIFO and publish only durable task writes. */
 import type { Context } from '@moonweaveai/cordis'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { MessageId } from '@moonweaveai/orsus-llm/brand'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDailyScheduleRecord, createEveryScheduleRecord, ScheduleId } from '../src/domain.ts'
 import { scheduleDomain, type ScheduleTask } from '../src/storage.ts'

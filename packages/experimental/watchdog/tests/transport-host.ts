@@ -3,14 +3,14 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore from '@moonweaveai/cantilune-session'
+import SessionStore from '@moonweaveai/orsus-session'
 import { WatchdogFixtureSessionQuery } from './harness.ts'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import TypertGateway from '@moonweaveai/cantilune-api-gateway'
-import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
-import type { WebRoute, WebServer } from '@moonweaveai/cantilune-host-webserver'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import TypertGateway from '@moonweaveai/orsus-api-gateway'
+import RemoteAccess from '@moonweaveai/orsus-api-remote-access'
+import type { WebRoute, WebServer } from '@moonweaveai/orsus-host-webserver'
 
 export const WATCHDOG_FIXTURE_TOKEN = 'a'.repeat(64)
 export async function mountWatchdogTransportHost(listen = true) {

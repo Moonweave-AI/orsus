@@ -1,9 +1,9 @@
 ---
 description: "金融领域包：基于 /cache 的量化 Python 工具链、只读时点行情 MCP 服务器、加载期交易密钥拒绝、永不允许的 trade/payment/transfer 护栏、回测有效性验证器、技能、模板与评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-finance
+# @moonweaveai/orsus-experimental-pack-finance
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于执行公司基本面财报拆解、财报简报、量化因子研究、回测有效性审计或只读组合风险报告的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-finance/suite` 来运行评测。
+适用于执行公司基本面财报拆解、财报简报、量化因子研究、回测有效性审计或只读组合风险报告的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-finance/suite` 来运行评测。
 
 ### 能力表
 
@@ -74,7 +74,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-通过 `cordis.patch.yml` 挂载后，模型获得四项内置 Agent Skills（`company-teardown-filings`、`factor-research-leakage`、`portfolio-risk-report`、`earnings-brief`）、与 `verify` 的 `data` 验证器并列的 `finance-backtest` 验证器、针对 `trade`/`payment`/`transfer` 的硬 `tools/pre-execute` 拒绝，以及在配置 `DSH_FINANCE_MCP_CONFIG` 后暴露的 11 个只读时点 `market_data_*` MCP 工具（标注只读并附不可信外部数据及非投资建议警示）。
+通过 `cordis.patch.yml` 挂载后，模型获得四项内置 Agent Skills（`company-teardown-filings`、`factor-research-leakage`、`portfolio-risk-report`、`earnings-brief`）、与 `verify` 的 `data` 验证器并列的 `finance-backtest` 验证器、针对 `trade`/`payment`/`transfer` 的硬 `tools/pre-execute` 拒绝，以及在配置 `ORSUS_FINANCE_MCP_CONFIG` 后暴露的 11 个只读时点 `market_data_*` MCP 工具（标注只读并附不可信外部数据及非投资建议警示）。
 
 #### Token 影响
 
@@ -88,7 +88,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像固定值是占位。** `eval/manifest.json` 引用 `cantilune/pack-finance` 的全零摘要，直到镜像构建并记录真实摘要。
+- **镜像固定值是占位。** `eval/manifest.json` 引用 `orsus/pack-finance` 的全零摘要，直到镜像构建并记录真实摘要。
 - **尚未提交 `pixi.lock`。** 发布固定生产环境前需在目标 Linux 镜像构建器中运行 `pixi lock`。
 - **仅限研究；交易与资金划转永久排除。** 带交易权限的交易所/券商密钥在加载期即被拒绝，`trade`、`payment`、`transfer` 永久保持 `never` 类别。
 - **模型训练截断披露。** 时点截断会阻断截断后的工具数据，但报告仍须明确标注 `asOf`，因为模型训练数据可能包含之后发生的事实。

@@ -1,0 +1,12 @@
+.root {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.glyph {
+  fill: #1c1b20;
+}
+
+:global([data-theme='dark']) .glyph {
+  fill: #f7f6f4;
+}

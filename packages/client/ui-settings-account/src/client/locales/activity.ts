@@ -6,7 +6,7 @@ export const activityEn = {
   usageUnattributed: 'Usage without model attribution',
   usageRecordedScope: 'Totals cover the local Sessions included in this report.',
   topUpDialogTitle: 'Top up balance',
-  topUpDialogDescription: 'Continue to the Cantilune Platform to view your top-up options.',
+  topUpDialogDescription: 'Continue to the Orsus Platform to view your top-up options.',
   topUpOpenBrowser: 'Open in browser',
   topUpOpenPlatform: 'Open Platform',
 }
@@ -19,7 +19,7 @@ export const activityZh: Record<keyof typeof activityEn, string> = {
   usageUnattributed: '未按模型归类的用量',
   usageRecordedScope: '累计总量来自本报告覆盖的本机会话。',
   topUpDialogTitle: '充值额度',
-  topUpDialogDescription: '前往 Cantilune 平台查看可用的充值方式。',
+  topUpDialogDescription: '前往 Orsus 平台查看可用的充值方式。',
   topUpOpenBrowser: '在浏览器中打开',
   topUpOpenPlatform: '打开平台',
 }

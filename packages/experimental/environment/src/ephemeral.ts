@@ -1,6 +1,6 @@
 /**
  * Ephemeral environments: provisioned for one Session or probation run, destroyed with their volumes when it ends.
- * @module @moonweaveai/cantilune-experimental-environment/ephemeral
+ * @module @moonweaveai/orsus-experimental-environment/ephemeral
  */
 
 import { EnvironmentError } from './errors.ts'

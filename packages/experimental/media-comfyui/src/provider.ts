@@ -1,13 +1,13 @@
 /**
  * The ComfyUI media provider: models derived from workflow templates, served by a ComfyUI server in an environment.
- * @module @moonweaveai/cantilune-experimental-media-comfyui/provider
+ * @module @moonweaveai/orsus-experimental-media-comfyui/provider
  */
 
 import {
   MediaError,
   type MediaModel, type MediaProvider, type MediaProviderMethods, type ProviderEditRequest, type ProviderGenerateRequest,
   type ProviderImageInput, type ProviderImages,
-} from '@moonweaveai/cantilune-experimental-media'
+} from '@moonweaveai/orsus-experimental-media'
 import type { ChannelOpener } from './channel.ts'
 import { ComfyClient, type ComfyClientOptions, type ComfyUpload } from './client.ts'
 import { groupByModel, instantiate, type ComfyTemplate, type ModelTemplates, type TemplateValues } from './template.ts'

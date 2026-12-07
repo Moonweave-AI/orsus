@@ -5,48 +5,48 @@
 /:
   en: 5db22e09bcf0a9f5
   zh: 1c7160bc73fc142e
-/moonweaveai-cantilune-experimental-messages:
-  en: ede7e3c64515a972
-  zh: 5a9375bede7d8d71
-/moonweaveai-cantilune-experimental-messages/summary:
+/moonweaveai-orsus-experimental-messages:
+  en: 338b3ae7b96a48a9
+  zh: 27facc3149b7cdcb
+/moonweaveai-orsus-experimental-messages/summary:
   en: fe547734e10a66e7
   zh: f860340616831e54
-/moonweaveai-cantilune-experimental-messages/table-of-contents:
+/moonweaveai-orsus-experimental-messages/table-of-contents:
   en: 2fee9973f19f9401
   zh: 0a74df79b130c21a
-/moonweaveai-cantilune-experimental-messages/use-this-package:
-  en: 00dbad82e4546603
-  zh: 19c6e7c0e746039f
-/moonweaveai-cantilune-experimental-messages/understand-the-implementation:
+/moonweaveai-orsus-experimental-messages/use-this-package:
+  en: 24b0cec056e79554
+  zh: c47454de273a8bcc
+/moonweaveai-orsus-experimental-messages/understand-the-implementation:
   en: 2833c6728285862c
   zh: 167bf5e6156382c1
-/moonweaveai-cantilune-experimental-messages/model-experience:
+/moonweaveai-orsus-experimental-messages/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-messages/model-experience/read-only-message-queries:
+/moonweaveai-orsus-experimental-messages/model-experience/read-only-message-queries:
   en: 817a56278ba2b145
   zh: 8e390f96e5ae8011
-/moonweaveai-cantilune-experimental-messages/model-experience/read-only-message-queries/what-the-model-sees:
+/moonweaveai-orsus-experimental-messages/model-experience/read-only-message-queries/what-the-model-sees:
   en: 48c50c37c0538fa9
   zh: c0270ab14d1ce273
-/moonweaveai-cantilune-experimental-messages/model-experience/read-only-message-queries/token-effect:
+/moonweaveai-orsus-experimental-messages/model-experience/read-only-message-queries/token-effect:
   en: c4537b64535a365e
   zh: 537f761962ebc617
-/moonweaveai-cantilune-experimental-messages/model-experience/read-only-message-queries/kv-cache-effect:
+/moonweaveai-orsus-experimental-messages/model-experience/read-only-message-queries/kv-cache-effect:
   en: fa52e2767ff7f289
   zh: 0ea76bab1322b781
-/moonweaveai-cantilune-experimental-messages/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-messages/known-limitations-and-deferred-work:
   en: ff25013011424f32
   zh: 1caf69d9ef54e6e6
-/moonweaveai-cantilune-experimental-messages/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-messages/known-limitations-and-deferred-work/dev-note:
   en: af17ff088163a4bd
   zh: 2b2eb82e01aa3f85
-/moonweaveai-cantilune-experimental-messages/known-limitations-and-deferred-work/local-qq-bridge:
-  en: 0f6159d915d3956d
-  zh: 99f81aafba45f11f
-/moonweaveai-cantilune-experimental-messages/known-limitations-and-deferred-work/chronological-query-pages:
+/moonweaveai-orsus-experimental-messages/known-limitations-and-deferred-work/local-qq-bridge:
+  en: 8c2abe46c49a98d7
+  zh: ad7de8316d129553
+/moonweaveai-orsus-experimental-messages/known-limitations-and-deferred-work/chronological-query-pages:
   en: 29b67a8ab301ea01
   zh: 70a8ffbd25f8cdb2
-/moonweaveai-cantilune-experimental-messages/known-limitations-and-deferred-work/names-and-existing-media-files:
+/moonweaveai-orsus-experimental-messages/known-limitations-and-deferred-work/names-and-existing-media-files:
   en: 708aa4a9f1458a6f
   zh: d515efc464130ffe

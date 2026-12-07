@@ -4,13 +4,13 @@
  * and its `--help` text, then provides the immutable values as
  * {@link WEB_STARTUP_SERVICE}. Ordinary rows inject that service before
  * reading it from lazy config.
- * @module @moonweaveai/cantilune-web-app/startup
+ * @module @moonweaveai/orsus-web-app/startup
  */
 
 import { Command } from 'commander'
 import type { Context } from '@moonweaveai/cordis'
-import { parseCmdline } from '@moonweaveai/cantilune-cmdline'
-import { isWildcardHost, type TlsConfig } from '@moonweaveai/cantilune-host-webserver'
+import { parseCmdline } from '@moonweaveai/orsus-cmdline'
+import { isWildcardHost, type TlsConfig } from '@moonweaveai/orsus-host-webserver'
 import { parsePublicUrl } from './public-url.ts'
 
 /** Stable Cordis plugin name. */
@@ -58,25 +58,25 @@ interface WebOptions {
  */
 function webCommand(): Command {
   return new Command()
-    .name('cantilune --profile web')
-    .description('Serve the Cantilune browser UI.')
+    .name('orsus --profile web')
+    .description('Serve the Orsus browser UI.')
     .helpOption('-h, --help', 'show this help')
     .option('--host <host>', 'bind address: one concrete IPv4 or IPv6 literal of a local interface; wildcard addresses are rejected')
     .option('--no-open', 'do not open the Web UI in the default browser')
     .option('--port <port>', 'listen port; pass 0 to let the OS pick a free one')
-    .option('--public-url <url>', 'advertise this HTTP(S) root in the printed, opened, runtime-context, and DSH_WEB_URL forms; grants no trust')
+    .option('--public-url <url>', 'advertise this HTTP(S) root in the printed, opened, runtime-context, and ORSUS_WEB_URL forms; grants no trust')
     .option('--trusted-host <authority...>', 'extra authority the /api browser-trust fence accepts (host or host:port; repeatable)')
     .option('--tls-cert <file>', 'PEM server certificate chain; requires --tls-key')
     .option('--tls-key <file>', 'unencrypted PEM private key; requires --tls-cert')
     .addHelpText('after', `
 Examples:
-  cantilune --profile web                          serve on the composed host and port
-  cantilune --profile web --no-open                serve without opening a browser
-  cantilune --profile web --port 8080              serve on another port
-  cantilune --profile web --host 10.0.0.7          bind one local interface address
-  cantilune --profile web --public-url https://app.example/ui/ --trusted-host app.example
+  orsus --profile web                          serve on the composed host and port
+  orsus --profile web --no-open                serve without opening a browser
+  orsus --profile web --port 8080              serve on another port
+  orsus --profile web --host 10.0.0.7          bind one local interface address
+  orsus --profile web --public-url https://app.example/ui/ --trusted-host app.example
                                                    advertise a prefix-stripping HTTPS proxy entry and admit its authority
-  cantilune --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
+  orsus --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
                                                    serve HTTPS with an existing certificate and key
 `)
 }

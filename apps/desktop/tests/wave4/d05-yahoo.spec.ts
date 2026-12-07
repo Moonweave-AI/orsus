@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
 import { runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError, feedPageActorKey } from '../../src/feed-descriptor.ts'
 import { yahooFinancePortfolioNews } from '../../src/feed-sources/wave4/d05-yahoo.ts'

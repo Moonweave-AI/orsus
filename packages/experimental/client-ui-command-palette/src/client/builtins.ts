@@ -1,6 +1,6 @@
 /** Built-in palette items backed by live host operations. */
 
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { CommandPaletteKey } from './locales.ts'
 import type { PaletteHost, PaletteItem } from './types.ts'
 

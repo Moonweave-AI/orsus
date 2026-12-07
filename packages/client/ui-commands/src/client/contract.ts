@@ -5,9 +5,9 @@
  */
 import type { ComponentType } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ClientSessionContext } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import type { IconProps } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ClientSessionContext } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { IconProps } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Copy for an option that must be acknowledged before onSelect can run. */
 export interface SelectConfirmation {

@@ -5,23 +5,23 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import { systemClock } from '@moonweaveai/orsus-util-time'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
 import * as environment from '../../../packages/experimental/environment/src/index.ts'
 import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import { EnvironmentTakeover } from '../../../packages/experimental/client-ui-environment-view/src/takeover.ts'
 import { Config as ViewConfig } from '../../../packages/experimental/client-ui-environment-view/src/config.ts'
 import { Config as BrowserConfig } from '../../../packages/experimental/browser-use-env/src/config.ts'
 import { renderTakeoverSummary } from '../../../packages/experimental/browser-use-env/src/takeover-summary.ts'
-import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 export const name = 'environment-takeover-summary-fixture'
 
-const IMAGE = `cantilune/env-gui@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-gui@sha256:${'a'.repeat(64)}`
 
 /** Helper connection that answers the handshake and refuses every request. */
 function helperConnection(): RemoteHelperConnection {
@@ -32,11 +32,11 @@ function helperConnection(): RemoteHelperConnection {
       kind: 'executable',
       platform: 'linux',
       nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper',
-      root: '/run/cantilune-helper',
+      executable: '/opt/orsus/helper',
+      root: '/run/orsus-helper',
       workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: () => Promise.reject(new Error('The fixture helper answers no requests.')),
     connectStream: () => Promise.reject(new Error('The fixture helper opens no streams.')),
     dispose: () => Promise.resolve(),

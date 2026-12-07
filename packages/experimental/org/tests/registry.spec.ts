@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as InboxConfig, createHumanInboxPlugin, InboxItemId,
   type HumanInboxItem, type HumanInboxService, type NewInboxItem,
-} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   checkedMember, checkedRound, escalationSender, needsEscalation, objectionStatus,
 } from '../src/decisions.ts'

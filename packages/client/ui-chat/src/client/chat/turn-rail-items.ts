@@ -6,8 +6,8 @@
  * richer previews for the turns it holds.
  */
 
-import type {} from '@moonweaveai/cantilune-session-turn-outline/client'
-import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/orsus-session-turn-outline/client'
+import { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { TurnNavigationItem } from '../contract/snapshot.ts'
 
 /** One rail mark: a loaded Turn scrolls to its row; an unloaded one pages history through its seq first. */

@@ -1,7 +1,7 @@
 /** Project cards: health, goal link, progress, people and the next milestone. */
 
 import { CalendarDays, Diamond, Pencil, Target, Users } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { projectIcon, Who } from './parts.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'

@@ -1,5 +1,5 @@
 /** Resolve CWD-keyed Electron storage after the authoritative Workspace list has arrived. */
-import type { WorkspaceSource } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { WorkspaceSource } from '@moonweaveai/orsus-api-workspace-controller/client'
 
 /**
  * Use the Workspace's canonical CWD, not its record id; ungrouped Sessions remain isolated.

@@ -4,14 +4,14 @@
  * Session's durable selection projection, then submit through the same
  * selectModel call. A switch made in either entry updates this shared state.
  */
-import type { TrackProductEvent } from '@moonweaveai/cantilune-client-product-analytics/client'
+import type { TrackProductEvent } from '@moonweaveai/orsus-client-product-analytics/client'
 import type {
   ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
-} from '@moonweaveai/cantilune-api-session-controller/types'
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
-import type { RemoteResult, TypertClientRemote } from '@moonweaveai/cantilune-typert-protocol'
-import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-api-session-controller/types'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
+import type { RemoteResult, TypertClientRemote } from '@moonweaveai/orsus-typert-protocol'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ModelCatalogDirectory } from './catalog.ts'
 
 /** Directory snapshot both entries render from. */

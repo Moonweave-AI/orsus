@@ -6,8 +6,8 @@
   en: c0b608af89f3a9b4
   zh: 2995eef6243889d5
 /agent-note-one-dsh-launcher-for-application-profiles/problem:
-  en: aea273df5c5a065f
-  zh: 9de3bcf340241d7e
+  en: 1fa52ff393aeb5e6
+  zh: 3420c1766e01c9e6
 /agent-note-one-dsh-launcher-for-application-profiles/decision:
   en: a15c7c13f167e5ac
   zh: a15c7c13f167e5ac
@@ -15,14 +15,14 @@
   en: 9cea027468d5d37c
   zh: 359c6cb7842b8b7f
 /agent-note-one-dsh-launcher-for-application-profiles/decision/profile-applications:
-  en: 10e9c9e4525c8f93
-  zh: c7ccba4b3caa7b75
+  en: de74c657adcc1446
+  zh: ec87001dba93e1e5
 /agent-note-one-dsh-launcher-for-application-profiles/decision/typescript-sdk-customization:
-  en: 77da3118d873a4ee
-  zh: 5dfe1cadc911153c
+  en: 7db44cfbac24786e
+  zh: 34cc33a5cbfc27cb
 /agent-note-one-dsh-launcher-for-application-profiles/decision/python-runtime:
-  en: f0374a8146df397e
-  zh: 7fd7368b164747be
+  en: abcfbb6aedfd4d81
+  zh: 9b8788c190ac4d4a
 /agent-note-one-dsh-launcher-for-application-profiles/decision/enforcement:
   en: 9ce8d86b65064f38
   zh: 27b8ad426cb319a2
@@ -33,8 +33,8 @@
   en: 763d9f86e10af3db
   zh: e87b35f1f7425da7
 /agent-note-one-dsh-launcher-for-application-profiles/verification:
-  en: 8e3689378fdd3a6b
-  zh: 1c6ecc645a1c5ce8
+  en: df60fa5abdc9bbc3
+  zh: 0a10f2236d109299
 /agent-note-one-dsh-launcher-for-application-profiles/consequences:
-  en: 8cfa77021c59dd2c
-  zh: 5e99665f69d5c8ae
+  en: 6cbc79b4d2eb7eae
+  zh: 6bb96961cbd22aa3

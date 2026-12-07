@@ -1,7 +1,7 @@
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
 /** Space commands against production SQLite, JSONL persistence, and host files. */
 import { chmod, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { renameSync, symlinkSync } from 'node:fs'
@@ -10,42 +10,42 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import type { SessionHandle } from '@moonweaveai/cantilune-session-persistence'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { ProjectTeamId } from '@moonweaveai/cantilune-space/src/workstreams.ts'
-import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/cantilune-space/references'
-import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import * as CantiluneSpace from '@moonweaveai/cantilune-cantilune-tools/space'
-import * as CantiluneContent from '@moonweaveai/cantilune-cantilune-tools/content'
-import * as CantiluneWork from '@moonweaveai/cantilune-cantilune-tools/work'
-import * as CantiluneAgency from '@moonweaveai/cantilune-cantilune-tools/agency'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { ApprovalRequestId } from '@moonweaveai/cantilune-user-approval/types'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as SessionTurnOutline from '@moonweaveai/cantilune-session-turn-outline'
-import { titleProjectionDefinition } from '@moonweaveai/cantilune-session-title'
-import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId, type GenerateOptions } from '@moonweaveai/cantilune-llm'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import type { SessionHandle } from '@moonweaveai/orsus-session-persistence'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { ProjectTeamId } from '@moonweaveai/orsus-space/src/workstreams.ts'
+import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/orsus-space/references'
+import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import * as OrsusSpace from '@moonweaveai/orsus-workspace-tools/space'
+import * as OrsusContent from '@moonweaveai/orsus-workspace-tools/content'
+import * as OrsusWork from '@moonweaveai/orsus-workspace-tools/work'
+import * as OrsusAgency from '@moonweaveai/orsus-workspace-tools/agency'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { ApprovalRequestId } from '@moonweaveai/orsus-user-approval/types'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as SessionTurnOutline from '@moonweaveai/orsus-session-turn-outline'
+import { titleProjectionDefinition } from '@moonweaveai/orsus-session-title'
+import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId, type GenerateOptions } from '@moonweaveai/orsus-llm'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
-import type { PeerId, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import type { PeerId, RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { assistantReplyText, BODY_WITHHELD, commentPrompt, REPLY_CLOSING } from '../src/prompt.ts'
 import { embeddedInputResources } from '../src/input.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** External caller used to check local project-operation denial. */
     'space-project-test-guest': { readonly kind: 'space-project-test-guest' }
@@ -74,7 +74,7 @@ afterEach(async () => {
 })
 
 async function boot(config: Config = {}, withAgentLoop = false, previousRoot?: string) {
-  const root = previousRoot ?? await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
+  const root = previousRoot ?? await mkdtemp(join(tmpdir(), 'orsus-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -92,8 +92,8 @@ async function boot(config: Config = {}, withAgentLoop = false, previousRoot?: s
     await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(ToolRuntime)
   }
-  await ctx.plugin(CantiluneToolRegistry)
-  for (const provider of [CantiluneSpace, CantiluneContent, CantiluneWork, CantiluneAgency]) await ctx.plugin(provider)
+  await ctx.plugin(OrsusToolRegistry)
+  for (const provider of [OrsusSpace, OrsusContent, OrsusWork, OrsusAgency]) await ctx.plugin(provider)
   await ctx.plugin(SpaceController, config)
   return { root, ctx, space: ctx.spaceRegistry, controller: ctx.spaceController }
 }
@@ -106,7 +106,7 @@ it('resolves fixed page selections and indexes cross-space links without grantin
     anchor: { unit: 'char', start: 7, end: 13 } } as const
   const url = contentReferenceLink(reference)
   expect(parseContentReferenceLink(`https://example.test/${url}`)).toEqual(reference)
-  expect(parseContentReferenceLink('#cantilune-content=%zz')).toBeNull()
+  expect(parseContentReferenceLink('#orsus-content=%zz')).toBeNull()
   expect(pageReferences(`[evidence](${url})`)).toEqual([target.page.id])
   const source = await space.createPage({ spaceId: first.id, title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: `[evidence](${url})` })
   await controller.saveText({ pageId: target.page.id, expectedHeadId: target.revision.id, text: 'changed after capture', actorId: 'owner' })
@@ -197,7 +197,7 @@ it('discovers readable child pages and nested blocks from the exact shared revis
   expect((await controller.referenceCandidates({ actorId: 'visitor', query: '', parent })).candidates.map(item => item.label)).toEqual(['Outer', 'Exact nested text'])
   await expect(controller.resolveContentReference({ actorId: 'visitor', reference: { ...parent, revisionId: space.getPage(page.page.id)!.headRevisionId } }))
     .rejects.toThrow()
-  expect(parseContentReferenceLink('#cantilune-content=' + encodeURIComponent(JSON.stringify({ ...block, revisionId: undefined })))).toBeNull()
+  expect(parseContentReferenceLink('#orsus-content=' + encodeURIComponent(JSON.stringify({ ...block, revisionId: undefined })))).toBeNull()
   await expect(controller.resolveContentReference({ actorId: 'owner', reference: { ...parent, anchor: { unit: 'block', blockId: 'absent' } } }))
     .rejects.toMatchObject({ code: 'space-reference/unavailable' })
 })
@@ -1208,7 +1208,7 @@ it('keeps agent settings and edited page instructions on one revision stream', a
   const { controller, space } = await boot()
   const created = await controller.createSpace({ title: 'Agent instructions' })
   const settings = { actorId: 'owner', spaceId: created.space.id, name: 'Analyst', duty: 'Analyze measurements',
-    instructions: 'Read the supplied measurements.', modelId: 'cantilune-official/deepseek-flash',
+    instructions: 'Read the supplied measurements.', modelId: 'orsus-official/deepseek-flash',
     toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' as const } }
   const first = (await controller.upsertAgent(settings)).agent
   const original = space.getPage(first.pageId)!.headRevisionId
@@ -2171,7 +2171,7 @@ it('reports a leftover staged file and an unconfirmed creation when a directory 
     .mockImplementationOnce((mountId, hostId) => { assertWriter(mountId, hostId); swap('area') })
   await expect(controller.createProjectFile({ ...request, relativePath: 'area/a.md' }))
     .rejects.toMatchObject({ code: 'space-project/missing-parent', details: { relativePath: 'area/a.md' } })
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('.cantilune-create-'))
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('.orsus-create-'))
   expect(report).not.toHaveBeenCalled()
   writer.mockRestore()
   publication.afterLink = () => { swap('notes') }
@@ -2447,8 +2447,8 @@ it('undoes a Home capture through the teams Remote and refuses once the task cha
 
 it('auto-mounts distinct root workspaces for active Spaces and exposes spaceWorkspaces and spaceSessions in bindings', async () => {
   const { ctx, root, space, controller } = await boot()
-  const prevDshHome = process.env['DSH_HOME']
-  process.env['DSH_HOME'] = root
+  const prevDshHome = process.env['ORSUS_HOME']
+  process.env['ORSUS_HOME'] = root
   try {
     ctx.provide('workspaceDomain' as never, {} as never)
     const { space: spaceA } = await controller.createSpace({ title: 'Test' })
@@ -2469,7 +2469,7 @@ it('auto-mounts distinct root workspaces for active Spaces and exposes spaceWork
     expect(result.spaceSessions?.[spaceA.id]).toEqual(['sess-test-1'])
     expect(result.spaceSessions?.[rawSpaceB.id]).toEqual(['sess-personal-1'])
   } finally {
-    if (prevDshHome === undefined) delete process.env['DSH_HOME']
-    else process.env['DSH_HOME'] = prevDshHome
+    if (prevDshHome === undefined) delete process.env['ORSUS_HOME']
+    else process.env['ORSUS_HOME'] = prevDshHome
   }
 })

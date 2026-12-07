@@ -1,11 +1,11 @@
 /**
  * Compiler-independent Typert protocol shared by business packages, generated
  * Remote artifacts, the Host Gateway, and Client API implementations.
- * @module @moonweaveai/cantilune-typert-protocol/types
+ * @module @moonweaveai/orsus-typert-protocol/types
  */
 
 import type { Context, Events } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type { ZodType } from 'zod'
 import type { TypertOwnedValue } from './owned-value.ts'
 

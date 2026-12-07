@@ -1,10 +1,10 @@
 /**
  * Load-time check of the stored `resident_thread` records.
- * @module @moonweaveai/cantilune-experimental-resident/src/threads-integrity
+ * @module @moonweaveai/orsus-experimental-resident/src/threads-integrity
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
 import type { ResidentRecord } from './schema.ts'
 import type { ResidentId } from './types.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'

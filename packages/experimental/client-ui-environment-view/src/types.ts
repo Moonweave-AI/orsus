@@ -1,10 +1,10 @@
 /**
  * Wire vocabulary of the environment view: surfaces, takeover state, the frames the Host streams, and the input the
  * Client sends back. Types only, so the Client program can import it.
- * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/types
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** What the view shows: the environment browser (CDP screencast) or its desktop (VNC). */
 export const VIEW_SURFACES = ['browser', 'desktop'] as const
@@ -166,7 +166,7 @@ export type ViewInput =
     readonly data: string
   }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The Session has no bound environment. */
     'environmentView/not-bound': Record<string, never>

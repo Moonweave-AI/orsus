@@ -1,5 +1,5 @@
 /** Read selected Discord channels through the owner’s isolated Discord Web session. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://discord.com'
@@ -64,7 +64,7 @@ async function readDiscordPage(origin: string, selection?: Selection): Promise<D
     const chunks = scope.webpackChunkdiscord_app
     if (!capture.modules && Array.isArray(chunks)) {
       const probe: NonNullable<DiscordWebWindow['webpackChunkdiscord_app']>[number] = [
-        [`cantilune-feed-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`], {}, (value) => { capture.modules = value },
+        [`orsus-feed-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`], {}, (value) => { capture.modules = value },
       ]
       chunks.push(probe)
       if (chunks.at(-1) === probe) chunks.pop()

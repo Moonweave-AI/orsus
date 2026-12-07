@@ -1,6 +1,6 @@
 /** Unified Org + Swarm view-model derived from live `workspaceStore` Org entities and `agentTeam` projections. */
 
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   SwarmAgentState,
   SwarmHandoffSnapshot,
@@ -16,8 +16,8 @@ import type {
   TeamTaskId,
   TeamTaskView,
   TeamWaveId,
-} from '@moonweaveai/cantilune-experimental-agent-team/client'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-experimental-agent-team/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { en, type NS, type TeamKey } from './locales.ts'
 import {
   EMPTY_ORG_SNAPSHOT,
@@ -345,7 +345,7 @@ function toolsFromPerms(perms: OrgPersonRecord['perms']): SwarmToolGrant[] {
   for (const [pluginId, level] of Object.entries(perms)) {
     if (level === 'off') continue
     const short = pluginId
-      .replace(/^@moonweaveai\/cantilune-(?:experimental-)?(?:tool-)?/u, '')
+      .replace(/^@moonweaveai\/orsus-(?:experimental-)?(?:tool-)?/u, '')
       .replace(/^mcp:/u, 'mcp:')
     out.push({ id: pluginId, label: short, access: level })
   }

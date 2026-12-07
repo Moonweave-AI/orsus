@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { DutyId, ResidentId, type Charter, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { DutyId, ResidentId, type Charter, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   Config,
   TriggerEventId,

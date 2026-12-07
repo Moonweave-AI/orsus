@@ -2,11 +2,11 @@
 /** The normal Feed entry enables only its bundled provider, selects an OS candidate and waits for real authorization. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { makeTranslate, SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { FeedSource, FeedSourceId, WechatSetupCandidateId, WechatSetupState } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { makeTranslate, SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { FeedSource, FeedSourceId, WechatSetupCandidateId, WechatSetupState } from '@moonweaveai/orsus-feed-collector/types'
 import { apply, inject } from '../src/client/index.ts'
 import { WechatFeedConnect } from '../src/client/WechatFeedConnect.tsx'
 import { en } from '../src/client/locales.ts'
@@ -48,7 +48,7 @@ it('uses Plugins enablement without installing packages and reads only after the
     listSubscriptions: async () => ({ ok: true, value: { items: [], refreshIntervalMs: 60000 } }),
     discoverWechatFeedAccounts: discover, connectWechatFeedAccount: connect, read,
   }, pluginManager: {
-    listBundles: async () => ({ ok: true, value: [{ name: '@moonweaveai/cantilune-experimental-messages-profile',
+    listBundles: async () => ({ ok: true, value: [{ name: '@moonweaveai/orsus-experimental-messages-profile',
       enabled: false, availability: 'installation' }] }), setBundleEnabled, installBundle,
   } })
   await runtime.mount({ inject, apply })
@@ -63,7 +63,7 @@ it('uses Plugins enablement without installing packages and reads only after the
   expect(view.getByRole('main').textContent).toMatchSnapshot('bundled provider disabled')
   fireEvent.click(view.getByRole('button', { name: 'Enable bundled WeChat collection' }))
   const account = await view.findByRole('combobox', { name: 'Local WeChat account' })
-  expect(setBundleEnabled).toHaveBeenCalledExactlyOnceWith('@moonweaveai/cantilune-experimental-messages-profile', true)
+  expect(setBundleEnabled).toHaveBeenCalledExactlyOnceWith('@moonweaveai/orsus-experimental-messages-profile', true)
   expect(installBundle).not.toHaveBeenCalled()
   expect(view.queryByLabelText(/path|key|hash|executable/i)).toBeNull()
   expect(view.queryByRole('button', { name: 'Read' })).toBeNull()

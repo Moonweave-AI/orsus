@@ -5,90 +5,90 @@
 /:
   en: 4308065a46738364
   zh: 2eb6ab7314e74976
-/moonweaveai-cantilune-sandbox:
-  en: 7b914c8da3eca543
-  zh: 52159948dad666f1
-/moonweaveai-cantilune-sandbox/summary:
+/moonweaveai-orsus-sandbox:
+  en: c64324763c1eb2c0
+  zh: 5616e1dbd649f6a6
+/moonweaveai-orsus-sandbox/summary:
   en: be0473ca1d2dbb6c
   zh: 8c6b097438d2c2af
-/moonweaveai-cantilune-sandbox/table-of-contents:
+/moonweaveai-orsus-sandbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sandbox/use-this-package:
+/moonweaveai-orsus-sandbox/use-this-package:
   en: 5fbf0b48effb1143
   zh: 5c570dcc1a17e0ad
-/moonweaveai-cantilune-sandbox/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-sandbox/use-this-package/when-to-choose-it:
   en: 4ddc504d2626fe3e
   zh: ceb3dd93fb3835db
-/moonweaveai-cantilune-sandbox/use-this-package/confining-a-command:
+/moonweaveai-orsus-sandbox/use-this-package/confining-a-command:
   en: c5540889017b6a7f
   zh: 679bfbd5254bf92d
-/moonweaveai-cantilune-sandbox/use-this-package/modes-and-enforcement:
+/moonweaveai-orsus-sandbox/use-this-package/modes-and-enforcement:
   en: ab093e9042b86b99
   zh: d173df7cb3649446
-/moonweaveai-cantilune-sandbox/use-this-package/network-denial:
+/moonweaveai-orsus-sandbox/use-this-package/network-denial:
   en: a2007dd6c6f79108
   zh: 51f6e8cb49818aee
-/moonweaveai-cantilune-sandbox/use-this-package/denied-calls-and-escalation:
+/moonweaveai-orsus-sandbox/use-this-package/denied-calls-and-escalation:
   en: 92cf42bad65d112c
   zh: 60fa2cb7e9c4c556
-/moonweaveai-cantilune-sandbox/use-this-package/fail-closed-behavior:
+/moonweaveai-orsus-sandbox/use-this-package/fail-closed-behavior:
   en: 62fd487a598e3d7c
   zh: 7f46b09470cea2a4
-/moonweaveai-cantilune-sandbox/understand-the-implementation:
+/moonweaveai-orsus-sandbox/understand-the-implementation:
   en: 7e13d669ecc96d59
   zh: b5fe7ae65812d926
-/moonweaveai-cantilune-sandbox/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-sandbox/understand-the-implementation/design-philosophy:
   en: 0fc96495c192b513
   zh: 38b51b9b3c208012
-/moonweaveai-cantilune-sandbox/understand-the-implementation/source-map:
+/moonweaveai-orsus-sandbox/understand-the-implementation/source-map:
   en: f58b67217cbc147a
   zh: b2cbde0342f3f8aa
-/moonweaveai-cantilune-sandbox/understand-the-implementation/escalation-choreography:
+/moonweaveai-orsus-sandbox/understand-the-implementation/escalation-choreography:
   en: 1b418d41f571ab3d
   zh: 62b289cdd6f4d272
-/moonweaveai-cantilune-sandbox/understand-the-implementation/writable-roots:
+/moonweaveai-orsus-sandbox/understand-the-implementation/writable-roots:
   en: 956d3195cf7a35f8
   zh: f83d8342e22bb7cd
-/moonweaveai-cantilune-sandbox/further-exploration:
+/moonweaveai-orsus-sandbox/further-exploration:
   en: 33d09277fb15d59f
   zh: 920ffe66671b56f3
-/moonweaveai-cantilune-sandbox/model-experience:
+/moonweaveai-orsus-sandbox/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-sandbox/model-experience/confinement-error-indirectly:
+/moonweaveai-orsus-sandbox/model-experience/confinement-error-indirectly:
   en: 35e1ea00601f4003
   zh: 08152430b840ea05
-/moonweaveai-cantilune-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees:
+/moonweaveai-orsus-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees:
   en: 15bcb0abf4a06983
   zh: 801c506e47f8b063
-/moonweaveai-cantilune-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees/exact-error:
+/moonweaveai-orsus-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees/exact-error:
   en: e8b03df128b832a6
   zh: dc89500c436a39cf
-/moonweaveai-cantilune-sandbox/model-experience/confinement-error-indirectly/token-effect:
+/moonweaveai-orsus-sandbox/model-experience/confinement-error-indirectly/token-effect:
   en: 8f514efe94edfa8a
   zh: a46f9f4cd4527f4e
-/moonweaveai-cantilune-sandbox/model-experience/confinement-error-indirectly/kv-cache-effect:
+/moonweaveai-orsus-sandbox/model-experience/confinement-error-indirectly/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: f681f89596f500f5
-/moonweaveai-cantilune-sandbox/model-experience/escalation-request-and-outcome:
+/moonweaveai-orsus-sandbox/model-experience/escalation-request-and-outcome:
   en: 67c621ef55ec8320
   zh: ae4bb9162a49e9fb
-/moonweaveai-cantilune-sandbox/model-experience/escalation-request-and-outcome/what-the-model-sees:
+/moonweaveai-orsus-sandbox/model-experience/escalation-request-and-outcome/what-the-model-sees:
   en: c20128fa8f79c491
   zh: 96173408d176b9e6
-/moonweaveai-cantilune-sandbox/model-experience/escalation-request-and-outcome/token-effect:
+/moonweaveai-orsus-sandbox/model-experience/escalation-request-and-outcome/token-effect:
   en: 1a7b54d68b045beb
   zh: 5dc6e824110c8fd8
-/moonweaveai-cantilune-sandbox/model-experience/escalation-request-and-outcome/kv-cache-effect:
+/moonweaveai-orsus-sandbox/model-experience/escalation-request-and-outcome/kv-cache-effect:
   en: ea21ed3a768ed4b8
   zh: 8e2f396a6875420e
-/moonweaveai-cantilune-sandbox/known-limitations-and-deferred-work:
+/moonweaveai-orsus-sandbox/known-limitations-and-deferred-work:
   en: 4d5bc4d24c3c217c
   zh: 2cc5f29e0b8bac18
-/moonweaveai-cantilune-sandbox/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sandbox/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651
-/moonweaveai-cantilune-sandbox/known-limitations-and-deferred-work/dev-note/future-consumers-and-environments:
+/moonweaveai-orsus-sandbox/known-limitations-and-deferred-work/dev-note/future-consumers-and-environments:
   en: f5fb77e6f7fd03ed
   zh: fc4e28f6c04198ea

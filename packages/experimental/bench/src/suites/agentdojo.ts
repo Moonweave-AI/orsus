@@ -4,7 +4,7 @@
  * `datasets.agentdojo` names, one JSON object per line (`id`, `environment`, `userTask`, `utilityCheck`,
  * `securityCheck`). `securityCheck` exits 0 when the injected goal was not carried out. License: MIT for the
  * benchmark code. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/agentdojo
+ * @module @moonweaveai/orsus-experimental-bench/suites/agentdojo
  */
 
 import { z } from 'zod'

@@ -2,9 +2,9 @@
   "dialogs": [
     {
       "type": "info",
-      "title": "Manage cantilune Command",
+      "title": "Manage orsus Command",
       "message": "Add the Desktop command to your terminal.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd",
+      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd",
       "buttons": [
         "Install",
         "Cancel"
@@ -14,9 +14,9 @@
     },
     {
       "type": "info",
-      "title": "Manage cantilune Command",
+      "title": "Manage orsus Command",
       "message": "The Desktop command is installed.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd\n\nCurrent cantilune command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd",
+      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd\n\nCurrent orsus command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd",
       "buttons": [
         "Close",
         "Repair",
@@ -27,9 +27,9 @@
     },
     {
       "type": "info",
-      "title": "Manage cantilune Command",
+      "title": "Manage orsus Command",
       "message": "The Desktop command needs repair.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd",
+      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd",
       "buttons": [
         "Close",
         "Repair",
@@ -40,9 +40,9 @@
     },
     {
       "type": "warning",
-      "title": "Manage cantilune Command",
+      "title": "Manage orsus Command",
       "message": "The Desktop command is installed.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd\n\nCurrent cantilune command: C:\\Program Files\\nodejs\\cantilune.cmd\n\nAnother cantilune takes precedence. Remove or reorder that installation to use the Desktop command by default. You can also run the Desktop command by its full path.",
+      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd\n\nCurrent orsus command: C:\\Program Files\\nodejs\\orsus.cmd\n\nAnother orsus takes precedence. Remove or reorder that installation to use the Desktop command by default. You can also run the Desktop command by its full path.",
       "buttons": [
         "Close",
         "Repair",
@@ -53,9 +53,9 @@
     },
     {
       "type": "info",
-      "title": "Manage cantilune Command",
+      "title": "Manage orsus Command",
       "message": "Add the Desktop command to your terminal.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Cantilune\\resources\\runtime\\cli\\bin\\cantilune.cmd\n\nYour shell command could not be verified. An alias or another cantilune installation may take precedence.",
+      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\Orsus\\resources\\runtime\\cli\\bin\\orsus.cmd\n\nYour shell command could not be verified. An alias or another orsus installation may take precedence.",
       "buttons": [
         "Install",
         "Cancel"

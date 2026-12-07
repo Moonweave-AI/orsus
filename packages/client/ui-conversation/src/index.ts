@@ -1,5 +1,5 @@
 /** Host registration for browser conversation preferences. */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type { Volatile, Context } from '@moonweaveai/cordis'
 import type { BusyEnterBehavior } from './submission-settings.ts'

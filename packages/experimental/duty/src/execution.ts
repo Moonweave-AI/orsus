@@ -1,17 +1,17 @@
 /**
  * Execution and message delivery stage of the duty admission pipeline.
- * @module @moonweaveai/cantilune-experimental-duty/execution
+ * @module @moonweaveai/orsus-experimental-duty/execution
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, type ContentBlock, type UserMessage } from '@moonweaveai/cantilune-llm'
-import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ResidentIdentityFields, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, type ContentBlock, type UserMessage } from '@moonweaveai/orsus-llm'
+import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ResidentIdentityFields, ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { MemoryService } from '@moonweaveai/orsus-experimental-memory'
 import type { ActivatedDecision, CoalescedDecision, DutyTriggerExperiment, TriggerEvent } from './types.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /** Memory the Host recalled for an idle resident thread; never owner input. */
     'memory-recall': {

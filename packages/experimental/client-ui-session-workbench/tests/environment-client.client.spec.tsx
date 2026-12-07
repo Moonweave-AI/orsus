@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Client tests for the environment-aware Files tab, the Terminal context line, and their fetch helpers. */
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import type { SidebarRightTabInfo, TabId } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/cantilune-api-workspace-files/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SidebarRightTabInfo, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   en,

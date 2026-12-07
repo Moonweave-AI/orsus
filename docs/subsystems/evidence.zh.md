@@ -2,7 +2,7 @@
 
 [English](evidence.md) | 中文
 
-证据子系统（`ctx.evidence`，由 [`@moonweaveai/cantilune-experimental-evidence`](../../packages/experimental/evidence/README.zh.md) 提供）记录每条主张的来历。主张引用来源，来源记录读了什么、在哪里读到，`result` 主张还需要一个持有完整可复现元组的运行。账本背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
+证据子系统（`ctx.evidence`，由 [`@moonweaveai/orsus-experimental-evidence`](../../packages/experimental/evidence/README.zh.md) 提供）记录每条主张的来历。主张引用来源，来源记录读了什么、在哪里读到，`result` 主张还需要一个持有完整可复现元组的运行。账本背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
 <a id="records-and-storage-domain"></a>
 ## 记录与存储域
@@ -48,7 +48,7 @@
 <a id="model-tools"></a>
 ## 模型工具
 
-`evidence_add`、`evidence_link`、`evidence_verify` 与 `evidence_query` 定义在[工具目录](../tool-catalog.zh.md#moonweaveaidsh-experimental-evidence)中。每次调用代表拥有调用会话的常驻智能体（存在时），否则代表会话本身，由工具添加的主张引用已记录的 `tool/call` 事件。带 `retract` 的 `evidence_verify` 记录 `retracted` 状态，并以原因作为备注；主张、来源与历史保留。运行命令存储时，类凭据的值（URL 用户信息、`Bearer` 与 `Basic` 凭据、已公布的令牌格式，以及名称匹配 `sensitiveParams` 的 `NAME=value` 或 `--name value` 对）被替换为 `[REDACTED]`，因此导出和工具结果都不会显示它们。结果大小受 `defaultQueryLimit`、`maxQueryLimit`、`queryTextChars`、`maxToolSources`、`maxVerifyBytes` 与 `maxVerifyChars` 限制，核验在 `verifyTimeoutMs` 之后停止。
+`evidence_add`、`evidence_link`、`evidence_verify` 与 `evidence_query` 定义在[工具目录](../tool-catalog.zh.md#moonweaveaiorsus-experimental-evidence)中。每次调用代表拥有调用会话的常驻智能体（存在时），否则代表会话本身，由工具添加的主张引用已记录的 `tool/call` 事件。带 `retract` 的 `evidence_verify` 记录 `retracted` 状态，并以原因作为备注；主张、来源与历史保留。运行命令存储时，类凭据的值（URL 用户信息、`Bearer` 与 `Basic` 凭据、已公布的令牌格式，以及名称匹配 `sensitiveParams` 的 `NAME=value` 或 `--name value` 对）被替换为 `[REDACTED]`，因此导出和工具结果都不会显示它们。结果大小受 `defaultQueryLimit`、`maxQueryLimit`、`queryTextChars`、`maxToolSources`、`maxVerifyBytes` 与 `maxVerifyChars` 限制，核验在 `verifyTimeoutMs` 之后停止。
 
 <a id="showing-claims-with-present"></a>
 ## 随 present 展示主张

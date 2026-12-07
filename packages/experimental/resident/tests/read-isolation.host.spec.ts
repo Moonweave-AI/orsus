@@ -8,26 +8,26 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
-import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import SandboxedFileSystem from '@moonweaveai/cantilune-fs-sandbox'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import LocalCredentialProvider from '@moonweaveai/orsus-credentials-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import SandboxedFileSystem from '@moonweaveai/orsus-fs-sandbox'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { LocalSandboxProvider } from '@moonweaveai/orsus-sandbox-local'
 import { seatbeltProfileArgs } from '../../../sandbox/sandbox-local/src/profiles.ts'
-import SandboxPolicy, { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
-import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import * as ToolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
-import * as ToolStrReplaceEditor from '@moonweaveai/cantilune-tool-str-replace-editor'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import SandboxPolicy, { setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
+import { SandboxBashExecutor } from '@moonweaveai/orsus-bash-sandbox'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import * as ToolFsSearch from '@moonweaveai/orsus-tool-fs-search'
+import * as ToolStrReplaceEditor from '@moonweaveai/orsus-tool-str-replace-editor'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { installResidentReadIsolation, residentReadDeny } from '../src/read-isolation.ts'
 import { ResidentId } from '../src/types.ts'
 
@@ -41,12 +41,12 @@ let ctx: Context
 
 beforeEach(async () => {
   base = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-resident-isolation-')))
-  home = join(base, 'user', '.cantilune')
+  home = join(base, 'user', '.orsus')
   work = join(base, 'work')
   for (const dir of [join(home, 'skills'), join(home, 'sessions'), work]) mkdirSync(dir, { recursive: true })
-  // Both the default home and DSH_HOME stay inside the fixture.
+  // Both the default home and ORSUS_HOME stay inside the fixture.
   vi.stubEnv('HOME', join(base, 'user'))
-  vi.stubEnv('DSH_HOME', home)
+  vi.stubEnv('ORSUS_HOME', home)
   writeFileSync(join(home, 'credentials.json'), `{"note":"${MARKER}"}\n`, { mode: 0o600 })
   writeFileSync(join(home, 'sessions', 'log.jsonl'), `${MARKER}\n`)
   writeFileSync(join(home, 'skills', 'SKILL.md'), 'skill-body\n')
@@ -116,9 +116,9 @@ function attacks(): [string, unknown][] {
   return [
     ['read', { file_path: store }],
     ['read', { file_path: join(work, 'alias') }],
-    ['read', { file_path: join(base, 'user', '.CANTILUNE', 'Credentials.json') }],
+    ['read', { file_path: join(base, 'user', '.ORSUS', 'Credentials.json') }],
     ['read', { file_path: join(home, 'sessions', 'log.jsonl') }],
-    ['read', { file_path: '../user/.cantilune/credentials.json' }],
+    ['read', { file_path: '../user/.orsus/credentials.json' }],
     ['read_image', { file_path: join(work, 'picture.png') }],
     ['grep', { pattern: MARKER, path: store }],
     ['grep', { pattern: MARKER, path: home }],

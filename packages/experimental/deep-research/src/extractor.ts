@@ -1,7 +1,7 @@
 /**
  * Default deterministic claim extractor with exact verbatim excerpt enforcement, cross-source
  * claim clustering, and explicit contradiction detection.
- * @module @moonweaveai/cantilune-experimental-deep-research/extractor
+ * @module @moonweaveai/orsus-experimental-deep-research/extractor
  */
 
 import type { ClaimExtractorPort } from './ports.ts'

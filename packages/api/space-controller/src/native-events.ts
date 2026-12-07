@@ -1,12 +1,12 @@
 /** Attempt-bounded live and persisted native Session observations. @module dsh-api-space-controller/native-events */
 
-import type { NativeAgencyContext } from '@moonweaveai/cantilune-cantilune-tools'
-import { NativeAgencyError } from '@moonweaveai/cantilune-cantilune-tools'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { RunRecord } from '@moonweaveai/cantilune-space/types'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { NativeAgencyContext } from '@moonweaveai/orsus-workspace-tools'
+import { NativeAgencyError } from '@moonweaveai/orsus-workspace-tools'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { RunRecord } from '@moonweaveai/orsus-space/types'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 
 type Run = RunRecord & { readonly id: string }
 

@@ -1,12 +1,12 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as FirstMessageTitleProvider from '@moonweaveai/cantilune-session-title-first-prompt-llm'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as FirstMessageTitleProvider from '@moonweaveai/orsus-session-title-first-prompt-llm'
 
 const contexts: Context[] = []
 
@@ -14,12 +14,12 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('first-prompt title provider with real Cantilune API', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('first-prompt title provider with real Orsus API', () => {
   it('replaces the fallback with a short model title', async () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(LlmCantilune, { thinking: 'disabled' })
+    await ctx.plugin(LlmOrsus, { thinking: 'disabled' })
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionTitleService, {
@@ -33,8 +33,8 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('first-prompt title provider wit
       maxInputBytes: 4_096,
       maxOutputTokens: 64,
       timeoutMs: 60_000,
-      provider: 'cantilune-official',
-      model: 'cantilune-v4-flash',
+      provider: 'orsus-official',
+      model: 'orsus-v4-flash',
     })
     const session = ctx.sessions.create(SessionId('real-title-provider'))
     session.append('turn/start', {
@@ -52,7 +52,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('first-prompt title provider wit
       source: {
         kind: 'provider',
         provider: 'session-title-first-prompt-llm',
-        model: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+        model: { provider: 'orsus-official', model: 'orsus-v4-flash' },
       },
     })
     expect(title?.title.length).toBeGreaterThan(0)

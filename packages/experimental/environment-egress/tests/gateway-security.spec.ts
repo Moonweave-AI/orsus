@@ -2,8 +2,8 @@ import { readdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import {
   bootEgressHarness,
   MemoryCredentials,
@@ -168,7 +168,7 @@ describe('credential gateway hardening', () => {
     expect(basic.statusCode).toBe(200)
     expect(upstream.requests[2]?.headers.authorization).toBe(`Basic ${Buffer.from(`u:${SECRET}`).toString('base64')}`)
     expect(upstream.requests[2]?.url).toBe('/b')
-    expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeUndefined()
+    expect(attachment.env.ORSUS_GATEWAY_TOKEN).toBeUndefined()
     expect(attachment.env.GIT_TERMINAL_PROMPT).toBe('0')
     expect(attachment.env.GIT_CONFIG_PARAMETERS).toBeUndefined()
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
@@ -216,16 +216,16 @@ describe('credential gateway hardening', () => {
     expect(open('TCPServerWrap')).toBe(before.tcp)
     expect(open('UDPWrap')).toBe(before.udp)
     expect(open('PipeWrap')).toBe(before.pipe + 3)
-    expect(attachment.mounts).toEqual([{ source: directory, target: '/run/cantilune-egress', readOnly: true }])
+    expect(attachment.mounts).toEqual([{ source: directory, target: '/run/orsus-egress', readOnly: true }])
     expect(attachment.relays).toEqual([
-      { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
-      { kind: 'tcp', port: 8123, socket: '/run/cantilune-egress/g.sock' },
-      { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+      { kind: 'tcp', port: 3128, socket: '/run/orsus-egress/p.sock' },
+      { kind: 'tcp', port: 8123, socket: '/run/orsus-egress/g.sock' },
+      { kind: 'dns', port: 5353, socket: '/run/orsus-egress/d.sock' },
     ])
-    expect(attachment.env.CANTILUNE_GATEWAY_URL).toBe('http://gateway.cantilune.internal:8123')
+    expect(attachment.env.ORSUS_GATEWAY_URL).toBe('http://gateway.orsus.internal:8123')
     expect(attachment.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
-    expect(attachment.env.CANTILUNE_DNS_SERVER).toBe('127.0.0.1:5353')
-    expect(attachment.extraHosts).toEqual(['gateway.cantilune.internal:127.0.0.1'])
+    expect(attachment.env.ORSUS_DNS_SERVER).toBe('127.0.0.1:5353')
+    expect(attachment.extraHosts).toEqual(['gateway.orsus.internal:127.0.0.1'])
     await attachment.release()
     expect(open('PipeWrap')).toBe(before.pipe)
     expect(await readdir(dirname(directory))).toEqual([])

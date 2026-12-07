@@ -1,9 +1,9 @@
 /**
  * Install requests, plans, installers, and the installed-capability record of the capability catalog.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/install-types
+ * @module @moonweaveai/orsus-experimental-capability-catalog/install-types
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { CapabilityEntryId } from './ids.ts'
 import type { CapabilityEntry, CapabilityKind } from './types.ts'
 

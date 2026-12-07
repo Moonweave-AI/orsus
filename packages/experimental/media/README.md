@@ -3,7 +3,7 @@ description: "Provider-backed image and speech generation service ctx.media with
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-media
+# @moonweaveai/orsus-experimental-media
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose this package when an agent should make or edit images, upscale them, or s
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-media'
+- name: '@moonweaveai/orsus-experimental-media'
   config:
     provider: my-provider
     maxJobCostUsd: 0.5
@@ -48,13 +48,13 @@ Choose this package when an agent should make or edit images, upscale them, or s
 | `maxJobCostUsd` | 1 | Highest estimated cost of one call in US dollars. A dearer call is refused before the provider runs. |
 | `refuseNamedPersons` | `[]` | Names of private persons the deployment will not depict. A prompt or speech text that contains a name is refused. |
 
-The plugin needs `storageDomain`, `attachments` and `tools`. Unknown keys, an unknown `models` key, an empty model id and an empty refused name fail at load. Mount `@moonweaveai/cantilune-experimental-autonomy` to gate the tools by action class; mount `@moonweaveai/cantilune-experimental-budget` to charge resident Sessions.
+The plugin needs `storageDomain`, `attachments` and `tools`. Unknown keys, an unknown `models` key, an empty model id and an empty refused name fail at load. Mount `@moonweaveai/orsus-experimental-autonomy` to gate the tools by action class; mount `@moonweaveai/orsus-experimental-budget` to charge resident Sessions.
 
 ### Service
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-experimental-media'
+import '@moonweaveai/orsus-experimental-media'
 
 declare const ctx: Context
 declare const signal: AbortSignal
@@ -81,7 +81,7 @@ A provider is `{ id, models, ...methods }`. Each `MediaModel` declares `operatio
 
 ### Test provider
 
-`@moonweaveai/cantilune-experimental-media/replay` is a plugin that registers a deterministic provider (`replay` by default) with a PNG image model and a WAV speech model. `refusePrompts` makes it refuse matching prompts and `c2pa: true` makes every output carry a manifest. It makes no network or model call. Use it only in tests and keyless snapshot sessions.
+`@moonweaveai/orsus-experimental-media/replay` is a plugin that registers a deterministic provider (`replay` by default) with a PNG image model and a WAV speech model. `refusePrompts` makes it refuse matching prompts and `c2pa: true` makes every output carry a manifest. It makes no network or model call. Use it only in tests and keyless snapshot sessions.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

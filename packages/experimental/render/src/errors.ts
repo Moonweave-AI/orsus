@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.render`.
- * @module @moonweaveai/cantilune-experimental-render/errors
+ * @module @moonweaveai/orsus-experimental-render/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import type { RenderKind } from './types.ts'
 
 /**

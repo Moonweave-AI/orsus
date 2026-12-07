@@ -3,10 +3,10 @@
  * inside an explicitly allowed relative prefix. Any attempt to edit the agent loop, plugins, package source,
  * configuration, or paths outside allowed skill/charter prefixes is refused loudly with
  * `HARNESS_LEARNING_FORBIDDEN_TARGET`.
- * @module @moonweaveai/cantilune-experimental-harness-learning/guard
+ * @module @moonweaveai/orsus-experimental-harness-learning/guard
  */
 
-import { isSkillName } from '@moonweaveai/cantilune-skill'
+import { isSkillName } from '@moonweaveai/orsus-skill'
 import { z } from 'zod'
 import { HarnessLearningError } from './errors.ts'
 import { EvalCaseId } from './ids.ts'

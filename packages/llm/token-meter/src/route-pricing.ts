@@ -2,10 +2,10 @@
  * Request-projected surface pricing: replaces attachment-block heuristics with
  * the image and file representations sent to the routed model.
  *
- * @module @moonweaveai/cantilune-token-meter/route-pricing
+ * @module @moonweaveai/orsus-token-meter/route-pricing
  */
 
-import type { ContentBlock, LlmImageRequestPricing } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, LlmImageRequestPricing } from '@moonweaveai/orsus-llm'
 import { estimateContent } from './estimate.ts'
 import type { MeterSurfaceNode } from './surface-fold.ts'
 import type { TokenSurfaceNode } from './types.ts'

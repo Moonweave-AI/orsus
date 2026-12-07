@@ -2,12 +2,12 @@
 /** Guide shell discovery, direct launch and cancellation stay within the entry lifetime. */
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowAllAccess, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { TerminalLaunchShells } from '@moonweaveai/cantilune-api-terminal-controller/client'
-import type { GlobalStandardProps, SessionStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { PaneId, TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { ShortcutCommandId, ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { TerminalLaunchShells } from '@moonweaveai/orsus-api-terminal-controller/client'
+import type { GlobalStandardProps, SessionStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { PaneId, TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { ShortcutCommandId, ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import { TerminalGuide, type TerminalGuideProps } from '../src/client/TerminalGuide.tsx'
 import { en } from '../src/client/locales.ts'
 

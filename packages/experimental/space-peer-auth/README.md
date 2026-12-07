@@ -3,7 +3,7 @@ description: "Bind resident profile calls to an existing human Space sign-in on 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-space-peer-auth
+# @moonweaveai/orsus-experimental-space-peer-auth
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ Mount it beside the resident profile controller in a Host composition that provi
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
 ```
 
 With the Space UI mounted, password and SAML sign-in use this package’s optional Client provider to exchange the Host login. The Client keeps the binding only for the current Space, member, and Connection generation. A new sign-in, sign-out, Space switch, disconnect, or plugin unload ends local authorization and clears the selected member. If the release request cannot reach the Host, the binding still expires with the original login.
@@ -39,10 +39,10 @@ With the Space UI mounted, password and SAML sign-in use this package’s option
 Mount this package on the native Web Host and set the deployed Web base URL on its plugin row. Keep the scheme, host, port, and optional reverse-proxy path that members use in their browsers.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
   config:
     saml:
-      publicBaseUrl: https://cantilune.example.com/
+      publicBaseUrl: https://orsus.example.com/
 ```
 
 In the Space's identity settings, save its trusted IdP SAML metadata URL as `samlMetadataUrl`. Use HTTPS for the Web deployment, metadata, and IdP sign-in endpoint. Loopback HTTP is reserved for local development. The Host reads a single SAML 2.0 IdP entity with an HTTP Redirect sign-in endpoint and a signing certificate from that metadata. The endpoint must accept unsigned authentication requests. Configure the IdP with the public base URL, including its trailing slash, as the service provider entity ID and audience. Configure `<publicBaseUrl>space-sso/acs` as its HTTP POST assertion consumer URL. Sign both the response and the assertion and send a stable `NameID` that matches the directory's external member ID. The IdP assignment policy controls who can use SAML to join the Space as a member.
@@ -58,7 +58,7 @@ An unrestricted owner Peer of a Host whose Connection accepts no remote authorit
 On such a local Host, any authenticated API credential acts as this owner: every unrestricted owner Peer that the Host admits (the desktop window, a browser on the same machine, and any other credential holder the Connection authenticates) is the Space owner member for these pages. Treat a local Host credential as owner access to the Space. Connection loss ends its callable lease. The Client can retain a presentation token for the previous owner during recovery. Authorization refusal, a new connection generation, or a membership change withdraws the token.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
   config:
     localOwner:
       enabled: true        # false keeps the explicit sign-in on every Host
@@ -118,6 +118,6 @@ The model request prefix stays unchanged.
 
 Warning: with `localOwner.bootstrap` on (the default), loading this plugin writes to Space data: it adds one owner member and one activity row to an ownerless Space. A Space that later gains a second human owner stops binding because the choice is ambiguous.
 
-Decision record, local owner binding: the Cantilune account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. The Client gates member pages before it calls the Host, so the Host binding alone left them on the sign-in notice; the Client therefore needs its own lease, taken from the `localOwner` answer. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
+Decision record, local owner binding: the Orsus account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. The Client gates member pages before it calls the Host, so the Host binding alone left them on the sign-in notice; the Client therefore needs its own lease, taken from the `localOwner` answer. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
 
 </details>

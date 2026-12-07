@@ -5,42 +5,42 @@
 /:
   en: e85ec1ccd1b80d98
   zh: 1272b2ae6abeabdc
-/moonweaveai-cantilune-client-ui-commands:
-  en: a35bae14a783b6ee
-  zh: 849966feb212f6ae
-/moonweaveai-cantilune-client-ui-commands/summary:
+/moonweaveai-orsus-client-ui-commands:
+  en: 215d75cb3b65cd2f
+  zh: 18491747284d275d
+/moonweaveai-orsus-client-ui-commands/summary:
   en: 770b1f492ac735e7
   zh: 5602493729149219
-/moonweaveai-cantilune-client-ui-commands/table-of-contents:
+/moonweaveai-orsus-client-ui-commands/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-commands/use-this-package:
+/moonweaveai-orsus-client-ui-commands/use-this-package:
   en: 01adce72791579fa
   zh: 70eb55a1529038e7
-/moonweaveai-cantilune-client-ui-commands/use-this-package/kinds-and-decorations:
+/moonweaveai-orsus-client-ui-commands/use-this-package/kinds-and-decorations:
   en: 237c3b5b441cae45
   zh: a00f2b7abd6e7e0b
-/moonweaveai-cantilune-client-ui-commands/use-this-package/built-in-row-faces:
+/moonweaveai-orsus-client-ui-commands/use-this-package/built-in-row-faces:
   en: e96156be95ea87e3
   zh: f5350db26483ec9f
-/moonweaveai-cantilune-client-ui-commands/use-this-package/attachment-carrying-submissions:
+/moonweaveai-orsus-client-ui-commands/use-this-package/attachment-carrying-submissions:
   en: 4feecdbec0c3f39e
   zh: 618944ecade8a3a2
-/moonweaveai-cantilune-client-ui-commands/understand-the-implementation:
+/moonweaveai-orsus-client-ui-commands/understand-the-implementation:
   en: a44d56484412ac85
   zh: 6d6012485211908c
-/moonweaveai-cantilune-client-ui-commands/further-exploration:
+/moonweaveai-orsus-client-ui-commands/further-exploration:
   en: 409c04f534d23de7
   zh: 165022d7a0a554eb
-/moonweaveai-cantilune-client-ui-commands/model-experience:
+/moonweaveai-orsus-client-ui-commands/model-experience:
   en: 3ec197644f2fe6ce
   zh: a06a6fe8909b064f
-/moonweaveai-cantilune-client-ui-commands/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-commands/model-experience/kv-cache-effect:
   en: 08efc268737977ca
   zh: 7772a59064ea4039
-/moonweaveai-cantilune-client-ui-commands/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-commands/known-limitations-and-deferred-work:
   en: cfce26d6a603cb7d
   zh: 8332a8d1ad44abcf
-/moonweaveai-cantilune-client-ui-commands/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-commands/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

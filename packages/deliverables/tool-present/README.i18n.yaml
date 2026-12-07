@@ -5,42 +5,42 @@
 /:
   en: 77fa72665646fedb
   zh: 2d360098a76804c8
-/moonweaveai-cantilune-tool-present:
-  en: 422df6602ec1b97c
-  zh: 59bb161489fbdd76
-/moonweaveai-cantilune-tool-present/summary:
+/moonweaveai-orsus-tool-present:
+  en: daec747ed3514f6c
+  zh: 6fc3efc4faca6d1b
+/moonweaveai-orsus-tool-present/summary:
   en: 79708e6e895b94d0
   zh: c98dc1ac9316eb50
-/moonweaveai-cantilune-tool-present/table-of-contents:
+/moonweaveai-orsus-tool-present/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-tool-present/use-this-package:
-  en: 3fc8f4403f87c912
-  zh: 19e5d103c161c0ee
-/moonweaveai-cantilune-tool-present/understand-the-implementation:
+/moonweaveai-orsus-tool-present/use-this-package:
+  en: d160cb186edc8924
+  zh: 8847bb21cab3cea6
+/moonweaveai-orsus-tool-present/understand-the-implementation:
   en: 70495b4c2f651906
   zh: 1ae8eb2faa31784d
-/moonweaveai-cantilune-tool-present/further-exploration:
+/moonweaveai-orsus-tool-present/further-exploration:
   en: 66269384f8c0d0f7
   zh: b3d694d2f0ae588a
-/moonweaveai-cantilune-tool-present/model-experience:
+/moonweaveai-orsus-tool-present/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tool-present/model-experience/present:
+/moonweaveai-orsus-tool-present/model-experience/present:
   en: 695c689adf61838a
   zh: 695c689adf61838a
-/moonweaveai-cantilune-tool-present/model-experience/present/what-the-model-sees:
+/moonweaveai-orsus-tool-present/model-experience/present/what-the-model-sees:
   en: 4d2cff716e92ab71
   zh: 3ee1e9b5d0091459
-/moonweaveai-cantilune-tool-present/model-experience/present/token-effect:
+/moonweaveai-orsus-tool-present/model-experience/present/token-effect:
   en: 6f1baca70d256ac1
   zh: e65c97446cbf237a
-/moonweaveai-cantilune-tool-present/model-experience/present/kv-cache-effect:
+/moonweaveai-orsus-tool-present/model-experience/present/kv-cache-effect:
   en: c5e95beba09dce3c
   zh: 50f71fac2592f652
-/moonweaveai-cantilune-tool-present/known-limitations-and-deferred-work:
+/moonweaveai-orsus-tool-present/known-limitations-and-deferred-work:
   en: 918d8b8f09063e68
   zh: 48591e5324a462c4
-/moonweaveai-cantilune-tool-present/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tool-present/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

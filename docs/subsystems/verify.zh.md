@@ -2,7 +2,7 @@
 
 [English](verify.md) | 中文
 
-验证器子系统（`ctx.verifiers`，由 [`@moonweaveai/cantilune-experimental-verify`](../../packages/experimental/verify/README.zh.md) 提供）对产物运行具名检查，并把每个结论记录为设置了 `verifier` 的[证据](evidence.zh.md)主张。[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)记录了该注册表背后的决策。
+验证器子系统（`ctx.verifiers`，由 [`@moonweaveai/orsus-experimental-verify`](../../packages/experimental/verify/README.zh.md) 提供）对产物运行具名检查，并把每个结论记录为设置了 `verifier` 的[证据](evidence.zh.md)主张。[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)记录了该注册表背后的决策。
 
 <a id="registry-and-verdicts"></a>
 ## 注册表与结论

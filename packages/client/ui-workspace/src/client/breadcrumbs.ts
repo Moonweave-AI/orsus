@@ -1,8 +1,8 @@
 /** Hierarchical paths of the native Conversation and the work-session manager. */
 
-import type { Crumb } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { ISessions } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { Crumb } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { ISessions } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { MainConversation } from './navigation.ts'
 
 /** Everything both paths are derived from. */

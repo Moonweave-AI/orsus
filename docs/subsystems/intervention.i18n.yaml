@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/intervention.md
 /intervention-policy:
-  en: b84595d1918e2a9f
-  zh: d0093eb373e45245
+  en: 80264b0af8d0fc8c
+  zh: c10924b7d890c9c7
 /intervention-policy/decision:
   en: a121d9deb7a45fc1
   zh: c7ff86a53f5e1b8f

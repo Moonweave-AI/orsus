@@ -11,26 +11,26 @@
  *
  * @module dsh-permission-presets
  */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type { Volatile } from '@moonweaveai/cordis'
 
 import { Context } from '@moonweaveai/cordis'
-import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
+import { CommandDefinitionId } from '@moonweaveai/orsus-commands/brand'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
+import { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
 // Side-effect type import: declaration-merges `ctx.shell` (the capability fact
 // `sandboxMode` this service reads), without a value dependency on the seam.
-import type {} from '@moonweaveai/cantilune-shell'
-import type { ApprovalPolicy, ApprovalRequestId, PendingApprovalSnapshot } from '@moonweaveai/cantilune-user-approval'
-import { APPROVAL_POLICIES, setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import type {} from '@moonweaveai/orsus-shell'
+import type { ApprovalPolicy, ApprovalRequestId, PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval'
+import { APPROVAL_POLICIES, setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 // Type-only: resolves the required projection service and optional settings/command children.
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-commands'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-commands'
 import type { PermissionCatalog, PermissionSelection, PresetOption } from './types.ts'
 
 export type * from './types.ts'
@@ -41,14 +41,14 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Latest logged permission overrides and constructor-seed status. */
     permissions: PermissionProjectionState
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Records the selected preset as durable, log-only user intent. The knob
@@ -254,7 +254,7 @@ export class PermissionPresetService extends TypertRemoteService {
     // activates only when a command registry is composed.
     ctx.inject(['commands'], (commandCtx) => {
       commandCtx.commands.register({
-        definitionId: CommandDefinitionId('@moonweaveai/cantilune-permission-presets'),
+        definitionId: CommandDefinitionId('@moonweaveai/orsus-permission-presets'),
         name: 'permission',
         description: 'Switch the permission preset (sandbox mode + approval policy)',
         input: { hint: '<preset>' },

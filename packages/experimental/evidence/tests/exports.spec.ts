@@ -95,17 +95,17 @@ describe('PROV-O JSON-LD', () => {
     const expanded = await jsonld.expand(asJsonLd(document), SAFE)
     const nquads = await jsonld.toRDF(asJsonLd(document), SAFE_RDF)
     const text = typeof nquads === 'string' ? nquads : JSON.stringify(nquads)
-    const claim = `<urn:cantilune:evidence:claim:${encodeURIComponent(ids.claims.citation)}>`
-    const doi = `<urn:cantilune:evidence:source:${encodeURIComponent(ids.sources.doi)}>`
-    const web = `<urn:cantilune:evidence:source:${encodeURIComponent(ids.sources.web)}>`
+    const claim = `<urn:orsus:evidence:claim:${encodeURIComponent(ids.claims.citation)}>`
+    const doi = `<urn:orsus:evidence:source:${encodeURIComponent(ids.sources.doi)}>`
+    const web = `<urn:orsus:evidence:source:${encodeURIComponent(ids.sources.web)}>`
 
     expect(expanded).toHaveLength(document['@graph'].length)
     expect(text).toContain(`${claim} <http://www.w3.org/ns/prov#wasDerivedFrom> ${doi} .`)
-    expect(text).toContain(`<urn:cantilune:evidence:claim:${encodeURIComponent(ids.claims.contradicted)}> <urn:cantilune:evidence#contradictedBy> ${web} .`)
+    expect(text).toContain(`<urn:orsus:evidence:claim:${encodeURIComponent(ids.claims.contradicted)}> <urn:orsus:evidence#contradictedBy> ${web} .`)
     expect(text).toContain('<http://www.w3.org/ns/prov#Activity>')
     expect(text).toContain('<http://www.w3.org/ns/prov#wasGeneratedBy>')
     expect(text).toContain('"2023-11-14T22:15:20.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>')
-    expect(text).toContain('<http://www.w3.org/ns/prov#wasAttributedTo> <urn:cantilune:evidence:agent:human%3Aowner>')
+    expect(text).toContain('<http://www.w3.org/ns/prov#wasAttributedTo> <urn:orsus:evidence:agent:human%3Aowner>')
   })
 
   it('exports a source that both supports and contradicts one claim', async () => {
@@ -114,11 +114,11 @@ describe('PROV-O JSON-LD', () => {
     const claim = await booted.evidence.addClaim(claimInput('Mixed evidence.'))
     await booted.evidence.linkSource({ claimId: claim.id, sourceId: source.id, relation: 'contradicts', actor: ACTOR })
     await booted.evidence.linkSource({ claimId: claim.id, sourceId: source.id, actor: ACTOR })
-    const node = booted.evidence.exportProvJsonLd()['@graph'].find(item => item['@id'] === `urn:cantilune:evidence:claim:${claim.id}`)
+    const node = booted.evidence.exportProvJsonLd()['@graph'].find(item => item['@id'] === `urn:orsus:evidence:claim:${claim.id}`)
 
     expect(node).toMatchObject({
-      wasDerivedFrom: [`urn:cantilune:evidence:source:${source.id}`],
-      contradictedBy: [`urn:cantilune:evidence:source:${source.id}`],
+      wasDerivedFrom: [`urn:orsus:evidence:source:${source.id}`],
+      contradictedBy: [`urn:orsus:evidence:source:${source.id}`],
     })
   })
 
@@ -147,8 +147,8 @@ describe('PROV-O JSON-LD', () => {
     const activities = document['@graph'].filter(node => node['@type'] === 'Activity')
 
     expect(activities).toHaveLength(2)
-    expect(activities.find(node => node['@id'] === `urn:cantilune:evidence:run:${run.id}`)).toEqual({
-      '@id': `urn:cantilune:evidence:run:${run.id}`,
+    expect(activities.find(node => node['@id'] === `urn:orsus:evidence:run:${run.id}`)).toEqual({
+      '@id': `urn:orsus:evidence:run:${run.id}`,
       '@type': 'Activity',
       command: 'make eval',
     })

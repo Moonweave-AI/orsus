@@ -2,7 +2,7 @@
  * Dynamic, topic- and role-aware task decomposer for multi-agent collaborative waves.
  * Replaces rigid hardcoded work-slice templates with tailored, non-overlapping, tool-grounded
  * subtasks matched to each participating resident's role and the actual user goal.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/dynamic-planner
+ * @module @moonweaveai/orsus-experimental-workspace-comms/dynamic-planner
  */
 
 import type { Context } from '@moonweaveai/cordis'

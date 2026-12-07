@@ -24,4 +24,4 @@
       name: './mock-llm.ts'
 
     - id: time-context
-      name: '@moonweaveai/cantilune-time-context'
+      name: '@moonweaveai/orsus-time-context'

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import { ClientModuleSystem, type ClientModuleLoaderTarget } from '@moonweaveai/cantilune-client-modules/client'
+import { ClientModuleSystem, type ClientModuleLoaderTarget } from '@moonweaveai/orsus-client-modules/client'
 import { build, type Rolldown, type TsdownBundle, type UserConfig } from 'tsdown'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clientBundle, requestedExternals, staticLinked } from '../packages/client/tsdown.client.ts'
@@ -43,12 +43,12 @@ function packageDir(packagePath: string): string {
 }
 
 /** A representative dynamic bundle using the shared client baseline. */
-const REQUESTING_PACKAGE = '@moonweaveai/cantilune-client-ui-conversation'
+const REQUESTING_PACKAGE = '@moonweaveai/orsus-client-ui-conversation'
 const REQUESTING_PACKAGE_DIR = packageDir('client/ui-conversation')
 
 function clientConfigs(dir = REQUESTING_PACKAGE_DIR) {
   return clientBundle(dir, ['lib/types/index.js'])(
-    { env: { DSH_BUILD_FACE: 'client' } },
+    { env: { ORSUS_BUILD_FACE: 'client' } },
   ).filter(config => config.platform === 'browser')
 }
 
@@ -69,7 +69,7 @@ function fixtureModuleSystem(rev: string, scripts: ReadonlyMap<string, string>, 
     manifest: { rev, release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
       id: REQUESTING_PACKAGE, url, initialUrl: url, rev, inject: [], external: [],
     }] },
-    staticModules: {}, bootstrapModule: { id: '@moonweaveai/cantilune-client-modules', exports: {} }, registrationTarget: target,
+    staticModules: {}, bootstrapModule: { id: '@moonweaveai/orsus-client-modules', exports: {} }, registrationTarget: target,
     async loadBundle(requested) {
       onFetch?.(requested)
       const fileName = requested.includes('/??') ? 'client.js' : new URL(requested, 'https://client.test/').pathname.split('/').at(-1)
@@ -84,10 +84,10 @@ describe('client bundle build faces', () => {
   it('names both configs and the loader registration after the package directory manifest', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-client-manifest-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@moonweaveai/cantilune-client-fixture' }))
-    const configs = clientBundle(root, ['lib/types/index.js'])({ env: { DSH_BUILD_FACE: 'client' } })
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@moonweaveai/orsus-client-fixture' }))
+    const configs = clientBundle(root, ['lib/types/index.js'])({ env: { ORSUS_BUILD_FACE: 'client' } })
     expect(configs.map(config => config.name)).toEqual([
-      '@moonweaveai/cantilune-client-fixture', '@moonweaveai/cantilune-client-fixture/client',
+      '@moonweaveai/orsus-client-fixture', '@moonweaveai/orsus-client-fixture/client',
     ])
     const outputOptions = configs[1]?.outputOptions
     if (typeof outputOptions !== 'object' || typeof outputOptions.banner !== 'function') {
@@ -95,7 +95,7 @@ describe('client bundle build faces', () => {
     }
     expect(outputOptions.banner({ type: 'chunk', isEntry: true, isDynamicEntry: false, fileName: 'client.js', imports: [],
       name: 'client', facadeModuleId: null, moduleIds: [], exports: [], dynamicImports: [], modules: {} } satisfies Rolldown.RenderedChunk))
-      .toBe('window.__ModuleLoader__.load({ id: "@moonweaveai/cantilune-client-fixture", factory: (require, module = { exports: {} }) => {')
+      .toBe('window.__ModuleLoader__.load({ id: "@moonweaveai/orsus-client-fixture", factory: (require, module = { exports: {} }) => {')
   })
 
   it('rejects a package directory without a named manifest', () => {
@@ -110,7 +110,7 @@ describe('client bundle build faces', () => {
   it('opts shared Clients into independent Node ESM and browser factory entries', () => {
     for (const dir of ['client/connection', 'api/gateway', 'typert/registry']) {
       const configs = clientBundle(packageDir(dir), ['lib/types/index.js'], { dualClient: true })(
-        { env: { DSH_BUILD_FACE: 'client' } },
+        { env: { ORSUS_BUILD_FACE: 'client' } },
       )
       const node = configs.find(config => config.name?.endsWith('/client-node'))
       const browser = configs.find(config => config.name?.endsWith('/client'))
@@ -123,7 +123,7 @@ describe('client bundle build faces', () => {
       expect(configs.find(config => config.platform === 'node' && config.name?.endsWith('/client'))).toBeUndefined()
     }
     const ordinary = clientBundle(REQUESTING_PACKAGE_DIR, ['lib/types/index.js'])(
-      { env: { DSH_BUILD_FACE: 'client' } },
+      { env: { ORSUS_BUILD_FACE: 'client' } },
     )
     expect(ordinary.some(config => config.name?.endsWith('/client-node'))).toBe(false)
     expect(ordinary.find(config => config.platform === 'browser')?.outputOptions)
@@ -133,7 +133,7 @@ describe('client bundle build faces', () => {
   it('watches source in development and consumes emitted JavaScript in the Client build', () => {
     const bundle = clientBundle(REQUESTING_PACKAGE_DIR, ['lib/types/index.js'])
     const development = bundle({ env: {} }).find(config => config.platform === 'browser')
-    const artifact = bundle({ env: { DSH_BUILD_FACE: 'client' } })
+    const artifact = bundle({ env: { ORSUS_BUILD_FACE: 'client' } })
       .find(config => config.platform === 'browser')
 
     expect(development?.entry).toEqual({ client: 'src/client/index.ts' })
@@ -164,7 +164,7 @@ describe('client bundle dynamic imports', () => {
     for (const file of preserved.filter(file => !file.startsWith('lib/types/'))) {
       writeFileSync(join(root, file), 'sibling artifact\n')
     }
-    const configs = clientBundle(root, ['lib/types/index.js'], { dualClient })({ env: { DSH_BUILD_FACE: 'client' } })
+    const configs = clientBundle(root, ['lib/types/index.js'], { dualClient })({ env: { ORSUS_BUILD_FACE: 'client' } })
     const config = configs.find(candidate => node ? candidate.name?.endsWith('/client-node') : candidate.platform === 'browser')
     if (config === undefined) throw new Error('client config missing')
     const prefix = node ? 'client.node' : dualClient ? 'client.browser' : 'client'
@@ -410,7 +410,7 @@ describe('client bundle dynamic imports', () => {
   it('keeps a dual Client browser chunk disjoint from its Node output', async () => {
     const root = dynamicImportFixture('dsh-dual-client-chunk-')
     const configs = clientBundle(root, ['lib/types/index.js'], { dualClient: true })(
-      { env: { DSH_BUILD_FACE: 'client' } },
+      { env: { ORSUS_BUILD_FACE: 'client' } },
     )
     for (const platform of ['node', 'browser'] as const) {
       const config = configs.find(config => config.name?.endsWith(platform === 'node' ? '/client-node' : '/client'))
@@ -484,79 +484,79 @@ describe('client bundle purity gate', () => {
   const resolveId = purityResolveId()
 
   it('leaves default externals and non-scoped specifiers alone', () => {
-    expect(resolveId('@moonweaveai/cantilune-client-store')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-client-ui-slots')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-client-ui-primitives')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-client-store')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-client-ui-slots')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-client-ui-primitives')).toBeNull()
     expect(resolveId('react')).toBeNull()
     expect(resolveId('zod')).toBeNull()
   })
 
   it('rejects the retired web-react platform package', () => {
-    expect(() => resolveId('@moonweaveai/cantilune-client-web-react')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-client-web-react/store')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-web-react')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-web-react/store')).toThrow(/purity/)
   })
 
   it('lets inline-safe libraries inline', () => {
-    expect(resolveId('@moonweaveai/cantilune-session/surface')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-brand')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-deque')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-util-values')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-token-meter/client')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-token-meter')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-token-meter/client/internal')).toThrow(/purity/)
-    expect(resolveId('@moonweaveai/cantilune-host-open-in-app/shared')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-native-command/types')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-native-command')).toThrow('client bundle purity')
-    expect(() => resolveId('@moonweaveai/cantilune-host-open-in-app')).toThrow(/purity/)
-    expect(resolveId('@moonweaveai/cantilune-plugin-manager/registry')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-plugin-manager')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-plugin-manager/registry/internal')).toThrow(/purity/)
-    expect(resolveId('@moonweaveai/cantilune-experimental-automations/types')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-experimental-automations')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-session/surface')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-brand')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-deque')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-util-values')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-token-meter/client')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-token-meter')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-token-meter/client/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-host-open-in-app/shared')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-native-command/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-native-command')).toThrow('client bundle purity')
+    expect(() => resolveId('@moonweaveai/orsus-host-open-in-app')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-plugin-manager/registry')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-plugin-manager')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-plugin-manager/registry/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-experimental-automations/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-experimental-automations')).toThrow(/purity/)
   })
 
   it('inlines the browser-safe space validator without admitting its ledger service', () => {
-    expect(resolveId('@moonweaveai/cantilune-space/types')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-space')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-space/types/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-space/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-space')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-space/types/internal')).toThrow(/purity/)
   })
 
   it('inlines only the public space reference codec leaf', () => {
-    expect(resolveId('@moonweaveai/cantilune-space/references')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-space/references/internal')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-space/references/root')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-space')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-space/references')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-space/references/internal')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-space/references/root')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-space')).toThrow(/purity/)
   })
 
   it('admits only the pure spill notice entry, not its Host policy', () => {
-    expect(resolveId('@moonweaveai/cantilune-spill-policy/notice')).toBeNull()
-    expect(resolveId('@moonweaveai/cantilune-output-retention')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-spill-policy')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-spill-policy/notice/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-spill-policy/notice')).toBeNull()
+    expect(resolveId('@moonweaveai/orsus-output-retention')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-spill-policy')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-spill-policy/notice/internal')).toThrow(/purity/)
   })
 
   it('lets exact generated Remote contributions inline without admitting their package implementation', () => {
-    expect(resolveId('@moonweaveai/cantilune-goal/remote')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-goal')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-goal/client')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-goal/remote/nested')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-goal/remote')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-goal')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-goal/client')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-goal/remote/nested')).toThrow(/purity/)
   })
 
   it('throws on any other @moonweaveai leak', () => {
-    expect(() => resolveId('@moonweaveai/cantilune-agent')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-client-web')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-agent')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-web')).toThrow(/purity/)
   })
 
   it('throws on cross-plugin value imports — bare plugin names and /client subpaths alike', () => {
-    expect(() => resolveId('@moonweaveai/cantilune-client-connection')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-client-ui-session')).toThrow(/purity/)
-    expect(() => resolveId('@moonweaveai/cantilune-client-ui-layout/client')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-connection')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-ui-session')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/orsus-client-ui-layout/client')).toThrow(/purity/)
   })
 
   it('admits package-specific requests only for the declaring bundle', () => {
     const requesting = purityResolveId(packageDir('api/session-controller'))
-    expect(requesting('@moonweaveai/cantilune-api-gateway/client')).toBeNull()
-    expect(() => resolveId('@moonweaveai/cantilune-api-gateway/client')).toThrow(/purity/)
+    expect(requesting('@moonweaveai/orsus-api-gateway/client')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-api-gateway/client')).toThrow(/purity/)
   })
 
   it('externalizes the baseline independently of each package manifest', () => {
@@ -566,7 +566,7 @@ describe('client bundle purity gate', () => {
     }
 
     for (const bundle of [requesting, plain]) {
-      for (const specifier of ['react', 'zod', '@tanstack/react-virtual', '@moonweaveai/cantilune-client-store']) {
+      for (const specifier of ['react', 'zod', '@tanstack/react-virtual', '@moonweaveai/orsus-client-store']) {
         expect(bundle.neverBundle(specifier)).toBe(true)
       }
       expect(bundle.neverBundle('zod/v3')).toBe(false)
@@ -575,7 +575,7 @@ describe('client bundle purity gate', () => {
 })
 
 describe('client bundle experimental input isolation', () => {
-  const experimental = '@moonweaveai/cantilune-experimental-client-ui-agent-team'
+  const experimental = '@moonweaveai/orsus-experimental-client-ui-agent-team'
   const experimentalDir = packageDir('experimental/client-ui-agent-team')
 
   function fixture() {
@@ -593,7 +593,7 @@ describe('client bundle experimental input isolation', () => {
 
   function config(kind: 'static' | 'dynamic', dir = REQUESTING_PACKAGE_DIR): UserConfig {
     const configs = kind === 'static'
-      ? staticLinked(dir, ['lib/types/client/index.js'])({ env: { DSH_BUILD_FACE: 'client' } })
+      ? staticLinked(dir, ['lib/types/client/index.js'])({ env: { ORSUS_BUILD_FACE: 'client' } })
       : clientConfigs(dir)
     const browser = configs.find(config => config.platform === 'browser')
     if (browser === undefined) throw new Error('client config missing')
@@ -655,7 +655,7 @@ describe('client bundle experimental input isolation', () => {
 
   it.each(['static', 'dynamic'] as const)('keeps retained-name experimental %s inputs outside ordinary artifacts', async (kind) => {
     const { root, owner, entry, prototype } = fixture()
-    const name = '@moonweaveai/cantilune-tool-terminal'
+    const name = '@moonweaveai/orsus-tool-terminal'
     writeFileSync(join(root, 'prototype/package.json'), JSON.stringify({ name, type: 'module' }))
     writeFileSync(entry, `export { marker } from ${JSON.stringify(importPath(entry, prototype))}\n`)
     await expect(bundle(owner, config(kind))).rejects.toThrow(/client bundle isolation.*experimental/)
@@ -755,21 +755,21 @@ describe('client bundle experimental input isolation', () => {
 
 describe('client bundle module requests', () => {
   it('requests what the declaration lists', () => {
-    const requests = requestedExternals('@moonweaveai/cantilune-client-fixture', {
-      external: ['react', 'react/jsx-runtime', '@moonweaveai/cantilune-client-ui-slots'],
+    const requests = requestedExternals('@moonweaveai/orsus-client-fixture', {
+      external: ['react', 'react/jsx-runtime', '@moonweaveai/orsus-client-ui-slots'],
     })
 
     expect([...requests].sort()).toEqual([
-      '@moonweaveai/cantilune-client-ui-slots', 'react', 'react/jsx-runtime',
+      '@moonweaveai/orsus-client-ui-slots', 'react', 'react/jsx-runtime',
     ])
   })
 
   it('requests nothing when the declaration is absent', () => {
-    expect(requestedExternals('@moonweaveai/cantilune-client-fixture', {}).size).toBe(0)
+    expect(requestedExternals('@moonweaveai/orsus-client-fixture', {}).size).toBe(0)
   })
 
   it('rejects a malformed declaration instead of reading past it', () => {
-    expect(() => requestedExternals('@moonweaveai/cantilune-client-fixture', { external: 'react' }))
+    expect(() => requestedExternals('@moonweaveai/orsus-client-fixture', { external: 'react' }))
       .toThrow(/dsh\.client\.external must be a string array/)
   })
 })
@@ -811,7 +811,7 @@ describe('client bundle debug artifacts', () => {
 
     const source = transform('../src/client/GoalBar.tsx', clientSourceMapPath('client/ui-goal'))
     expect(source).toBe('../../../packages/client/ui-goal/src/client/GoalBar.tsx')
-    const resolved = new URL(source, 'https://dsh.test/plugins/@moonweaveai/cantilune-client-ui-goal/client.js.map')
+    const resolved = new URL(source, 'https://dsh.test/plugins/@moonweaveai/orsus-client-ui-goal/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/ui-goal/src/client/GoalBar.tsx')
   })
 
@@ -836,7 +836,7 @@ describe('client bundle debug artifacts', () => {
     const sourceMapPath = clientSourceMapPath('client/connection')
     const workspaceSource = transform('../src/rpc.ts', sourceMapPath)
     expect(workspaceSource).toBe('../../../packages/client/connection/src/rpc.ts')
-    const resolved = new URL(workspaceSource, 'https://dsh.test/plugins/@moonweaveai/cantilune-client-connection/client.js.map')
+    const resolved = new URL(workspaceSource, 'https://dsh.test/plugins/@moonweaveai/orsus-client-connection/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/connection/src/rpc.ts')
 
     const dependencySource = '../../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/index.js'

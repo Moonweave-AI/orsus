@@ -1,13 +1,13 @@
 /** Remote contribution and conversation-node registration lifecycle. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-experimental-mcp-apps-host/remote'
-import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-experimental-mcp-apps-host/remote'
+import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import type { McpAppActions } from './McpApp.tsx'
 import { McpAppsTail, type McpAppsInjected } from './McpAppsTail.tsx'
 import { en, NS, zh } from './locales.ts'
@@ -40,7 +40,7 @@ function register(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'mcp-apps: dictionaries')
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
     name: 'conversation.chat.turnTail',
-    id: '@moonweaveai/cantilune-experimental-mcp-apps-host',
+    id: '@moonweaveai/orsus-experimental-mcp-apps-host',
     locale: NS,
     inject: (): McpAppsInjected => ({ actionsFor }),
   }, McpAppsTail))

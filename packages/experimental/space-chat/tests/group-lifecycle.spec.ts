@@ -1,7 +1,7 @@
 /** Group reply mode, hop cap, leave, delete and restore, mute, routing, and handoff cancellation. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ChatChannel } from '../src/index.ts'
 import { setup, view, type ChatHarness } from './harness.ts'
 

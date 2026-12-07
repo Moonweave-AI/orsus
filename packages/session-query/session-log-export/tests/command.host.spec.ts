@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { CommandDefinition, CommandInvocation } from '@moonweaveai/cantilune-commands'
+import type { CommandDefinition, CommandInvocation } from '@moonweaveai/orsus-commands'
 import * as SessionLogDownload from '../src/index.ts'
 
 describe('/export Web download command', () => {

@@ -1,12 +1,12 @@
 /**
  * Fixed model-facing frame for a delivered chat message.
- * @module @moonweaveai/cantilune-experimental-space-chat/frame
+ * @module @moonweaveai/orsus-experimental-space-chat/frame
  */
 
-import { frameJson, memberKey, publicMember, unicodeEscape } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { frameJson, memberKey, publicMember, unicodeEscape } from '@moonweaveai/orsus-experimental-agent-bus'
 import type { ChatMessage } from './types.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /**
      * A chat message delivered into a resident work thread.

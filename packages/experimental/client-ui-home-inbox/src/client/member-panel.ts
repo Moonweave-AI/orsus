@@ -1,8 +1,8 @@
 /** Withdraw a panel's protected state when the shared Space access revision changes. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { useCallback, useEffect, createElement, useSyncExternalStore, type ReactElement, type ComponentType } from 'react'
-import { Button, EmptyState, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, EmptyState, lab } from '@moonweaveai/orsus-client-ui-primitives'
 
 interface MemberPanelAccess {
   readonly memberAccess: Context['uiSpaceMemberAccess']

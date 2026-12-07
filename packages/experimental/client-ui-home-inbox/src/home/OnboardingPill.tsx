@@ -3,9 +3,9 @@ import { useState, type ReactNode } from 'react'
 import {
   BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCloseOutlineRegular,
   IconEnhanceOutlineRegular, IconNewChatOutlineRegular, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeStep } from './entity.ts'
 import { stepsLeft, type HomeTranslate } from './model.ts'
 import type { HomeOutcome, HomeView } from './outcome.ts'

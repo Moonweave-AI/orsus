@@ -15,10 +15,10 @@ import {
 
 /**
  * JSON file naming an exec command that starts the installed helper with its stdio attached, for example
- * `{"argv":["docker","exec","-i","<container>","/opt/cantilune/helper"],"socketDirectory":"/abs/host/dir",
- * "helperHash":"<sha256>","workspace":"/workspace"}`; the host directory must be bind-mounted at `/run/cantilune-helper`.
+ * `{"argv":["docker","exec","-i","<container>","/opt/orsus/helper"],"socketDirectory":"/abs/host/dir",
+ * "helperHash":"<sha256>","workspace":"/workspace"}`; the host directory must be bind-mounted at `/run/orsus-helper`.
  */
-const configPath = process.env.DSH_EXEC_STDIO_TEST_CONFIG
+const configPath = process.env.ORSUS_EXEC_STDIO_TEST_CONFIG
 const enabled = configPath !== undefined && process.platform !== 'win32'
 
 const e2eConfigSchema = z.object({

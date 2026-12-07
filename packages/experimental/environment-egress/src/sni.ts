@@ -2,7 +2,7 @@
  * Non-intercepting TLS ClientHello SNI inspector (RFC 5246 / RFC 6066 / RFC 8446).
  * Reads only the cleartext ClientHello handshake bytes to extract the `server_name`
  * extension without ever terminating TLS, decrypting traffic, or presenting certificates.
- * @module @moonweaveai/cantilune-experimental-environment-egress/sni
+ * @module @moonweaveai/orsus-experimental-environment-egress/sni
  */
 
 /** Result of inspecting buffered leading bytes of a TCP stream for TLS ClientHello SNI. */

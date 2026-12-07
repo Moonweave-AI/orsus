@@ -21,11 +21,11 @@
  * the stream: the next write stats again. One {@link ChangeFeed}
  * serves every open file of the Client.
  */
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import { parseFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import { parseFileAddress } from '@moonweaveai/orsus-util-workspace-path'
 import type { WorkspaceFileStat } from '../types.ts'
 import type { ChangeFeed } from './change-feed.ts'
 import type { WorkspaceFilesRemote } from './remote.ts'

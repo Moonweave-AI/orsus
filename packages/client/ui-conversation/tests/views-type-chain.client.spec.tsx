@@ -2,7 +2,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
 import type { ReactNode } from 'react'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { ConvViewProps } from '../src/client/contract/slots.ts'
 
 describe('view-ring type negatives (compile-time; body never runs)', () => {

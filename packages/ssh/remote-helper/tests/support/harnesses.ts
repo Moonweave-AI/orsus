@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PassThrough } from 'node:stream'
 import { onTestFinished } from 'vitest'
-import { SshTransport } from '@moonweaveai/cantilune-ssh'
+import { SshTransport } from '@moonweaveai/orsus-ssh'
 import {
   ExecStdioTransport, VsockTransport, resolveExecStdioTransportConfig, resolveVsockTransportConfig,
   type ExecSession, type HelperTransport, type VsockDialer,
@@ -41,7 +41,7 @@ async function readEvents(path: string): Promise<string[]> {
 export async function createExecStdioHarness(): Promise<TransportHarness> {
   const directory = await privateDirectory()
   const log = join(directory, 'events.log')
-  const guest = '/run/cantilune-helper'
+  const guest = '/run/orsus-helper'
   const toHelper = new PassThrough()
   const fromHelper = new PassThrough()
   let terminated = false
@@ -177,7 +177,7 @@ child.on('exit', (code) => { process.exit(code === null ? 1 : code) })
   process.env.FAKE_HELPER_ROOT = helperRoot
   process.env.FAKE_HELPER_EVENTS = log
   const transport = new SshTransport({
-    host: 'fake-host', launch: { kind: 'executable' }, helper: '/opt/cantilune/helper', requestTimeoutMs: HARNESS_TIMEOUT_MS,
+    host: 'fake-host', launch: { kind: 'executable' }, helper: '/opt/orsus/helper', requestTimeoutMs: HARNESS_TIMEOUT_MS,
   })
   return {
     transport, events: () => readEvents(log),

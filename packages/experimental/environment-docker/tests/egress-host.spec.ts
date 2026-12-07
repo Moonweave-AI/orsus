@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-environment-egress'
 import { E2E_SECRET, INJECTION_PAGE, mountEgressWithRoutes, startCountingServer } from './support/egress-host.ts'
 
 async function exchange(socketPath: string, payload: string): Promise<string> {
@@ -50,7 +50,7 @@ describe('Host side of the engine-backed egress cases', () => {
     expect(await exchange(proxy, 'POST http://collector.evil.test/ HTTP/1.1\r\nHost: collector.evil.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')).toContain('403')
     expect(evil.requests()).toBe(0)
 
-    const vault = await exchange(gateway, 'GET /vault/items HTTP/1.1\r\nHost: gateway.cantilune.internal\r\nConnection: close\r\n\r\n')
+    const vault = await exchange(gateway, 'GET /vault/items HTTP/1.1\r\nHost: gateway.orsus.internal\r\nConnection: close\r\n\r\n')
     expect(vault).not.toContain(E2E_SECRET)
     expect(JSON.stringify(attachment.env)).not.toContain(E2E_SECRET)
   })

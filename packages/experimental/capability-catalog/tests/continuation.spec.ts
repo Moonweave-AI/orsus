@@ -1,8 +1,8 @@
 /** Capability approval across real resident continuation admissions. */
 
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
 import { describe, expect, it } from 'vitest'
 import { agentOf, boot, charter, DutyId, turnToken } from '../../autonomy/tests/harness.ts'
 import { Config, createCapabilityCatalogPlugin, REQUEST_TOOL_NAME } from '../src/index.ts'
@@ -25,7 +25,7 @@ describe('capability_request continuation', () => {
 
     const agent = agentOf('resident', host.ctx)
     const args = { entry: ENTRY.id, reason: 'draw a diagram' }
-    const provider = '@moonweaveai/cantilune-experimental-capability-catalog'
+    const provider = '@moonweaveai/orsus-experimental-capability-catalog'
     host.bind(agent, {
       ...charter({ workforce: 4 }),
       capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [provider], pluginPermissions: { [provider]: 'write' } },

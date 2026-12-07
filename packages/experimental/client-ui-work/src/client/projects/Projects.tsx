@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, CalendarDays, Diamond, Download, History, Search, Tags, Trash2, TriangleAlert, Upload } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
 import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskMenuItems } from './Flows.tsx'

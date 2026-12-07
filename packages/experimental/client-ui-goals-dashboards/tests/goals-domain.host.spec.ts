@@ -1,6 +1,6 @@
 /** Behavior of the `goal` workspace kind and its actions over the real objectives engine. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { applied, boot, stubTasks } from './goals-domain.support.host.ts'
 
 const hosts: Awaited<ReturnType<typeof boot>>[] = []
@@ -194,7 +194,7 @@ describe('goal actions', () => {
   it('refuses a goal change past the configured limits as a goal.limit result', async () => {
     const h = await fixture()
     const id = await newGoal(h)
-    vi.spyOn(h.ctx.objectives, 'createKeyResult').mockRejectedValueOnce(new (await import('@moonweaveai/cantilune-experimental-objectives')).ObjectivesLimitExceeded('key results', 1))
+    vi.spyOn(h.ctx.objectives, 'createKeyResult').mockRejectedValueOnce(new (await import('@moonweaveai/orsus-experimental-objectives')).ObjectivesLimitExceeded('key results', 1))
     expect(await h.act('createKeyResult', { goal: id, name: 'A', start: 0, target: 1 }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.limit' } })
   })
 })
@@ -279,7 +279,7 @@ describe('key results', () => {
     await h.ctx.objectives.refresh(bound.id)
     expect(byName('Rate')).toMatchObject({ current: 0.5 })
     expect(byName('Rate')).not.toHaveProperty('updatedBy')
-    vi.spyOn(h.ctx.objectives, 'recordValue').mockRejectedValueOnce(new (await import('@moonweaveai/cantilune-experimental-objectives')).KeyResultBound(bound.id))
+    vi.spyOn(h.ctx.objectives, 'recordValue').mockRejectedValueOnce(new (await import('@moonweaveai/orsus-experimental-objectives')).KeyResultBound(bound.id))
     const plain = applied<{ id: string }>(await h.act('createKeyResult', { goal: id, name: 'Plain', start: 0, target: 4 }, h.human(h.owner))).value.id
     expect(await h.act('updateKeyResult', { goal: id, kr: plain, patch: { current: 1 } }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.key-result-bound' } })
     expect(applied(await h.act('deleteKeyResult', { goal: id, kr: flag.id }, h.human(h.owner))).undo).toBeUndefined()

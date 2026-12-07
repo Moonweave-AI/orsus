@@ -8,9 +8,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { projectCordisCatalog } from '@moonweaveai/cantilune-typert-generator'
+import { projectCordisCatalog } from '@moonweaveai/orsus-typert-generator'
 import { CORDIS_CATALOG_POLICY } from './gen-cordis-catalog.ts'
-import type { EventEntry, ServiceEntry } from '@moonweaveai/cantilune-typert-generator'
+import type { EventEntry, ServiceEntry } from '@moonweaveai/orsus-typert-generator'
 import {
   collectPackageGraph,
   escapeMermaidLabel as escLabel,
@@ -276,7 +276,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Durable binary attachment storage',
     mode: 'seam',
     implementations: ['attachment-local'],
-    consumers: ['api-session-controller', 'tool-fs', 'llm-pi-ai', 'llm-cantilune'],
+    consumers: ['api-session-controller', 'tool-fs', 'llm-pi-ai', 'llm-orsus'],
     note: 'The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content.',
   },
   {
@@ -292,17 +292,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'llm',
     title: 'LLM adapter registry',
     mode: 'seam',
-    implementations: ['llm-cantilune', 'llm-pi-ai', 'llm-replay'],
+    implementations: ['llm-orsus', 'llm-pi-ai', 'llm-replay'],
     consumers: ['agent-loop', 'compaction-basic'],
     note: 'Adapters register provider implementations; the loop and compaction call the provider-neutral stream service.',
   },
   {
-    key: 'cantiluneLlmApiExtensions',
-    pkg: 'cantilune-llm-api-extensions',
-    title: 'Official Cantilune request extensions',
+    key: 'orsusLlmApiExtensions',
+    pkg: 'orsus-llm-api-extensions',
+    title: 'Official Orsus request extensions',
     mode: 'seam',
-    implementations: ['session-log-cantilune', 'plugin-package-inventory-cantilune'],
-    consumers: ['llm-cantilune'],
+    implementations: ['session-log-orsus', 'plugin-package-inventory-orsus'],
+    consumers: ['llm-orsus'],
     note: 'Plugins prepare independent top-level fields; the official adapter merges them and commits their delivery state after HTTP acceptance.',
   },
   {
@@ -570,16 +570,16 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Credential seam',
     mode: 'seam',
     implementations: ['credentials-local'],
-    consumers: ['api-settings-controller', 'llm-cantilune', 'llm-pi-ai', 'experimental-environment-egress'],
+    consumers: ['api-settings-controller', 'llm-orsus', 'llm-pi-ai', 'experimental-environment-egress'],
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
-    key: 'cantiluneAccount',
-    pkg: 'cantilune-account',
-    title: 'Cantilune account',
+    key: 'orsusAccount',
+    pkg: 'orsus-account',
+    title: 'Orsus account',
     mode: 'seam',
-    implementations: ['cantilune-account-platform'],
-    consumers: ['api-account-controller', 'llm-cantilune'],
+    implementations: ['orsus-account-platform'],
+    consumers: ['api-account-controller', 'llm-orsus'],
     note: 'The Host owns browser authorization and local credentials; UI consumers receive state without tokens.',
   },
   {
@@ -672,20 +672,20 @@ const SERVICE_ROLES: ServiceRole[] = [
   },
   {
     key: 'dataTree', pkg: 'data-tree', title: 'Authorized versioned source data', mode: 'seam',
-    implementations: ['data-sources', 'data-files'], consumers: ['api-space-controller', 'cantilune-tools'],
+    implementations: ['data-sources', 'data-files'], consumers: ['api-space-controller', 'workspace-tools'],
     note: 'Source adapters preserve current permissions, stable identities, exact versions and explicit retained-content availability.',
   },
   {
     key: 'projectGraph', pkg: 'project-graph', title: 'Authorized project navigation', mode: 'core',
-    consumers: ['api-space-controller', 'cantilune-tools'],
+    consumers: ['api-space-controller', 'workspace-tools'],
     note: 'Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger.',
   },
   {
-    key: 'cantiluneTools',
-    pkg: 'cantilune-tools',
+    key: 'orsusTools',
+    pkg: 'workspace-tools',
     title: 'Scoped native capability providers',
     mode: 'seam',
-    implementations: ['cantilune-tools'],
+    implementations: ['workspace-tools'],
     consumers: ['api-space-controller'],
     note: 'The registry defines Agent-scoped installation and provider withdrawal. Its space, content, work, and agency plugin subpaths provide the groups; the Space Controller supplies authenticated application callbacks without registering global tools.',
   },
@@ -1172,7 +1172,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Managed bash environment registry',
     mode: 'core',
     consumers: ['tool-bash', 'tool-pwsh'],
-    note: 'Plugins declare effect-scoped DSH_* facts; each shell tool collects one trusted snapshot per execution and its executor rebuilds the namespace.',
+    note: 'Plugins declare effect-scoped ORSUS_* facts; each shell tool collects one trusted snapshot per execution and its executor rebuilds the namespace.',
   },
   {
     key: 'terminals',
@@ -1251,7 +1251,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'subagent',
     title: 'Subagent provider and continuation service',
     mode: 'seam',
-    implementations: ['subagent-spawn-in-process', 'subagent-fork-in-process', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-dsh-sdk'],
+    implementations: ['subagent-spawn-in-process', 'subagent-fork-in-process', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-orsus-sdk'],
     consumers: ['tool-subagent', 'tool-subagent-control', 'tool-ralph'],
     note: 'Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results.',
   },
@@ -1318,7 +1318,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'web',
     title: 'Web access provider registry',
     mode: 'seam',
-    implementations: ['web-search-exa', 'web-search-perplexity', 'web-search-cantilune', 'web-search-searxng', 'web-cantilune-api', 'web-fetch-http'],
+    implementations: ['web-search-exa', 'web-search-perplexity', 'web-search-orsus', 'web-search-searxng', 'web-orsus-api', 'web-fetch-http'],
     consumers: ['tool-web'],
     note: 'Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names.',
   },
@@ -1354,7 +1354,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Served Web GUI',
     mode: 'core',
     consumers: ['harness-dev-context'],
-    note: 'The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; DSH_WEB_URL, the startup URL, and harness-dev-context read the same value.',
+    note: 'The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; ORSUS_WEB_URL, the startup URL, and harness-dev-context read the same value.',
   },
   {
     key: 'clientModules',
@@ -1362,7 +1362,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Client plugin graph host',
     mode: 'core',
     consumers: ['client-hmr'],
-    note: 'Composes the __DSH_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers.',
+    note: 'Composes the __ORSUS_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers.',
   },
   {
     key: 'workflowEngine',
@@ -1637,7 +1637,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Entity reference URI registry',
     mode: 'core',
     consumers: ['experimental-workspace-domain'],
-    note: 'Parses, formats, scans, and resolves canonical dsh://<kind>/<id> entity links across markdown, backlinks, and tool outputs.',
+    note: 'Parses, formats, scans, and resolves canonical orsus://<kind>/<id> entity links across markdown, backlinks, and tool outputs.',
   },
   {
     key: 'executionEnvelope',

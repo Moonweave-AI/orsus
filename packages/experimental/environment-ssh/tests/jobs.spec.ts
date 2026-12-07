@@ -5,17 +5,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentLease,
   type EnvironmentRecord,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { JobHandle, JobHooks, JobId, JobView } from '@moonweaveai/cantilune-jobs'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
-import { RemoteHelperSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-remote-helper'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { JobHandle, JobHooks, JobId, JobView } from '@moonweaveai/orsus-jobs'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/orsus-subprocess-remote-helper'
 import { Config, createEnvironmentSshPlugin, sshImageRef } from '../src/index.ts'
 import { createLocalHelperHost, type LocalHelperHost } from './support-helper.ts'
 
@@ -81,7 +81,7 @@ describe.skipIf(process.platform === 'win32')('background jobs in an SSH environ
       aliases: {
         [ALIAS]: {
           launch: { kind: 'executable' },
-          helper: '/opt/cantilune/helper',
+          helper: '/opt/orsus/helper',
           helperHash: 'a'.repeat(64),
           workspace: host.workspace,
         },

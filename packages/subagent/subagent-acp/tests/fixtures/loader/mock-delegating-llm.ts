@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { ToolCallId, LlmAdapter } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/orsus-llm'
+import { ToolCallId, LlmAdapter } from '@moonweaveai/orsus-llm'
 
 /** Script one delegation, then acknowledge the receipt and the completion notice. */
 class MockDelegatingAdapter extends LlmAdapter {

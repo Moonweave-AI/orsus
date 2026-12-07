@@ -1,9 +1,9 @@
 /**
- * Deployment settings of `@moonweaveai/cantilune-experimental-harness-learning` resolved from loader configuration.
- * @module @moonweaveai/cantilune-experimental-harness-learning/settings
+ * Deployment settings of `@moonweaveai/orsus-experimental-harness-learning` resolved from loader configuration.
+ * @module @moonweaveai/orsus-experimental-harness-learning/settings
  */
 
-import { resolveTraceSettings, type TraceConfig } from '@moonweaveai/cantilune-experimental-bench'
+import { resolveTraceSettings, type TraceConfig } from '@moonweaveai/orsus-experimental-bench'
 import { HarnessLearningError } from './errors.ts'
 import { assertAllowedTargetPrefixes } from './guard.ts'
 

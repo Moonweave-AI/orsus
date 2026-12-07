@@ -1,10 +1,10 @@
 /**
  * Autonomy class of a bus tool call.
- * @module @moonweaveai/cantilune-experimental-tool-agent-bus/classify
+ * @module @moonweaveai/orsus-experimental-tool-agent-bus/classify
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { ResultCall, SinkCall, SinkClass, TaintLevel } from '@moonweaveai/cantilune-experimental-taint'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/orsus-experimental-autonomy'
+import type { ResultCall, SinkCall, SinkClass, TaintLevel } from '@moonweaveai/orsus-experimental-taint'
 
 function field(value: unknown, key: string): unknown {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined

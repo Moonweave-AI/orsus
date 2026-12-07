@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type {
   FeedAccountResult, FeedItemRef, FeedItemResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult,
   FeedReadResult, FeedSource, FeedSourceId, FeedSubscriptionRequest, MailboxConnection, MailboxProviderId,
-} from '@moonweaveai/cantilune-feed-collector/types'
+} from '@moonweaveai/orsus-feed-collector/types'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -33,7 +33,7 @@ it('keeps mailbox accounts separate through the Feed panel when another provider
       status: 'ok' as const, items: [{ id: 'browser-message', title: 'Browser starred message' }], fetchedAt: '2026-01-01',
     })),
   } satisfies DesktopFeedBridge
-  vi.stubGlobal('dshDesktop', { protocolVersion: 1, feeds: desktop })
+  vi.stubGlobal('orsusDesktop', { protocolVersion: 1, feeds: desktop })
   onTestFinished(() => { vi.unstubAllGlobals() })
   const mailboxes: FeedSource[] = [
     { id: gmail, name: 'Gmail', category: 'Mail', mailbox: true, mailboxProvider: 'gmail', flows: ['F6'], accountFlows: ['F6'], available: [] },

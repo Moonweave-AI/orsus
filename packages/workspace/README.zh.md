@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-workspace 家族保存基于目录的项目和独立逻辑空间。用户可以浏览目录项目及其会话，移除项目时不会删除文件夹或历史记录。逻辑空间组织页面、任务、Agent 和项目，无需绑定目录。已授权 Agent 通过 Cantilune 工具适配器操作同一组应用服务。持久目录分组需要会话存储和持久化后端。
+workspace 家族保存基于目录的项目和独立逻辑空间。用户可以浏览目录项目及其会话，移除项目时不会删除文件夹或历史记录。逻辑空间组织页面、任务、Agent 和项目，无需绑定目录。已授权 Agent 通过 Orsus 工具适配器操作同一组应用服务。持久目录分组需要会话存储和持久化后端。
 
 ## 目录
 
@@ -29,7 +29,7 @@ workspace 家族保存基于目录的项目和独立逻辑空间。用户可以�
 | [`data-tree`](data-tree/README.zh.md) | 协调稳定身份、版本、引用、有界快照与持久化来源变更 | `ctx.dataTree` |
 | [`data-sources`](data-sources/README.zh.md) | 将授权空间页面与可见 Session 内容适配到 Data Tree | — |
 | [`data-files`](data-files/README.zh.md) | 适配挂载文件，支持稳定的系统内移动、版本保留与可恢复写入 | — |
-| [`cantilune-tools`](cantilune-tools/README.zh.md) | 通过可信应用操作提供按 Agent 限定的空间、内容、工作与原生执行语义工具 | — |
+| [`workspace-tools`](workspace-tools/README.zh.md) | 通过可信应用操作提供按 Agent 限定的空间、内容、工作与原生执行语义工具 | — |
 
 -----
 

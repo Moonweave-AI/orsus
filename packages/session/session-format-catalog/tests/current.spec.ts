@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import type { SessionFormatArtifact, SessionFormatHeader } from '@moonweaveai/cantilune-session-format'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import type { SessionFormatArtifact, SessionFormatHeader } from '@moonweaveai/orsus-session-format'
 import {
   validateInstalledCurrentSessionArtifact,
   validateInstalledCurrentSessionHeader,

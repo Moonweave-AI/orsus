@@ -1,6 +1,6 @@
 - insert:
     - id: messages
-      name: '@moonweaveai/cantilune-experimental-messages'
+      name: '@moonweaveai/orsus-experimental-messages'
       config:
         runtimeEnabled: false
         home: ''
@@ -13,8 +13,8 @@
           maxInflight: 4
           stopTimeoutMs: 10000
     - id: message-api
-      name: '@moonweaveai/cantilune-experimental-api-messages'
+      name: '@moonweaveai/orsus-experimental-api-messages'
       config:
         statusIntervalMs: 1000
     - id: message-settings
-      name: '@moonweaveai/cantilune-experimental-client-ui-messages'
+      name: '@moonweaveai/orsus-experimental-client-ui-messages'

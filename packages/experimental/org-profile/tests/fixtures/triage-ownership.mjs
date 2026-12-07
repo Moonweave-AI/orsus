@@ -1,14 +1,14 @@
 /** Exercise Resident triage ownership in the organization loader without a model provider. */
 
 import { writeFileSync } from 'node:fs'
-import { LlmAdapter } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter } from '@moonweaveai/orsus-llm'
 
 export const name = 'org-profile-triage-fixture'
 export const inject = ['agents', 'llm', 'residents', 'residentTriage', 'sessions']
 
 /** Drive the installed Resident owner from a scripted headless turn. */
 export function apply(ctx) {
-  ctx.llm.registerAdapter(['cantilune-official'], new class extends LlmAdapter {
+  ctx.llm.registerAdapter(['orsus-official'], new class extends LlmAdapter {
     async * stream(options) {
       const [resident] = ctx.residents.list()
       const triage = await ctx.residentTriage.openThread(resident.id, '2026-11-08', {

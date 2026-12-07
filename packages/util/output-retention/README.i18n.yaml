@@ -5,63 +5,63 @@
 /:
   en: 058416b280f64a3a
   zh: 6dd741394b67bd30
-/moonweaveai-cantilune-output-retention:
-  en: a06a463da90241c1
-  zh: dd1cea439f988596
-/moonweaveai-cantilune-output-retention/summary:
+/moonweaveai-orsus-output-retention:
+  en: ea5727ef9babd9c1
+  zh: c4297e2dc0f813aa
+/moonweaveai-orsus-output-retention/summary:
   en: 22e523125ade3619
   zh: 2cf48b1a6658056f
-/moonweaveai-cantilune-output-retention/table-of-contents:
+/moonweaveai-orsus-output-retention/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-output-retention/use-this-package:
+/moonweaveai-orsus-output-retention/use-this-package:
   en: f62f2da3b880d972
   zh: be8b8bea3bff9cb6
-/moonweaveai-cantilune-output-retention/use-this-package/bounding-a-list-of-items:
+/moonweaveai-orsus-output-retention/use-this-package/bounding-a-list-of-items:
   en: 4e33df2bffae04a9
   zh: b79773e1936605bf
-/moonweaveai-cantilune-output-retention/use-this-package/bounding-a-text-stream:
+/moonweaveai-orsus-output-retention/use-this-package/bounding-a-text-stream:
   en: c0002b8dd81f4732
   zh: 4f8c0e9f03e4ecf9
-/moonweaveai-cantilune-output-retention/use-this-package/building-the-omission-footer:
+/moonweaveai-orsus-output-retention/use-this-package/building-the-omission-footer:
   en: 24a79057aea704e0
   zh: ab6b91d0d1c3b8d7
-/moonweaveai-cantilune-output-retention/use-this-package/capping-a-character-budget-preview:
+/moonweaveai-orsus-output-retention/use-this-package/capping-a-character-budget-preview:
   en: ca55f16ac7f494d4
   zh: 181c19d0d5f0128b
-/moonweaveai-cantilune-output-retention/use-this-package/what-truncated-means:
+/moonweaveai-orsus-output-retention/use-this-package/what-truncated-means:
   en: d496be708ac637dc
   zh: 739017ce47f08148
-/moonweaveai-cantilune-output-retention/use-this-package/how-the-current-tools-use-it:
+/moonweaveai-orsus-output-retention/use-this-package/how-the-current-tools-use-it:
   en: ed4b3b343ad80143
   zh: 65dd1f707c3ac747
-/moonweaveai-cantilune-output-retention/understand-the-implementation:
+/moonweaveai-orsus-output-retention/understand-the-implementation:
   en: fd2a6c959bfe864e
   zh: 25b11d28aced568c
-/moonweaveai-cantilune-output-retention/understand-the-implementation/source-map:
+/moonweaveai-orsus-output-retention/understand-the-implementation/source-map:
   en: 1345eb3d839aa564
   zh: 4470f726cb8fb3b0
-/moonweaveai-cantilune-output-retention/understand-the-implementation/two-retainers-two-resource-models:
+/moonweaveai-orsus-output-retention/understand-the-implementation/two-retainers-two-resource-models:
   en: 6a5dd228d9f9808b
   zh: 9bba82c5771ee705
-/moonweaveai-cantilune-output-retention/understand-the-implementation/how-the-budget-facts-stay-honest:
+/moonweaveai-orsus-output-retention/understand-the-implementation/how-the-budget-facts-stay-honest:
   en: 101d99e1107d91c7
   zh: ab64a35b62938db1
-/moonweaveai-cantilune-output-retention/understand-the-implementation/the-read-render-exclusion:
+/moonweaveai-orsus-output-retention/understand-the-implementation/the-read-render-exclusion:
   en: f76b67fa9e940705
   zh: e7731bfd31cc9f5c
-/moonweaveai-cantilune-output-retention/further-exploration:
+/moonweaveai-orsus-output-retention/further-exploration:
   en: 32497c10ffb10c75
   zh: 1176c882cbed93c0
-/moonweaveai-cantilune-output-retention/model-experience:
+/moonweaveai-orsus-output-retention/model-experience:
   en: 247cdeeae9390244
   zh: 0720d77e0a1d1c15
-/moonweaveai-cantilune-output-retention/model-experience/kv-cache-effect:
+/moonweaveai-orsus-output-retention/model-experience/kv-cache-effect:
   en: 4487c456cf996b48
   zh: 2c25fe4a5a53f345
-/moonweaveai-cantilune-output-retention/known-limitations-and-deferred-work:
+/moonweaveai-orsus-output-retention/known-limitations-and-deferred-work:
   en: 34e646397df5e681
   zh: 344609df5eb0c4fa
-/moonweaveai-cantilune-output-retention/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-output-retention/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

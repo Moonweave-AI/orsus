@@ -1,34 +1,34 @@
-/** Real attachments, filesystem recovery, Node PTC, and Cantilune image request bytes without a desktop or API key. */
+/** Real attachments, filesystem recovery, Node PTC, and Orsus image request bytes without a desktop or API key. */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import LocalAttachments from '@moonweaveai/cantilune-attachment-local'
-import FileSystem from '@moonweaveai/cantilune-fs-local'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import LocalAttachments from '@moonweaveai/orsus-attachment-local'
+import FileSystem from '@moonweaveai/orsus-fs-local'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
 import {
   createAssistantMessage, createToolResultMessage, createUserMessage, LlmAdapter, LlmRuntime,
   resolveImageAttachmentAccess, ToolCallId,
-} from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, GenerateOptions, ImageBlock, StreamChunk, UserMessage } from '@moonweaveai/cantilune-llm'
-import { cantiluneImageRequestPricing, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
-import { prepareImages } from '@moonweaveai/cantilune-llm-cantilune/src/images.ts'
-import { serialize } from '@moonweaveai/cantilune-llm-cantilune/src/serialize.ts'
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
-import NodeRuntime from '@moonweaveai/cantilune-ptc-runtime-node'
-import Sandbox from '@moonweaveai/cantilune-sandbox-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
-import LocalSpillStore from '@moonweaveai/cantilune-spill-local'
-import Subprocess from '@moonweaveai/cantilune-subprocess-local'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import { estimateContent } from '@moonweaveai/cantilune-token-meter/estimate'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-llm'
+import type { ContentBlock, GenerateOptions, ImageBlock, StreamChunk, UserMessage } from '@moonweaveai/orsus-llm'
+import { orsusImageRequestPricing, resolveAdapterOptions } from '@moonweaveai/orsus-llm-orsus'
+import { prepareImages } from '@moonweaveai/orsus-llm-orsus/src/images.ts'
+import { serialize } from '@moonweaveai/orsus-llm-orsus/src/serialize.ts'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
+import NodeRuntime from '@moonweaveai/orsus-ptc-runtime-node'
+import Sandbox from '@moonweaveai/orsus-sandbox-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
+import LocalSpillStore from '@moonweaveai/orsus-spill-local'
+import Subprocess from '@moonweaveai/orsus-subprocess-local'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import { estimateContent } from '@moonweaveai/orsus-token-meter/estimate'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import sharp from 'sharp'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as SpillPolicy from '../src/index.ts'
@@ -61,7 +61,7 @@ async function setup(mode: 'native' | 'ptc' = 'native') {
   const access = (ref: ImageAttachmentRef) => resolveImageAttachmentAccess(
     ctx.attachments, path => ctx.fs.processPathFromHostPath(path), ref,
   )
-  const pricing = cantiluneImageRequestPricing(connection, MODEL, access)
+  const pricing = orsusImageRequestPricing(connection, MODEL, access)
   class VisionRoute extends LlmAdapter {
     override async resolveModel(provider: string, model: string) {
       return { provider, id: model, name: model, inputModalities: ['text', 'image'] as Array<'text' | 'image'> }
@@ -136,7 +136,7 @@ describe('multimodal recovery through real providers', () => {
     expect(await requestImages(result.content)).toEqual(['green'])
   })
 
-  it('retains two distinct end images in both the tool result and Cantilune request', async () => {
+  it('retains two distinct end images in both the tool result and Orsus request', async () => {
     const { execute, originals, cost, requestImages } = await setup()
     const result = await execute('ends')
     expect(result.isError).toBe(false)

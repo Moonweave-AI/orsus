@@ -11,7 +11,7 @@
  *
  * ```yaml
  * - id: llm
- *   name: '@moonweaveai/cantilune-llm-pi-ai'
+ *   name: '@moonweaveai/orsus-llm-pi-ai'
  *   config:
  *     providers:
  *       # Catalog route: everything but the credential comes from pi-ai.
@@ -52,18 +52,18 @@
  *               max: ultra
  * ```
  *
- * @module @moonweaveai/cantilune-llm-pi-ai
+ * @module @moonweaveai/orsus-llm-pi-ai
  */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type {} from '@moonweaveai/cordis-plugin-loader'
 
 import type { Context } from '@moonweaveai/cordis'
-import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
-import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@moonweaveai/cantilune-llm'
-import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-fs'
-import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
+import { launchEnvironmentOf } from '@moonweaveai/orsus-launch-environment'
+import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@moonweaveai/orsus-llm'
+import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-fs'
+import { deepEqualJson } from '@moonweaveai/orsus-util-values'
 import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'
@@ -264,7 +264,7 @@ export function apply(ctx: Context, config: Config): void {
     const entries = directoryEntries(profiles(), settingsNs)
     if (deepEqualJson(entries, directoryFacts)) return
     // Atomic replace, never dispose-then-register: a route another adapter
-    // family already declares (a profile keyed `cantilune-official`) would
+    // family already declares (a profile keyed `orsus-official`) would
     // otherwise leave this plugin's whole directory withdrawn and the Models
     // page empty. The candidate set is validated first, so a collision keeps
     // the previous entries serving and only costs a diagnostic.

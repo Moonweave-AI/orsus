@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-app-boot",
+  "name": "@moonweaveai/orsus-app-boot",
   "description": "Shared boot glue for the app bins: .env loading, fail-loud Loader guards, snapshot-aware config resolution, and the Loader boot sequence",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/boot/app-boot"
   },
   "type": "module",
@@ -32,8 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-atomic-write": "workspace:*",
-    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
+    "@moonweaveai/orsus-package-manifest": "workspace:*",
     "@eslint-community/regexpp": "^4.12.2",
     "ajv": "^8.20.0",
     "js-yaml": "^4.3.2",
@@ -45,8 +45,8 @@
     "@moonweaveai/cordis-plugin-group": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
@@ -55,9 +55,9 @@
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-timer": "workspace:~",
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@types/js-yaml": "^4.0.9",
     "@types/semver": "^7.8.0",
     "@moonweaveai/cordis": "workspace:~"

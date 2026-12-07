@@ -8,7 +8,7 @@ import {
   AttachmentError, AttachmentId, AttachmentStore,
   type FileAttachmentRef, type ImageAttachmentLimits, type ImageAttachmentRef, type SaveFileAttachment, type SaveImageAttachment,
   type StoredImageAttachment,
-} from '@moonweaveai/cantilune-attachment'
+} from '@moonweaveai/orsus-attachment'
 
 /** Attachment store held in memory. */
 export class MemoryAttachments extends AttachmentStore {

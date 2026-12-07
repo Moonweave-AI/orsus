@@ -1,4 +1,4 @@
-/** Public creations from a Bahamut creator selected for updates in Cantilune. */
+/** Public creations from a Bahamut creator selected for updates in Orsus. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { optionalRecord as record } from '../../value-readers.ts'

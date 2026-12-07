@@ -1,6 +1,6 @@
 /** Typed English and Chinese copy for the knowledge question mode. */
 
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
 
 /** Knowledge locale namespace. */
 export const NS = 'knowledge' as const
@@ -10,7 +10,7 @@ export const zh = {
   'aria.question': '知识提问',
   'aria.answer': '回答',
   'aria.citations': '引用',
-  assistant: 'Cantilune',
+  assistant: 'Orsus',
   asking: '正在阅读你的 Space…',
   'empty.title': '就这个 Space 提问',
   'empty.body': '回答会引用你 Space 中的页面、会话和记忆。',
@@ -62,7 +62,7 @@ export const en = {
   'aria.question': 'Knowledge question',
   'aria.answer': 'Answer',
   'aria.citations': 'Citations',
-  assistant: 'Cantilune',
+  assistant: 'Orsus',
   asking: 'Reading your Space…',
   'empty.title': 'Ask about this Space',
   'empty.body': 'Answers cite pages, sessions, and memory in your Space.',
@@ -106,7 +106,7 @@ export const en = {
   'entity.open': 'Open in Knowledge',
 } satisfies Record<KnowledgeKey, string>
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Knowledge question mode copy. */
     knowledge: KnowledgeKey

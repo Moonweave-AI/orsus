@@ -10,9 +10,9 @@ Create `greet-tool.ts` in `tmp/cordis-tutorial`:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
 
 export const name = 'greet-tool'
 export const inject = ['tools']
@@ -55,7 +55,7 @@ Create `tool-logger.ts` — a separate plugin that watches every tool call in th
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-tools'
 
 export const name = 'tool-logger'
 export const inject = ['tools']
@@ -70,18 +70,18 @@ export function apply(ctx: Context) {
 }
 ```
 
-The `import type {} from '@moonweaveai/cantilune-tools'` line pulls in the package's declaration merges so `'tools/result'` and its payload are typed — the same move as chapter 4's `stats.ts` import, at package scale.
+The `import type {} from '@moonweaveai/orsus-tools'` line pulls in the package's declaration merges so `'tools/result'` and its payload are typed — the same move as chapter 4's `stats.ts` import, at package scale.
 
 ## Compose and run
 
 ```yaml
-- name: '@moonweaveai/cantilune-system-prompt'
-- name: '@moonweaveai/cantilune-tools'
+- name: '@moonweaveai/orsus-system-prompt'
+- name: '@moonweaveai/orsus-tools'
 - name: './tool-logger.ts'
 - name: './greet-tool.ts'
 ```
 
-`@moonweaveai/cantilune-tools` injects the `systemPrompt` service because tools contribute schemas to the system prompt, so the composition lists its provider too. Without it, the tools plugin remains PENDING as described in [chapter 6](06-composition-and-hmr.md).
+`@moonweaveai/orsus-tools` injects the `systemPrompt` service because tools contribute schemas to the system prompt, so the composition lists its provider too. Without it, the tools plugin remains PENDING as described in [chapter 6](06-composition-and-hmr.md).
 
 ```sh
 node --import tsx ../../vendor/cordis/bin.js
@@ -105,4 +105,4 @@ Where to go next:
 - The generated `cordis-surface` regions on the [subsystem pages](../subsystems/core.md) — everything you can inject and listen to, each on its owning page.
 - [Architecture](../architecture.md) — the system map these plugins live in.
 
-[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/Moonweave-AI/cantilune)
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/Moonweave-AI/orsus)

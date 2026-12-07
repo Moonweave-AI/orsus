@@ -3,7 +3,7 @@ description: "environment 工具：查看状态、快照、经批准的恢复与
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-tool-environment
+# @moonweaveai/orsus-experimental-tool-environment
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-environment
-  name: '@moonweaveai/cantilune-experimental-tool-environment'
+  name: '@moonweaveai/orsus-experimental-tool-environment'
   config:
     maxForwards: 4
     maxForwardedConnections: 16

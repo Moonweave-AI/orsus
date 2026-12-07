@@ -77,7 +77,7 @@ function main(): void {
     options: { family: { type: 'string' } },
     allowPositionals: false,
   })
-  if (values.family === undefined) throw new Error('usage: verify.ts --family <cantilune|vendor>')
+  if (values.family === undefined) throw new Error('usage: verify.ts --family <orsus|vendor>')
 
   const family = releaseFamily(values.family)
   const members = family.members(process.cwd())

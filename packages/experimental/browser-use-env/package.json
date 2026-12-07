@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-browser-use-env",
+  "name": "@moonweaveai/orsus-experimental-browser-use-env",
   "description": "Chromium runtime inside the environment bound to an Agent, with one browser context per Agent behind a Host loopback CDP endpoint",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/browser-use-env"
   },
   "type": "module",
@@ -27,42 +27,42 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-util-time": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-experimental-browser-use-runtime": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*"
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-tools": {
+    "@moonweaveai/orsus-tools": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-browser-use": "workspace:*",
-    "@moonweaveai/cantilune-experimental-browser-use-playwright-mcp": "workspace:*",
-    "@moonweaveai/cantilune-experimental-browser-use-runtime": "workspace:*",
-    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
-    "@moonweaveai/cantilune-mcp-client": "workspace:*",
-    "@moonweaveai/cantilune-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subprocess": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-playwright-mcp": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-mcp-client": "workspace:*",
+    "@moonweaveai/orsus-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@types/ws": "^8.18.1",
     "playwright-core": "1.61.1",
     "tsdown": "^0.15.0",

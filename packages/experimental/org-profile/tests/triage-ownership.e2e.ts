@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/cantilune-experimental-resident/src/schema.ts'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, resolveExampleLaunch, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { materializeProfilePatch } from '@moonweaveai/cantilune-session-snapshot'
-import { descriptorOf } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/orsus-experimental-resident/src/schema.ts'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, resolveExampleLaunch, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { materializeProfilePatch } from '@moonweaveai/orsus-session-snapshot'
+import { descriptorOf } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import { expect, it } from 'vitest'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
@@ -44,7 +44,7 @@ async function seedResident(cwd: string): Promise<void> {
 async function checkSdk(cwd: string, profile: 'sdk' | 'sdk-minimal', protectedId: string, ordinaryId: string): Promise<void> {
   const launch = resolveExampleLaunch({
     srcBin: binScript, tsconfigPath, sourceImport: 'tsx/esm', configArgs: ['--profile', profile],
-    env: { DSH_HOME: join(cwd, '.dsh'), DSH_TELEMETRY_DISABLED: '1', CANTILUNE_API_KEY: 'keyless-no-call' },
+    env: { ORSUS_HOME: join(cwd, '.dsh'), ORSUS_TELEMETRY_DISABLED: '1', ORSUS_API_KEY: 'keyless-no-call' },
   })
   const child = spawn(launch.command, launch.args, {
     cwd, env: { ...process.env, ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'],
@@ -67,7 +67,7 @@ async function checkSdk(cwd: string, profile: 'sdk' | 'sdk-minimal', protectedId
 
   try {
     expect(await send(1, 'initialize', {
-      cwd, provider: 'cantilune-official', model: 'cantilune-v4-flash',
+      cwd, provider: 'orsus-official', model: 'orsus-v4-flash',
     })).toHaveProperty('result')
     expect(await send(2, 'session/resume', { sessionId: protectedId })).toMatchObject({
       error: { message: expect.stringContaining('requires its resident owner') as string },
@@ -98,7 +98,7 @@ it.each([
       cwd, binScript, configPath: materialized[0]!, tsconfigPath, sourceImport: 'tsx/esm',
       binArgs: ['--profile', 'headless', ...materialized.flatMap(patch => ['--patch', patch]), 'Check ownership.'],
       env: {
-        DSH_PERMISSION_MODE: 'workspace-write', DSH_TELEMETRY_DISABLED: '1', DSH_TEST_TRIAGE_COMPRESSION: compression,
+        ORSUS_PERMISSION_MODE: 'workspace-write', ORSUS_TELEMETRY_DISABLED: '1', ORSUS_TEST_TRIAGE_COMPRESSION: compression,
       },
     })
     expect(stdout).toContain('ORG_TRIAGE_OWNERSHIP_OK')

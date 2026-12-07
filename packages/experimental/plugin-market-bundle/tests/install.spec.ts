@@ -222,7 +222,7 @@ describe('installStage2PackThroughCapabilityRequest', () => {
           publisher: '@moonweaveai',
           version: '0.1.0',
           description: 'Robotics simulation environment.',
-          ref: `cantilune/env-robotics@${roboticsImageDigest}`,
+          ref: `orsus/env-robotics@${roboticsImageDigest}`,
           digest: roboticsImageDigest,
           recipeDigest: roboticsImageHex,
           buildStatus: 'recipe-pinned',
@@ -241,16 +241,16 @@ describe('installStage2PackThroughCapabilityRequest', () => {
       packs: [
         ...STAGE2_MARKET_CATALOG.packs,
         {
-          id: 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0',
+          id: 'pack:@moonweaveai/orsus-experimental-pack-robotics@0.1.0',
           name: 'pack-robotics',
           kind: 'pack',
-          packageName: '@moonweaveai/cantilune-experimental-pack-robotics',
+          packageName: '@moonweaveai/orsus-experimental-pack-robotics',
           publisher: '@moonweaveai',
           version: '0.1.0',
           description: 'Robotics domain pack.',
           digest: roboticsPackDigest,
           image: {
-            ref: `cantilune/pack-robotics@${roboticsPackDigest}`,
+            ref: `orsus/pack-robotics@${roboticsPackDigest}`,
             baseImage: 'env-robotics',
             baseImageDigest: roboticsImageDigest,
           },
@@ -298,7 +298,7 @@ describe('installStage2PackThroughCapabilityRequest', () => {
             text: JSON.stringify({
               status: 'installed',
               scope: 'agent',
-              packageName: '@moonweaveai/cantilune-experimental-pack-robotics',
+              packageName: '@moonweaveai/orsus-experimental-pack-robotics',
               version: '0.1.0',
             }),
           }],
@@ -308,7 +308,7 @@ describe('installStage2PackThroughCapabilityRequest', () => {
 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.arguments).toEqual({
-      entry: 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0',
+      entry: 'pack:@moonweaveai/orsus-experimental-pack-robotics@0.1.0',
       scope: 'agent',
       reason: 'Run kinematic trajectory checks',
     })
@@ -317,7 +317,7 @@ describe('installStage2PackThroughCapabilityRequest', () => {
       agentId: 'agent-robotics',
       scope: 'agent',
       digest: roboticsPackDigest,
-      packageName: '@moonweaveai/cantilune-experimental-pack-robotics',
+      packageName: '@moonweaveai/orsus-experimental-pack-robotics',
       version: '0.1.0',
     })
   })

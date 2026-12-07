@@ -3,7 +3,7 @@ description: "面向客户端与维护者的全日志会话计数与墙钟时间
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-session-stats
+# @moonweaveai/orsus-session-stats
 
 [English](README.md) | 中文
 
@@ -30,9 +30,9 @@ kind: "package-reference"
 ### 组合
 
 ```yaml
-- name: '@moonweaveai/cantilune-session'
-- name: '@moonweaveai/cantilune-session-projection'
-- name: '@moonweaveai/cantilune-session-stats'
+- name: '@moonweaveai/orsus-session'
+- name: '@moonweaveai/orsus-session-projection'
+- name: '@moonweaveai/orsus-session-stats'
 ```
 
 ### 各字段含义

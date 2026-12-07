@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SkillRegistry from '@moonweaveai/cantilune-skill'
+import SkillRegistry from '@moonweaveai/orsus-skill'
 
 interface FakeWatcherControl {
   emitter: EventEmitter & { close(): Promise<void> }

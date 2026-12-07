@@ -13,7 +13,7 @@ export interface DemoSeedArgs {
 }
 
 /**
- * Parse `--home`, `--password`, and optional `--owner`, refusing the default `~/.dsh` or `DSH_HOME`,
+ * Parse `--home`, `--password`, and optional `--owner`, refusing the default `~/.dsh` or `ORSUS_HOME`,
  * and ensure `<home>/storages` exists.
  * @param scriptName - script identifier shown in usage errors.
  * @returns resolved home path, owner password, and owner display name.
@@ -31,10 +31,10 @@ export async function parseDemoSeedArgs(scriptName: string): Promise<DemoSeedArg
   }
   const home = resolve(values.home)
   const defaults = new Set([
-    resolve(homedir(), '.cantilune'),
+    resolve(homedir(), '.orsus'),
     resolve(homedir(), '.dsh'),
-    ...process.env.CANTILUNE_HOME === undefined ? [] : [resolve(process.env.CANTILUNE_HOME)],
-    ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)],
+    ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
+    ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
   ])
   if (defaults.has(home)) throw new Error(`refusing to seed the default home ${home}; pass an isolated directory`)
   await mkdir(join(home, 'storages'), { recursive: true })

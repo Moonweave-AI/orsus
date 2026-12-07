@@ -3,11 +3,11 @@
     "label": "Check for Updates…"
   },
   {
-    "label": "Manage cantilune Command…"
+    "label": "Manage orsus Command…"
   },
   {
     "role": "hide",
-    "label": "Hide Cantilune"
+    "label": "Hide Orsus"
   },
   {
     "role": "hideOthers",
@@ -19,6 +19,6 @@
   },
   {
     "role": "quit",
-    "label": "Quit Cantilune"
+    "label": "Quit Orsus"
   }
 ]

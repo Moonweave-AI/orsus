@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
 import { ViewInstallNotice } from './ViewInstallNotice.tsx'
 

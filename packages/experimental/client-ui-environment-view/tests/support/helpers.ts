@@ -1,16 +1,16 @@
 /** Typed fakes shared by the host specs. */
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 
 /**
  * Build a fake that provides only the members a test exercises.

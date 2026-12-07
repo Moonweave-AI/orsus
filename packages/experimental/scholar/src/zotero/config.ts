@@ -1,9 +1,9 @@
 /**
  * Deployment configuration of the Zotero connector and its resolution into a validated spec.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/config
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/config
  */
 
-import { isCredentialRefName } from '@moonweaveai/cantilune-credentials'
+import { isCredentialRefName } from '@moonweaveai/orsus-credentials'
 import z from '@moonweaveai/schemastery'
 
 /** Longest delay, in milliseconds, any configured wait may name; keeps every timer inside the platform's range. */

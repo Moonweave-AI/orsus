@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   PermissionCatalog, PermissionSelection,
-} from '@moonweaveai/cantilune-permission-presets/client'
+} from '@moonweaveai/orsus-permission-presets/client'
 import {
   PermissionSelect, type PermissionSelectProps,
 } from '../src/client/PermissionSelect.tsx'

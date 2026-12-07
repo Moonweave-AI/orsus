@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the human inbox service.
- * @module @moonweaveai/cantilune-experimental-human-inbox/errors
+ * @module @moonweaveai/orsus-experimental-human-inbox/errors
  */
 
 import type { InboxDecision, InboxItemId, InboxItemState } from './types.ts'

@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createToolResultMessage, ToolCallId, type ToolSchema } from '@moonweaveai/cantilune-llm'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import { createToolResultMessage, ToolCallId, type ToolSchema } from '@moonweaveai/orsus-llm'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import UserQuestionService, {
   isTimedAskUserQuestionSchema,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '@moonweaveai/cantilune-user-questions'
+} from '@moonweaveai/orsus-user-questions'
 // The fold is the projection's own reader of a recorded result, not a service method.
-import { foldUserQuestions } from '@moonweaveai/cantilune-user-questions/src/projection.ts'
-import * as toolAskUser from '@moonweaveai/cantilune-tool-ask-user'
+import { foldUserQuestions } from '@moonweaveai/orsus-user-questions/src/projection.ts'
+import * as toolAskUser from '@moonweaveai/orsus-tool-ask-user'
 
 const testToolSignal = new AbortController().signal
 
@@ -20,7 +20,7 @@ const testToolSignal = new AbortController().signal
 function headerEvent(seq: number, tools: ToolSchema[]): SessionEvent {
   return {
     type: 'request/header', seq: SessionSeq(seq), time: seq,
-    data: { header: { config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' }, tools }, reason: 'initial' },
+    data: { header: { config: { provider: 'orsus-official', model: 'orsus-v4-flash' }, tools }, reason: 'initial' },
   }
 }
 

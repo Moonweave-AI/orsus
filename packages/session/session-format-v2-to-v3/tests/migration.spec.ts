@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createSessionFormatCatalog, SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '@moonweaveai/cantilune-session-format-v0-to-v1'
-import { sessionFormatV1ToV2 } from '@moonweaveai/cantilune-session-format-v1-to-v2'
+import { createSessionFormatCatalog, SessionFormatEventCollector } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '@moonweaveai/orsus-session-format-v0-to-v1'
+import { sessionFormatV1ToV2 } from '@moonweaveai/orsus-session-format-v1-to-v2'
 import { assertReleasedV3Header, releasedV2SessionFormatCodec, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
 
 function deepFreeze<T>(value: T): T {

@@ -5,14 +5,14 @@
  * restated: a browser consumer reads the very declaration the backend answers.
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionActivity, WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionActivity, WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 
-export type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+export type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 export type {
   SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
-} from '@moonweaveai/cantilune-workspace/types'
-export type { DirectoryEntry, DirectoryListing } from '@moonweaveai/cantilune-host-directory-picker/types'
+} from '@moonweaveai/orsus-workspace/types'
+export type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-host-directory-picker/types'
 
 /** One durable Workspace projected for browser consumers. */
 export interface WorkspaceView {
@@ -29,7 +29,7 @@ export interface WorkspaceView {
   readonly updatedAt: string
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The requested directory cannot back a Workspace. */
     'workspace/invalid-path': { readonly path: string }

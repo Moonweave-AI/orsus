@@ -1,17 +1,17 @@
 /**
  * Durable campaign state-graph records, transition operator inputs/results, ports, and the `ctx.researchLoop`
  * Service Definition.
- * @module @moonweaveai/cantilune-experimental-research-loop/types
+ * @module @moonweaveai/orsus-experimental-research-loop/types
  */
 
 import type {} from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ClaimId, EvidenceActor, RunId, RunInput } from '@moonweaveai/cantilune-experimental-evidence'
-import type { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type { MemberRef, PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { JobId } from '@moonweaveai/cantilune-jobs'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ClaimId, EvidenceActor, RunId, RunInput } from '@moonweaveai/orsus-experimental-evidence'
+import type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { MemberRef, PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { JobId } from '@moonweaveai/orsus-jobs'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResearchLoopSettings } from './config.ts'
 import type {
   GenerateManuscriptMacrosInput,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { expect, it, vi } from 'vitest'
 import capturedSong from './fixtures/audio-douban/public-song-metadata.json' with { type: 'json' }
 import followedPage from './fixtures/audio-douban/native-followed-page.json' with { type: 'json' }

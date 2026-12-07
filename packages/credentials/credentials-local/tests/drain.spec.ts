@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, credentialRef } from '@moonweaveai/orsus-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 // The atomic write is the gated asynchronous hold point inside a queued
@@ -12,8 +12,8 @@ import { LocalCredentialProvider } from '../src/index.ts'
 // runs inside its real acquire/release cycle.
 const writes = vi.hoisted(() => ({ gate: Promise.resolve() }))
 
-vi.mock('@moonweaveai/cantilune-atomic-write', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonweaveai/cantilune-atomic-write')>()
+vi.mock('@moonweaveai/orsus-atomic-write', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/orsus-atomic-write')>()
   return {
     ...actual,
     writeFileAtomic: vi.fn(() => writes.gate),
@@ -24,8 +24,8 @@ function setGate(next: Promise<void>): void {
   writes.gate = next
 }
 
-const KEY = credentialRef('DSH_CRED_DRAIN_A')
-const OTHER = credentialRef('DSH_CRED_DRAIN_B')
+const KEY = credentialRef('ORSUS_CRED_DRAIN_A')
+const OTHER = credentialRef('ORSUS_CRED_DRAIN_B')
 const RECORD = credentialKey('llm-drain', 'alpha')
 const OTHER_RECORD = credentialKey('llm-drain', 'beta')
 

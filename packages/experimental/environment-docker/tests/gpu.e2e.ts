@@ -1,15 +1,15 @@
 /**
  * Opt-in acceptance of GPU passthrough against a real Engine. The refusal test needs only an Engine
- * socket and a digest-pinned `DSH_ENV_IMAGE` (the container never runs its image). The smoke test runs on
- * an NVIDIA Host and needs `DSH_ENV_GPU_IMAGE`, a digest-pinned image with the helper and `nvidia-smi`.
+ * socket and a digest-pinned `ORSUS_ENV_IMAGE` (the container never runs its image). The smoke test runs on
+ * an NVIDIA Host and needs `ORSUS_ENV_GPU_IMAGE`, a digest-pinned image with the helper and `nvidia-smi`.
  */
 import { afterAll, describe, expect, it } from 'vitest'
-import { EnvironmentError, ImageRef, type EnvironmentLease, type EnvironmentRecord } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError, ImageRef, type EnvironmentLease, type EnvironmentRecord } from '@moonweaveai/orsus-experimental-environment'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
 const targets = await discoverTargets()
 const docker = targets.find(target => target.kind === 'docker')
-const GPU_IMAGE = process.env.DSH_ENV_GPU_IMAGE
+const GPU_IMAGE = process.env.ORSUS_ENV_GPU_IMAGE
 
 describe.skipIf(docker?.ready !== true)(`GPU passthrough through the Engine${docker?.skipReason === undefined ? '' : ` (skipped: ${docker.skipReason})`}`, () => {
   const stacks: Stack[] = []
@@ -31,7 +31,7 @@ describe.skipIf(docker?.ready !== true)(`GPU passthrough through the Engine${doc
   }
 
   it('refuses a GPU request with the fix when the Engine has no GPU, and leaves nothing behind', async (context) => {
-    const { stack, record } = await provisionWithGpus(process.env.DSH_ENV_IMAGE as string)
+    const { stack, record } = await provisionWithGpus(process.env.ORSUS_ENV_IMAGE as string)
     let refusal: unknown
     let accepted: EnvironmentLease | undefined
     try {

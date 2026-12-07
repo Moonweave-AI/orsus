@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import CommandRuntime from '@moonweaveai/cantilune-commands'
-import SkillRegistry, { type SkillReviewRecord } from '@moonweaveai/cantilune-skill'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import CommandRuntime from '@moonweaveai/orsus-commands'
+import SkillRegistry, { type SkillReviewRecord } from '@moonweaveai/orsus-skill'
 import * as SkillFileSystem from '../src/index.ts'
 
 const tempDirs: string[] = []

@@ -2,13 +2,13 @@
  * Four independent manuscript reviewer subagents (`novelty-positioning`, `methodology-statistics`,
  * `proofs-equations`, and `prose-clarity`) dispatched on configured model routes through `ctx.subagents`
  * or an injected {@link ManuscriptReviewerPort}.
- * @module @moonweaveai/cantilune-experimental-research-loop/manuscript/reviewers
+ * @module @moonweaveai/orsus-experimental-research-loop/manuscript/reviewers
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Finding } from '@moonweaveai/cantilune-experimental-verify'
-import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/cantilune-subagent'
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Finding } from '@moonweaveai/orsus-experimental-verify'
+import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/orsus-subagent'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 import { z } from 'zod'
 import type { ReviewerModelRoute } from '../config.ts'
 import { ResearchLoopError, type ResearchLoopErrorCode } from '../errors.ts'

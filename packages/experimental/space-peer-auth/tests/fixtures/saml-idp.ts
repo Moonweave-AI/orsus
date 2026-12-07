@@ -104,11 +104,11 @@ export async function launchSamlIdp(options: {
       const samlResponse = Buffer.from(sign(document, responseId, privateKey)).toString('base64')
       approvals += 1
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-        .end(`<!doctype html><html lang="en"><title>Returning to Cantilune</title>
+        .end(`<!doctype html><html lang="en"><title>Returning to Orsus</title>
           <form method="post" action="${escapeHtml(callback)}">
             <input type="hidden" name="RelayState" value="${escapeHtml(relayState)}">
             <input type="hidden" name="SAMLResponse" value="${samlResponse}">
-            <button>Return to Cantilune</button>
+            <button>Return to Orsus</button>
           </form><script>document.forms[0].submit()</script></html>`)
     } catch (error: unknown) {
       response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-web-fetch-http",
-  "description": "Anonymous public HTTP(S) fetch provider for the Cantilune web capability seam (ctx.web)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-web-fetch-http",
+  "description": "Anonymous public HTTP(S) fetch provider for the Orsus web capability seam (ctx.web)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/web/web-fetch-http"
   },
   "type": "module",
@@ -30,9 +30,9 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
@@ -42,8 +42,8 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
-    "@moonweaveai/cantilune-web": "workspace:*",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-web": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   }
 }

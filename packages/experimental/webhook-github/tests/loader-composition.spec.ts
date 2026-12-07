@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
+import WebServer from '@moonweaveai/orsus-host-webserver'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as GitHubAdapter from '../src/index.ts'
 
@@ -26,15 +26,15 @@ describe('real Loader composition', () => {
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
       '- name: fixture-dependencies',
-      "- name: '@moonweaveai/cantilune-host-webserver'",
+      "- name: '@moonweaveai/orsus-host-webserver'",
       '  config:',
       "    host: '127.0.0.1'",
       '    port: 0',
-      "- name: '@moonweaveai/cantilune-webhook-github'",
+      "- name: '@moonweaveai/orsus-webhook-github'",
       '  config:',
       '    source: loader',
       '    path: /github',
-      '    secretEnv: DSH_GITHUB_WEBHOOK_SECRET',
+      '    secretEnv: ORSUS_GITHUB_WEBHOOK_SECRET',
       '    maxBodyBytes: 1024',
       '',
     ].join('\n'))
@@ -55,8 +55,8 @@ describe('real Loader composition', () => {
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
       ['fixture-dependencies', dependencies],
-      ['@moonweaveai/cantilune-host-webserver', WebServer],
-      ['@moonweaveai/cantilune-webhook-github', GitHubAdapter],
+      ['@moonweaveai/orsus-host-webserver', WebServer],
+      ['@moonweaveai/orsus-webhook-github', GitHubAdapter],
     ])
     context.loader.internal = {
       version: 'v2',

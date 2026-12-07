@@ -5,8 +5,8 @@ import { lstat, mkdtemp, open, opendir, realpath, rm, writeFile } from 'node:fs/
 import { userInfo, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import { credentialKey } from '@moonweaveai/cantilune-credentials'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
 import { z } from 'zod'
 import { boundedFetch } from './bounded-fetch.ts'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
@@ -249,7 +249,7 @@ export function createAppleNewsCacheSystem(limits: AppleNewsNativeLimits): Apple
   }
   const withSnapshots = async <T>(signal: AbortSignal, read: (db: DatabaseSync) => T): Promise<T[]> => {
     const original = await inspect(signal)
-    const temporary = await mkdtemp(join(tmpdir(), 'cantilune-apple-news-cache-'))
+    const temporary = await mkdtemp(join(tmpdir(), 'orsus-apple-news-cache-'))
     let totalBytes = 0
     try {
       const results: T[] = []

@@ -3,17 +3,17 @@
  * validation, formatting, typed errors, intent dispatch, and observation-driven authorization.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
-import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type ToolResult } from '@moonweaveai/cantilune-tools'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
+import { PtcRuntime } from '@moonweaveai/orsus-ptc-runtime'
+import { createScope, type Scope } from '@moonweaveai/orsus-scope'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/orsus-agent-loop'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type ToolResult } from '@moonweaveai/orsus-tools'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -23,18 +23,18 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '@moonweaveai/cantilune-fs'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
+} from '@moonweaveai/orsus-fs'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
 import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
 import { sessionResolveOptions } from '../src/session-cwd.ts'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 
 const testToolSignal = new AbortController().signal
 
@@ -958,14 +958,14 @@ describe('sandbox escalation API (write/edit)', () => {
     onTestFinished(() => { vi.unstubAllEnvs() })
     vi.stubEnv('HOME', userHome)
     vi.stubEnv('USERPROFILE', userHome)
-    vi.stubEnv('DSH_HOME', configured)
+    vi.stubEnv('ORSUS_HOME', configured)
     const homes = [configured, join(userHome, '.dsh')]
     // The Session's `/session-project` workspace lies outside both homes, so it re-opens nothing.
     return {
       roots: homes,
       files: [],
       replaced: [],
-      allow: homes.flatMap(home => ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments'), 'workspaces']
+      allow: homes.flatMap(home => ['orsus-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments'), 'workspaces']
         .map(entry => join(home, entry))),
     }
   }
@@ -1145,12 +1145,12 @@ describe('scope-aware filesystem guidance', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by Cantilune.', ...sections].join('\n\n')
+  return ['You are an AI agent powered by Orsus.', ...sections].join('\n\n')
 }
 
 /** Schema assembly only: these cases never execute user code. */
 class GuidancePtcRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/orsus-ptc-runtime').PtcRunRequest): import('@moonweaveai/orsus-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language = 'typescript'
   readonly isolation = 'fake'

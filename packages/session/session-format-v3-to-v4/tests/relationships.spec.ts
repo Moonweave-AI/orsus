@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
+import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '@moonweaveai/orsus-session'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
 
 type Row = { type: string; data: Record<string, unknown>; surfaceOp?: unknown; sourceEventSeqs?: number[]; ignorable?: true }
 const row = (type: string, data: Record<string, unknown>): Row => ({ type, data })

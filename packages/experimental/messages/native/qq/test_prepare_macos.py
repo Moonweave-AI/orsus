@@ -89,7 +89,7 @@ class QQPreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "synthetic signing failure"):
                 prepare.prepare(self.source, self.output, self.state, "123", 1000)
         self.assertFalse(self.output.exists())
-        self.assertFalse(list(self.root.glob(".cantilune-qq-*")))
+        self.assertFalse(list(self.root.glob(".orsus-qq-*")))
         self.assertEqual(self.archive.read_bytes(), b"synthetic signed QQ resource archive")
 
 

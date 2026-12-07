@@ -2,8 +2,8 @@ import { createServer, type Server } from 'node:http'
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { clearedProxyEnv, installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { clearedProxyEnv, installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import { scrubbedParentEnv } from '../src/index.ts'
 
 /**

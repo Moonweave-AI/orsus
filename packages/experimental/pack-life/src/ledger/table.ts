@@ -1,7 +1,7 @@
 /**
  * CSV table reading shared by the statement parsers: a delimiter-aware reader and header matching that tolerates the
  * preamble lines Alipay and WeChat Pay exports put above the header row.
- * @module @moonweaveai/cantilune-experimental-pack-life/ledger/table
+ * @module @moonweaveai/orsus-experimental-pack-life/ledger/table
  */
 
 import Papa from 'papaparse'

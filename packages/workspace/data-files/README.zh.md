@@ -3,7 +3,7 @@ description: "浏览、版本化、保留和恢复获授权的挂载项目文件
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-data-files
+# @moonweaveai/orsus-data-files
 
 [English](README.md) | 中文
 
@@ -59,7 +59,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `@moonweaveai/cantilune-data-tree` 的消费方间接影响模型。
+通过 `@moonweaveai/orsus-data-tree` 的消费方间接影响模型。
 
 #### KV 缓存影响
 
@@ -80,14 +80,14 @@ kind: "package-reference"
 <details>
 <summary>维护上下文——点击展开</summary>
 
-适配器在关闭领域前等待已接纳操作结束。保留的 `.cantilune-data-trash-` 命名空间归可逆文件删除所有，并从普通清单中排除。
+适配器在关闭领域前等待已接纳操作结束。保留的 `.orsus-data-trash-` 命名空间归可逆文件删除所有，并从普通清单中排除。
 
 构建工作区产物后，从仓库根目录运行所属包的本地诊断。三个全新普通 Node 进程各自列举分布在 111 个目录中的 1,000 个小文件，读取一个 8 MiB 二进制文件，并协调 20 次外部重命名和重写。每个进程结束后移除生成的临时目录。JSON 输出包含原始延迟样本、强制 GC 后的堆端点、采样 RSS、追赶延迟和失败次数。空索引扫描可能使用已预热的文件系统缓存；此诊断不涵盖并发会话、长页面、UI 和模型或网络工作，也不定义性能阈值。
 
 ```sh
 cd packages/workspace/data-files
-../../../node_modules/.bin/esbuild tests/filesystem.perf.ts --bundle --platform=node --format=esm --packages=external '--external:@moonweaveai/*' --outfile=.dsh-build/filesystem.perf.mjs
-node --expose-gc .dsh-build/filesystem.perf.mjs
+../../../node_modules/.bin/esbuild tests/filesystem.perf.ts --bundle --platform=node --format=esm --packages=external '--external:@moonweaveai/*' --outfile=.orsus-build/filesystem.perf.mjs
+node --expose-gc .orsus-build/filesystem.perf.mjs
 ```
 
 </details>

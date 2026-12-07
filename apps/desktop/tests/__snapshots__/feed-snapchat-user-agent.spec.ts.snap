@@ -2,10 +2,10 @@
 
 exports[`uses the same engine-derived UA for Snapchat connect, actor probes, and capture without changing shared sessions 1`] = `
 {
-  "app": "Cantilune/0.1.0",
+  "app": "Orsus/0.1.0",
   "engine": "Chrome/152.0.0.0",
   "login": "saved-session",
   "read": "ok",
-  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Cantilune/0.1.0 Safari/537.36",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Orsus/0.1.0 Safari/537.36",
 }
 `;

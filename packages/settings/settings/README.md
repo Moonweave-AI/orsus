@@ -3,7 +3,7 @@ description: "Inspect and edit live plugin configuration through Config-derived 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-settings
+# @moonweaveai/orsus-settings
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Mount this plugin with Loader and [config-editor](../../boot/config-editor/READM
 
 ```yaml
 - id: settings
-  name: '@moonweaveai/cantilune-settings'
+  name: '@moonweaveai/orsus-settings'
 ```
 
 This plugin has no configuration fields. Forms expose only volatile fields from active, uniquely addressed profile entries. Ordinary configuration remains editable through Cordis configuration files.

@@ -3,9 +3,9 @@
 import { useId, useState } from 'react'
 import {
   CodeBlock, DisclosureRow, IconCodeOutlineRegular, IconInspectOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { cordisDefineCard, type CordisToolState } from './card-model.ts'
 import type { CordisCardFace } from './slots.ts'
 import { cordisVisibleStatus, type CordisVisibleStatus } from './status.ts'

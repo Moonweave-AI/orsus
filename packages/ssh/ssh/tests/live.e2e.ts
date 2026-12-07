@@ -7,22 +7,22 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { NodePtcRuntime } from '@moonweaveai/cantilune-ptc-runtime-node'
-import Lsp from '@moonweaveai/cantilune-lsp'
-import * as LspStdio from '@moonweaveai/cantilune-lsp-stdio'
-import { SessionProjectionRegistry } from '@moonweaveai/cantilune-session-projection'
-import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import { RemoteHelperFileSystem } from '@moonweaveai/cantilune-fs-remote-helper'
-import { RemoteHelperSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-remote-helper'
-import { RemoteHelperSandboxProvider } from '@moonweaveai/cantilune-sandbox-remote-helper'
-import { doneSchema, preparedSchema } from '@moonweaveai/cantilune-remote-helper'
-import type { SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import type { SubprocessHandle } from '@moonweaveai/cantilune-subprocess'
+import { NodePtcRuntime } from '@moonweaveai/orsus-ptc-runtime-node'
+import Lsp from '@moonweaveai/orsus-lsp'
+import * as LspStdio from '@moonweaveai/orsus-lsp-stdio'
+import { SessionProjectionRegistry } from '@moonweaveai/orsus-session-projection'
+import { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import { RemoteHelperFileSystem } from '@moonweaveai/orsus-fs-remote-helper'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/orsus-subprocess-remote-helper'
+import { RemoteHelperSandboxProvider } from '@moonweaveai/orsus-sandbox-remote-helper'
+import { doneSchema, preparedSchema } from '@moonweaveai/orsus-remote-helper'
+import type { SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import type { SubprocessHandle } from '@moonweaveai/orsus-subprocess'
 import { SshConnection, type Config, type SshTransport } from '../src/index.ts'
 
-const configPath = process.env.DSH_SSH_TEST_CONFIG
-const bootstrap = process.env.DSH_SSH_TEST_BOOTSTRAP
-const languageServer = process.env.DSH_SSH_TEST_LSP
+const configPath = process.env.ORSUS_SSH_TEST_CONFIG
+const bootstrap = process.env.ORSUS_SSH_TEST_BOOTSTRAP
+const languageServer = process.env.ORSUS_SSH_TEST_LSP
 const enabled = configPath !== undefined && process.platform !== 'win32'
 
 async function setup() {

@@ -222,7 +222,7 @@ export async function connectFreshWorkspace(
   // The pick connected the workspace: the blank session's live composer
   // replaces the locked placeholder and enables.
   // A blank session shows the hero placeholder; a conversation shows the message placeholder.
-  const placeholders = ['Describe a task, @ to reference files…', 'Message Cantilune, / for commands, @ for files or sessions']
+  const placeholders = ['Describe a task, @ to reference files…', 'Message Orsus, / for commands, @ for files or sessions']
   await composerRoot.locator(placeholders.map(text => `[data-composer-input][contenteditable="true"][data-placeholder="${text}"]:visible`).join(', '))
     .first().waitFor({ timeout: 15_000 })
 }
@@ -248,7 +248,7 @@ export async function connectFreshWorkspaceZh(page: Page, root: string, name = '
   await pathInput.press('Enter')
   await dialog.getByRole('button', { name: '打开', exact: true }).click()
   const editable = modelAvailable ? '[contenteditable="true"]' : ''
-  await page.locator(`[data-composer-input]${editable}[data-placeholder="给 Cantilune 发消息，/ 调用指令，@ 引用文件或会话"]`)
+  await page.locator(`[data-composer-input]${editable}[data-placeholder="给 Orsus 发消息，/ 调用指令，@ 引用文件或会话"]`)
     .waitFor({ timeout: 15_000 })
 }
 

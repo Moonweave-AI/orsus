@@ -2,10 +2,10 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-attachment'
-import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/orsus-attachment'
+import type {} from '@moonweaveai/orsus-credentials'
 // Activates the webServer Context merge used below.
-import type { WebRoute } from '@moonweaveai/cantilune-host-webserver'
+import type { WebRoute } from '@moonweaveai/orsus-host-webserver'
 import { API_PATH } from './api-path.ts'
 import { CONNECT_PATH } from './connect-protocol.ts'
 import { bridge, DEFAULT_MAX_REQUEST_BODY_BYTES } from './http-bridge.ts'
@@ -44,7 +44,7 @@ export type {
   RpcMessage,
   ServerResponse,
 } from './rpc.ts'
-export type { PeerId, PeerScope, Principal, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+export type { PeerId, PeerScope, Principal, RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 export { RpcId, transportError } from './rpc.ts'
 export { Peer } from './peer.ts'
 export { PEER_PROOF_HEADER } from './peer-proof.ts'
@@ -148,7 +148,7 @@ export async function apply(ctx: Context, config?: ConnectionConfig): Promise<vo
   ctx.inject(['webServer'], (webCtx) => {
     assertImageBodyCapacity(webCtx, maxRequestBodyBytes)
     webCtx.on('webserver/index-inject', (table) => {
-      table.push({ kind: 'global', name: '__DSH_CONNECTION_RECOVERY__', value: recovery })
+      table.push({ kind: 'global', name: '__ORSUS_CONNECTION_RECOVERY__', value: recovery })
     })
     const fetchHandler = connection.createSharedFetchHandler(API_PATH)
     const route: WebRoute = {

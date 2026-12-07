@@ -34,7 +34,7 @@ it('stops observing a diagram when it is removed and keeps an empty source blank
 it('resolves linked content only once it is near the viewport and stops observing on removal', () => {
   const observer = stubObserver()
   const resolve = vi.fn(() => new Promise<never>(() => undefined))
-  const block = { id: 'reference', type: 'linkedContent' as const, url: 'cantilune://missing', label: 'Source', display: 'reference' as const,
+  const block = { id: 'reference', type: 'linkedContent' as const, url: 'orsus://missing', label: 'Source', display: 'reference' as const,
     width: 'third' as const }
   const view = render(<SpaceLinkedContent block={block} t={t} locked={false} resolveContentReference={resolve}
     onChange={() => undefined} />)

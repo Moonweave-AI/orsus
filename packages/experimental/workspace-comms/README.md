@@ -3,7 +3,7 @@ description: "Communication kinds of the workspace domain: groups, messages, wor
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-comms
+# @moonweaveai/orsus-experimental-workspace-comms
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This package registers the communication entity kinds and every communication ac
 Mount the package after [workspace-domain](../workspace-domain/README.md), with `ctx.spaceChat`, `ctx.humanInbox`, `ctx.autonomyAllowances`, `ctx.residents`, `ctx.spaceRegistry`, and `ctx.storageDomain`. The organization profile mounts it.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-comms'
+- name: '@moonweaveai/orsus-experimental-workspace-comms'
   config:
     historyWindow: 200
     inboxWindow: 500

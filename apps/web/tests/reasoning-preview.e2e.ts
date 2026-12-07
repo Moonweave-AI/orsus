@@ -2,8 +2,8 @@
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-agent-default-model'
+import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-agent-default-model'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode,
 } from './scaffold.ts'

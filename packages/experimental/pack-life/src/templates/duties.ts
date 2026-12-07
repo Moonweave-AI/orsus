@@ -1,7 +1,7 @@
 /**
  * Built-in daily-life duty templates covering morning/evening cadence, inbox triage, meeting preparation, travel and
  * price watch, bills and subscription review, commitment follow-up, weekly planning, and reading digest.
- * @module @moonweaveai/cantilune-experimental-pack-life/templates/duties
+ * @module @moonweaveai/orsus-experimental-pack-life/templates/duties
  */
 
 import { LIFE_NEVER_ACTIONS, type LifeDutyId, type LifeDutyTemplate } from './types.ts'

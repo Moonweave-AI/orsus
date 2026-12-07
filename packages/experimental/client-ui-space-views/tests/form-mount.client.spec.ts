@@ -1,7 +1,7 @@
 /** Form port mapping. A missing host service stays a local refusal. */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { FormView } from '../src/form/FormView.tsx'
 import { isFormPort, registerFormView, submitForm } from '../src/form/mount.ts'
 import type { FormSubmitRequest } from '../src/form/types.ts'

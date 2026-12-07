@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { commitmentRecordSchema, type commitmentDomainSpec } from './commitments-schema.ts'
 import {
   CommitmentId, type CommitmentCandidateRef, type CommitmentRecord, type CommitmentSpec,

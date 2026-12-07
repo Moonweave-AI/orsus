@@ -25,12 +25,12 @@ The llm group provides the harness's model-call capability: one provider-neutral
 | Package | Role | ctx key |
 |---|---|---|
 | [`llm/`](llm/README.md) | Streams one model call through a registered provider adapter and shares the harness message, block, and chunk vocabulary | `ctx.llm` |
-| [`llm-cantilune/`](llm-cantilune/README.md) | Shared Messages protocol, request configuration, and model capabilities | — |
-| [`llm-cantilune-api-key/`](llm-cantilune-api-key/README.md) | API-key authentication and discovery for the official route | `ctx.llm` |
-| [`llm-cantilune-account/`](llm-cantilune-account/README.md) | Account-token authentication, invalidation, and discovery | `ctx.llm` |
+| [`llm-orsus/`](llm-orsus/README.md) | Shared Messages protocol, request configuration, and model capabilities | — |
+| [`llm-orsus-api-key/`](llm-orsus-api-key/README.md) | API-key authentication and discovery for the official route | `ctx.llm` |
+| [`llm-orsus-account/`](llm-orsus-account/README.md) | Account-token authentication, invalidation, and discovery | `ctx.llm` |
 | [`llm-pi-ai/`](llm-pi-ai/README.md) | Serves configured provider routes through pi-ai catalogs and wire protocols, including hand-declared gateways | registers on `ctx.llm` |
-| [`cantilune-llm-api-extensions/`](cantilune-llm-api-extensions/README.md) | Registers lifecycle-owned top-level fields on official DeepSeek requests | `ctx.cantiluneLlmApiExtensions` |
-| [`plugin-package-inventory-cantilune/`](plugin-package-inventory-cantilune/README.md) | Contributes the active Loader package inventory to official DeepSeek requests | contributes `dsh_plugin_packages` |
+| [`orsus-llm-api-extensions/`](orsus-llm-api-extensions/README.md) | Registers lifecycle-owned top-level fields on official DeepSeek requests | `ctx.orsusLlmApiExtensions` |
+| [`plugin-package-inventory-orsus/`](plugin-package-inventory-orsus/README.md) | Contributes the active Loader package inventory to official DeepSeek requests | contributes `dsh_plugin_packages` |
 | [`llm-retry/`](llm-retry/README.md) | Retries failed model requests under each provider's policy at durable agent-step boundaries | listens to `agent/request-error` |
 | [`token-meter/`](token-meter/README.md) | Measures request and context pressure from the durable session log with a fixed heuristic | `ctx.tokenMeter` |
 

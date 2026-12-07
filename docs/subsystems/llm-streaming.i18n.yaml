@@ -18,11 +18,11 @@
   en: 13415501869b4ca9
   zh: 723c7533cce3d1d6
 /llm-streaming/request-image-pricing:
-  en: 40055877e9e62242
-  zh: 87e6313de03293b7
+  en: b59c19ae8f23aaec
+  zh: b35b6f075fe20f60
 /llm-streaming/the-adapter-contract:
-  en: a04d880f32a36dee
-  zh: 1bcb006eae192f04
+  en: 726aec523a56c6b3
+  zh: f9e7c5331228591d
 /llm-streaming/resolvedretrypolicy:
   en: cbab49d689311d4d
   zh: 76246140eabaa55e
@@ -30,8 +30,8 @@
   en: e053f18c7dc070a8
   zh: 90ded9a892ed2fd5
 /llm-streaming/tokenusage:
-  en: 8c15a85c68a1b0bb
-  zh: ac8118782c14931f
+  en: 2efe66c4557c1612
+  zh: 25b1eb3878ee4047
 /llm-streaming/blockassembler:
   en: 58dec2259b0b1c6f
   zh: fc99fe965acaabf3
@@ -41,9 +41,9 @@
 /llm-streaming/the-model-request/the-request-envelope-llmcallconfig-and-the-logged-header:
   en: f2e6932e211f179b
   zh: 75112586a6f3f4aa
-/llm-streaming/official-cantilune-request-extensions:
-  en: a29ec2e21dc62a23
-  zh: b41b4ab59b0753cc
+/llm-streaming/official-orsus-request-extensions:
+  en: a5022b5b311abfb6
+  zh: dcc131a15f5a22f0
 /llm-streaming/service-and-provider-contracts:
   en: 8dc79d4cc82824c2
   zh: 3ebabd3a117ad717

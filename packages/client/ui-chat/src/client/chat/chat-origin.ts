@@ -1,5 +1,5 @@
 /** Select the native output an authorized channel message can embed. */
-import type { ConversationChatOrigin, ConversationGroupedView, RenderEntry } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ConversationChatOrigin, ConversationGroupedView, RenderEntry } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '../contract/chat-nodes.ts'
 import type { ProcessGroupData } from '../contract/process-groups.ts'
 import type { ChatNodeStore } from '../contract/snapshot.ts'

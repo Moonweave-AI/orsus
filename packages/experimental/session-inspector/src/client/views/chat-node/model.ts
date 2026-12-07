@@ -1,11 +1,11 @@
 /** Chat table order follows root references and group membership, independently of row data. */
 
-import type { ChatSnapshot, ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ConversationBinding, ConversationGroupedView, GroupKey, GroupSnapshot, NodeReference, RenderEntry } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ChatSnapshot, ChatConversationViewNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ConversationBinding, ConversationGroupedView, GroupKey, GroupSnapshot, NodeReference, RenderEntry } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { InspectorRecordSource, type InspectorRecord, type InspectorRow } from '../table-model.ts'
 import { inspectorPreview } from '../format.ts'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { InspectorChatTarget, InspectorObjects, InspectorObjectReference } from '../objects.ts'
 import { ChatObjectIndex } from './objects.ts'
 import { matchChatNodeRow, type InspectorPickTarget } from './pick-match.ts'

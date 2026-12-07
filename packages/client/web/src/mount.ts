@@ -1,10 +1,10 @@
 /**
  * Application mount through a dependency fiber, so replacing `uiRenderer`
  * remounts the application. Shared by `AppWebEntry` and the test carrier.
- * @module @moonweaveai/cantilune-client-web/src/mount
+ * @module @moonweaveai/orsus-client-web/src/mount
  */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 
 /**
  * Mount the UI renderer into `container` through a dependency fiber on

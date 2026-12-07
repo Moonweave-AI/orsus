@@ -5,33 +5,33 @@
 /:
   en: 13b131457d03a224
   zh: 6dedd0706d5ffc0a
-/moonweaveai-cantilune-client-connection:
-  en: cbf39138bfcc51db
-  zh: 7f94d3d5e554d035
-/moonweaveai-cantilune-client-connection/summary:
+/moonweaveai-orsus-client-connection:
+  en: 0ddcbdb2a852d570
+  zh: 30563a58f439a20b
+/moonweaveai-orsus-client-connection/summary:
   en: a83b5e9fd1968062
   zh: ac68628e185a4bff
-/moonweaveai-cantilune-client-connection/table-of-contents:
+/moonweaveai-orsus-client-connection/table-of-contents:
   en: 18792bf2fb4f8030
   zh: 84c63acc7e0099ae
-/moonweaveai-cantilune-client-connection/use-this-package:
-  en: da6810858bf74a86
-  zh: d623e510ec74520f
-/moonweaveai-cantilune-client-connection/browser-authentication-and-request-trust:
-  en: c597d9176bbb9237
-  zh: 6a1b81181e2f5fc7
-/moonweaveai-cantilune-client-connection/connection-generation:
-  en: a2ef373dc2faba01
-  zh: 9524c3b3da22a2ab
-/moonweaveai-cantilune-client-connection/model-experience:
+/moonweaveai-orsus-client-connection/use-this-package:
+  en: b0d3f011e5ac153c
+  zh: 3ee34dfc3832e018
+/moonweaveai-orsus-client-connection/browser-authentication-and-request-trust:
+  en: 7de851dab0c6ab77
+  zh: d0083076a8667f17
+/moonweaveai-orsus-client-connection/connection-generation:
+  en: 0eb781eca524ba23
+  zh: 71cea7ba6ca853c6
+/moonweaveai-orsus-client-connection/model-experience:
   en: 88bbc33fe9ae9df8
   zh: bfbab6d51b4abd40
-/moonweaveai-cantilune-client-connection/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-connection/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-cantilune-client-connection/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-connection/known-limitations-and-deferred-work:
   en: a860aa95302e4f02
   zh: 4df79a08b5fe018e
-/moonweaveai-cantilune-client-connection/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-connection/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

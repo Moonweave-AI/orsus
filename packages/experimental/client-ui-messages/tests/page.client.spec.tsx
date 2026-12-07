@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Actual page edits, revision fencing, and failed-save retention. */
-import type { NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
+import type { NativeMessageEpoch } from '@moonweaveai/orsus-experimental-messages/capture-types'
 import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react'
 import { afterEach,expect,it,vi } from 'vitest'
 import { Page,type PageProps } from '../src/client/Page.tsx'
@@ -119,7 +119,7 @@ it('shows the directory permission correction for a blocked WeChat source', () =
     useCapture={select => select({ connected: true, snapshot: { runtime: 'ready', epoch, sources: [
       { id: source.id, enabled: true, state: 'blocked', observations: 0, lastSuccessMs: null, error: 'source_access_denied' },
     ] } })} />)
-  expect(screen.getByText(en.sourceAccessDenied).textContent).toMatchInlineSnapshot('"macOS denied access to the WeChat data directory. Add the running Cantilune app in System Settings → Privacy & Security → Full Disk Access, then retry."')
+  expect(screen.getByText(en.sourceAccessDenied).textContent).toMatchInlineSnapshot('"macOS denied access to the WeChat data directory. Add the running Orsus app in System Settings → Privacy & Security → Full Disk Access, then retry."')
   expect(screen.queryByText(en.sourceReadFailed)).toBeNull()
 })
 

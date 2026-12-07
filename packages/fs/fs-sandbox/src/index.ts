@@ -1,6 +1,6 @@
 /**
  * `SandboxedFileSystem`: the sandbox-enforcing implementation of the
- * `@moonweaveai/cantilune-fs` Service Definition. It extends `LocalFileSystem` so all
+ * `@moonweaveai/orsus-fs` Service Definition. It extends `LocalFileSystem` so all
  * text-storage mechanics — resolve, stat, read/stream, list, the atomic
  * write and the read-match-write edit critical section — are the local
  * implementation's, verbatim; this package adds only the per-call POLICY fence
@@ -12,7 +12,7 @@
  * and only the target path is untrusted, so canonicalize-then-contain is the
  * complete answer to this surface. This is containment, not a security
  * boundary; kernel-grade isolation of untrusted CODE stays `ctx.shell`'s job
- * (`@moonweaveai/cantilune-bash-sandbox`). The residual
+ * (`@moonweaveai/orsus-bash-sandbox`). The residual
  * TOCTOU (an ancestor symlink swapped between the containment re-check and the
  * syscall) is narrowed by re-canonicalizing immediately before delegating and
  * is accepted for this threat model.
@@ -23,17 +23,17 @@
  * `danger-full-access` delegates unfenced. A denial throws the structured
  * `FS_SANDBOX_DENIED`.
  *
- * @module @moonweaveai/cantilune-fs-sandbox
+ * @module @moonweaveai/orsus-fs-sandbox
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import type { Config as LocalConfig } from '@moonweaveai/cantilune-fs-local'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import type { FsEditOutcome, FsEditRequest, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/cantilune-fs'
-import { writableRoots } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import type { Config as LocalConfig } from '@moonweaveai/orsus-fs-local'
+import { FsError } from '@moonweaveai/orsus-fs'
+import type { FsEditOutcome, FsEditRequest, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/orsus-fs'
+import { writableRoots } from '@moonweaveai/orsus-sandbox'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
 import { isPathUnder } from './containment.ts'
 
 /**

@@ -1,10 +1,10 @@
 /**
  * RO-Crate 1.2 metadata projection of a ledger snapshot.
- * @module @moonweaveai/cantilune-experimental-evidence/ro-crate
+ * @module @moonweaveai/orsus-experimental-evidence/ro-crate
  */
 
 import type { SourceId } from './ids.ts'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { JsonLdNode, JsonLdValue, RoCrateDocument, RoCrateOptions, EvidenceRunRecord, SourceRecord } from './types.ts'
 import { EVIDENCE_NAMESPACE, isoTime, type LedgerSnapshot } from './snapshot.ts'
 

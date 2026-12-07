@@ -1,14 +1,14 @@
 /**
  * Objective tree: objectives, their owners, participants, linked projects, and key results whose values follow bound records.
  * Provided as `ctx.objectives`.
- * @module @moonweaveai/cantilune-experimental-objectives
+ * @module @moonweaveai/orsus-experimental-objectives
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import { ObjectivesClosed, ObjectivesNoResolver } from './errors.ts'
 import { objectiveDomainSpec } from './schema.ts'
 import { ObjectivesEngine } from './service.ts'

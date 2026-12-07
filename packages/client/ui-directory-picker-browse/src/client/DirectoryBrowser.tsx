@@ -39,9 +39,9 @@ import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
   IconPlusOutlineRegular, Modal,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { DirectoryEntry, DirectoryListing } from '@moonweaveai/cantilune-api-remotes/client'
-import type { Translate } from '@moonweaveai/cantilune-client-locale/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
+import type { Translate } from '@moonweaveai/orsus-client-locale/client'
 import css from './DirectoryBrowser.module.css'
 
 /** Owner-supplied browser props: browse calls, pick semantics, and copy. */

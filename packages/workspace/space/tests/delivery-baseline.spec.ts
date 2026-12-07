@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, expect, it } from 'vitest'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
 import SpaceRegistry, { spaceDomainSpec } from '../src/index.ts'
 import { structuredPlan } from '../src/workstreams.ts'
 import { DeliveryBaselineId, deliveryEvidenceDigest } from '../src/delivery-baseline.ts'
@@ -30,7 +30,7 @@ async function boot(root: string) {
 }
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-delivery-baseline-')); roots.add(root)
+  const root = await mkdtemp(join(tmpdir(), 'orsus-delivery-baseline-')); roots.add(root)
   const ctx = await boot(root), registry = ctx.spaceRegistry
   const space = await registry.createSpace('Versioned delivery')
   const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project', action: 'create',

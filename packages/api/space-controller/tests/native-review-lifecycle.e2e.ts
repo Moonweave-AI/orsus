@@ -12,7 +12,7 @@ it('retains real scoped decisions after recovery and refuses missing, revoked, s
     fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url)), '--profile', 'web', '--patch',
     fileURLToPath(new URL('./fixtures/review-lifecycle.patch.yml', import.meta.url)), '--no-open', '--port', '0'], {
     cwd: fileURLToPath(new URL('../../../..', import.meta.url)),
-    env: { ...process.env, DSH_HOME: home, CANTILUNE_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ORSUS_HOME: home, ORSUS_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'],
   })
   const closed = new Promise<void>(resolve => child.once('close', () => { resolve() }))
   let output = '', errors = ''

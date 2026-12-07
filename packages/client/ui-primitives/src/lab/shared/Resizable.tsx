@@ -10,12 +10,12 @@ const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.m
 
 function load(key: string, fallback: number): number {
   try {
-    const value = Number(localStorage.getItem(`cantilune.size.${key}`))
+    const value = Number(localStorage.getItem(`orsus.size.${key}`))
     return value > 0 ? value : fallback
   } catch (error) { void error; return fallback } // storage is a per-viewer convenience
 }
 function save(key: string, value: number): void {
-  try { localStorage.setItem(`cantilune.size.${key}`, String(Math.round(value))) } catch (error) { void error } // see load()
+  try { localStorage.setItem(`orsus.size.${key}`, String(Math.round(value))) } catch (error) { void error } // see load()
 }
 
 /** Options of {@link useResizable}. */

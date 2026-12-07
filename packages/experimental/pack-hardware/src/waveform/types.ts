@@ -1,6 +1,6 @@
 /**
  * Waveform trace data types, FST adapter port, timing measurement results, and WaveDrom export types.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/types
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/types
  */
 
 /** Supported waveform container formats. */

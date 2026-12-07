@@ -1,13 +1,13 @@
 /**
  * Model-facing PowerShell Consumer of the `ctx.shell` capability seam. Intended for
  * Windows compositions where a PowerShell executor (e.g.
- * `@moonweaveai/cantilune-pwsh-local`) backs `ctx.shell`; the tool contract is
+ * `@moonweaveai/orsus-pwsh-local`) backs `ctx.shell`; the tool contract is
  * PowerShell-dialect: native `C:\...` paths and `$env:NAME` variables.
  *
  * Behavior mirrors `dsh-tool-bash` call-for-call: foreground and
  * `run_in_background` execution (with a job registry composed, every call
  * registers its process with `ctx.jobs` as it starts, and a foreground call
- * waits on its job until the timeout passes), the managed `DSH_*` environment through the
+ * waits on its job until the timeout passes), the managed `ORSUS_*` environment through the
  * shared `shell-env` registry, the per-call sandbox policy resolution (the
  * calling session's mode and cwd travel to the confining executor), the
  * sandbox-denial rendering with the same-turn escalation surface
@@ -15,32 +15,32 @@
  * `ctx.approval`), and the bash marker/truncation rendering story. UI
  * presentation mirrors the bash tool's too: a completed foreground call is
  * a terminal card with the parsed exit-status pill, using the shared
- * exit-status parse from `@moonweaveai/cantilune-shell`.
+ * exit-status parse from `@moonweaveai/orsus-shell`.
  *
- * @module @moonweaveai/cantilune-tool-pwsh
+ * @module @moonweaveai/orsus-tool-pwsh
  */
 
 import { isAbsolute, resolve as resolvePath } from 'node:path'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool, TOOL_ABORTED } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { followJobRegistry } from '@moonweaveai/cantilune-jobs'
-import type { JobId, JobRegistry, JobView } from '@moonweaveai/cantilune-jobs'
-import type {} from '@moonweaveai/cantilune-shell-env'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import { parseExitStatus } from '@moonweaveai/cantilune-shell'
+import { defineTool, TOOL_ABORTED } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { followJobRegistry } from '@moonweaveai/orsus-jobs'
+import type { JobId, JobRegistry, JobView } from '@moonweaveai/orsus-jobs'
+import type {} from '@moonweaveai/orsus-shell-env'
+import type {} from '@moonweaveai/orsus-user-approval'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/orsus-sandbox'
+import type { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
+import { parseExitStatus } from '@moonweaveai/orsus-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { renderPwshJobRead, renderPwshPromoted, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
 
-declare module '@moonweaveai/cantilune-jobs' {
+declare module '@moonweaveai/orsus-jobs' {
   interface JobKindMap {
     pwsh: 'pwsh'
   }
@@ -124,7 +124,7 @@ function pwshDescription(windowsSandbox: boolean): string {
   const base = 'Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. '
     + 'Each call runs in a fresh pwsh process; pass `workdir` instead of using `cd`. Paths use native Windows form (`C:\\...`); read environment '
     + 'variables with `$env:NAME`. '
-    + 'Managed `$env:DSH_*` variables expose current harness environment facts. '
+    + 'Managed `$env:ORSUS_*` variables expose current harness environment facts. '
     + 'Long output is truncated to its tail; the full output is saved to a file whose path is reported when available. '
     + 'On Windows a force-killed command settles as `[exit code: 1]` without a signal marker — treat it as an interruption, not a command failure. '
     + 'Provide `description` before `command` in the arguments. '
@@ -547,7 +547,7 @@ export function apply(ctx: Context, config: Config = {}): void {
             throw new Error('run_in_background is disabled for this deployment (enableRunInBackground: false)')
           }
           if (jobs === undefined) {
-            throw new Error('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
+            throw new Error('background jobs unavailable: load @moonweaveai/orsus-jobs and @moonweaveai/orsus-tool-jobs')
           }
           // The caller owns cancellation until ctx.jobs commits detached ownership.
           if (exec.signal.aborted) throw toolAborted()
@@ -620,7 +620,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const register = (jobs: Parameters<typeof pwshTool>[0]): (() => void) => {
     const definition = pwshTool(jobs)
     const unregister = ctx.tools.register(definition)
-    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-pwsh', effect: 'write', kind: 'run' })
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-pwsh', effect: 'write', kind: 'run' })
     return () => {
       withdraw()
       unregister()

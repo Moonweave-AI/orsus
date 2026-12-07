@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createContext, useContext, type ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionListState, SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SessionListState, SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, makeTranslate, RemoteError, sessionSnapshot as sessionFixture,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { EMPTY_CONVERSATION_SNAPSHOT } from '../src/client/contract/snapshot.ts'
 import type { ConversationSnapshot } from '../src/client/contract/snapshot.ts'
 import { createConversationStore } from '../src/client/stores.ts'
@@ -794,23 +794,23 @@ describe('ConversationRoot resident composer', () => {
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 825, clientY: 300 })
       expect(handle.hasAttribute('data-dragging')).toBe(false)
       expect(root.style.getPropertyValue('--dsh-chat-user-width')).toBe('738px')
-      expect(localStorage.getItem('cantilune.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
       // Window shrinks: the displayed width re-clamps (900 − 176 = 724) but the
       // preference stays.
       Object.defineProperty(content, 'offsetWidth', { value: 900, configurable: true })
       act(() => { fireResize(content) })
       expect(root.style.getPropertyValue('--dsh-chat-user-width')).toBe('724px')
-      expect(localStorage.getItem('cantilune.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
       // A press without travel (a real double-click delivers two such
       // press/release rounds) must not commit the clamped display value over
       // the stored preference.
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800, clientY: 300 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 800, clientY: 300 })
-      expect(localStorage.getItem('cantilune.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
       expect(root.style.getPropertyValue('--dsh-chat-user-width')).toBe('724px')
       // No reset affordance on the handle: double-click leaves the preference alone.
       fireEvent.doubleClick(handle)
-      expect(localStorage.getItem('cantilune.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
     } finally {
       for (const [name, descriptor] of originals) {
         if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)

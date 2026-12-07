@@ -4,16 +4,16 @@
  * The `comment` kind: ledger comments on doc and task pages and stored comments on goals as the lab's `Comment`, the
  * `attachment` kind, and their actions. Goals are not Space pages, so their comments and every attachment live in the
  * knowledge domain; the id of a goal is not checked here.
- * @module @moonweaveai/cantilune-experimental-workspace-knowledge/comments
+ * @module @moonweaveai/orsus-experimental-workspace-knowledge/comments
  */
 
 import { randomUUID } from 'node:crypto'
-import { scopedKey } from '@moonweaveai/cantilune-storage-domain'
+import { scopedKey } from '@moonweaveai/orsus-storage-domain'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary,
   type InferObject, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { AttachmentRow, CommentAnchorRow, GoalCommentRow } from './schema.ts'
 
@@ -141,7 +141,7 @@ function summarizeComment(commentEntity: WorkspaceEntity): EntitySummary {
     ...(subtitle === undefined ? {} : { subtitle }),
     ...(commentEntity['resolved'] === true ? { badge: 'resolved' } : {}),
     icon: 'comment',
-    href: `cantilune://${COMMENT_KIND}/${String(commentEntity.id)}`,
+    href: `orsus://${COMMENT_KIND}/${String(commentEntity.id)}`,
   }
 }
 
@@ -156,7 +156,7 @@ function summarizeAttachment(attEntity: WorkspaceEntity): EntitySummary {
     title,
     ...(badge === undefined ? {} : { badge }),
     icon: 'attachment',
-    href: `cantilune://${ATTACHMENT_KIND}/${String(attEntity.id)}`,
+    href: `orsus://${ATTACHMENT_KIND}/${String(attEntity.id)}`,
   }
 }
 
@@ -218,8 +218,8 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const canonicalPrefix = `cantilune://${ATTACHMENT_KIND}/`
-        const legacyPrefix = `dsh://${ATTACHMENT_KIND}/`
+        const canonicalPrefix = `orsus://${ATTACHMENT_KIND}/`
+        const legacyPrefix = `orsus://${ATTACHMENT_KIND}/`
         const stripped = raw.startsWith(canonicalPrefix)
           ? raw.slice(canonicalPrefix.length)
           : raw.startsWith(legacyPrefix)

@@ -1,16 +1,16 @@
 /**
  * SearXNG search provider. One `GET /search?format=json` returns citeable sources.
  * The instance must list `json` in `search.formats`; this provider does not scrape HTML.
- * @module @moonweaveai/cantilune-web-search-searxng/provider
+ * @module @moonweaveai/orsus-web-search-searxng/provider
  */
 
-import { WebError } from '@moonweaveai/cantilune-web'
+import { WebError } from '@moonweaveai/orsus-web'
 import type {
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
   WebSearchSource,
-} from '@moonweaveai/cantilune-web'
+} from '@moonweaveai/orsus-web'
 
 /** Stable id this provider registers under. */
 export const SEARXNG_PROVIDER_ID = 'searxng'
@@ -22,7 +22,7 @@ export const SEARXNG_PROVIDER_ID = 'searxng'
 export const SEARXNG_DEFAULT_BASE_URL = 'http://127.0.0.1:8080'
 
 /** Attribution header sent on every request. */
-const USER_AGENT = 'cantilune/0.0.1'
+const USER_AGENT = 'orsus/0.0.1'
 
 /** Zero-key DuckDuckGo HTML endpoint used when local default SearXNG is unreachable. */
 const DUCKDUCKGO_HTML_ENDPOINT = 'https://html.duckduckgo.com/html/'

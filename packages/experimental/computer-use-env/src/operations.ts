@@ -1,12 +1,12 @@
 /** `cua` operations of one Agent over the environment desktop. @module */
 
 import { Buffer } from 'node:buffer'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import { NativeError } from '@moonweaveai/cantilune-cua/native-client'
-import type { CuaOperation } from '@moonweaveai/cantilune-cua/api'
-import { sleep } from '@moonweaveai/cantilune-experimental-browser-use-env'
-import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import { NativeError } from '@moonweaveai/orsus-cua/native-client'
+import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
+import { sleep } from '@moonweaveai/orsus-experimental-browser-use-env'
+import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
 import { AppsReply, ElementReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
 import type { ResolvedConfig } from './config.ts'
 import type { EnvironmentDesktop, SupervisedBrowserAccess } from './desktop.ts'

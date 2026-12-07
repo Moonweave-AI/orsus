@@ -23,7 +23,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
-import { IconCloseFillRegular, IconPlusOutlineRegular, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconCloseFillRegular, IconPlusOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DockZone, LayoutState, PaneNode, TabId } from '../contract/types.ts'
 import { getTab } from '../engine/tree.ts'
 import type { PaneCallbacks, SplitBlock } from './render.ts'

@@ -3,7 +3,7 @@ description: "Named experimental transcription providers and cancellation owners
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-speech-to-text
+# @moonweaveai/orsus-experimental-speech-to-text
 
 English | [中文](README.zh.md)
 

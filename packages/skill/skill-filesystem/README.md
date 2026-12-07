@@ -3,7 +3,7 @@ description: "The local filesystem skill provider for users and maintainers auth
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-skill-filesystem
+# @moonweaveai/orsus-skill-filesystem
 
 English | [中文](README.zh.md)
 
@@ -54,23 +54,23 @@ Default roots are scanned in this provider's rank order:
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`; invisible until a human approves the directory digest |
 
-The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$DSH_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
+The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$ORSUS_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
 
 ### Mount and configure
 
 Load the plugin alongside the skill registry; it requires `ctx.skills`.
 
 ```yaml
-- name: '@moonweaveai/cantilune-skill'
-- name: '@moonweaveai/cantilune-skill-filesystem'
+- name: '@moonweaveai/orsus-skill'
+- name: '@moonweaveai/orsus-skill-filesystem'
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
 | `providerName` | `filesystem` | Unique provider name registered on `ctx.skills` |
 | `includeDefaultRoots` | `true` | Include project and user roots around `customSkillDirs` |
-| `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness config root; its `skills` subdirectory is scanned |
-| `agentsHome` | `$DSH_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
+| `dshHome` | `$ORSUS_HOME` or `~/.dsh` | Harness config root; its `skills` subdirectory is scanned |
+| `agentsHome` | `$ORSUS_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
 | `customSkillDirs` | `[]` | Additional local skill roots, after project roots and before user roots |
 | `thirdPartySkillDirs` | `[]` | Third-party skill roots; each skill needs `metadata.publisher` and `metadata.version`, parses strictly, and needs a human review |
 | `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions; each line carries an HMAC chained to the previous authentic line |
@@ -80,7 +80,7 @@ Load the plugin alongside the skill registry; it requires `ctx.skills`.
 | `watch` | `true` | Watch local roots and invalidate the provider when the catalog may have changed |
 | `bundledSkillDir` | — | Bundled skill root scanned at rank 600 when configured |
 
-The remaining `watch*` fields tune Chokidar behavior — polling, stability window, interval, project cap, and symlink following. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-skill-filesystem) is the exhaustive source for every field.
+The remaining `watch*` fields tune Chokidar behavior — polling, stability window, interval, project cap, and symlink following. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-skill-filesystem) is the exhaustive source for every field.
 
 ### Change detection
 

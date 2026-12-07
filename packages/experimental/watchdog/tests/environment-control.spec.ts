@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
+import type { EgressAuditEvent } from '@moonweaveai/orsus-experimental-environment-egress'
 import { EnvironmentError, EnvironmentId, environmentHost, type FakeEnvironment } from './environment-host.ts'
 import { WatchdogAuditFailed, WatchdogClosed, WatchdogEnvironmentControlUnavailable } from '../src/errors.ts'
 

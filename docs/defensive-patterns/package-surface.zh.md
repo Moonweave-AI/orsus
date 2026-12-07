@@ -56,7 +56,7 @@ import { isSurfaceEligibleType } from '../../core/session/src/surface.ts'
 
 ```json
 {
-  "name": "@moonweaveai/cantilune-example",
+  "name": "@moonweaveai/orsus-example",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -69,7 +69,7 @@ import { isSurfaceEligibleType } from '../../core/session/src/surface.ts'
 手写的 `external` 清单——以及在它旁边为单个包新造的 `tsconfig.foo.json`——让扫描无从推导，构建产物与清单随之不再一致。
 
 ```json
-{ "name": "@moonweaveai/cantilune-example", "external": ["@moonweaveai/*"] }
+{ "name": "@moonweaveai/orsus-example", "external": ["@moonweaveai/*"] }
 ```
 
 ## `package.json` `exports` 使用标准键集合
@@ -116,7 +116,7 @@ python3 -c "import json,glob,collections; c=collections.Counter(); [c.update(jso
 
 依赖声明与版本一致性由依赖扫描机械保证；本页既不复述 `devDependencies` 与 `peerDependencies` 的字段规则，也不另立包准入清单。扫描失败时，在本地复现并修正它指名的清单，因为规则的正家是扫描与其策略文件。为了让改动落地而修改扫描或放宽策略不属于常规改动，须经对应领域专家确认。
 
-- 入口：[verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts)，以 `pnpm run verify-package-dependencies` 运行，被 `scripts/run-gates.ts` 作为 `package-dependencies` 门禁调用，`.github/workflows/release.yml` 也直接运行它。
+- 入口：[verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts)，以 `pnpm run verify-package-dependencies` 运行，被 `scripts/run-gates.ts` 作为 `package-dependencies` 门禁调用，也在 `.github/workflows/ci.yml` 中运行。
 - 策略正家：[package-dependency-policy.ts](../../scripts/package-dependency-policy.ts) 导出 `PACKAGE_DEPENDENCY_POLICY`；声明面、版本形态与豁免都在该文件定义，包级背景见 [packages/README.zh.md](../../packages/README.zh.md)。
 - 边界：本页不列包清单、字段规则或阈值，只指向正家文件。
 - 查接线：`grep -rn "verify-package-dependencies" package.json .github/workflows scripts/run-gates.ts`。
@@ -129,10 +129,10 @@ python3 -c "import json,glob,collections; c=collections.Counter(); [c.update(jso
 pnpm run verify-package-dependencies
 
 # 2. The diagnostic names the manifest, the section, the dependency, and the expected range
-#    packages/example/package.json: dependencies.@moonweaveai/cantilune-base must use workspace:*, found workspace:~
+#    packages/example/package.json: dependencies.@moonweaveai/orsus-base must use workspace:*, found workspace:~
 
 # 3. The fix goes into the manifest, never into the policy file or the scan
-#    "dependencies": { "@moonweaveai/cantilune-base": "workspace:*" }
+#    "dependencies": { "@moonweaveai/orsus-base": "workspace:*" }
 
 # 4. Re-run the scan until every package matches the published policy
 pnpm run verify-package-dependencies
@@ -147,9 +147,9 @@ Restating a required-devDependency package list or the field rules on this page 
 
 ## 内部依赖写法按包族保证
 
-内部依赖写法按包族决定：`@moonweaveai/cantilune` 与 `@moonweaveai/cantilune-*` 用 `workspace:*`，其余内部包用 `workspace:~`，`workspace:^` 已退出。同一个依赖名在所有 workspace 内写法一致，不一致是扫描硬失败，不是评审可以放行的警告。写法统一才能保持一条解析路径，避免同一个依赖出现重复实例以及随之而来的解析差异。
+内部依赖写法按包族决定：`@moonweaveai/orsus` 与 `@moonweaveai/orsus-*` 用 `workspace:*`，其余内部包用 `workspace:~`，`workspace:^` 已退出。同一个依赖名在所有 workspace 内写法一致，不一致是扫描硬失败，不是评审可以放行的警告。写法统一才能保持一条解析路径，避免同一个依赖出现重复实例以及随之而来的解析差异。
 
-- 判定在 [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts) 的 `workspaceRange()`：`@moonweaveai/cantilune` 与 `@moonweaveai/cantilune-*` 包族取 `workspace:*`，其余内部包取 `workspace:~`；扫描遍历受管清单，比对同一依赖名的每一处声明。
+- 判定在 [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts) 的 `workspaceRange()`：`@moonweaveai/orsus` 与 `@moonweaveai/orsus-*` 包族取 `workspace:*`，其余内部包取 `workspace:~`；扫描遍历受管清单，比对同一依赖名的每一处声明。
 - 边界：同命名空间但不是 workspace 成员的包按普通第三方版本范围声明，不受包族规则约束——`@deepseek-ai/libreoffice-kit` 在 `apps/desktop-host/package.json`（dependencies）、`packages/bundle/web-app/package.json`（devDependencies）、`packages/document/office-to-pdf/package.json`（dependencies）、`packages/skill/skill-office/package.json`（dependencies）中声明为 `^0.1.5`。
 - 分布不在此复述；下面的复算命令会打印 `workspace:*`、`workspace:~`、`workspace:^` 的当前数量，以及族规则之外的精确版本声明。
 - 例外：门禁机械判定；确需例外意味着修改扫描与策略文件，并须经对应领域专家确认、在改动上说明理由。
@@ -164,12 +164,12 @@ python3 -c "import json,glob,collections; c=collections.Counter(); [c.update([r]
 ```json
 {
   "dependencies": {
-    "@moonweaveai/cantilune-base": "workspace:*",
+    "@moonweaveai/orsus-base": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@deepseek-ai/libreoffice-kit": "^0.1.5"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-typert-registry": "workspace:*"
+    "@moonweaveai/orsus-typert-registry": "workspace:*"
   }
 }
 ```
@@ -179,7 +179,7 @@ python3 -c "import json,glob,collections; c=collections.Counter(); [c.update([r]
 ```json
 {
   "dependencies": {
-    "@moonweaveai/cantilune-base": "workspace:~",
+    "@moonweaveai/orsus-base": "workspace:~",
     "@moonweaveai/cordis": "^4.0.0"
   }
 }
@@ -213,7 +213,7 @@ not a confirmation.
 ```ts ignore-check
 // Added so one specifier resolves to the local source copy
 export async function resolve(specifier: string, parentURL: string, importAttributes: object) {
-  if (specifier === '@moonweaveai/cantilune-example') return { url: localSourceUrl, shortCircuit: true }
+  if (specifier === '@moonweaveai/orsus-example') return { url: localSourceUrl, shortCircuit: true }
   return defaultResolve(specifier, parentURL, importAttributes)
 }
 

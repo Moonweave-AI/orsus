@@ -3,14 +3,14 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Webhooks } from '@octokit/webhooks'
-import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
-import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
+import type { CredentialRef } from '@moonweaveai/orsus-credentials'
+import { snapshotJsonValue } from '@moonweaveai/orsus-util-values'
 import {
   WebhookDeliveryId,
   WebhookSourceId,
   type VerifiedWebhookDelivery,
-} from '@moonweaveai/cantilune-webhook'
-import type { WebRoute } from '@moonweaveai/cantilune-host-webserver'
+} from '@moonweaveai/orsus-webhook'
+import type { WebRoute } from '@moonweaveai/orsus-host-webserver'
 import { readBoundedUtf8Body, WebhookHttpError } from './body.ts'
 import type { GitHubJsonObject } from './types.ts'
 

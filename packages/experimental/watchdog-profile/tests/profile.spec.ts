@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import * as yaml from 'js-yaml'
-import { Config } from '@moonweaveai/cantilune-experimental-watchdog/monitor'
+import { Config } from '@moonweaveai/orsus-experimental-watchdog/monitor'
 
 interface Manifest {
   private?: boolean
@@ -17,13 +17,13 @@ describe('watchdog profile layer', () => {
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
-    expect(manifest.dependencies?.['@moonweaveai/cantilune-experimental-watchdog']).toBe('workspace:*')
+    expect(manifest.dependencies?.['@moonweaveai/orsus-experimental-watchdog']).toBe('workspace:*')
 
     const parsed = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), {
       schema: entryListSchema,
     }) as { insert?: { id: string; name: string; config?: Record<string, unknown> }[] }[]
     const inserted = parsed.flatMap(patch => patch.insert ?? [])
-    expect(inserted.map(entry => [entry.id, entry.name])).toEqual([['watchdog', '@moonweaveai/cantilune-experimental-watchdog/monitor']])
+    expect(inserted.map(entry => [entry.id, entry.name])).toEqual([['watchdog', '@moonweaveai/orsus-experimental-watchdog/monitor']])
     const defaults = Config({})
     expect(inserted[0]?.config).toEqual({
       hostUrl: defaults.hostUrl,

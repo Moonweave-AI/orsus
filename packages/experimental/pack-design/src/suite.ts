@@ -1,7 +1,7 @@
 /**
  * Evaluation suite of the design pack, loaded by `bench` from `eval/manifest.json` and graded deterministically
  * against the anchored design rubric, W3C DTCG token validity, WCAG/APCA contrast, and SVG hygiene checks.
- * @module @moonweaveai/cantilune-experimental-pack-design/suite
+ * @module @moonweaveai/orsus-experimental-pack-design/suite
  */
 
 import { readFileSync } from 'node:fs'
@@ -14,7 +14,7 @@ import {
   type Grade,
   type GradeInput,
   type PackSuite,
-} from '@moonweaveai/cantilune-experimental-bench'
+} from '@moonweaveai/orsus-experimental-bench'
 import { z } from 'zod'
 import { gradeDesignAnswer } from './rubric.ts'
 

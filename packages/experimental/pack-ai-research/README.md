@@ -1,9 +1,9 @@
 ---
 description: "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache, TeX Live/latexmk/Tectonic/Quarto image layer, ablation grid planner, experiment report and manuscript verifier integration, publish safety classifier, four skills, templates, and evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-ai-research
+# @moonweaveai/orsus-experimental-pack-ai-research
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `ai-research` (Flagship Pack #1): an AI/ML research bundle pairing a
 
 ### When to choose it
 
-Choose this pack for agents reproducing AI/ML papers, planning and running multi-seed ablation studies, generating evidence-backed experiment reports and LaTeX macros, verifying manuscripts, or staging release artifacts. Apply `cordis.patch.yml` to the agent's profile, mount `/cache`, and list `@moonweaveai/cantilune-experimental-pack-ai-research/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents reproducing AI/ML papers, planning and running multi-seed ablation studies, generating evidence-backed experiment reports and LaTeX macros, verifying manuscripts, or staging release artifacts. Apply `cordis.patch.yml` to the agent's profile, mount `/cache`, and list `@moonweaveai/orsus-experimental-pack-ai-research/suite` in `@moonweaveai/orsus-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 
@@ -88,7 +88,7 @@ This package appends no per-turn system prompt text and mutates no prior Session
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-ai-research` with an all-zero digest until the CPU and CUDA images are built and their digests recorded.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-ai-research` with an all-zero digest until the CPU and CUDA images are built and their digests recorded.
 - **No committed `pixi.lock`.** Run `pixi lock` inside the target Linux image builder before publishing pinned production environments.
 - **External publication stays human-approved.** Releases to arXiv, Hugging Face Hub, OpenReview, Zenodo, and GitHub, as well as PRs and pushes to repositories outside `ownedRepositories`, require explicit human approval through `ctx.autonomy`.
 - **Model training cutoff disclosure.** Reports carrying an `asOf` cutoff enforce point-in-time retrieval but still state the cutoff explicitly because model weights may retain later knowledge.

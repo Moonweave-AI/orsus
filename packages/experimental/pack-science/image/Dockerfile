@@ -45,7 +45,7 @@ RUN mkdir -p \
       /cache/mathlib \
       /cache/nextflow/assets \
       /cache/r-libs \
-      /opt/cantilune/pack-science \
- && chown -R agent:agent /cache /opt/cantilune/pack-science
+      /opt/orsus/pack-science \
+ && chown -R agent:agent /cache /opt/orsus/pack-science
 
 USER agent

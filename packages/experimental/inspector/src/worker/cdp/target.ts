@@ -24,9 +24,9 @@ export function handleScaffold(
   const frame = {
     id: 'dsh-inspector-host-frame',
     loaderId: 'dsh-inspector-loader',
-    url: 'cantilune://host',
+    url: 'orsus://host',
     domainAndRegistry: '',
-    securityOrigin: 'cantilune://host',
+    securityOrigin: 'orsus://host',
     mimeType: 'text/html',
     secureContextType: 'Secure',
     crossOriginIsolatedContextType: 'NotIsolated',

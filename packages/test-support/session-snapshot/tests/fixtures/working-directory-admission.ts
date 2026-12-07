@@ -1,8 +1,8 @@
 /** Loader fixture selecting a directory after initial prompt assembly. */
 import assert from 'node:assert/strict'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-working-directory'
 
 /** Loader identity for the admission timing scene. */
 export const name = 'working-directory-admission'

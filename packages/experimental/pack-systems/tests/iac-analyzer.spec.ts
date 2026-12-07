@@ -97,7 +97,7 @@ describe('IaC plan analyzer', () => {
           name: 'artifacts',
           change: {
             actions: ['create'],
-            after: { bucket: 'cantilune-artifacts', tags: { owner: 'edge', env: 'prod' } },
+            after: { bucket: 'orsus-artifacts', tags: { owner: 'edge', env: 'prod' } },
           },
         },
         {
@@ -106,7 +106,7 @@ describe('IaC plan analyzer', () => {
           name: 'artifacts',
           change: {
             actions: ['create'],
-            after: { bucket: 'cantilune-artifacts' },
+            after: { bucket: 'orsus-artifacts' },
           },
         },
       ],

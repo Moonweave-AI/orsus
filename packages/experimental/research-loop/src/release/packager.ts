@@ -1,12 +1,12 @@
 /**
  * Default concrete {@link ReleasePackagerPort} combining arXiv submission packaging,
  * clean reproduction repository assembly, and validated RO-Crate 1.2 descriptor generation.
- * @module @moonweaveai/cantilune-experimental-research-loop/release/packager
+ * @module @moonweaveai/orsus-experimental-research-loop/release/packager
  */
 
-import type { ClaimId, EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ClaimId, EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResearchLoopSettings } from '../config.ts'
 import type { CampaignSnapshot, ReleasePackageArtifact, ReleasePackagerPort } from '../types.ts'
 import {

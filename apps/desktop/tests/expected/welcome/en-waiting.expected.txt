@@ -1,5 +1,5 @@
-Cantilune
-Cantilune
+Orsus
+Orsus
 Complete sign-in in your browser
 Reopen browser
 Copy sign-in link

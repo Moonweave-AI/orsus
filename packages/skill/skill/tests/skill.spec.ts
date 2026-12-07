@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/cantilune-scope'
+import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/orsus-scope'
 import SkillRegistry, {
   isModelInvocable,
   isUserInvocable,
@@ -11,7 +11,7 @@ import SkillRegistry, {
   type SkillLookupOptions,
   type SkillProvider,
   type SkillProviderObservation,
-} from '@moonweaveai/cantilune-skill'
+} from '@moonweaveai/orsus-skill'
 
 function memorySkill(name: string, description: string, rank: number, body = `${name} body.`): SkillCandidate {
   return {

@@ -12,8 +12,8 @@ import type { ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 // Type imports carry the clientModules/webServer Context merges.
-import type { ClientArtifactBaseline } from '@moonweaveai/cantilune-client-modules'
-import type {} from '@moonweaveai/cantilune-host-webserver'
+import type { ClientArtifactBaseline } from '@moonweaveai/orsus-client-modules'
+import type {} from '@moonweaveai/orsus-host-webserver'
 import type { PluginsEventFrame } from './events.ts'
 import { EVENTS_ENDPOINT } from './events.ts'
 

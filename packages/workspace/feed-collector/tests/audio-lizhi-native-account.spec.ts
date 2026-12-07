@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { expect, it, vi } from 'vitest'
 import { LizhiNativeAccount } from '../src/audio-lizhi-native-account.ts'
 import { decodeLizhiNative, encodeLizhiNative } from '../src/audio-lizhi-native-codec.ts'
@@ -45,7 +45,7 @@ it('uses the native ordinary password path, verifies private subscription access
   expect(await account.finish(attempt.state, phone, 'fixture-password')).toEqual({ actor: '123456789', account: '123456789' })
   expect(f.requests.map(row => row.url)).toEqual([26, 1, 5651].map(op => `https://httpproxy101.lizhifm.com/op/${op}`))
   expect(decodeLizhiNative('PhoneRequest', f.requests[0]!.body)).toMatchObject({ phoneNumber: '+86-13800000000', type: 1, versionId: 1,
-    head: { clientVersion: 156474, deviceType: 'Cantilune Desktop', channelID: 'Cantilune' } })
+    head: { clientVersion: 156474, deviceType: 'Orsus Desktop', channelID: 'Orsus' } })
   expect(decodeLizhiNative('LoginRequest', f.requests[1]!.body)).toMatchObject({ mail: phone,
     password: createHash('md5').update('fixture-password').digest('hex'), network: 19, rFlag: '3', versionId: 1 })
   expect(decodeLizhiNative('SubscribeRequest', f.requests[2]!.body)).toMatchObject({ freshType: 1,

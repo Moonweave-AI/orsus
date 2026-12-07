@@ -1,12 +1,12 @@
 /** Registered public collection and retained detail against the two live providers. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { nativeFeedDetailRoutes } from '../../src/public-api.ts'
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('regional social sources', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('regional social sources', { retry: 0 }, () => {
   it.each([
     { name: 'Odnoklassniki', flow: 'F4', resource: 'group/50815976865945', path: /^https:\/\/ok\.ru\/group\/50815976865945\/topic\/\d+$/ },
     { name: 'Odnoklassniki', flow: 'F4', resource: 'group/70000001726475', path: /^https:\/\/ok\.ru\/group\/70000001726475\/topic\/\d+$/, allowSummary: true },

@@ -3,14 +3,14 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import type {
   EntityAdapter,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import type { EntitySurfaceRef } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import type { EntitySurfaceRef } from '@moonweaveai/orsus-client-ui-primitives'
+import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { registerGoalEntityAdapter } from '../src/client/entity-adapter.tsx'
 import { registerPages } from '../src/client/pages.ts'
 import type { GoalFields } from '../src/goals/entity.ts'

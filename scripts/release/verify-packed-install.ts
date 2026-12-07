@@ -28,7 +28,7 @@ import { packedIdentity } from './tarball.ts'
 import { verifyInstalledProductIsolation } from './installed-product-isolation.ts'
 
 /**
- * Environment for the installed artifact: no host Node hooks, no host Cantilune
+ * Environment for the installed artifact: no host Node hooks, no host Orsus
  * Harness home, and no ambient npm user agent that would confuse npm.
  * @param consumerRoot - the throwaway consumer directory.
  * @returns The child environment.
@@ -39,14 +39,14 @@ function consumerEnvironment(consumerRoot: string): NodeJS.ProcessEnv {
   delete environment.NPM_CONFIG_USER_AGENT
   delete environment.NODE_OPTIONS
   delete environment.NODE_PATH
-  const home = resolve(consumerRoot, '.cantilune')
+  const home = resolve(consumerRoot, '.orsus')
   const agentsHome = resolve(consumerRoot, '.agents')
-  environment.CANTILUNE_HOME = home
-  environment.CANTILUNE_AGENTS_HOME = agentsHome
-  environment.CANTILUNE_TELEMETRY_DISABLED = '1'
-  environment.DSH_HOME = home
-  environment.DSH_AGENTS_HOME = agentsHome
-  environment.DSH_TELEMETRY_DISABLED = '1'
+  environment.ORSUS_HOME = home
+  environment.ORSUS_AGENTS_HOME = agentsHome
+  environment.ORSUS_TELEMETRY_DISABLED = '1'
+  environment.ORSUS_HOME = home
+  environment.ORSUS_AGENTS_HOME = agentsHome
+  environment.ORSUS_TELEMETRY_DISABLED = '1'
   return environment
 }
 
@@ -80,7 +80,7 @@ function main(): void {
     allowPositionals: false,
   })
   if (values.family === undefined || values.from === undefined || values.from.length === 0) {
-    throw new Error('usage: verify-packed-install.ts --family <cantilune|vendor> --from <packed directory> [--from ...]')
+    throw new Error('usage: verify-packed-install.ts --family <orsus|vendor> --from <packed directory> [--from ...]')
   }
 
   const family = releaseFamily(values.family)

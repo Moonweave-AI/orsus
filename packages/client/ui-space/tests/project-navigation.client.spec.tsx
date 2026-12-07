@@ -5,19 +5,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { projectScope, projectTabKey, projectLink, parseProjectLink } from '../src/client/project.ts'
 import { projectGraphReference } from '../src/client/project-graph-presentation.ts'
-import type { ProjectGraphNodeId } from '@moonweaveai/cantilune-project-graph/types'
+import type { ProjectGraphNodeId } from '@moonweaveai/orsus-project-graph/types'
 import { api } from './space-api.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { cleanup(); for (const dispose of cleanups.splice(0).reverse()) await dispose() })
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-project-navigation-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-project-navigation-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'source')
   await mkdir(join(directory, 'docs', 'nested'), { recursive: true })
@@ -66,5 +66,5 @@ it('preserves exact file and folder targets while reading existing project links
   }
   expect(parseProjectLink(projectLink('space', null))).toEqual({ spaceId: 'space', mountId: null, path: '' })
   expect(parseProjectLink(projectLink('space', 'mount', path))).toEqual({ spaceId: 'space', mountId: 'mount', path })
-  expect(parseProjectLink('#cantilune-project=space=space&kind=other')).toBeNull()
+  expect(parseProjectLink('#orsus-project=space=space&kind=other')).toBeNull()
 })

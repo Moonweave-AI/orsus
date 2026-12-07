@@ -1,9 +1,9 @@
 /** Projection edge cases: cross-page references, agent assignees, ledger failures, and config validation. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { fileReferencesOf, isDoc } from '../src/docs.ts'
 import * as plugin from '../src/index.ts'
 import { guard } from '../src/ports.ts'

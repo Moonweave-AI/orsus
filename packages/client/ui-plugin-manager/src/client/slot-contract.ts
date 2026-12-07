@@ -18,9 +18,9 @@
  * all. The page draws the title, icon, and crumb itself.
  */
 
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
-import type { BundleInfo } from '@moonweaveai/cantilune-api-remotes/client'
-import type { ConfigForm, ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
+import type { BundleInfo } from '@moonweaveai/orsus-api-remotes/client'
+import type { ConfigForm, ConfigFormSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 
 /** The view the page asks a configuration entry for. */
 export interface PluginConfigViewProps {
@@ -129,7 +129,7 @@ export interface PluginAddActionsProps {
   readonly onDismiss: () => void
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /** Additional MenuItemButton rows after installation: 72px high, with a title and a description capped at two lines. */
     'plugins.add.actions': { kind: 'list'; scope: 'root'; owner: PluginAddActionsProps }

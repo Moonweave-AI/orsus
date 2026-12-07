@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertUsableApiKey, INVALID_CREDENTIAL_CODE, normalizeApiKey } from '@moonweaveai/cantilune-llm'
+import { assertUsableApiKey, INVALID_CREDENTIAL_CODE, normalizeApiKey } from '@moonweaveai/orsus-llm'
 
 describe('normalizeApiKey', () => {
   it('accepts a printable-ASCII key unchanged', () => {
@@ -40,12 +40,12 @@ describe('normalizeApiKey', () => {
 
 describe('assertUsableApiKey', () => {
   it('returns the trimmed key when it is usable', () => {
-    expect(assertUsableApiKey('  sk-abc  ', 'llm-cantilune', 'CANTILUNE_API_KEY')).toBe('sk-abc')
+    expect(assertUsableApiKey('  sk-abc  ', 'llm-orsus', 'ORSUS_API_KEY')).toBe('sk-abc')
   })
 
   it('refuses a blank stored credential, naming the reference', () => {
-    expect(() => assertUsableApiKey('   ', 'llm-cantilune', 'CANTILUNE_API_KEY'))
-      .toThrow(/llm-cantilune: the API key resolved from CANTILUNE_API_KEY is blank/)
+    expect(() => assertUsableApiKey('   ', 'llm-orsus', 'ORSUS_API_KEY'))
+      .toThrow(/llm-orsus: the API key resolved from ORSUS_API_KEY is blank/)
   })
 
   it('refuses an unusable stored credential with the invalid-credential code', () => {
@@ -61,7 +61,7 @@ describe('assertUsableApiKey', () => {
 
   it('never echoes the key it refuses', () => {
     try {
-      assertUsableApiKey('sk-\u{1F600}supersecret', 'llm-cantilune', 'CANTILUNE_API_KEY')
+      assertUsableApiKey('sk-\u{1F600}supersecret', 'llm-orsus', 'ORSUS_API_KEY')
       expect.fail('an illegal key must throw')
     } catch (error) {
       expect((error as Error).message).not.toContain('supersecret')

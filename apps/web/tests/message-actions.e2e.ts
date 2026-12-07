@@ -10,7 +10,7 @@ import { zstdCompressSync } from 'node:zlib'
 import type { Browser, Page, Request as BrowserRequest } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, parseSeedFixture, realizeSeedFixture, renderSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
@@ -126,7 +126,7 @@ function completedTailFixture(raw: string): string {
         message: {
           role: 'assistant',
           content: [{ type: 'text', text: 'DONE' }],
-          source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+          source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
           id: '{{message:99}}',
         },
         stream: [
@@ -169,7 +169,7 @@ function completedTailFixture(raw: string): string {
         turn: 3, step: 1,
         message: {
           role: 'assistant', id: '{{message:101}}',
-          source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+          source: { kind: 'model', provider: 'orsus-official', model: 'orsus-v4-flash' },
           content: [{ type: 'text', text: 'ORIGINAL ONLY' }],
         },
         stream: [

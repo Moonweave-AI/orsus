@@ -288,7 +288,7 @@ const sources = feedCatalog.map((source) => {
       ...(addedFlowKeys.has(key) && { addedSinceBaseline: true }),
       ...(scopeNote && { scopeNote }),
       ...(conditionalWechat && { conditionalNative: { provider: 'wechatMessageFeedProvider', platform: 'darwin',
-        bundle: '@moonweaveai/cantilune-experimental-messages-profile', codeImplemented: true, defaultMounted: false,
+        bundle: '@moonweaveai/orsus-experimental-messages-profile', codeImplemented: true, defaultMounted: false,
         authorization: 'configured-local-source-and-native-grants', realAccountAcceptance: 'pending' } }),
       ...(target && { research: target }), ...(allReviews.length > 0 && { findings: allReviews }),
     }
@@ -415,7 +415,7 @@ const counts = {
 }
 const generatedAt = new Date().toISOString()
 const lines = [
-  '# Cantilune 信息流实现与缺口清单', '',
+  '# Orsus 信息流实现与缺口清单', '',
   `源码盘点时间：${generatedAt}（UTC）。`, '',
   `当前源码目录覆盖 ${counts.sources} 个来源、${counts.requestedFlows} 个目标流。Host 注册 ${counts.hostFlowRegistrations} 条，Desktop 成功加载 ${counts.desktopLoadableFlows} 条，按来源和流去重后 ${counts.registeredUnion} 条。纳入保留标记及列明的数据范围差异后，${counts.incompleteSources} 个来源仍有 ${counts.missingFlows} 条缺口，其中 ${counts.sourcesWithoutAnyRemainingPath} 个来源没有可列为已接线的目标流。`, '',
   `原研究的 ${counts.fromResearch} 条中，${counts.researchStillMissing} 条仍有缺口，${counts.researchNowRegistered} 条已接线、待在线验收。研究清单之外识别到 ${counts.missingOutsideResearch} 条当前缺口。`, '',

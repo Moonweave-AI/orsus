@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { authenticateStream, helloSchema, SshRpcPeer, type RemoteHelperConnection, type SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
-import { runSshHelper } from '@moonweaveai/cantilune-ssh/src/helper.ts'
+import { authenticateStream, helloSchema, SshRpcPeer, type RemoteHelperConnection, type SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
+import { runSshHelper } from '@moonweaveai/orsus-ssh/src/helper.ts'
 import type { z } from 'zod'
 import type { SshHelperLinkFactory } from '../src/index.ts'
 
@@ -30,7 +30,7 @@ export interface LocalHelperHost {
 export async function createLocalHelperHost(): Promise<LocalHelperHost> {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-env-ssh-')))
   let live = 0
-  const entryPath = fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-ssh/src/helper-entry.ts'))
+  const entryPath = fileURLToPath(import.meta.resolve('@moonweaveai/orsus-ssh/src/helper-entry.ts'))
   const links: SshHelperLinkFactory = {
     async open() {
       const input = new PassThrough()

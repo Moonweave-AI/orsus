@@ -1,9 +1,9 @@
 /**
  * Image shaping for `look`: decode, crop, scale to the size bound, and encode as PNG within the byte bound.
- * @module @moonweaveai/cantilune-experimental-render/look-image
+ * @module @moonweaveai/orsus-experimental-render/look-image
  */
 
-import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
 import type sharp from 'sharp'
 import type { OutputInfo } from 'sharp'
 import { RenderError } from './errors.ts'

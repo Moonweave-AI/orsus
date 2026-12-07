@@ -1,5 +1,5 @@
 /** Provider-specific recovery for public daily RSS and malformed article text. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { FeedHttpError } from '../../bounded-fetch.ts'
 import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'

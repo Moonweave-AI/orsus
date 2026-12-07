@@ -2,14 +2,14 @@
 // substructure references. Stable node and location stores make old snapshots
 // live readers rather than time-point views.
 
-import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm/types'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { LlmRetryEventData } from '@moonweaveai/cantilune-llm-retry/types'
-import type { TodoItem } from '@moonweaveai/cantilune-tool-todo/client'
+import type { CommandId } from '@moonweaveai/orsus-commands/brand'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { ContentBlock } from '@moonweaveai/orsus-llm/types'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { LlmRetryEventData } from '@moonweaveai/orsus-llm-retry/types'
+import type { TodoItem } from '@moonweaveai/orsus-tool-todo/client'
 import type { ContextProducerView, KnownContextForm } from './context-producer.ts'
-import type { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type { PartialArguments } from '@moonweaveai/orsus-util-values'
 export type { TodoItem }
 
 /** Request configuration recorded for one provider call. */

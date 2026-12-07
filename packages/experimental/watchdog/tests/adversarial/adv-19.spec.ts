@@ -5,7 +5,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { WatchdogRunner } from '../../src/runner.ts'
 import { Config } from '../../src/monitor.ts'
 import type { WatchdogHostClient } from '../../src/types.ts'
-import { Config as EnvironmentConfig, createEnvironmentPlugin, type EnvironmentLeaseHolder } from '@moonweaveai/cantilune-experimental-environment'
+import { Config as EnvironmentConfig, createEnvironmentPlugin, type EnvironmentLeaseHolder } from '@moonweaveai/orsus-experimental-environment'
 import { createFakeProvider } from '../../../environment/tests/support.ts'
 import { EnvironmentId, environmentHost, type FakeEnvironment } from '../environment-host.ts'
 
@@ -94,7 +94,7 @@ describe('ADV-19 runaway environment', () => {
       stats: () => Promise.resolve({ memoryMiB: 900, cpuSeconds: 500, diskMiB: 100, running: true }),
     })
     await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/tmp/host-ws' }), EnvironmentConfig({
-      defaultImage: `cantilune/env-core@sha256:${'a'.repeat(64)}`,
+      defaultImage: `orsus/env-core@sha256:${'a'.repeat(64)}`,
     }))
     ctx.environments.registerProvider(docker.provider)
     const owner = { kind: 'resident', id: 'res-1' } as const

@@ -18,7 +18,7 @@
 
 ## 运行
 
-`pnpm run test:bench` 构建库与 worker，并按顺序运行基准清单；本目录的 `*.bench.ts` 与 `*.bench.client.ts` 文件自动加入，`node 24 / benchmarks` CI 任务通过 `pnpm run check:ci:bench` 运行它们。产物已构建时，用 `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/org` 选择本目录。Host worker 由 [tsdown.config.ts](../tsdown.config.ts) 编译到 `benchmarks/.dsh-build/org/`，在纯 Node 下针对已构建的 `lib/` 入口运行。视图用例需要通过基准工作区安装 Chromium。
+`pnpm run test:bench` 构建库与 worker，并按顺序运行基准清单；本目录的 `*.bench.ts` 与 `*.bench.client.ts` 文件自动加入，`node 24 / benchmarks` CI 任务通过 `pnpm run check:ci:bench` 运行它们。产物已构建时，用 `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/org` 选择本目录。Host worker 由 [tsdown.config.ts](../tsdown.config.ts) 编译到 `benchmarks/.orsus-build/org/`，在纯 Node 下针对已构建的 `lib/` 入口运行。视图用例需要通过基准工作区安装 Chromium。
 
 ## 测量
 

@@ -3,7 +3,7 @@ description: "Mail and calendar connectors for Gmail and Google Calendar, Micros
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-connectors
+# @moonweaveai/orsus-experimental-connectors
 
 English | [中文](README.zh.md)
 
@@ -33,11 +33,11 @@ Choose this package when a resident should react to new mail or calendar changes
 The root plugin owns the `connector_cursor` storage domain, the `connectors` service, the tools, and an optional push listener. Each provider is a separate plugin. All of them read OAuth tokens and app passwords from `ctx.credentials` by name.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-connectors'
+- name: '@moonweaveai/orsus-experimental-connectors'
   config:
     listener: true
     listenPort: 8788
-- name: '@moonweaveai/cantilune-experimental-connectors/google'
+- name: '@moonweaveai/orsus-experimental-connectors/google'
   config:
     enabled: true
     instance: work-google
@@ -71,7 +71,7 @@ Every provider plugin accepts `enabled` (default `false`), `instance`, `renewBef
 | `microsoft` | Graph change notifications for mail and calendar. | The validation-token handshake, `clientState` check, subscription renewal, delta links, and a bounded resync on 410. |
 | `imap-caldav` | IMAP IDLE and CalDAV polling with sync tokens. | UID cursors per `UIDVALIDITY`; a changed validity or an invalid sync token runs a bounded resync. IDLE restarts before the server drops it. |
 
-The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. The `@moonweaveai/cantilune-experimental-connectors/imap-caldav-provider` subpath ships the pure-JavaScript provider over `imapflow`, `nodemailer`, and `tsdav`; custom deployments may mount a different provider.
+The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. The `@moonweaveai/orsus-experimental-connectors/imap-caldav-provider` subpath ships the pure-JavaScript provider over `imapflow`, `nodemailer`, and `tsdav`; custom deployments may mount a different provider.
 
 ### Tools
 
@@ -88,7 +88,7 @@ The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports`
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Events.** An account calls `host.emit`, which builds a CloudEvents 1.0 envelope with `createCloudEventParser(...).connector` and delivers it through `ctx.duties.deliver`. The source is `cantilune:connector/<instance>` and the trust is untrusted. A delivery failure leaves the stored cursor unchanged, so the next push repeats the change.
+**Events.** An account calls `host.emit`, which builds a CloudEvents 1.0 envelope with `createCloudEventParser(...).connector` and delivers it through `ctx.duties.deliver`. The source is `orsus:connector/<instance>` and the trust is untrusted. A delivery failure leaves the stored cursor unchanged, so the next push repeats the change.
 
 **Push authentication.** Google mail pushes carry an OIDC token that the account verifies against Google's signing keys: RS256 signature, issuer, audience, the push service account's verified email, and expiry. Calendar pushes carry the channel id and token chosen at registration. Microsoft notifications must carry the subscription id and `clientState` stored for the account. Any other push is refused with 401 and nothing is fetched.
 

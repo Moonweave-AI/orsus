@@ -5,7 +5,7 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: session-persistence-jsonl
@@ -15,15 +15,15 @@
 
 - insert:
     - id: replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
-        file: !!js process.env.DSH_SNAPSHOT_FILE
-        overrideFile: !!js process.env.DSH_SNAPSHOT_OVERRIDE
+        file: !!js process.env.ORSUS_SNAPSHOT_FILE
+        overrideFile: !!js process.env.ORSUS_SNAPSHOT_OVERRIDE
 
     # Publish the persisted agent before the driver selects the single root.
     - id: resumed-agent
       name: './tests/fixtures/semantic-checkpoint-agent.ts'
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

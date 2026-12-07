@@ -1,6 +1,6 @@
 /**
  * Sandbox-consuming PowerShell executor — the pwsh twin of
- * `@moonweaveai/cantilune-bash-sandbox`. It wraps the exact local pwsh argv through
+ * `@moonweaveai/orsus-bash-sandbox`. It wraps the exact local pwsh argv through
  * `ctx.sandbox` (which on Windows resolves to the ACL restricted-token runner
  * chain), inherits local process mechanics, and reports the selected mode,
  * enforcement, and denial facts. Positive runner-executable evidence
@@ -9,12 +9,12 @@
  * other provider rejections retain stage-neutral local-executor semantics. The
  * tool layer owns the escalation approval flow through `ctx.approval`; this
  * executor reports the sandbox facts the tool renders.
- * @module @moonweaveai/cantilune-pwsh-sandbox
+ * @module @moonweaveai/orsus-pwsh-sandbox
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
-import { SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/cantilune-sandbox'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/orsus-shell'
+import { SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/orsus-sandbox'
 import type {
   ConfinedArgv,
   ConfinedSandboxMode,
@@ -23,16 +23,16 @@ import type {
   SandboxExecutionPolicy,
   SandboxMode,
   SandboxPolicy,
-} from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import { PwshLocalExecutor } from '@moonweaveai/cantilune-pwsh-local'
-import type { Config as LocalConfig } from '@moonweaveai/cantilune-pwsh-local'
+} from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import { PwshLocalExecutor } from '@moonweaveai/orsus-pwsh-local'
+import type { Config as LocalConfig } from '@moonweaveai/orsus-pwsh-local'
 import { classifyDenial, classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from './helpers.ts'
 
 /**
  * Plugin config: the local executor's knobs, verbatim. The sandbox policy —
  * the default mode and fallback `workspace-write` root — is NOT here: it lives
- * on `ctx.sandboxPolicy` (`@moonweaveai/cantilune-sandbox-policy`), which resolves
+ * on `ctx.sandboxPolicy` (`@moonweaveai/orsus-sandbox-policy`), which resolves
  * each calling session's mode and cwd for every enforcing capability. The
  * runner choice is likewise the `ctx.sandbox` provider's config, not this
  * executor's.

@@ -1,13 +1,13 @@
 /** In-memory host for agent-bus tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId, TopicKey, type MemberRef, type ResidentId as ResidentIdType } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId, TopicKey, type MemberRef, type ResidentId as ResidentIdType } from '@moonweaveai/orsus-experimental-resident/types'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { Config, createAgentBusPlugin, type Config as BusConfig } from '../src/index.ts'
 import type { AgentBusService, BusDirectory, CircleId } from '../src/types.ts'
 

@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-badge-skill-bundle",
+  "name": "@moonweaveai/orsus-experimental-badge-skill-bundle",
   "description": "Let agents add a “powered by dsh” badge to documents, pull requests, and other outputs.",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/badge-skill-bundle"
   },
   "type": "module",
@@ -32,13 +32,13 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-skill-badge": "workspace:*"
+    "@moonweaveai/orsus-skill-badge": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

@@ -1,14 +1,14 @@
 /**
  * The `capability_find` and `capability_request` model tools. `capability_request` is a `capability-install` call:
  * {@link registerRequestGate} asks for approval with the exact install diff before the tool body runs.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/tools
+ * @module @moonweaveai/orsus-experimental-capability-catalog/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import { defineTool, type ParameterSchemaSpec, type PreToolDecision, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import { defineTool, type ParameterSchemaSpec, type PreToolDecision, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ApprovalLedger } from './approvals.ts'
 import { CapabilityError } from './errors.ts'
 import type { CommittedInstall } from './install-service.ts'

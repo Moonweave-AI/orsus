@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** Client plugin wiring for the floating Overview launcher: store-backed open state and workbench tab opening. */
 import type { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/client/index.ts'
 import type { OverviewLauncherInjected } from '../src/client/OverviewLauncher.tsx'

@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import { createScope, type ScopeKey } from '@moonweaveai/cantilune-scope'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import { createScope, type ScopeKey } from '@moonweaveai/orsus-scope'
 import { describe, expect, it } from 'vitest'
-import * as Persona from '@moonweaveai/cantilune-persona'
-import { PERSONA_SUFFIX_SECTION, PERSONA_PREFIX_SECTION } from '@moonweaveai/cantilune-persona'
+import * as Persona from '@moonweaveai/orsus-persona'
+import { PERSONA_SUFFIX_SECTION, PERSONA_PREFIX_SECTION } from '@moonweaveai/orsus-persona'
 
 async function harness(deploymentPersona: string): Promise<Context> {
   const ctx = new Context()
@@ -29,7 +29,7 @@ describe('the persona row', () => {
       const fiber = await scope.ctx.plugin(Persona, { prefix: 'Preset.', suffix: 'Workspace {{cwd}}.' })
       const assembly = await ctx.systemPrompt.assemble({ scope: key })
       expect(assembly.sections.find(section => section.name === PERSONA_SUFFIX_SECTION)?.text).toBe('Workspace {{cwd}}.')
-      expect(renderPrompt(assembly)).toBe('You are an AI agent powered by Cantilune.\n\nPreset.\n\nUse tools.\n\nWorkspace /local.')
+      expect(renderPrompt(assembly)).toBe('You are an AI agent powered by Orsus.\n\nPreset.\n\nUse tools.\n\nWorkspace /local.')
       expect(renderPrompt(await ctx.systemPrompt.assemble())).toContain('Global workspace.')
       await fiber.dispose()
       const restored = renderPrompt(await ctx.systemPrompt.assemble({ scope: key }))

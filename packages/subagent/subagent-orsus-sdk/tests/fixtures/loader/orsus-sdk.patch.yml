@@ -1,0 +1,57 @@
+# Test-only SDK provider patch over the shipped headless profile. The child
+# is a complete sdk profile; the parent omits `cwd` to exercise inheritance.
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- id: agent-loop
+  config:
+    agents:
+      - id: main
+        provider: mock
+        model: mock-delegate
+        cwd: !!js process.cwd()
+
+- id: session-persistence-jsonl
+  config:
+    root: './.sessions'
+    compression: none
+
+- id: tool-subagent
+  disabled: true
+
+- insert:
+    - id: mock-llm
+      name: './mock-delegating-llm.ts'
+
+    - id: subagent-model-selection-settings
+      name: '@moonweaveai/orsus-tool-subagent/model-selection-settings'
+      config:
+        enabled: true
+        allowedModels:
+          - provider: mock
+            model: mock-routed
+
+    - id: test-tool-subagent
+      name: './scoped-tool-subagent.ts'
+      config:
+        provider: dsh-sdk
+        toolName: subagent
+        agentOptions:
+          maxTokens: 777
+        maxDepth: 'provider-managed'
+
+    # providerName is omitted to exercise the shipped `dsh-sdk` default.
+    - id: subagent-orsus-sdk
+      name: '@moonweaveai/orsus-subagent-orsus-sdk'
+      config:
+        profile: sdk
+        patches: !!js JSON.parse(process.env.ORSUS_TEST_CHILD_PATCHES ?? '[]')
+        dshHome: !!js process.env.ORSUS_TEST_CHILD_HOME
+        provider: mock
+        model: mock-routed
+        env:
+          ORSUS_TELEMETRY_DISABLED: '1'
+          ORSUS_TEST_CHILD_FAILURE: !!js String(process.env.ORSUS_TEST_CHILD_FAILURE ?? '')

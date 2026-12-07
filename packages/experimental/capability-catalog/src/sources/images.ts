@@ -1,9 +1,9 @@
 /**
  * The environment image source: the digest-pinned catalog of `ctx.environmentImages`.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/images
+ * @module @moonweaveai/orsus-experimental-capability-catalog/sources/images
  */
 
-import type { CatalogEntry } from '@moonweaveai/cantilune-experimental-environment-images'
+import type { CatalogEntry } from '@moonweaveai/orsus-experimental-environment-images'
 import { capabilityEntryId } from '../ids.ts'
 import type { CapabilityEntry, CapabilitySource } from '../types.ts'
 
@@ -20,7 +20,7 @@ export interface ImagesPort {
 export const IMAGES_SOURCE = 'environment-images'
 
 /** Publisher of the images this repository builds. */
-export const IMAGE_PUBLISHER = 'cantilune'
+export const IMAGE_PUBLISHER = 'orsus'
 
 function toEntry(image: CatalogEntry): CapabilityEntry {
   return {

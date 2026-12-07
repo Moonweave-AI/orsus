@@ -1,21 +1,21 @@
 /** Provider registration, the `cua` tool, Agent placement, and screenshot handling over fake services. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { brandString } from '@moonweaveai/orsus-brand'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/orsus-tools'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import * as ComputerEnvironment from '../src/index.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 import { parseRequest } from '../src/session.ts'
@@ -203,7 +203,7 @@ describe('computer-use-env plugin', () => {
     expect(worlds).toHaveLength(0)
     expect(await execute(agent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
     expect(worlds).toHaveLength(1)
-    expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop/home')
+    expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/orsus-desktop/home')
   })
 
   it('observes applications with the env-gui system interpreter using the default config', async () => {

@@ -3,7 +3,7 @@ description: "The LSP capability seam (ctx.lsp): provider selection by file exte
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-lsp
+# @moonweaveai/orsus-lsp
 
 English | [中文](README.zh.md)
 
@@ -36,11 +36,11 @@ Choose this service when a deployment wants model-visible code navigation backed
 The seam needs a provider and a consumer to do anything. A minimal composition mounts the service, a stdio provider, and the tool:
 
 ```yaml
-- name: '@moonweaveai/cantilune-fs-local'
-- name: '@moonweaveai/cantilune-subprocess-local'
-- name: '@moonweaveai/cantilune-lsp'
-- name: '@moonweaveai/cantilune-lsp-stdio'
-- name: '@moonweaveai/cantilune-tool-lsp'
+- name: '@moonweaveai/orsus-fs-local'
+- name: '@moonweaveai/orsus-subprocess-local'
+- name: '@moonweaveai/orsus-lsp'
+- name: '@moonweaveai/orsus-lsp-stdio'
+- name: '@moonweaveai/orsus-tool-lsp'
 ```
 
 Server commands, extension mappings, and the filesystem/subprocess pairing are configured in the provider and tool packages; see [dsh-lsp-stdio](../lsp-stdio/README.md) and [dsh-tool-lsp](../tool-lsp/README.md).

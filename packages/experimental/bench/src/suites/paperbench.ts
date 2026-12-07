@@ -4,7 +4,7 @@
  * per line (`id`, `paper`, `brief`, `leaves`, `passScore`). Each leaf is a shell command that exits 0 when one
  * rubric requirement holds in the submission; only the code-development part is graded. License: MIT for the
  * benchmark code; papers keep their own licenses and are not redistributable. No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/paperbench
+ * @module @moonweaveai/orsus-experimental-bench/suites/paperbench
  */
 
 import { z } from 'zod'

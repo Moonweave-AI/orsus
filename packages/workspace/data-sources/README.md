@@ -3,7 +3,7 @@ description: "Resolve space revisions and bounded Session messages through the s
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-data-sources
+# @moonweaveai/orsus-data-sources
 
 English | [中文](README.zh.md)
 
@@ -38,7 +38,7 @@ Retention roots include actual execution read references across sources, all his
 
 ## Model Experience
 
-Indirectly, through `@moonweaveai/cantilune-cantilune-tools` bounded data tools.
+Indirectly, through `@moonweaveai/orsus-workspace-tools` bounded data tools.
 
 #### KV Cache effect
 

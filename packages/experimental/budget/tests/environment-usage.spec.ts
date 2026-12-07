@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import {
   BudgetAccountId, budgetEntrySchema, environmentUsageKey, limitState, type BudgetAccountInput, type BudgetEntry,
 } from '../src/index.ts'

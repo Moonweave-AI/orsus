@@ -4,9 +4,9 @@ import type { Context } from '@moonweaveai/cordis'
 import { fileURLToPath } from 'node:url'
 import { connect } from 'node:net'
 import type { Duplex } from 'node:stream'
-import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
-import type {} from '@moonweaveai/cantilune-client-connection'
-import type {} from '@moonweaveai/cantilune-cmdline'
+import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
+import type {} from '@moonweaveai/orsus-client-connection'
+import type {} from '@moonweaveai/orsus-cmdline'
 import { resolveInspectorOptions, startInspector, type InspectorHandle, type InspectorOptions } from './bridge/controller.ts'
 import type { InspectorClientBootstrap } from '../shared/bridge/messages/control.ts'
 import { createInspectorService } from '../shared/service.ts'
@@ -83,10 +83,10 @@ export async function apply(ctx: Context, config: HostPluginConfig): Promise<voi
       }))
       disposers.push(ctx.provide('inspector', createInspectorService(handle.source)))
       disposers.push(ctx.on('webserver/index-inject', (table: IndexInjection[]) => {
-        table.push({ kind: 'global', name: '__DSH_INSPECTOR__', value: handle.endpoint.client })
+        table.push({ kind: 'global', name: '__ORSUS_INSPECTOR__', value: handle.endpoint.client })
       }))
       const assets = serveStatic(fileURLToPath(new URL('./lib/devtools/',
-        import.meta.resolve('@moonweaveai/cantilune-experimental-inspector/package.json'))), {
+        import.meta.resolve('@moonweaveai/orsus-experimental-inspector/package.json'))), {
         index: false, redirect: false, fallthrough: true,
         setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff') },
       })

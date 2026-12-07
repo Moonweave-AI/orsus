@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { OpenInAppAction, type OpenInAppActionProps } from '../src/client/OpenInAppAction.tsx'
 import { OpenInAppController } from '../src/client/controller.ts'
 import { zh } from '../src/client/locales.ts'

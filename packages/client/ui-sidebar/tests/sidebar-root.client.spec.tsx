@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
-import { allowAllAccess, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { ReactNode } from 'react'
 import type {
   SidebarFooterActionOwnerProps, SidebarRootComponentProps, SidebarSectionOwnerProps,
@@ -13,7 +13,7 @@ import type {
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
 import { SidebarRoot } from '../src/client/SidebarRoot.tsx'
 import { en } from '../src/client/locales.ts'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
@@ -191,9 +191,9 @@ describe('SidebarRoot shell', () => {
   })
 
   it('renders generic brand fallbacks when no package fills the slots', () => {
-    vi.stubEnv('DSH_CLIENT_COMMIT_HASH', '0123456')
-    vi.stubEnv('DSH_CLIENT_GIT_DIRTY', 'true')
-    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    vi.stubEnv('ORSUS_CLIENT_COMMIT_HASH', '0123456')
+    vi.stubEnv('ORSUS_CLIENT_GIT_DIRTY', 'true')
+    vi.stubEnv('ORSUS_CLIENT_VERSION', '1.2.3-rc.4')
     const { container } = render(<SidebarRoot
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
@@ -205,14 +205,14 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Cantilune')).toBeTruthy()
+    expect(screen.getByText('Orsus')).toBeTruthy()
     expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
     expect(container.querySelector('svg')).not.toBeNull()
   })
 
   it.each([
-    [{ DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3'],
-    [{ DSH_CLIENT_COMMIT_HASH: 'abcdef0', DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3-abcdef0'],
+    [{ ORSUS_CLIENT_VERSION: '1.2.3' }, '1.2.3'],
+    [{ ORSUS_CLIENT_COMMIT_HASH: 'abcdef0', ORSUS_CLIENT_VERSION: '1.2.3' }, '1.2.3-abcdef0'],
   ])('omits unavailable build-version suffixes from %j', (environment, expected) => {
     for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
     render(<SidebarRoot
@@ -226,7 +226,7 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Cantilune')).toBeTruthy()
+    expect(screen.getByText('Orsus')).toBeTruthy()
     expect(screen.getByText(expected)).toBeTruthy()
   })
 
@@ -242,7 +242,7 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Cantilune')).toBeTruthy()
+    expect(screen.getByText('Orsus')).toBeTruthy()
   })
 
   it('hands the region its wide flag and clamps expandSidebar to the collapsed state', () => {

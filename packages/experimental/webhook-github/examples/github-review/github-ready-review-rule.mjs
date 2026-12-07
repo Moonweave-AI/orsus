@@ -1,5 +1,5 @@
 import z from '@moonweaveai/schemastery'
-import { WebhookRuleId } from '@moonweaveai/cantilune-webhook'
+import { WebhookRuleId } from '@moonweaveai/orsus-webhook'
 
 export const name = 'github-ready-review-rule'
 export const inject = ['webhookRuntime']

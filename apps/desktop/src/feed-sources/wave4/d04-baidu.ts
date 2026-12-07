@@ -1,5 +1,5 @@
 /** Updates from resources the connected Baidu AI Cloud developer account follows. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand } from '../../feed-descriptor.ts'
 import { followedArticles } from './d04-followed-articles.ts'
 

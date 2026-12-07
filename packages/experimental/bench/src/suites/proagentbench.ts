@@ -4,7 +4,7 @@
  * `{"id", "app", "window", "summary", "assist"}`, derived from the release's `events` table and its timing label.
  * `assist: true` maps to `notify-now` and `assist: false` to `silent`; the release has no digest label, so a `digest`
  * answer counts as wrong. The dataset license forbids commercial use and re-identification, so no data ships here.
- * @module @moonweaveai/cantilune-experimental-bench/suites/proagentbench
+ * @module @moonweaveai/orsus-experimental-bench/suites/proagentbench
  */
 
 import { z } from 'zod'

@@ -1,6 +1,6 @@
 /** Official bundles offered without installing their provider runtimes in the DSH distribution. */
 
-import type { PluginLocalizedMeta } from '@moonweaveai/cantilune-package-manifest'
+import type { PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
 
 export { ON_DEMAND_BUNDLES } from './official-bundle-packages.ts'
 

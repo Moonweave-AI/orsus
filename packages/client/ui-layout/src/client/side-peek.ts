@@ -1,6 +1,6 @@
 /** Side-peek stack: one right-hand preview of another owner's entity over the current panel. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { Crumb } from './breadcrumbs.ts'
 import type { IRightPanel } from './right-panel.ts'
 

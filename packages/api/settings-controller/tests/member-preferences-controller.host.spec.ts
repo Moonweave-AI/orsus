@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
-import type { ThemeSpec } from '@moonweaveai/cantilune-member-preferences/types'
-import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
+import type { ThemeSpec } from '@moonweaveai/orsus-member-preferences/types'
+import { remoteMethods } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { MemberPreferencesController } from '../src/member-preferences.ts'
 
@@ -79,7 +79,7 @@ describe('memberPreferences Remote', () => {
     await controller.update({ replyLanguage: 'zh' }, undefined)
     expect(controller.get().replyLanguage).toBe('zh')
     const emitIdentity = (payload: { userId: string } | null): void => {
-      ;(controller['ctx'] as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', payload)
+      ;(controller['ctx'] as { emit: (event: string, data: { userId: string } | null) => void }).emit('orsus-account/identity-changed', payload)
     }
     emitIdentity({ userId: 'user-a' })
     await new Promise(resolve => setTimeout(resolve, 20))

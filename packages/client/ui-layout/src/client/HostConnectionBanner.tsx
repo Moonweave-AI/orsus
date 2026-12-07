@@ -1,7 +1,7 @@
 /** Host connection feedback that stays visible while panels retain their last loaded content. */
-import type { ConnectionState } from '@moonweaveai/cantilune-client-connection/client'
-import { IconRefreshOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ConnectionState } from '@moonweaveai/orsus-client-connection/client'
+import { IconRefreshOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { ContextTrailBarProps } from './ContextTrailBar.tsx'
 import css from './HostConnectionBanner.module.css'
 

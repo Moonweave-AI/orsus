@@ -3,11 +3,11 @@
  * Shared agent operations (browser and desktop actions) acquire a guard at dispatch and release it in `finally`.
  * Human takeover requests exclusive input, immediately blocking new dispatches and draining in-flight operations
  * with a bounded timeout before granting human control.
- * @module @moonweaveai/cantilune-experimental-environment/input-lease
+ * @module @moonweaveai/orsus-experimental-environment/input-lease
  */
 
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import { abortErrorOf } from './capacity.ts'
 import { EnvironmentError } from './errors.ts'
 import { EnvironmentInputLeaseToken, type EnvironmentId } from './ids.ts'

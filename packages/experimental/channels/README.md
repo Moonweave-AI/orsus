@@ -3,7 +3,7 @@ description: "External chat channels for resident agents: signed Telegram, email
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-channels
+# @moonweaveai/orsus-experimental-channels
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Provides `ctx.channels`, the registry of adapters connecting a resident to outsi
 
 ### When to choose it
 
-Choose this package when a resident should receive messages from, and answer to, people outside the workspace on Telegram, by email, or through WeCom WeChat, QQ, Slack, or Discord. It requires the `storageDomain`, `duties`, `approval`, and `credentials` services, and every webhook route additionally needs the `webServer` service. Mount `@moonweaveai/cantilune-experimental-duty` and `@moonweaveai/cantilune-host-webserver` first.
+Choose this package when a resident should receive messages from, and answer to, people outside the workspace on Telegram, by email, or through WeCom WeChat, QQ, Slack, or Discord. It requires the `storageDomain`, `duties`, `approval`, and `credentials` services, and every webhook route additionally needs the `webServer` service. Mount `@moonweaveai/orsus-experimental-duty` and `@moonweaveai/orsus-host-webserver` first.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-channels'
+- name: '@moonweaveai/orsus-experimental-channels'
   config:
     adapters:
       telegram:
@@ -88,7 +88,7 @@ Defaults are applied only by `resolveChannelsConfig`. Unknown keys, missing requ
 The email adapter speaks to a typed `MailTransport` (`fetchNew` and `send`) that the host supplies through `createChannelsPlugin({ clock, httpClient, mailTransport })`. The package ships no IMAP or SMTP client; the transport receives the resolved account, including the password read from `ctx.credentials` for that call, and must not log it.
 
 ```ts
-import type { MailTransport } from '@moonweaveai/cantilune-experimental-channels'
+import type { MailTransport } from '@moonweaveai/orsus-experimental-channels'
 
 declare const transport: MailTransport
 ```
@@ -96,9 +96,9 @@ declare const transport: MailTransport
 ### Sending from a tool or controller
 
 ```ts
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
-import type { ChannelThreadId } from '@moonweaveai/cantilune-experimental-channels'
+import type { ChannelThreadId } from '@moonweaveai/orsus-experimental-channels'
 
 declare const ctx: Context
 declare const agent: Agent, threadId: ChannelThreadId
@@ -142,7 +142,7 @@ Whether a reply typed in personal WeChat reaches the app callback has not been t
 2. Enable the adapter in `cordis.yml`; the Host then serves the callback at `/channels/wecom`, and `principals` lists the WeCom user ids that may write to the app.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-channels'
+- name: '@moonweaveai/orsus-experimental-channels'
   config:
     adapters:
       wecomWechat:

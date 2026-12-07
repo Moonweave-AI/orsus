@@ -1,13 +1,13 @@
 /** V3 framing with hard structural admission and recoverable canonical event validation. */
 
-import { SessionFormatError, isSessionFormatJsonObject, snapshotSessionFormatJson } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatError, isSessionFormatJsonObject, snapshotSessionFormatJson } from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatCodec,
   SessionFormatCurrentEncoder,
   SessionFormatEvent,
   SessionFormatHeader,
-} from '@moonweaveai/cantilune-session-format'
-import { releasedV2SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v1-to-v2'
+} from '@moonweaveai/orsus-session-format'
+import { releasedV2SessionFormatCodec } from '@moonweaveai/orsus-session-format-v1-to-v2'
 import { assertReleasedV3Header, assertV3EventAdmission } from './validation.ts'
 import { assertV3Event, assertV3StructuralRow } from './payload.ts'
 

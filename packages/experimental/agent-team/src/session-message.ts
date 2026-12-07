@@ -1,7 +1,7 @@
 /** Durable Session-message acceptance checks for teammate provisioning. */
 
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 
 type InboxProjection = Record<'next-turn' | 'next-step', UserMessage[]>
 

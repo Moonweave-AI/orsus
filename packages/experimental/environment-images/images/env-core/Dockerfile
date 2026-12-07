@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-core: helper, shell tools, git, ripgrep, Node 22, uv with CPython 3.12, pixi.
+# orsus/env-core: helper, shell tools, git, ripgrep, Node 22, uv with CPython 3.12, pixi.
 # Every FROM and COPY --from reference arrives as a digest-pinned build argument.
 ARG BASE_IMAGE
 ARG NODE_IMAGE
@@ -26,7 +26,7 @@ WORKDIR /work
 RUN git init -q \
  && git add -A \
  && GIT_AUTHOR_DATE="@${SOURCE_DATE_EPOCH} +0000" GIT_COMMITTER_DATE="@${SOURCE_DATE_EPOCH} +0000" \
-    git -c user.name=cantilune -c user.email=build@cantilune.invalid commit -q -m helper-build
+    git -c user.name=orsus -c user.email=build@orsus.invalid commit -q -m helper-build
 RUN pnpm install --frozen-lockfile --ignore-scripts
 RUN pnpm exec tsx scripts/build-exe-for-ssh-helper.ts --output /out \
  && mkdir /helper \
@@ -64,24 +64,24 @@ ENV UV_CACHE_DIR=/cache/uv PIXI_CACHE_DIR=/cache/pixi \
 RUN uv python install 3.12 --default
 
 RUN useradd --uid 1000 --create-home --shell /bin/bash agent \
- && mkdir -p /workspace /cache /opt/cantilune \
+ && mkdir -p /workspace /cache /opt/orsus \
  && chown agent:agent /workspace /cache
 
 # The helper executable keeps its native resources (`native/system`) beside it.
-COPY --from=helper-build --chmod=0555 /helper/dsh-ssh-helper/dsh-ssh-helper /opt/cantilune/helper
-COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/cantilune/native
-COPY --from=helper-build /helper/dsh-ssh-helper/LICENSES /opt/cantilune/LICENSES
-RUN sha256sum /opt/cantilune/helper | cut -d' ' -f1 > /opt/cantilune/helper.sha256 \
- && chmod 0444 /opt/cantilune/helper.sha256
+COPY --from=helper-build --chmod=0555 /helper/dsh-ssh-helper/dsh-ssh-helper /opt/orsus/helper
+COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/orsus/native
+COPY --from=helper-build /helper/dsh-ssh-helper/LICENSES /opt/orsus/LICENSES
+RUN sha256sum /opt/orsus/helper | cut -d' ' -f1 > /opt/orsus/helper.sha256 \
+ && chmod 0444 /opt/orsus/helper.sha256
 
 # The terminal smoke check opens a pseudo-terminal through the helper, which fails when the packed node-pty addon cannot load.
-COPY --chmod=0555 helper-terminal-smoke.mjs /opt/cantilune/helper-terminal-smoke.mjs
+COPY --chmod=0555 helper-terminal-smoke.mjs /opt/orsus/helper-terminal-smoke.mjs
 
 # The scholar MCP server bundle (packages/experimental/scholar, `lib/mcp-server.js`) runs under the image's Node.
-COPY --chmod=0555 scholar-mcp-server.mjs /opt/cantilune/scholar-mcp-server.mjs
+COPY --chmod=0555 scholar-mcp-server.mjs /opt/orsus/scholar-mcp-server.mjs
 
 # The egress relay is the container's first process; the Docker provider runs it with `relayCommand`.
-COPY --chmod=0555 egress-relay.mjs /opt/cantilune/egress-relay.mjs
+COPY --chmod=0555 egress-relay.mjs /opt/orsus/egress-relay.mjs
 
 USER agent
 WORKDIR /workspace

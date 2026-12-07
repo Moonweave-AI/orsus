@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { SidePeekContext } from '@moonweaveai/cantilune-client-ui-primitives'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { SidePeekContext } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceScreen } from '../src/client/store-types.ts'
 import type { SpaceActions } from '../src/client/store.ts'
 import { readSpaceCardPeekId, spaceCard, spaceCardCrumbs, spaceCardPeekId } from '../src/client/card-peek.ts'

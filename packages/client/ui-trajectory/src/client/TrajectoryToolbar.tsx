@@ -1,7 +1,7 @@
 /** Trajectory toolbar: timeline and ledger fold controls. */
 
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
-import { IconSearchOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import { IconSearchOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { NS } from './locales.ts'
 import css from './TrajectoryToolbar.module.css'
 

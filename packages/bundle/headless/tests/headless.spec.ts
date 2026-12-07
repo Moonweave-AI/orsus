@@ -3,24 +3,24 @@
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import AgentRegistry from '@moonweaveai/orsus-agent'
 import type {
   Agent,
   AgentHandle,
   AssistantStreamFrame,
   CreateAgentOptions,
   ResumeAgentOptions,
-} from '@moonweaveai/cantilune-agent'
-import AgentDefaultModelConfig from '@moonweaveai/cantilune-agent-default-model'
-import { LlmAttemptId, ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage, type MessageId, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import type { Session, SessionId, UserMessage } from '@moonweaveai/cantilune-session'
-import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
-import { createInboxStub, provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent'
+import AgentDefaultModelConfig from '@moonweaveai/orsus-agent-default-model'
+import { LlmAttemptId, ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage, type MessageId, type StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import type { Session, SessionId, UserMessage } from '@moonweaveai/orsus-session'
+import { SessionQueryError } from '@moonweaveai/orsus-session-query'
+import { createInboxStub, provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { apply, Config } from '../src/index.ts'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
 import { internals } from '../src/runner-internals.ts'
 
 const originalInternals = { ...internals }
@@ -487,13 +487,13 @@ describe('headless runner', () => {
     const result = await running
     expect(streamed).toEqual({
       out: '',
-      err: 'cantilune: reasoning:\nchecking the workspace safely\nsecond pass\n',
+      err: 'orsus: reasoning:\nchecking the workspace safely\nsecond pass\n',
       order: [],
     })
     expect(result).toEqual({
       code: 0,
       out: 'done\n',
-      err: 'cantilune: reasoning:\nchecking the workspace safely\nsecond pass\n',
+      err: 'orsus: reasoning:\nchecking the workspace safely\nsecond pass\n',
       order: ['flush', 'exit'],
     })
     await test.ctx.fiber.dispose()
@@ -532,11 +532,11 @@ describe('headless runner', () => {
     })
     const running = test.run()
     await reasoningAppended.promise
-    expect(test.output().err).toBe('cantilune: reasoning:\nunfinished reasoning')
+    expect(test.output().err).toBe('orsus: reasoning:\nunfinished reasoning')
 
     releaseEnd.resolve(undefined)
     await ended.promise
-    expect(test.output().err).toBe('cantilune: reasoning:\nunfinished reasoning\n')
+    expect(test.output().err).toBe('orsus: reasoning:\nunfinished reasoning\n')
 
     finish.resolve(undefined)
     await expect(running).resolves.toMatchObject({ code: 1 })
@@ -567,7 +567,7 @@ describe('headless runner', () => {
     expect(await test.run()).toMatchObject({
       code: 1,
       out: '\n',
-      err: 'cantilune: SERVER: provider unavailable\n',
+      err: 'orsus: SERVER: provider unavailable\n',
     })
     await test.ctx.fiber.dispose()
   })
@@ -590,7 +590,7 @@ describe('headless runner', () => {
     expect(await test.run()).toMatchObject({
       code: 1,
       out: '\n',
-      err: 'cantilune: reasoning:\ntrying recovery\ncantilune: SERVER: provider unavailable\n',
+      err: 'orsus: reasoning:\ntrying recovery\norsus: SERVER: provider unavailable\n',
     })
     await test.ctx.fiber.dispose()
   })
@@ -615,7 +615,7 @@ describe('headless runner', () => {
     expect(result).toMatchObject({
       code: 1,
       out: '',
-      err: `cantilune: headless summary cannot read seq 0 below captured length ${String(capturedLength)}\n`,
+      err: `orsus: headless summary cannot read seq 0 below captured length ${String(capturedLength)}\n`,
     })
     await test.ctx.fiber.dispose()
   })
@@ -638,7 +638,7 @@ describe('headless runner', () => {
     })
     expect(await test.run()).toMatchObject({
       code: 1,
-      err: 'cantilune: a task is required, for example: cantilune --profile headless "run the tests"\n',
+      err: 'orsus: a task is required, for example: orsus --profile headless "run the tests"\n',
     })
     await test.ctx.fiber.dispose()
   })
@@ -1020,7 +1020,7 @@ describe('headless runner', () => {
     })
     const result = await test.run()
     expect(result.code).toBe(1)
-    expect(result.err).toBe('cantilune: log is corrupt\n')
+    expect(result.err).toBe('orsus: log is corrupt\n')
     await test.ctx.fiber.dispose()
   })
 
@@ -1112,7 +1112,7 @@ describe('headless runner', () => {
     ctx.provide('agents', { create: () => Promise.reject(new Error('factory exploded')) } as never)
     apply(ctx, { task: 't' })
     expect(await exited).toBe(1)
-    expect(err).toBe('cantilune: factory exploded\n')
+    expect(err).toBe('orsus: factory exploded\n')
     await ctx.fiber.dispose()
   })
 
@@ -1134,7 +1134,7 @@ describe('headless runner', () => {
     ctx.provide('agents', { create: () => rejected } as never)
     apply(ctx, { task: 't' })
     expect(await exited).toBe(1)
-    expect(err).toBe('cantilune: factory exploded\n')
+    expect(err).toBe('orsus: factory exploded\n')
     await ctx.fiber.dispose()
   })
 

@@ -1,7 +1,7 @@
 /** The takeover summary projection and the request context that shows it to the model. */
 import { describe, expect, it } from 'vitest'
 import { Context, type Events } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { renderTakeoverSummary, takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import type { EnvironmentTakeoverReturnedData } from '../src/session-events.ts'
 import type { TakeoverId } from '../src/types.ts'

@@ -1,8 +1,8 @@
 /** Adapt authorized delivery and changed-file routes to the shared opening control. */
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-deliverables/client'
-import { parseNativeFileApplications } from '@moonweaveai/cantilune-native-command/types'
-import type { SessionWorkspacePathApplication } from '@moonweaveai/cantilune-api-session-controller/types'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-deliverables/client'
+import { parseNativeFileApplications } from '@moonweaveai/orsus-native-command/types'
+import type { SessionWorkspacePathApplication } from '@moonweaveai/orsus-api-session-controller/types'
 import { useFileApplications } from './file-applications.ts'
 import { OpenTargetButton } from './OpenTargetButton.tsx'
 import type { NS } from './locales.ts'

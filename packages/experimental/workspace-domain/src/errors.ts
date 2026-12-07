@@ -1,7 +1,7 @@
 /**
  * Typed failures of the workspace domain. A request problem is an {@link ActResult}; these errors cover action
  * authors and states the caller cannot repair by changing the request.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/errors
+ * @module @moonweaveai/orsus-experimental-workspace-domain/errors
  */
 
 import type { EntityRef, I18nText } from './types.ts'

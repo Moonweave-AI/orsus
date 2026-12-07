@@ -3,19 +3,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
 import SpaceController from '../../../api/space-controller/src/index.ts'
-import type { PermissionCatalog } from '@moonweaveai/cantilune-permission-presets'
-import { RemoteError, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { PermissionCatalog } from '@moonweaveai/orsus-permission-presets'
+import { RemoteError, type RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 
 /**
@@ -30,7 +30,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
   loadPermissionPresets: () => Promise<PermissionCatalog>
   dispose: () => Promise<void>
 }> {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-space-ui-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-space-ui-'))
   const ctx = new Context()
   await ctx.plugin(Storage)
   await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
@@ -41,7 +41,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   const controller = new SpaceController(ctx, config)
   async function call<T>(run: () => Promise<T> | T): Promise<RemoteResult<T>> {
     try {

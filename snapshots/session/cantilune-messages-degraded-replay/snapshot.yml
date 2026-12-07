@@ -1,7 +1,7 @@
 version: 1
-scenario: cantilune-messages-degraded-replay
+scenario: orsus-messages-degraded-replay
 profile: headless
 composition: default
 recording: authored
 header:
-  class: cantilune-messages
+  class: orsus-messages

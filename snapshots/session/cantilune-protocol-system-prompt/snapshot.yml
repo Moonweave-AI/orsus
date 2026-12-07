@@ -1,10 +1,10 @@
 version: 1
-scenario: cantilune-protocol-system-prompt
+scenario: orsus-protocol-system-prompt
 profile: headless
-composition: cantilune-protocol-system-prompt
+composition: orsus-protocol-system-prompt
 recording: authored
 header:
-  class: cantilune-protocol-system-prompt
+  class: orsus-protocol-system-prompt
   pin: true
   promptChanges: 1
 replay:

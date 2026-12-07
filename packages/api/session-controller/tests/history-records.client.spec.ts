@@ -1,7 +1,7 @@
 /** V2 history records become one event-shaped Client value per wire record. */
 
 import { describe, expect, it } from 'vitest'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import type { SessionHistoryRecord } from '../src/types.ts'
 import {
   historyEntries,

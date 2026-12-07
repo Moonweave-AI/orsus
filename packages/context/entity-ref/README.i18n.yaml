@@ -3,38 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/context/entity-ref/README.md
 /:
-  en: 0307bf7a9edc6d3c
-  zh: 5f313621b0bb5f62
-/moonweaveai-cantilune-entity-ref:
-  en: 80170b8dd44f6d23
-  zh: d65c7591381f9f8a
-/moonweaveai-cantilune-entity-ref/summary:
-  en: cb76e66c5792c300
-  zh: 43bffb1a26581370
-/moonweaveai-cantilune-entity-ref/table-of-contents:
+  en: 9e16d665ce9ffc50
+  zh: 9f2daf109662dee4
+/moonweaveai-orsus-entity-ref:
+  en: 79a17dca5d86a06b
+  zh: 7005516460ad72a2
+/moonweaveai-orsus-entity-ref/summary:
+  en: 9697514fe28d55eb
+  zh: 61bd28fa87a4b53b
+/moonweaveai-orsus-entity-ref/table-of-contents:
   en: d152484eb41ac6b4
-  zh: 08a967488634f3a2
-/moonweaveai-cantilune-entity-ref/use-this-package:
-  en: 0d5625178e74b20f
-  zh: ed7ce13cde02717c
-/moonweaveai-cantilune-entity-ref/understand-the-implementation:
+  zh: 405b30feaf48c087
+/moonweaveai-orsus-entity-ref/use-this-package:
+  en: 8db10fff0cc19d42
+  zh: 26da4c49b4282db1
+/moonweaveai-orsus-entity-ref/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: c8011788e17a2cd6
-/moonweaveai-cantilune-entity-ref/understand-the-implementation/source-map:
-  en: b8ed54e866be5971
-  zh: eb45d152ad651ca5
-/moonweaveai-cantilune-entity-ref/further-exploration:
+/moonweaveai-orsus-entity-ref/understand-the-implementation/source-map:
+  en: 9e03969257ace949
+  zh: 34d94f1adef82b92
+/moonweaveai-orsus-entity-ref/further-exploration:
   en: 76b876b9c7525fa6
   zh: e7030f4635c271a0
-/moonweaveai-cantilune-entity-ref/model-experience:
-  en: 76a4d53107df75ab
-  zh: e1fad28c036b6e84
-/moonweaveai-cantilune-entity-ref/model-experience/kv-cache-effect:
+/moonweaveai-orsus-entity-ref/model-experience:
+  en: 45ed82810ac06c71
+  zh: 8f5463d1232cd1e3
+/moonweaveai-orsus-entity-ref/model-experience/kv-cache-effect:
   en: 315367701d09beab
   zh: f486459bfba4f3a2
-/moonweaveai-cantilune-entity-ref/known-limitations-and-deferred-work:
+/moonweaveai-orsus-entity-ref/known-limitations-and-deferred-work:
   en: c5e01ba7613c3ebd
   zh: 1c0c0cd1ec7db22e
-/moonweaveai-cantilune-entity-ref/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-entity-ref/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
-  zh: d48cfc3ae7242f28
+  zh: 05c63ec64e23d922

@@ -5,48 +5,48 @@
 /:
   en: cbb0e96329f45fe4
   zh: 3ca16e935f914890
-/moonweaveai-cantilune-experimental-computer-use-env:
-  en: d5ba1696229144d9
-  zh: f699e79afb57420a
-/moonweaveai-cantilune-experimental-computer-use-env/summary:
+/moonweaveai-orsus-experimental-computer-use-env:
+  en: c3b452282b0a0f35
+  zh: 68889c2389ec5d91
+/moonweaveai-orsus-experimental-computer-use-env/summary:
   en: f4a98d79f175eff8
   zh: 1a6be99ccd9609da
-/moonweaveai-cantilune-experimental-computer-use-env/table-of-contents:
+/moonweaveai-orsus-experimental-computer-use-env/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-computer-use-env/use-this-package:
+/moonweaveai-orsus-experimental-computer-use-env/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-computer-use-env/use-this-package/when-to-choose-it:
-  en: 07617d255d323295
-  zh: a713eff855edd6e4
-/moonweaveai-cantilune-experimental-computer-use-env/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-computer-use-env/use-this-package/when-to-choose-it:
+  en: 2ac6383f9f1da463
+  zh: 876d30a0f09a2e3f
+/moonweaveai-orsus-experimental-computer-use-env/use-this-package/minimal-configuration:
   en: 098d09f4df6714c1
   zh: 1738c8fa334f4d0c
-/moonweaveai-cantilune-experimental-computer-use-env/understand-the-implementation:
+/moonweaveai-orsus-experimental-computer-use-env/understand-the-implementation:
   en: 29842217dddae56e
   zh: 5d6fcbaf57a7a4d1
-/moonweaveai-cantilune-experimental-computer-use-env/further-exploration:
+/moonweaveai-orsus-experimental-computer-use-env/further-exploration:
   en: 8032bec9a41e6af3
   zh: 264cafdcf1f9c216
-/moonweaveai-cantilune-experimental-computer-use-env/model-experience:
+/moonweaveai-orsus-experimental-computer-use-env/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-computer-use-env/model-experience/environment-desktop:
+/moonweaveai-orsus-experimental-computer-use-env/model-experience/environment-desktop:
   en: 28b97108ae944a54
   zh: 38f302eae61793e3
-/moonweaveai-cantilune-experimental-computer-use-env/model-experience/environment-desktop/what-the-model-sees:
+/moonweaveai-orsus-experimental-computer-use-env/model-experience/environment-desktop/what-the-model-sees:
   en: 9566064dcd1ea7d4
   zh: df2fb7b5660e4942
-/moonweaveai-cantilune-experimental-computer-use-env/model-experience/environment-desktop/token-effect:
+/moonweaveai-orsus-experimental-computer-use-env/model-experience/environment-desktop/token-effect:
   en: 7b2cb01d877d6887
   zh: 3ca34a49a1f3b7ee
-/moonweaveai-cantilune-experimental-computer-use-env/model-experience/environment-desktop/kv-cache-effect:
+/moonweaveai-orsus-experimental-computer-use-env/model-experience/environment-desktop/kv-cache-effect:
   en: bad2b27a5c080edb
   zh: 006c2a64eda24a0c
-/moonweaveai-cantilune-experimental-computer-use-env/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-computer-use-env/known-limitations-and-deferred-work:
   en: 6b2e793882997d03
   zh: b41425e606baa7fa
-/moonweaveai-cantilune-experimental-computer-use-env/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-computer-use-env/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

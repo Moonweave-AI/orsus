@@ -1,6 +1,6 @@
 {
   "name": "env-docparse-grobid",
-  "repository": "cantilune/env-docparse-grobid",
+  "repository": "orsus/env-docparse-grobid",
   "version": "0.1.0",
   "dockerfile": "Dockerfile",
   "platforms": ["linux/amd64", "linux/arm64"],
@@ -10,11 +10,11 @@
     { "arg": "GROBID_IMAGE", "source": { "kind": "pin", "key": "grobid-crf" } }
   ],
   "contextFiles": ["../docparse/docparse-mcp-server.mjs", "../docparse/grobid-adapter.mjs", "../docparse/pdfalto-wrapper.sh", "docparse.json"],
-  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "helper": { "path": "/opt/orsus/helper", "integrityPath": "/opt/orsus/helper.sha256" },
   "tools": [
-    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
-    { "name": "grobid-adapter-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/grobid-adapter.mjs"] },
-    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
+    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/orsus/docparse/docparse-mcp-server.mjs"] },
+    { "name": "grobid-adapter-syntax", "argv": ["node", "--check", "/opt/orsus/docparse/grobid-adapter.mjs"] },
+    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/orsus/docparse/docparse-mcp-server.mjs --config /opt/orsus/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
     { "name": "grobid-java", "argv": ["/opt/java/openjdk/bin/java", "-version"] },
     { "name": "grobid-pdfalto", "argv": ["sh", "-c", "d=/opt/grobid/grobid-home/pdfalto/$(case $(uname -m) in aarch64) echo lin_arm-64;; *) echo lin-64;; esac); \"$d/pdfalto\" 2>&1 | grep -qi pdfalto"] },
     { "name": "grobid-models", "argv": ["sh", "-c", "test -s /opt/grobid/grobid-home/models/fulltext/model.wapiti && test -s /opt/grobid/grobid-home/models/header/model.wapiti"] },

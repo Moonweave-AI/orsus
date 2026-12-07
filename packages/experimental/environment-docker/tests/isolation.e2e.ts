@@ -1,7 +1,7 @@
 /**
  * Opt-in isolation probes against real Docker and rootless Podman Engines: no privilege, no host
  * network, no default egress, dropped capabilities, a read-only root, and no view of the Host, the
- * Engine socket, or another environment's volume. Skips cleanly without a runtime or `DSH_ENV_IMAGE`.
+ * Engine socket, or another environment's volume. Skips cleanly without a runtime or `ORSUS_ENV_IMAGE`.
  */
 import { homedir } from 'node:os'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

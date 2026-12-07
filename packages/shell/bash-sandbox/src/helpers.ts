@@ -1,7 +1,7 @@
 /** Shell-result projection over shared sandbox diagnostics. */
-import type { ShellRunResult } from '@moonweaveai/cantilune-shell'
-import { matchesSignature } from '@moonweaveai/cantilune-sandbox'
-export { isRunnerSpawnFailure, classifyRunnerFailure, matchesSignature } from '@moonweaveai/cantilune-sandbox'
+import type { ShellRunResult } from '@moonweaveai/orsus-shell'
+import { matchesSignature } from '@moonweaveai/orsus-sandbox'
+export { isRunnerSpawnFailure, classifyRunnerFailure, matchesSignature } from '@moonweaveai/orsus-sandbox'
 
 /**
  * Classify a failed run against the selected backend's denial dialect.

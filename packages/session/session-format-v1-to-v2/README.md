@@ -3,7 +3,7 @@ description: "Frozen released-v1 Session reader and cardinality-changing migrati
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-session-format-v1-to-v2
+# @moonweaveai/orsus-session-format-v1-to-v2
 
 English | [中文](README.zh.md)
 

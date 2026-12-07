@@ -1,6 +1,6 @@
 /**
  * Page tree of the Docs page, built from the `doc` entities the store holds, plus rich icon parsing & rendering.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/tree
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/tree
  */
 
 import { createElement, type ReactNode } from 'react'

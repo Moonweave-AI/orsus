@@ -5,7 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 /**
  * Reject every step of the stand-in parent. Each child settlement wakes its

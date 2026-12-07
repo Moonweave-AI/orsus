@@ -1,12 +1,12 @@
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { type Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { type Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
 
-import { HarnessError, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import { carrierKeyOf } from '@moonweaveai/cantilune-scope'
+import { HarnessError, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import { carrierKeyOf } from '@moonweaveai/orsus-scope'
 import SubagentRuntime, {
   foldSubagentDescriptor,
   snapshotSubagentDescriptor,
@@ -21,9 +21,9 @@ import SubagentRuntime, {
   type SubagentRun,
   type SubagentRunEndInfo,
   type SubagentStartRequest,
-} from '@moonweaveai/cantilune-subagent'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+} from '@moonweaveai/orsus-subagent'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 
 function fakeParent(id = 'parent-1'): Agent {
   return { id: SessionId(id) } as unknown as Agent
@@ -474,7 +474,7 @@ describe('subagent descriptors', () => {
       mode: 'continuable' as const,
       provider: 'spawn',
       label: 'complete child',
-      agentProvider: 'cantilune',
+      agentProvider: 'orsus',
       agentModel: 'chat',
       agentReasoningEffort: ReasoningEffortId('high'),
       persona: 'reviewer',

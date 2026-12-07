@@ -1,9 +1,9 @@
 /**
  * Lossless-JSON snapshots for the dependency-free source bootstrap closure.
- * @module @moonweaveai/cantilune-ptc-runtime-node/json-wire
+ * @module @moonweaveai/orsus-ptc-runtime-node/json-wire
  */
 
-import type { PtcJsonValue } from '@moonweaveai/cantilune-ptc-runtime'
+import type { PtcJsonValue } from '@moonweaveai/orsus-ptc-runtime'
 
 /* jscpd:ignore-start -- the source bootstrap mirrors session JSON helpers without workspace runtime imports */
 type IntrinsicCallable = (this: unknown, ...args: unknown[]) => unknown

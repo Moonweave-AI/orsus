@@ -1,17 +1,17 @@
 /** Mounts a container-class environment with in-memory providers so the `environment` tool replays without Docker. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
 import * as environment from '../../../packages/experimental/environment/src/index.ts'
 import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
-import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
+import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
 
 export const name = 'environment-tool-fixture'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 
 /** Helper connection that answers the handshake and refuses every request. */
 function helperConnection(): RemoteHelperConnection {
@@ -22,11 +22,11 @@ function helperConnection(): RemoteHelperConnection {
       kind: 'executable',
       platform: 'linux',
       nodeVersion: 'v22.0.0',
-      executable: '/opt/cantilune/helper',
-      root: '/run/cantilune-helper',
+      executable: '/opt/orsus/helper',
+      root: '/run/orsus-helper',
       workspace: '/workspace',
     }),
-    ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+    ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: () => Promise.reject(new Error('The fixture helper answers no requests.')),
     connectStream: () => Promise.reject(new Error('The fixture helper opens no streams.')),
     dispose: () => Promise.resolve(),

@@ -1,11 +1,11 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { spawnHarness, waitForIdle } from './harness.ts'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 /** Key-gated smoke for a real parent delegating filesystem work to a real child. */
 
@@ -19,11 +19,11 @@ afterEach(async () => {
   workdir = undefined
 })
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('spawn backend with-key smoke', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('spawn backend with-key smoke', () => {
   it('a parent delegates to a child that writes a file on disk', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-subagent-spawn-e2e-'))
     ctx = await spawnHarness(workdir)
-    const parent = await ctx.agentLoop.create(SessionId('e2e-parent'), { provider: 'cantilune-official', model: 'cantilune-v4-flash' }, { cwd: workdir })
+    const parent = await ctx.agentLoop.create(SessionId('e2e-parent'), { provider: 'orsus-official', model: 'orsus-v4-flash' }, { cwd: workdir })
 
     parent.followup(createUserMessage({
       content: [{ type: 'text', text:

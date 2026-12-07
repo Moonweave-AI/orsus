@@ -1,7 +1,7 @@
 /** Sidebar section of the Files page: a header with explorer toolbar actions and the file tree. */
 
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { ChevronRight, ChevronsDownUp, FilePlus2, FolderPlus, RefreshCw } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { k } from './cx.ts'

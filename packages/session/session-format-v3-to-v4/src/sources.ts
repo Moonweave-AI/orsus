@@ -1,7 +1,7 @@
 /** Released V3 plugin-source conversion and declared message traversal. */
 
-import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/orsus-session-format'
 
 /**
  * Visit only messages carried by first-party event payloads.
@@ -41,6 +41,7 @@ const RENAMED_PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'tools-code-mode': 'ptc-mode',
   'tools-ptc': 'ptc-mode',
   'dsh-compaction-basic': 'compact-basic',
+  '@moonweaveai/orsus-system-prompt': 'runtime-context',
   '@moonweaveai/cantilune-system-prompt': 'runtime-context',
   '@moonweaveai/dsh-system-prompt': 'runtime-context',
   '@deepseek-ai/dsh-system-prompt': 'runtime-context',
@@ -48,6 +49,7 @@ const RENAMED_PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
 
 /** Released system-prompt package names whose V3 `role: 'system'` messages lift to `system-prompt`. */
 const SYSTEM_PROMPT_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-system-prompt',
   '@moonweaveai/cantilune-system-prompt',
   '@moonweaveai/dsh-system-prompt',
   '@deepseek-ai/dsh-system-prompt',

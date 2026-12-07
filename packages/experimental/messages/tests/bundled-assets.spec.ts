@@ -9,7 +9,7 @@ import { Config } from '../src/index.ts'
 
 it.skipIf(process.platform === 'win32')('requires the Desktop anchor and verifies both fixed native payloads before selecting defaults', async () => {
   const root = await mkdtemp(join(tmpdir(), 'canti-bundled-messages-'))
-  const contents = join(root, 'Cantilune.app', 'Contents')
+  const contents = join(root, 'Orsus.app', 'Contents')
   const resources = join(contents, 'Resources')
   const directory = join(resources, 'runtime', 'messages')
   const executable = join(directory, 'message-service')
@@ -17,7 +17,7 @@ it.skipIf(process.platform === 'win32')('requires the Desktop anchor and verifie
   const sha256 = createHash('sha256').update('service').digest('hex')
   const readerSha256 = createHash('sha256').update('reader').digest('hex')
   const profile = { name: 'desktop', installAnchor: join(resources, 'app.asar', 'dsh', 'node_modules', '@moonweaveai', 'dsh', 'package.json') }
-  const host = { execPath: join(contents, 'MacOS', 'Cantilune'), platform: 'darwin' as const, arch: 'arm64' as const,
+  const host = { execPath: join(contents, 'MacOS', 'Orsus'), platform: 'darwin' as const, arch: 'arm64' as const,
     versions: { ...process.versions, electron: 'fixture' } }
   try {
     await expect(loadBundledMessageAssets(profile, host)).resolves.toBeUndefined()

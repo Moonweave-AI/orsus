@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
-import type { SpaceReferenceCandidate } from '@moonweaveai/cantilune-api-space-controller/types'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
+import type { SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
 import { SpaceReferenceBrowser } from '../src/client/SpaceReferenceBrowser.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'
@@ -20,7 +20,7 @@ afterEach(async () => { cleanup(); for (const dispose of disposers.splice(0).rev
 
 it('inserts a real file leaf without requesting a directory listing and cancels without inserting', async () => {
   const host = await api(); disposers.push(host.dispose)
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-reference-leaf-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-reference-leaf-'))
   disposers.unshift(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'project')
   await mkdir(join(directory, '说明'), { recursive: true })

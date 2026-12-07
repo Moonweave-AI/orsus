@@ -2,9 +2,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { SandboxProvider } from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import { SandboxProvider } from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 
 export const name = 'snapshot-pending-confinement'
 

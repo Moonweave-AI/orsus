@@ -3,7 +3,7 @@ import { chromium, type Page } from 'playwright'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
+import type {} from '@moonweaveai/orsus-api-space-controller'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { REPO_ROOT, newEnglishPage, saveFailureShot, connectFreshWorkspace } from './support.ts'
 
@@ -26,7 +26,7 @@ it('renders lazy diagrams after moving a page without removing workspace styles'
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' })
     await sidebar.getByRole('button', { name: 'Lazy diagram document', exact: true }).click()
-    const styles = page.locator('style[data-plugin="@moonweaveai/cantilune-client-ui-space"]')
+    const styles = page.locator('style[data-plugin="@moonweaveai/orsus-client-ui-space"]')
     const initialStyles = await styles.count()
     expect(initialStyles).toBeGreaterThan(10)
     const diagrams = page.getByRole('img', { name: 'Mermaid diagram', exact: true })

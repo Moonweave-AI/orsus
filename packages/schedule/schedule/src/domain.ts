@@ -1,11 +1,11 @@
 /**
  * Strict Schedule decoding, replay, time validation, and framing.
- * @module @moonweaveai/cantilune-schedule
+ * @module @moonweaveai/orsus-schedule
  */
 
 import { Temporal } from '@js-temporal/polyfill'
-import { SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/cantilune-session'
+import { SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/orsus-session'
 import type {
   AfterScheduleRecord,
   AtInput,

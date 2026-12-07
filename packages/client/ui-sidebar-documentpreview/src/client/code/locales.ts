@@ -1,7 +1,7 @@
 /** Locale-owned code renderer name and CodeBlock controls. */
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Code document implementation name and copy controls. */
     sidebarCodePreview: keyof typeof zh

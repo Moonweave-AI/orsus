@@ -1,13 +1,13 @@
 /** Composer menu grouping, localized labels, descriptions, and icons. */
 import type { ComponentType } from 'react'
-import type { InputTriggerCandidate } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { InputTriggerCandidate } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import {
   IconCompactOutlineRegular, IconDownloadOutlineRegular, IconGoalOutlineRegular, IconPaperPlaneOutlineRegular, IconPlanOutlineRegular,
   PermissionIconFullAccessRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { IconProps } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import type { CommandDescriptor } from '@moonweaveai/cantilune-commands/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { IconProps } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import type { CommandDescriptor } from '@moonweaveai/orsus-commands/types'
 import type { CommandKey } from './locales.ts'
 import { builtinCommandName } from './resolution.ts'
 import type { BuiltinCommandName } from './resolution.ts'

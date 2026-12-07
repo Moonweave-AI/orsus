@@ -7,15 +7,15 @@
  * live in the injected callbacks, not here.
  */
 import { useState } from 'react'
-import type { SessionActivity } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionActivity } from '@moonweaveai/orsus-api-workspace-controller/client'
 // Type-only: the family keys each provider merges; a key this program did not compile takes the generic line.
-import type {} from '@moonweaveai/cantilune-agent/types'
-import type {} from '@moonweaveai/cantilune-jobs/view'
-import type {} from '@moonweaveai/cantilune-schedule/client'
-import type {} from '@moonweaveai/cantilune-subagent/client'
+import type {} from '@moonweaveai/orsus-agent/types'
+import type {} from '@moonweaveai/orsus-jobs/view'
+import type {} from '@moonweaveai/orsus-schedule/client'
+import type {} from '@moonweaveai/orsus-subagent/client'
 import {
   Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
   SessionMenuItemProps, SessionRowActionProps,

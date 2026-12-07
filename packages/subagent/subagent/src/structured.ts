@@ -7,13 +7,13 @@
  * Capture commits only after the authoritative `tools/result` succeeds; PTC mode capture also
  * waits for the enclosing `run_code` result. The terminal result marker and monotonic tool
  * guard prevent later calls from reopening a completed structured run.
- * @module @moonweaveai/cantilune-subagent/structured
+ * @module @moonweaveai/orsus-subagent/structured
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolSchema } from '@moonweaveai/cantilune-llm'
-import type { ToolExecution, ToolRunContext } from '@moonweaveai/cantilune-tools'
-import { ToolArgsError, validateJsonSchemaValue, type ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { ToolSchema } from '@moonweaveai/orsus-llm'
+import type { ToolExecution, ToolRunContext } from '@moonweaveai/orsus-tools'
+import { ToolArgsError, validateJsonSchemaValue, type ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 
 /** The model-facing tool name a structured child must call to finish. */
 export const STRUCTURED_OUTPUT_TOOL = 'structured_output'

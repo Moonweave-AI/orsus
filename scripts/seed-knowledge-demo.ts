@@ -13,14 +13,14 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as storageJson from '@moonweaveai/cantilune-storage-json'
-import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import * as knowledge from '@moonweaveai/cantilune-experimental-workspace-knowledge'
-import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import * as storageJson from '@moonweaveai/orsus-storage-json'
+import * as storageDomain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import * as knowledge from '@moonweaveai/orsus-experimental-workspace-knowledge'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 
 /** One doc of the demo tree; `body` may name files as `{file:<path>}`, docs as `{doc:<key>}`, or owner as `{owner}`. */
 export interface DemoDoc {
@@ -97,7 +97,7 @@ export const DEMO_DOCS: readonly DemoDoc[] = [
 
 const README_BODY = '# Launch checklist\n\nEverything the **v2.0 launch** needs before Dec 20.\n\n## Before beta ends\n\n- Fix the export crash (CAN-142)\n- Run the migration dry run\n- Confirm the status page copy\n\n## Notes\n\nUse `pnpm run build` before tagging. The release notes live in [Docs](#/docs).\n'
 
-const LANDING_BODY = '<!doctype html>\n<html><body style="font-family: system-ui; padding: 24px">\n<h1>Cantilune v2.0</h1>\n<p>A calm workspace for people and agents.</p>\n<button>Join the beta</button>\n</body></html>\n'
+const LANDING_BODY = '<!doctype html>\n<html><body style="font-family: system-ui; padding: 24px">\n<h1>Orsus v2.0</h1>\n<p>A calm workspace for people and agents.</p>\n<button>Join the beta</button>\n</body></html>\n'
 
 /** Lab file tree. Binary files hold placeholder bytes. */
 export const DEMO_FILES: readonly DemoFile[] = [

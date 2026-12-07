@@ -1,9 +1,9 @@
 ---
 description: "Domain pack build (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, bundled skills, and keyless evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-build
+# @moonweaveai/orsus-experimental-pack-build
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack build (construction, CAD, BIM) provides `ctx.buildPack` with an ISO 
 
 ### When to choose it
 
-Choose this pack for agents working on parametric code-CAD (CadQuery, build123d, OpenSCAD, FreeCAD headless), BIM/IFC modeling (IfcOpenShell), rendered CAD inspection (`render` and `look`), parameter search (`evolve`), or preliminary FEA (CalculiX, gmsh, FEniCS light). Add `cordis.patch.yml` to the agent profile to wire `@moonweaveai/cantilune-experimental-evidence`, `@moonweaveai/cantilune-experimental-render`, `@moonweaveai/cantilune-experimental-evolve`, and `@moonweaveai/cantilune-experimental-pack-build`. Optional services (`skills`, `residents`, `autonomy`) attach automatically when mounted. List `@moonweaveai/cantilune-experimental-pack-build/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to run the evaluation set.
+Choose this pack for agents working on parametric code-CAD (CadQuery, build123d, OpenSCAD, FreeCAD headless), BIM/IFC modeling (IfcOpenShell), rendered CAD inspection (`render` and `look`), parameter search (`evolve`), or preliminary FEA (CalculiX, gmsh, FEniCS light). Add `cordis.patch.yml` to the agent profile to wire `@moonweaveai/orsus-experimental-evidence`, `@moonweaveai/orsus-experimental-render`, `@moonweaveai/orsus-experimental-evolve`, and `@moonweaveai/orsus-experimental-pack-build`. Optional services (`skills`, `residents`, `autonomy`) attach automatically when mounted. List `@moonweaveai/orsus-experimental-pack-build/suite` in the `suites` of `@moonweaveai/orsus-experimental-bench` to run the evaluation set.
 
 ### Capability table
 
@@ -82,7 +82,7 @@ The keyless evaluation suite (`eval/manifest.json`, `eval/tasks.json`, `src/suit
 
 #### What the model sees
 
-Mounting `@moonweaveai/cantilune-experimental-pack-build` registers `build_ifc_query` (`query`, `validate`, `edit` actions over IFC-SPF text), `build_check_compliance` (advisory building compliance screening with optional millimeter overrides), and `build_check_dimensions` (code-CAD geometry and tolerance verification). Any tool call attempting to stamp or seal a real engineering or architectural design is denied by the `tools/pre-execute` safety guard with an explicit refusal message.
+Mounting `@moonweaveai/orsus-experimental-pack-build` registers `build_ifc_query` (`query`, `validate`, `edit` actions over IFC-SPF text), `build_check_compliance` (advisory building compliance screening with optional millimeter overrides), and `build_check_dimensions` (code-CAD geometry and tolerance verification). Any tool call attempting to stamp or seal a real engineering or architectural design is denied by the `tools/pre-execute` safety guard with an explicit refusal message.
 
 #### Token effect
 
@@ -111,7 +111,7 @@ Skill registrations occur once at plugin load; loading a skill appends its body 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Professional stamping and certification are out of scope.** `pack-build` unconditionally refuses `stamp-design` and `professional-seal` requests; automated compliance and FEA checks are advisory screening aids only and require a licensed Professional Engineer (PE) or Registered Architect (RA) for real designs.
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-build` with an all-zero digest until `images/build.sh` builds and publishes the container layer.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-build` with an all-zero digest until `images/build.sh` builds and publishes the container layer.
 - **No `pixi.lock`.** Run `pixi lock` against `pixi.toml` in the image build pipeline to pin Python CAD/BIM/FEA packages over `/cache`.
 - **IFC-SPF text focus.** `build_ifc_query` operates on ISO 10303-21 `.ifc` text (STEP Physical File); binary `.ifcZIP` or `.ifcXML` archives should be decompressed or converted with IfcOpenShell in the build environment first.
 

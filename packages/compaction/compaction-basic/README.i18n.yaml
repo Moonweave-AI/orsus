@@ -5,96 +5,96 @@
 /:
   en: 4c3172f95eb524e1
   zh: dd92ec1300ad9cbe
-/moonweaveai-cantilune-compaction-basic:
-  en: 27a3adfb8c36dd2f
-  zh: 790d5a14b4d778ad
-/moonweaveai-cantilune-compaction-basic/summary:
+/moonweaveai-orsus-compaction-basic:
+  en: fc1fadefdc412ed9
+  zh: db58ac2dc6010070
+/moonweaveai-orsus-compaction-basic/summary:
   en: 31202d573182cc31
   zh: e0a0c96f67a9c1ba
-/moonweaveai-cantilune-compaction-basic/table-of-contents:
+/moonweaveai-orsus-compaction-basic/table-of-contents:
   en: d152484eb41ac6b4
   zh: bda879a892f240f0
-/moonweaveai-cantilune-compaction-basic/use-this-package:
+/moonweaveai-orsus-compaction-basic/use-this-package:
   en: b40fa08b8ad55cca
   zh: f8765a6f199c8c7b
-/moonweaveai-cantilune-compaction-basic/use-this-package/what-you-get:
+/moonweaveai-orsus-compaction-basic/use-this-package/what-you-get:
   en: eb8e340061f72b98
   zh: 327a51037b2d1adf
-/moonweaveai-cantilune-compaction-basic/use-this-package/smallest-working-composition:
+/moonweaveai-orsus-compaction-basic/use-this-package/smallest-working-composition:
   en: 4cb73d7a57908948
   zh: 7ba2ddc4c76e4957
-/moonweaveai-cantilune-compaction-basic/use-this-package/tuning-when-condensation-starts:
-  en: cb58d3a001b5aade
-  zh: d927296e206b75ae
-/moonweaveai-cantilune-compaction-basic/use-this-package/what-happens-when-condensation-runs:
+/moonweaveai-orsus-compaction-basic/use-this-package/tuning-when-condensation-starts:
+  en: bae17a119884ccaf
+  zh: fcab03168854e8d3
+/moonweaveai-orsus-compaction-basic/use-this-package/what-happens-when-condensation-runs:
   en: c872a8ef069596f0
   zh: b3a48e309ae830d4
-/moonweaveai-cantilune-compaction-basic/use-this-package/on-demand-condensation-with-compact:
+/moonweaveai-orsus-compaction-basic/use-this-package/on-demand-condensation-with-compact:
   en: 4c5067e4c57ca708
   zh: 1c0e70319b9b2112
-/moonweaveai-cantilune-compaction-basic/use-this-package/trimming-oversized-tool-outputs:
+/moonweaveai-orsus-compaction-basic/use-this-package/trimming-oversized-tool-outputs:
   en: 1d6a74c0dc874dc8
   zh: bcfa95549308c030
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation:
   en: deb655b3b1860576
   zh: 79f56e41a9dfe01f
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/design-philosophy:
   en: 54945a18965f12a8
   zh: fecd5d4fc2f2e6d6
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/automatic-triggers-and-overflow-recovery:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/automatic-triggers-and-overflow-recovery:
   en: d62d65547dd0b2dc
   zh: 5c21671f16d94f5a
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/summarization-mechanics:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/summarization-mechanics:
   en: 967531b71453eb88
   zh: c7919b46e36763e6
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/the-region-transaction:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/the-region-transaction:
   en: f4330f6bff22d400
   zh: 46e16c51bb66a0f7
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/config-resolution:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/config-resolution:
   en: 246736aa86d3013d
   zh: 35e261927ba0699c
-/moonweaveai-cantilune-compaction-basic/understand-the-implementation/source-map:
+/moonweaveai-orsus-compaction-basic/understand-the-implementation/source-map:
   en: 3f1d7a55b790e623
   zh: 39e878c0785a885c
-/moonweaveai-cantilune-compaction-basic/further-exploration:
-  en: ee0c0d801eaa1087
-  zh: 7f60639285319c19
-/moonweaveai-cantilune-compaction-basic/model-experience:
+/moonweaveai-orsus-compaction-basic/further-exploration:
+  en: 4dbbff9e79413022
+  zh: 58eeb7f7f88eb8ac
+/moonweaveai-orsus-compaction-basic/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-compaction-basic/model-experience/conversation-history:
+/moonweaveai-orsus-compaction-basic/model-experience/conversation-history:
   en: 2e1148dd0f39a281
   zh: cd68c9fff63534af
-/moonweaveai-cantilune-compaction-basic/model-experience/conversation-history/what-the-model-sees:
+/moonweaveai-orsus-compaction-basic/model-experience/conversation-history/what-the-model-sees:
   en: 8d4325e6659bc314
   zh: f80e69305b39f4a3
-/moonweaveai-cantilune-compaction-basic/model-experience/conversation-history/what-the-model-sees/conversation-checkpoint-preamble:
+/moonweaveai-orsus-compaction-basic/model-experience/conversation-history/what-the-model-sees/conversation-checkpoint-preamble:
   en: 129d1eaba2519330
   zh: 3ec517bdc6cb5ae3
-/moonweaveai-cantilune-compaction-basic/model-experience/conversation-history/token-effect:
+/moonweaveai-orsus-compaction-basic/model-experience/conversation-history/token-effect:
   en: 872515a75b5a9726
   zh: c0045e1972bbac4e
-/moonweaveai-cantilune-compaction-basic/model-experience/conversation-history/kv-cache-effect:
+/moonweaveai-orsus-compaction-basic/model-experience/conversation-history/kv-cache-effect:
   en: a22b43f321843aee
   zh: a5960da1bef34441
-/moonweaveai-cantilune-compaction-basic/model-experience/auxiliary-summarizer-request:
+/moonweaveai-orsus-compaction-basic/model-experience/auxiliary-summarizer-request:
   en: 7169bd02a7a6c396
   zh: 7c62e3d4a97c73f7
-/moonweaveai-cantilune-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees:
+/moonweaveai-orsus-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees:
   en: b7afcf1cc1c85c40
   zh: a112c5b3984c31dc
-/moonweaveai-cantilune-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees/compaction-instruction-final-user-message:
+/moonweaveai-orsus-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees/compaction-instruction-final-user-message:
   en: 39a362ee4890dbdb
   zh: 3b98699120b1548e
-/moonweaveai-cantilune-compaction-basic/model-experience/auxiliary-summarizer-request/token-effect:
+/moonweaveai-orsus-compaction-basic/model-experience/auxiliary-summarizer-request/token-effect:
   en: 5e0679cb7cb4291a
   zh: c9df8ebc526b05d9
-/moonweaveai-cantilune-compaction-basic/model-experience/auxiliary-summarizer-request/kv-cache-effect:
+/moonweaveai-orsus-compaction-basic/model-experience/auxiliary-summarizer-request/kv-cache-effect:
   en: d31d3e3d46542c91
   zh: 5a42f873993e0c79
-/moonweaveai-cantilune-compaction-basic/known-limitations-and-deferred-work:
+/moonweaveai-orsus-compaction-basic/known-limitations-and-deferred-work:
   en: 8f459fa26e079883
   zh: 4acdcefa71ebb409
-/moonweaveai-cantilune-compaction-basic/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-compaction-basic/known-limitations-and-deferred-work/dev-note:
   en: 1fec7b90c3b68c49
   zh: ad9ae54a598846d0

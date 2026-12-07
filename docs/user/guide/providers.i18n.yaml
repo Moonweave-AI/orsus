@@ -6,8 +6,8 @@
   en: b1631dcf25e805a1
   zh: 8ded02e2ae87f00b
 /configure-models/add-deepseek:
-  en: 47371fd11c1a9038
-  zh: 198f074dbca1238f
+  en: 11f953572c4e22fc
+  zh: efd814b04450fd66
 /configure-models/add-a-model-provider:
   en: f5451e95e3f1eb59
   zh: f0764f6e899f4d1e
@@ -21,20 +21,20 @@
   en: 6a94264c99535caf
   zh: f97bb0dc6a40c0d3
 /configure-models/advanced-configuration:
-  en: 9b3b11da36d0a8a0
-  zh: 231e01e023aab4fa
+  en: 6b8aa3d2c02829c5
+  zh: 650488733d248528
 /configure-models/advanced-configuration/image-input:
-  en: d268a3f97f1d6151
-  zh: 41afd16a5bcc8873
-/configure-models/advanced-configuration/cantilune-account-models:
-  en: 1d2172b4448a4826
-  zh: 9029ea46467cc0b5
+  en: aaed2f44b32caf19
+  zh: cdadefa177d34aa7
+/configure-models/advanced-configuration/orsus-account-models:
+  en: b297f240081a6a51
+  zh: f26eab4a9935967a
 /configure-models/advanced-configuration/reasoning-effort:
-  en: 1e9e25ccabd1072c
-  zh: 1cf85b0650dec97a
+  en: 31e746bbc829dfd8
+  zh: 1fb94cee84695574
 /configure-models/advanced-configuration/request-compatibility:
-  en: 75c441bbddf38207
-  zh: e7164cd600a5a9b6
+  en: 49a34a28968b8596
+  zh: 28ed027f1e21d4ab
 /configure-models/troubleshooting:
-  en: c0b814bd27b3c4bc
-  zh: a7310a6226fd68fd
+  en: 3bf1625d37682486
+  zh: 12553e7e05f3bfd2

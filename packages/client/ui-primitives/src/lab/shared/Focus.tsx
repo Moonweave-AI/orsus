@@ -6,7 +6,7 @@ import css from '../lab.module.css'
 
 const memory = new Map<string, unknown>()
 const listeners = new Set<() => void>()
-const storageKey = (key: string): string => `cantilune.focus.${key}`
+const storageKey = (key: string): string => `orsus.focus.${key}`
 
 function read<T>(key: string, fallback: T): T {
   if (memory.has(key)) return memory.get(key) as T

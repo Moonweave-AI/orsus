@@ -83,7 +83,7 @@ describe('microsoft push', () => {
     const m = await boot()
     expect((await notify(m, 'mail')).status).toBe(202)
     await settle(m, 2)
-    expect(m.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.mail.received', 'ai.moonweave.cantilune.connector.mail.received'])
+    expect(m.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.mail.received', 'ai.moonweave.orsus.connector.mail.received'])
     expect(m.world.duties.delivered.map(event => envelopeOf(event).data)).toMatchObject([{ id: 'm-1', subject: 'Quarterly plan', from: 'ann@example.com' }, { id: 'm-2' }])
     await vi.waitFor(() => { expect(cursor(m, 'mail')?.cursor).toContain('deltatoken=next') })
     const delta = m.server.to('GET', '/v1.0/me/mailFolders/inbox/messages/delta').at(-1)
@@ -107,9 +107,9 @@ describe('microsoft push', () => {
     expect((await notify(m, 'calendar')).status).toBe(202)
     await settle(m, 3)
     expect(m.world.duties.types()).toEqual([
-      'ai.moonweave.cantilune.connector.calendar.changed',
-      'ai.moonweave.cantilune.connector.calendar.cancelled',
-      'ai.moonweave.cantilune.connector.calendar.cancelled',
+      'ai.moonweave.orsus.connector.calendar.changed',
+      'ai.moonweave.orsus.connector.calendar.cancelled',
+      'ai.moonweave.orsus.connector.calendar.cancelled',
     ])
     expect(envelopeOf(m.world.duties.delivered[0]!).data).toMatchObject({ id: 'ev-1', title: 'Planning', start: '2026-12-04T09:00:00Z' })
   })
@@ -152,7 +152,7 @@ describe('microsoft push', () => {
     m.routes['GET /v1.0/me/mailFolders/inbox/messages'] = () => ({ body: { value: [fixture('microsoft/message-full.json')] } })
     await notify(m, 'mail')
     await settle(m, 2)
-    expect(m.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.mail.received', 'ai.moonweave.cantilune.connector.mail.resync'])
+    expect(m.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.mail.received', 'ai.moonweave.orsus.connector.mail.resync'])
     expect(envelopeOf(m.world.duties.delivered[1]!).data).toEqual({ reason: 'delta-expired', listed: 1 })
     await vi.waitFor(() => { expect(cursor(m, 'mail')).toMatchObject({ resyncs: 1, lastResyncReason: 'delta-expired' }) })
     const list = m.server.to('GET', '/v1.0/me/mailFolders/inbox/messages').at(-1)
@@ -168,7 +168,7 @@ describe('microsoft push', () => {
     await m.world.connectors.host.cursors.update('m1', 'calendar', { cursor: `${m.server.url}/v1.0/me/calendarView/delta?$deltatoken=stale` })
     await notify(m, 'calendar')
     await settle(m, 2)
-    expect(m.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.calendar.changed', 'ai.moonweave.cantilune.connector.calendar.resync'])
+    expect(m.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.calendar.changed', 'ai.moonweave.orsus.connector.calendar.resync'])
     await vi.waitFor(() => { expect(cursor(m, 'calendar')).toMatchObject({ resyncs: 1 }) })
   })
 

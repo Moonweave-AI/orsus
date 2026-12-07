@@ -10,22 +10,22 @@
  * Real-`rg` behavior is pinned separately in integration.spec.ts.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
+import { createScope, type Scope } from '@moonweaveai/orsus-scope'
 import { join, sep } from 'node:path'
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '@moonweaveai/cantilune-tools'
-import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '@moonweaveai/orsus-tools'
+import { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { rgPath } from '@vscode/ripgrep'
-import { SpillLocator, SpillStore } from '@moonweaveai/cantilune-spill'
-import type { SaveTextSpill, SpillRef } from '@moonweaveai/cantilune-spill'
-import * as ToolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
+import { SpillLocator, SpillStore } from '@moonweaveai/orsus-spill'
+import type { SaveTextSpill, SpillRef } from '@moonweaveai/orsus-spill'
+import * as ToolFsSearch from '@moonweaveai/orsus-tool-fs-search'
 import {
   buildGlobCommand,
   buildGrepCommand,
@@ -40,9 +40,9 @@ import {
   runRipgrep,
   sampleAcrossTopLevel,
   toWorkdirRelative,
-} from '@moonweaveai/cantilune-tool-fs-search'
+} from '@moonweaveai/orsus-tool-fs-search'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
@@ -1281,5 +1281,5 @@ describe('scope-aware search guidance', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by Cantilune.', ...sections].join('\n\n')
+  return ['You are an AI agent powered by Orsus.', ...sections].join('\n\n')
 }

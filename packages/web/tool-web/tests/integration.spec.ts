@@ -11,14 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AddressInfo } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import WebRuntime from '@moonweaveai/cantilune-web'
-import * as WebFetchLocal from '@moonweaveai/cantilune-web-fetch-http'
-import * as WebSearchExa from '@moonweaveai/cantilune-web-search-exa'
-import * as ToolWeb from '@moonweaveai/cantilune-tool-web'
-import * as TimeoutPolicy from '@moonweaveai/cantilune-tool-call-timeout-policy'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import WebRuntime from '@moonweaveai/orsus-web'
+import * as WebFetchLocal from '@moonweaveai/orsus-web-fetch-http'
+import * as WebSearchExa from '@moonweaveai/orsus-web-search-exa'
+import * as ToolWeb from '@moonweaveai/orsus-tool-web'
+import * as TimeoutPolicy from '@moonweaveai/orsus-tool-call-timeout-policy'
 import { publicHttpNetwork } from '../../web-fetch-http/src/network.ts'
 
 const testToolSignal = new AbortController().signal
@@ -101,7 +101,7 @@ describe('web_search integration over the real Exa provider', () => {
       JSON.stringify({ results: [{ url: 'https://result.test', title: 'Result', highlights: ['a highlight'] }] }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     )))
-    const out = await call('web_search', { queries: ['cantilune-official'] })
+    const out = await call('web_search', { queries: ['orsus-official'] })
     expect(out.isError).toBe(false)
     expect(out.content.map(b => b.type === 'text' ? b.text : '').join('')).toContain('[Result](https://result.test)')
   })

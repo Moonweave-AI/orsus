@@ -31,7 +31,7 @@ It is a **library, not a service or plugin**: no `ctx`, registers nothing, holds
 A consumer that reads time or schedules timers takes `clock: Clock` as an option, defaulting to `systemClock`, and never calls `Date.now()` or the global timers. Tests pass `createFakeClock` from `dsh-agent-loop-testkit`, which implements the same interface and the same rules.
 
 ```ts
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 
 function scheduleIdleClose(close: () => void, { clock = systemClock }: { clock?: Clock } = {}) {
   return clock.setTimeout(close, 120 * 60_000)
@@ -50,7 +50,7 @@ Call it at the boundary that receives the zone, before the value reaches anythin
 ## API
 
 ```ts
-import { canonicalClientTimeZone, systemClock } from '@moonweaveai/cantilune-util-time'
+import { canonicalClientTimeZone, systemClock } from '@moonweaveai/orsus-util-time'
 ```
 
 | Export | Role |

@@ -1,11 +1,11 @@
 /** Unified logical data navigation and durable coordination over authoritative source adapters.
- * @module @moonweaveai/cantilune-data-tree
+ * @module @moonweaveai/orsus-data-tree
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { dataTreeDomainSpec } from './spec.ts'
 export { dataReference } from './spec.ts'
 import type { DataAccess, DataAdapter, DataBacklink, DataChangeEvent, DataChangeId, DataChangeLimits, DataChangeReceipt, DataChangeRequest, DataContent, DataFailure, DataListOptions, DataObject, DataPage, DataReadOptions, DataRef, DataReference, DataResult, DataSnapshot, DataSnapshotEntry, DataSnapshotId, DataSnapshotRequest, DataTarget, DataVersion } from './types.ts'

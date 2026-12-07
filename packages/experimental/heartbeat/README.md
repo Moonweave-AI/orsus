@@ -3,7 +3,7 @@ description: "Heartbeat v2 for resident agents: a charter heartbeat section, lig
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-heartbeat
+# @moonweaveai/orsus-experimental-heartbeat
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ A resident wakes on its own schedule, looks at a short agenda, and speaks only w
 
 ### When to choose it
 
-Choose this package to give residents a routine that costs little when nothing happens. Load it after `@moonweaveai/cantilune-experimental-duty`, `@moonweaveai/cantilune-experimental-resident`, and `@moonweaveai/cantilune-storage-domain`. It reads memory when `@moonweaveai/cantilune-experimental-memory` is mounted. A resident runs ticks only when its charter has a `heartbeat` section and a duty with a `heartbeat` trigger whose topic key template is `{topicHint}`.
+Choose this package to give residents a routine that costs little when nothing happens. Load it after `@moonweaveai/orsus-experimental-duty`, `@moonweaveai/orsus-experimental-resident`, and `@moonweaveai/orsus-storage-domain`. It reads memory when `@moonweaveai/orsus-experimental-memory` is mounted. A resident runs ticks only when its charter has a `heartbeat` section and a duty with a `heartbeat` trigger whose topic key template is `{topicHint}`.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-heartbeat'
+- name: '@moonweaveai/orsus-experimental-heartbeat'
   config:
     intervalMinutes: 30
     jitterMinutes: 5
@@ -40,7 +40,7 @@ Choose this package to give residents a routine that costs little when nothing h
     dailyIdleCapUsd: 1
 ```
 
-The first four fields fill in charter fields that a resident omits; the others apply to every resident. The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-heartbeat) lists every accepted field, and an unknown key fails at load.
+The first four fields fill in charter fields that a resident omits; the others apply to every resident. The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-heartbeat) lists every accepted field, and an unknown key fails at load.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -80,7 +80,7 @@ Every field is optional and an empty `heartbeat: {}` turns the routine on with t
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-experimental-heartbeat'
+import '@moonweaveai/orsus-experimental-heartbeat'
 
 declare const ctx: Context
 

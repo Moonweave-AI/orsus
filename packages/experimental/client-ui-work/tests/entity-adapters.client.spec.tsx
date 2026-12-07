@@ -6,8 +6,8 @@ import { Context } from '@moonweaveai/cordis'
 import {
   EntityRegistryService,
   EntityRouterService,
-} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import type { PeekId } from '@moonweaveai/cantilune-client-ui-layout/client'
+} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { apply, CALENDAR_PANEL, inject, PROJECTS_PANEL, WORK_TASK_PEEK } from '../src/client/index.ts'
 import { WorkTaskPeekContainer } from '../src/client/containers.tsx'
 import { block, containerProps, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'

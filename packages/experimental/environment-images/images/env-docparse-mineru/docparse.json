@@ -12,7 +12,7 @@
       "version": "2.7.6",
       "summary": "PDFs including scanned pages (OCR): Markdown with display and inline LaTeX formulas, cropped figures, table CSV files; no reference list.",
       "argv": [
-        "/opt/docparse/venv/bin/python", "/opt/cantilune/docparse/mineru-adapter.py",
+        "/opt/docparse/venv/bin/python", "/opt/orsus/docparse/mineru-adapter.py",
         "--mineru-bin", "/opt/docparse/venv/bin/mineru", "--timeout-s", "1700"
       ],
       "extensions": [".pdf"],

@@ -1,11 +1,11 @@
 /**
  * Validation schema of stored allowances.
- * @module @moonweaveai/cantilune-experimental-autonomy/allowance-schema
+ * @module @moonweaveai/orsus-experimental-autonomy/allowance-schema
  */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { ALLOWANCE_SCOPES, AllowanceId, type AllowanceMatcher, type AllowanceRecord } from './allowance-types.ts'
 
 const epochMs = z.number().int().nonnegative()

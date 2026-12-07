@@ -16,7 +16,7 @@ const { createPackageWithOptions } = builderRequire('@electron/asar') as {
 }
 const packageDirectory = fileURLToPath(new URL('../../../packages/sandbox/sandbox-windows-acl/', import.meta.url))
 
-it.skipIf(process.platform !== 'win32' || process.env.DSH_EXAMPLE_MODE !== 'lib')('executes the archived ACL skill through external PowerShell and disposes its copy', { retry: 0 }, async () => {
+it.skipIf(process.platform !== 'win32' || process.env.ORSUS_EXAMPLE_MODE !== 'lib')('executes the archived ACL skill through external PowerShell and disposes its copy', { retry: 0 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-acl-asar-'))
   try {
     const source = join(root, 'package')
@@ -44,7 +44,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { Context } = await import(pathToFileURL(require.resolve('@moonweaveai/cordis')));
-const { default: SkillRegistry } = await import(pathToFileURL(require.resolve('@moonweaveai/cantilune-skill')));
+const { default: SkillRegistry } = await import(pathToFileURL(require.resolve('@moonweaveai/orsus-skill')));
 const { registerAclDiagnosisSkill, ACL_DIAGNOSIS_SKILL } = await import(pathToFileURL(join(archive, 'lib/index.js')));
 const ctx = new Context();
 try {

@@ -1,5 +1,5 @@
 /** Deterministic MCP screenshot result for real-profile retention replay. */
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
 
 export const inject = ['tools', 'attachments']
 

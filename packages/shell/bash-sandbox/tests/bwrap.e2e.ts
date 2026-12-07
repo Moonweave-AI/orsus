@@ -5,13 +5,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
-import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { bwrapProfileArgs } from '@moonweaveai/cantilune-sandbox-local/src/profiles.ts'
-import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { LocalSandboxProvider } from '@moonweaveai/orsus-sandbox-local'
+import { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { bwrapProfileArgs } from '@moonweaveai/orsus-sandbox-local/src/profiles.ts'
+import { SandboxBashExecutor } from '@moonweaveai/orsus-bash-sandbox'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {
@@ -28,7 +28,7 @@ function start(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spe
  * Keyless integration of the real provider and executor through public run/start paths. With
  * no rung forced, a passing bwrap probe selects the ladder's first rung. The tests check world
  * effects and stamped facts, including EROFS classification through the wrap-carried dialect;
- * backend-only confinement is covered by `@moonweaveai/cantilune-sandbox-local`.
+ * backend-only confinement is covered by `@moonweaveai/orsus-sandbox-local`.
  *
  * Skips when bwrap or unprivileged user namespaces are unavailable. HOME-based paths are
  * intentional because bwrap replaces `/tmp`, which cannot prove the workspace-root boundary.

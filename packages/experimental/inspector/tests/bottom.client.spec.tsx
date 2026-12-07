@@ -2,10 +2,10 @@
 /** Bottom Inspector lifetime and shortcuts through the production slot renderer. */
 import { afterEach, expect, it } from 'vitest'
 import { act } from '@testing-library/react'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import ShortcutsService from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import ShortcutsService from '@moonweaveai/orsus-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { registerInspectorPage } from '../src/client/bottom/page.tsx'
 import { inspectorId } from '../src/shared/identity.ts'
 

@@ -1,11 +1,11 @@
 /** Opt-in public Spotlight rankings, search, and retained caption reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('searches Snapchat Spotlight and opens a creator caption', async () => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('searches Snapchat Spotlight and opens a creator caption', async () => {
   const ctx = new Context()
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
   const invocation: RemoteInvocation = {
@@ -31,7 +31,7 @@ it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('searches Snapchat Spotlight
   }
 }, 30000)
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('collects a hashtag ranking and opens a retained creator caption', async () => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('collects a hashtag ranking and opens a retained creator caption', async () => {
   const ctx = new Context()
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
   const invocation: RemoteInvocation = {

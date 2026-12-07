@@ -1,7 +1,7 @@
 /** An environment world for tests: long-running desktop processes and one-shot commands are scripted. */
 import { PassThrough } from 'node:stream'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import type { BrowserWorld } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import type { BrowserWorld } from '@moonweaveai/orsus-experimental-browser-use-env'
 
 /** Result a one-shot command produces. */
 export interface Reply {

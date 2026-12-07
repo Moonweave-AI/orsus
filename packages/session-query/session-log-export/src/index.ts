@@ -1,12 +1,12 @@
 /** Session-log download command and Host-owned streaming route. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
+import type { CommandDefinitionId } from '@moonweaveai/orsus-commands/brand'
 import Schema from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type {} from '@moonweaveai/cantilune-attachment'
-import type { CommandResult } from '@moonweaveai/cantilune-commands'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type {} from '@moonweaveai/orsus-attachment'
+import type { CommandResult } from '@moonweaveai/orsus-commands'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
   flushLiveSessionLog,
@@ -83,7 +83,7 @@ const REQUESTED: CommandResult = {
  */
 export function apply(ctx: Context, config: Config = {}): void {
   ctx.effect(() => ctx.commands.register({
-    definitionId: brandString<CommandDefinitionId>('@moonweaveai/cantilune-session-log-export'),
+    definitionId: brandString<CommandDefinitionId>('@moonweaveai/orsus-session-log-export'),
     name: 'export',
     description: 'Download this Session log as a ZIP archive',
     handler: invocation => Promise.resolve(invocation.rawInput.trim() === ''

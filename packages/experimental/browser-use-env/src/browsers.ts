@@ -1,11 +1,11 @@
 /** Per-(environment, owner) supervised Chromium pool shared across turns and browser/desktop views. @module */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type {
   EnvironmentId,
   EnvironmentOwner,
   EnvironmentSupervisedBrowser,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import type { Config } from './config.ts'
 import { EnvironmentBrowser } from './chromium.ts'
 import { BrowserEnvironmentError } from './errors.ts'

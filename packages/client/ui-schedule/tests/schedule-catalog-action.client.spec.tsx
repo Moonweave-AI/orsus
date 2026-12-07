@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ScheduleRecord } from '@moonweaveai/cantilune-schedule/client'
-import { ScheduleId } from '@moonweaveai/cantilune-schedule'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
+import type { ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
+import { ScheduleId } from '@moonweaveai/orsus-schedule'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   formatScheduleAbsolute,
   formatScheduleFrequency,

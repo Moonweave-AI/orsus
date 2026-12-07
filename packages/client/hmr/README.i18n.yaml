@@ -5,60 +5,60 @@
 /:
   en: dbe480205dbca85a
   zh: 850b3210c588960c
-/moonweaveai-cantilune-client-hmr:
-  en: bbc3bcc51daf57c6
-  zh: 0a5caec60b8f245d
-/moonweaveai-cantilune-client-hmr/summary:
+/moonweaveai-orsus-client-hmr:
+  en: f33bcaaebea4a466
+  zh: 7d2ac09942807673
+/moonweaveai-orsus-client-hmr/summary:
   en: 4ea7a901735da086
   zh: 77fd5083661ceff5
-/moonweaveai-cantilune-client-hmr/table-of-contents:
+/moonweaveai-orsus-client-hmr/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-hmr/use-this-package:
+/moonweaveai-orsus-client-hmr/use-this-package:
   en: be71f36f66f316cb
   zh: 63cd12c0ad40bd88
-/moonweaveai-cantilune-client-hmr/use-this-package/starting-the-reload-chain:
+/moonweaveai-orsus-client-hmr/use-this-package/starting-the-reload-chain:
   en: e1c5d886bc7da5bc
   zh: da8f0c309e178b74
-/moonweaveai-cantilune-client-hmr/use-this-package/what-a-reload-does:
+/moonweaveai-orsus-client-hmr/use-this-package/what-a-reload-does:
   en: d3ac81d404b2d6c6
   zh: a9f9ad9dfa685ac7
-/moonweaveai-cantilune-client-hmr/use-this-package/configuration:
-  en: 26630b344eca252e
-  zh: f2e71da7cca24f35
-/moonweaveai-cantilune-client-hmr/use-this-package/observing-success:
+/moonweaveai-orsus-client-hmr/use-this-package/configuration:
+  en: b2e05a6a3324ba2f
+  zh: b38ee3a8b89e28b0
+/moonweaveai-orsus-client-hmr/use-this-package/observing-success:
   en: 751c7ff7f8a4e70d
   zh: 34da8830a069f7f5
-/moonweaveai-cantilune-client-hmr/understand-the-implementation:
+/moonweaveai-orsus-client-hmr/understand-the-implementation:
   en: e5cdd3f10a344b10
   zh: 70c8efd12531039d
-/moonweaveai-cantilune-client-hmr/understand-the-implementation/design-concept:
+/moonweaveai-orsus-client-hmr/understand-the-implementation/design-concept:
   en: 90f8d06719b177bd
   zh: c5a770ddcacc0f87
-/moonweaveai-cantilune-client-hmr/understand-the-implementation/the-browser-swap:
+/moonweaveai-orsus-client-hmr/understand-the-implementation/the-browser-swap:
   en: 269ff43822114dc8
   zh: 8604c39c8050858a
-/moonweaveai-cantilune-client-hmr/understand-the-implementation/cascade-and-self-reload:
+/moonweaveai-orsus-client-hmr/understand-the-implementation/cascade-and-self-reload:
   en: 191b6aa1dfd7de08
   zh: f7a4e65bea2e2bd8
-/moonweaveai-cantilune-client-hmr/understand-the-implementation/failure-policy:
+/moonweaveai-orsus-client-hmr/understand-the-implementation/failure-policy:
   en: 5c9939cd350c136d
   zh: 020159ec196f378f
-/moonweaveai-cantilune-client-hmr/understand-the-implementation/source-map:
-  en: 67728b630b30b9aa
-  zh: 55861de2169ecafe
-/moonweaveai-cantilune-client-hmr/further-exploration:
-  en: 33419cb0116b9966
-  zh: 42e3731e6811d123
-/moonweaveai-cantilune-client-hmr/model-experience:
+/moonweaveai-orsus-client-hmr/understand-the-implementation/source-map:
+  en: f4636d0485ab9b1f
+  zh: c18a3928f67bc923
+/moonweaveai-orsus-client-hmr/further-exploration:
+  en: a8d5074b71c1ab1d
+  zh: 7e3c62b3e8b9d16e
+/moonweaveai-orsus-client-hmr/model-experience:
   en: b8a047df4bc523aa
   zh: 2cec909a451a8929
-/moonweaveai-cantilune-client-hmr/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-hmr/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-cantilune-client-hmr/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-hmr/known-limitations-and-deferred-work:
   en: 0003a3d701a7f7b1
   zh: 9be135531742cf86
-/moonweaveai-cantilune-client-hmr/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-hmr/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

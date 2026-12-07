@@ -1,4 +1,4 @@
-/** Real CLI and Cantilune evidence for a GitHub webhook-created Session. */
+/** Real CLI and Orsus evidence for a GitHub webhook-created Session. */
 
 import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/cantilune-app-boot'
+import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/orsus-app-boot'
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const BUILT_BIN = join(REPO_ROOT, 'apps/cli/lib/bin.js')
@@ -23,7 +23,7 @@ const OVERLAY = fileURLToPath(new URL(
 ))
 const SECRET = 'github-webhook-real-e2e-secret'
 const DELIVERY = 'github-webhook-real-e2e-delivery'
-const MARKER = 'DSH_GITHUB_WEBHOOK_REAL_E2E_OK'
+const MARKER = 'ORSUS_GITHUB_WEBHOOK_REAL_E2E_OK'
 const TITLE = 'GitHub webhook real e2e'
 const authenticatedCookies = new Map<string, Promise<{ origin: string; cookie: string }>>()
 
@@ -328,10 +328,10 @@ async function sendGitHubDelivery(origin: string): Promise<Response> {
   const body = JSON.stringify({
     action: 'ready_for_review',
     number: 4242,
-    repository: { full_name: 'Moonweave-AI/cantilune' },
+    repository: { full_name: 'Moonweave-AI/orsus' },
     pull_request: {
       title: 'Real CLI webhook e2e',
-      html_url: 'https://github.com/Moonweave-AI/cantilune/pull/4242',
+      html_url: 'https://github.com/Moonweave-AI/orsus/pull/4242',
       draft: false,
       user: { login: 'octocat' },
       base: { ref: 'master', sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
@@ -351,7 +351,7 @@ async function sendGitHubDelivery(origin: string): Promise<Response> {
   })
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('GitHub webhook through the real dsh CLI and model', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('GitHub webhook through the real dsh CLI and model', () => {
   it('creates, attaches, prompts, and completes a Workspace Session', async () => {
     expect(existsSync(BUILT_BIN), `missing built CLI ${BUILT_BIN}; run pnpm run build:official`).toBe(true)
     const root = await mkdtemp(join(tmpdir(), 'dsh-github-webhook-real-'))
@@ -362,7 +362,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('GitHub webhook through the real
     initProfile(profile, PROFILE_TEMPLATES.web!.bundles)
     const manifestPath = join(profile, 'package.json')
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { dependencies: Record<string, string> }
-    for (const name of ['@moonweaveai/cantilune-webhook', '@moonweaveai/cantilune-webhook-github']) {
+    for (const name of ['@moonweaveai/orsus-webhook', '@moonweaveai/orsus-webhook-github']) {
       const directory = dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`)))
       const link = join(profile, 'node_modules', name)
       await mkdir(dirname(link), { recursive: true })
@@ -382,13 +382,13 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('GitHub webhook through the real
       cwd: root,
       env: {
         ...process.env,
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_GITHUB_E2E_MARKER: MARKER,
-        DSH_GITHUB_E2E_WORKSPACE: workspacePath,
-        DSH_GITHUB_WEBHOOK_PORT: String(webhookPort),
-        DSH_GITHUB_WEBHOOK_SECRET: SECRET,
-        DSH_HOME: join(root, '.dsh'),
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_GITHUB_E2E_MARKER: MARKER,
+        ORSUS_GITHUB_E2E_WORKSPACE: workspacePath,
+        ORSUS_GITHUB_WEBHOOK_PORT: String(webhookPort),
+        ORSUS_GITHUB_WEBHOOK_SECRET: SECRET,
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_TELEMETRY_DISABLED: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -466,7 +466,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('GitHub webhook through the real
       const completed = await eventually(
         child,
         observation.text,
-        'a real Cantilune assistant response',
+        'a real Orsus assistant response',
         async () => await history(baseUrl, sessionId),
         page => assistantText(page).includes(MARKER),
         150_000,

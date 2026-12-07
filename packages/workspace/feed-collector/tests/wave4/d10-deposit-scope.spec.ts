@@ -63,7 +63,7 @@ it('searches SSRN deposits and uses the abstract attached to the same SSRN paper
   expect(ssrnCrossrefSearch.resolve('Law and economics').searchParams.get('query.bibliographic')).toBe('Law and economics')
   const response = JSON.stringify({ message: { items: [item] } })
   const [result] = ssrnCrossrefSearch.parse(response, 'Law and economics')
-  expect(ssrnCrossrefSearch.parse(response, 'zz-cantilune-no-match-8f304ea9948b2')).toEqual([])
+  expect(ssrnCrossrefSearch.parse(response, 'zz-orsus-no-match-8f304ea9948b2')).toEqual([])
   expect(result?.id).toBe('5440097')
   expect(ssrnCrossrefDetail.resolve(result!, 'F5')?.href).toBe('https://api.crossref.org/works/10.2139%2Fssrn.5440097')
   expect(ssrnCrossrefDetail.parse(JSON.stringify({ message: item }), result!)).toEqual({ text: 'Publisher-deposited abstract', format: 'text' })

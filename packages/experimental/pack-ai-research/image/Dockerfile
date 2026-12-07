@@ -66,7 +66,7 @@ RUN set -eu; \
     rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
 # Cache-friendly shared volume directories mounted at /cache for multi-environment reuse.
-ENV DSH_AI_RESEARCH_VARIANT=${VARIANT} \
+ENV ORSUS_AI_RESEARCH_VARIANT=${VARIANT} \
     PIXI_ENVIRONMENT_NAME=${VARIANT} \
     PIXI_CACHE_DIR=/cache/pixi \
     UV_CACHE_DIR=/cache/uv \
@@ -88,7 +88,7 @@ RUN mkdir -p \
       /cache/mlflow \
       /cache/jupyter \
       /cache/tectonic \
-      /opt/cantilune/pack-ai-research \
- && chown -R agent:agent /cache /opt/cantilune/pack-ai-research
+      /opt/orsus/pack-ai-research \
+ && chown -R agent:agent /cache /opt/orsus/pack-ai-research
 
 USER agent

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SettingsNamespaceView } from '@moonweaveai/orsus-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { SettingsDescribeMirror, type SettingsDescribeView } from '../src/client/settings-mirror.ts'
 
 /** What a Remote call answers with: no carrier envelope, and a typed failure. */

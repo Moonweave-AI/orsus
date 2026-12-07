@@ -1,7 +1,7 @@
 /** Define a database with its first columns and icon. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, Sheet } from '@moonweaveai/cantilune-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { Button, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, Sheet } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceLanding.module.css'

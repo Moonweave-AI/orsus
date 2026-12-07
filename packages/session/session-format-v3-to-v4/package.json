@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-format-v3-to-v4",
+  "name": "@moonweaveai/orsus-session-format-v3-to-v4",
   "description": "Streaming tool-role migration and delivery validation from Session V3 to V4",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/session/session-format-v3-to-v4"
   },
   "type": "module",
@@ -26,7 +26,7 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "sessionFormatMigration": {
       "from": 3,
       "to": 4,
@@ -39,8 +39,8 @@
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-session-format": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v2-to-v3": "workspace:*"
+    "@moonweaveai/orsus-session-format": "workspace:*",
+    "@moonweaveai/orsus-session-format-v2-to-v3": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

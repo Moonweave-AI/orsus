@@ -1,5 +1,5 @@
 /** Collect published articles for the same account that supplied the follow relationships. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 type DatedItem = ParsedFeedItem & { publishedAt: string }

@@ -261,7 +261,7 @@ impl ArticleStore {
 
     pub(crate) fn encrypted(message_path: &Path, message_key: &[u8]) -> Result<Self, Error> {
         let mut hash = Sha256::new();
-        hash.update(b"cantilune:wechat-articles:sqlcipher:v1\0");
+        hash.update(b"orsus:wechat-articles:sqlcipher:v1\0");
         hash.update(message_key);
         let key = Zeroizing::new(<[u8; 32]>::from(hash.finalize()));
         let path = message_path.with_extension("wechat-articles.sqlite3");

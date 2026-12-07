@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { SidebarSessionView } from '../src/client/session-view.ts'
 import { SidebarSessionViews } from '../src/client/session-views.ts'
 

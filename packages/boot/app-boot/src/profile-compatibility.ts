@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse } from 'semver'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import { getDshRuntimeVersion } from './plugin-compatibility.ts'
 
 /** Independent profile metadata; neither package manifests nor Cordis patches carry grants. */
@@ -119,7 +119,7 @@ export async function setProfileVersionExemption(
   }
   const current = getDshRuntimeVersion()
   if (enabled && runtimeVersion !== current) {
-    throw new Error(`Cannot approve DSH ${runtimeVersion}: this application runs DSH ${current}. Use --dsh-version ${current}.`)
+    throw new Error(`Cannot approve DSH ${runtimeVersion}: this application runs DSH ${current}. Use --orsus-version ${current}.`)
   }
   await mkdir(profileDir, { recursive: true })
   const filename = join(profileDir, PROFILE_COMPATIBILITY_FILENAME)

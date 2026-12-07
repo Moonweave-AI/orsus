@@ -1,4 +1,4 @@
-/** Public feed routes resolved from a resource chosen within Cantilune. */
+/** Public feed routes resolved from a resource chosen within Orsus. */
 import { queryInputs } from './routes/query-sources.ts'
 import { researchInputs } from './routes/research-inputs.ts'
 import { federatedFamilyInputs } from './routes/federated-families.ts'

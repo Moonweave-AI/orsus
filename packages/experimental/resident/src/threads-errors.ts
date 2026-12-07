@@ -1,6 +1,6 @@
 /**
  * Typed failures of resident threads.
- * @module @moonweaveai/cantilune-experimental-resident/src/threads-errors
+ * @module @moonweaveai/orsus-experimental-resident/src/threads-errors
  */
 
 import { ResidentError } from './errors.ts'

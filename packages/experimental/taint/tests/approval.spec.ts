@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { AutonomyService, SinkAsk } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { HumanInboxService, ToolApprovalDetail } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
-import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { AutonomyService, SinkAsk } from '@moonweaveai/orsus-experimental-autonomy'
+import type { HumanInboxService, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
+import type { ToolExecution } from '@moonweaveai/orsus-tools'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { bootHost, prompt, recordingTool, resultTexts, type HostOptions } from './support/harness.ts'
 

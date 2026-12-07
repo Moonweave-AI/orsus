@@ -1,5 +1,5 @@
 /** Desktop session feeds for wave 2 group b15. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const feedFields = { id: 'id', title: 'title', url: 'url', publishedAt: 'publishedAt' } as const

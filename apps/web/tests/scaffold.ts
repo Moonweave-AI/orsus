@@ -4,8 +4,8 @@
 // patches over the empty profile root through the vendored Loader (the same
 // layer stack the profile boot composes), patched the
 // snapshot way — so a real chromium exercises the real HTTP uplink/WebSocket
-// downlink, api-gateway, agent loop, tools, and persistence. Modes ride $DSH_SNAPSHOT:
-// replay (default, keyless: normally disables the direct Cantilune rows and
+// downlink, api-gateway, agent loop, tools, and persistence. Modes ride $ORSUS_SNAPSHOT:
+// replay (default, keyless: normally disables the direct Orsus rows and
 // inserts dsh-llm-replay in providers mode), record (real adapter + key,
 // harvests fixtures from live session memory), refresh (keyless replay that
 // rewrites goldens). A first-run option keeps the real adapter mounted while
@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url'
 import type { Page } from 'playwright'
 import { expect } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import { entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import yaml from 'js-yaml'
@@ -56,37 +56,37 @@ import {
   stabilizeRefreshLog,
   writesCurrentSessionFixtures,
   type NormalizeContext,
-} from '@moonweaveai/cantilune-session-snapshot'
-import type { Profile, ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import { dshHomePath } from '@moonweaveai/cantilune-home-paths'
-import { LlmAdapter } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-session-snapshot'
+import type { Profile, ProfileContext } from '@moonweaveai/orsus-app-boot'
+import { dshHomePath } from '@moonweaveai/orsus-home-paths'
+import { LlmAdapter } from '@moonweaveai/orsus-llm'
 import type {
   LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, RetryPolicyConfig, StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import type { ReplayHandle, ReplayProviderConfig } from '@moonweaveai/cantilune-llm-replay'
+} from '@moonweaveai/orsus-llm'
+import type { ReplayHandle, ReplayProviderConfig } from '@moonweaveai/orsus-llm-replay'
 import {
   installLlmReplay,
   parseSessionLog,
   prepareSessionSnapshotFixtureForComparison,
-} from '@moonweaveai/cantilune-llm-replay'
-import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+} from '@moonweaveai/orsus-llm-replay'
+import type { SessionFormatEvent } from '@moonweaveai/orsus-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
 import {
   SESSION_FORMAT_VERSION,
   SessionId,
   type Session,
   type SessionEvent,
   type SessionHeader,
-} from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+} from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 // Empty type imports carry the webServer/agents/sessionPersistence Context merges.
-import type {} from '@moonweaveai/cantilune-host-webserver'
-import type {} from '@moonweaveai/cantilune-agent'
-import { provideCmdline } from '@moonweaveai/cantilune-cmdline'
+import type {} from '@moonweaveai/orsus-host-webserver'
+import type {} from '@moonweaveai/orsus-agent'
+import { provideCmdline } from '@moonweaveai/orsus-cmdline'
 import { startPrefixProxy, type PrefixProxy } from './prefix-proxy.ts'
 import { REPO_ROOT, requireBuilt, requireDist } from './support.ts'
 
-type AppBoot = typeof import('@moonweaveai/cantilune-app-boot')
+type AppBoot = typeof import('@moonweaveai/orsus-app-boot')
 let builtAppBoot: AppBoot | undefined
 
 /**
@@ -97,7 +97,7 @@ let builtAppBoot: AppBoot | undefined
  * helpers this module also exports load without one.
  */
 function appBoot(): AppBoot {
-  builtAppBoot ??= requireBuilt('@moonweaveai/cantilune-app-boot') as AppBoot
+  builtAppBoot ??= requireBuilt('@moonweaveai/orsus-app-boot') as AppBoot
   return builtAppBoot
 }
 
@@ -108,7 +108,7 @@ function appBoot(): AppBoot {
 // import {
 //   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE,
 //   WELCOME_NOTICE_VERSION, WELCOME_NOTICE_COPY,
-// } from '@moonweaveai/cantilune-client-ui-settings-models'
+// } from '@moonweaveai/orsus-client-ui-settings-models'
 export const WELCOME_NOTICE_SETTINGS_NAMESPACE = 'ui-settings-general'
 /** The installed bundle carrying the scaffold's deployment defaults; the plugin manager lists it beside fixture bundles. */
 export const SCAFFOLD_DEFAULTS_BUNDLE = 'dsh-web-scaffold-defaults'
@@ -117,12 +117,12 @@ export const WELCOME_NOTICE_VERSION = '2026-09-28.1'
 export const WELCOME_NOTICE_COPY = {
   zh: {
     title: '预览版说明',
-    body: 'Cantilune 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 Cantilune 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 Cantilune 将想法变成现实，与社区一起丰富插件生态。',
+    body: 'Orsus 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 Orsus 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 Orsus 将想法变成现实，与社区一起丰富插件生态。',
     continueLabel: '继续',
   },
 } as const
 
-/** Snapshot mode for the lane, from $DSH_SNAPSHOT (same vocabulary as the other snapshot suites). */
+/** Snapshot mode for the lane, from $ORSUS_SNAPSHOT (same vocabulary as the other snapshot suites). */
 export type WebSnapshotMode = 'replay' | 'record' | 'refresh'
 
 /**
@@ -130,10 +130,10 @@ export type WebSnapshotMode = 'replay' | 'record' | 'refresh'
  * @returns the active mode; unset/empty selects replay.
  */
 export function webSnapshotMode(): WebSnapshotMode {
-  const value = process.env.DSH_SNAPSHOT
+  const value = process.env.ORSUS_SNAPSHOT
   if (value === undefined || value === '' || value === 'replay') return 'replay'
   if (value === 'record' || value === 'refresh') return value
-  throw new Error(`DSH_SNAPSHOT must be replay, record, or refresh; got ${JSON.stringify(value)}`)
+  throw new Error(`ORSUS_SNAPSHOT must be replay, record, or refresh; got ${JSON.stringify(value)}`)
 }
 
 /**
@@ -199,10 +199,10 @@ export function recordedSessionFixturePath(path: string, version: number): strin
 const BASE_PATCH_PATH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE_DIR = join(REPO_ROOT, 'packages/bundle/web-app')
 const WEB_BUNDLE_MANIFEST = JSON.parse(readFileSync(join(WEB_BUNDLE_DIR, 'package.json'), 'utf8')) as {
-  cantilune?: { bundle: { patch: string[] } }
+  orsus?: { bundle: { patch: string[] } }
   dsh?: { bundle: { patch: string[] } }
 }
-const WEB_BUNDLE_PATCH = (WEB_BUNDLE_MANIFEST.cantilune ?? WEB_BUNDLE_MANIFEST.dsh)!.bundle
+const WEB_BUNDLE_PATCH = (WEB_BUNDLE_MANIFEST.orsus ?? WEB_BUNDLE_MANIFEST.dsh)!.bundle
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 
@@ -212,13 +212,13 @@ const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 // post-step pressure check would warn every step). The published
 // contextWindow keeps that pressure path provably inert for small fixtures.
 const REPLAY_PROVIDERS = [{
-  id: 'cantilune-official',
-  name: 'Cantilune',
+  id: 'orsus-official',
+  name: 'Orsus',
   models: [
-    { id: 'cantilune-v4-flash', name: 'Cantilune-V4-Flash', contextWindow: 128_000 },
+    { id: 'orsus-v4-flash', name: 'Orsus-V4-Flash', contextWindow: 128_000 },
     {
-      id: 'cantilune-v4-flash-vision-exp',
-      name: 'Cantilune-V4-Flash-Vision-Exp',
+      id: 'orsus-v4-flash-vision-exp',
+      name: 'Orsus-V4-Flash-Vision-Exp',
       contextWindow: 1_000_000,
       inputModalities: ['text', 'image'] as const,
       defaultMaxTokens: 256_000,
@@ -306,7 +306,7 @@ export interface WebScaffold {
   workspaceCwd: string
   /** Temp persistence root (seeded sessions land here through the real API). */
   persistenceRoot: string
-  /** Isolated harness home the settings/credentials rows write ($DSH_HOME double). */
+  /** Isolated harness home the settings/credentials rows write ($ORSUS_HOME double). */
   harnessHome: string
   /** Send a browser-equivalent Host request with this scaffold's authenticated cookie. */
   hostFetch(path: string, init?: RequestInit): Promise<Response>
@@ -412,43 +412,43 @@ export interface LaunchOptions {
    */
   toolsMode?: 'native' | 'ptc'
   /**
-   * Keep the shipped Cantilune adapter mounted while masking the process
-   * environment's CANTILUNE_API_KEY for this scaffold lifetime. This is the
+   * Keep the shipped Orsus adapter mounted while masking the process
+   * environment's ORSUS_API_KEY for this scaffold lifetime. This is the
    * keyless first-run configuration lane; the default disables the adapter.
    */
-  cantiluneMissingCredential?: boolean
+  orsusMissingCredential?: boolean
   /** Leave the current welcome notice pending; ordinary scenarios pre-acknowledge it before browser boot. */
   welcomeNoticePending?: boolean
   /** Leave first-use Workspace initialization eligible; ordinary scenarios start after the default was removed. */
   firstUse?: boolean
   /**
-   * Patch the shipped Cantilune search row to a deterministic endpoint and
+   * Patch the shipped Orsus search row to a deterministic endpoint and
    * credential reference. Browser search scenarios keep the real provider and
    * credentials seam while avoiding external search traffic and ambient keys.
    */
-  cantiluneSearch?: {
+  orsusSearch?: {
     /** Anthropic-compatible base URL; the provider appends `/messages`. */
     baseURL?: string
     /** Credential reference resolved by the shipped search provider. */
     apiKeyEnv: string
   }
   /**
-   * Patch the shipped Cantilune Search and Fetch API row to a deterministic
+   * Patch the shipped Orsus Search and Fetch API row to a deterministic
    * endpoint and credential reference, optionally selecting both providers as
    * the settings switch does.
    */
-  cantiluneWebApi?: {
+  orsusWebApi?: {
     /** Search and Fetch API base URL; the providers append `/search` or `/fetch`. */
     baseURL: string
     /** Credential reference resolved by both providers. */
     apiKeyEnv: string
-    /** Select `cantilune-search-api` and `cantilune-fetch-api` in place of the shipped selection. */
+    /** Select `orsus-search-api` and `orsus-fetch-api` in place of the shipped selection. */
     select?: boolean
   }
   /** Preset selection default and additional declarative definitions for this scenario. */
   agentPresets?: {
     default: string
-    definitions?: import('@moonweaveai/cantilune-agent-preset-registry').PresetDefinition[]
+    definitions?: import('@moonweaveai/orsus-agent-preset-registry').PresetDefinition[]
   }
   /**
    * Patch the telemetry exporter URL while preserving the shipped enabled
@@ -502,7 +502,7 @@ export async function launchFilesystemReplay(options: LaunchOptions): Promise<We
     const assembly = await next()
     return {
       ...assembly,
-      contexts: assembly.contexts.filter(section => section.name !== 'cantilune:product-context'),
+      contexts: assembly.contexts.filter(section => section.name !== 'orsus:product-context'),
     }
   })
   return scaffold
@@ -542,23 +542,23 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   if (mode === 'record') {
     // Both owning vitest configs (web unconditionally, snapshot in record
     // mode) load the repo-root .env before this file runs.
-    if (process.env.CANTILUNE_API_KEY === undefined || process.env.CANTILUNE_API_KEY.length === 0) {
-      throw new Error('web e2e record mode needs CANTILUNE_API_KEY (env or repo-root .env)')
+    if (process.env.ORSUS_API_KEY === undefined || process.env.ORSUS_API_KEY.length === 0) {
+      throw new Error('web e2e record mode needs ORSUS_API_KEY (env or repo-root .env)')
     }
   }
-  if (mode === 'record' && options.cantiluneMissingCredential === true) {
-    throw new Error('cantiluneMissingCredential is a keyless replay/refresh option')
+  if (mode === 'record' && options.orsusMissingCredential === true) {
+    throw new Error('orsusMissingCredential is a keyless replay/refresh option')
   }
-  const maskCantiluneCredential = mode !== 'record' && options.cantiluneMissingCredential === true
-  const originalCantiluneCredential = process.env.CANTILUNE_API_KEY
+  const maskOrsusCredential = mode !== 'record' && options.orsusMissingCredential === true
+  const originalOrsusCredential = process.env.ORSUS_API_KEY
   let credentialEnvironmentRestored = false
   const restoreCredentialEnvironment = (): void => {
-    if (credentialEnvironmentRestored || !maskCantiluneCredential) return
+    if (credentialEnvironmentRestored || !maskOrsusCredential) return
     credentialEnvironmentRestored = true
-    if (originalCantiluneCredential === undefined) {
-      Reflect.deleteProperty(process.env, 'CANTILUNE_API_KEY')
+    if (originalOrsusCredential === undefined) {
+      Reflect.deleteProperty(process.env, 'ORSUS_API_KEY')
     } else {
-      process.env.CANTILUNE_API_KEY = originalCantiluneCredential
+      process.env.ORSUS_API_KEY = originalOrsusCredential
     }
   }
   const workspaceParent = await realpath(tmpdir())
@@ -570,7 +570,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     workspacePrefix += '-'.repeat(paddingLength)
   }
   const workspaceCwd = await realpath(await mkdtemp(join(workspaceParent, workspacePrefix)))
-  // Isolated harness home: the settings/credentials rows resolve $DSH_HOME
+  // Isolated harness home: the settings/credentials rows resolve $ORSUS_HOME
   // paths at load, and an in-process boot must NEVER touch the developer's
   // real ~/.dsh document or credential file.
   const harnessHome = options.harnessHome ?? join(workspaceCwd, '.dsh-home')
@@ -580,14 +580,14 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   // tree. The row's documented fallback is the environment, so pin that: the
   // whole scaffold lifetime, not just the boot, since presets mount when a
   // session is created. Without this a developer's real ~/.dsh/skills silently
-  // enters replay requests and goldens while CI sees none. `DSH_HOME` follows
+  // enters replay requests and goldens while CI sees none. `ORSUS_HOME` follows
   // the resolved harness home so a scaffold sharing another's home — the
   // cross-port persistence scenario — pins the same roots the settings and
   // credentials rows were configured with.
   const skillRootEnvironment = {
-    DSH_HOME: harnessHome,
-    DSH_AGENTS_HOME: join(workspaceCwd, '.agents-home'),
-    DSH_BUNDLED_SKILL_DIR: join(workspaceCwd, '.bundled-skills'),
+    ORSUS_HOME: harnessHome,
+    ORSUS_AGENTS_HOME: join(workspaceCwd, '.agents-home'),
+    ORSUS_BUNDLED_SKILL_DIR: join(workspaceCwd, '.bundled-skills'),
   }
   const originalSkillRootEnvironment = Object.fromEntries(
     Object.keys(skillRootEnvironment).map(key => [key, process.env[key]]),
@@ -612,7 +612,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     if (failures.length > 1) throw new AggregateError(failures, 'web scaffold temp-root setup failed')
     throw error
   }
-  if (maskCantiluneCredential) Reflect.deleteProperty(process.env, 'CANTILUNE_API_KEY')
+  if (maskOrsusCredential) Reflect.deleteProperty(process.env, 'ORSUS_API_KEY')
 
   // The include patch set — the same layer stack the profile boot composes
   // (bundle patches in dsh.profile.bundles order), applied over the SAME empty root (a
@@ -633,11 +633,11 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   const overlayPatches: PatchOptions[] = [
     // Without HMR the profile applies configuration changes at its next start.
     ...options.profile?.hmr === false ? [{ id: 'hmr', disabled: true }] : [],
-    { id: 'session-log-cantilune', config: { enabled: false } },
+    { id: 'session-log-orsus', config: { enabled: false } },
     { id: 'ui-plugin-manager', config: { registryProbeEnabled: false } },
-    ...mode === 'record' || options.cantiluneMissingCredential === true
+    ...mode === 'record' || options.orsusMissingCredential === true
       ? []
-      : [{ id: 'agent-default-model', config: recordedModel?.selection ?? { provider: 'cantilune-official', model: 'cantilune-v4-flash' } }],
+      : [{ id: 'agent-default-model', config: recordedModel?.selection ?? { provider: 'orsus-official', model: 'orsus-v4-flash' } }],
     ...extraOverlayPatches,
     { id: 'agent-preset-registry', config: { default: 'standard' } },
     { id: 'session-persistence-jsonl', config: { root: persistenceRoot } },
@@ -646,7 +646,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // the seeded-session scenarios navigate by content search, and these e2e
     // runs are the assembled coverage for the opt-in search path.
     { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
-    // storage-json's yml root is anchored to the real $DSH_HOME; pin the row
+    // storage-json's yml root is anchored to the real $ORSUS_HOME; pin the row
     // to an absolute temp root (removed with the workspace at close) so tests
     // never write the user's harness home.
     { id: 'storage-json', config: { root: join(workspaceCwd, '.dsh-storages') } },
@@ -671,7 +671,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'agent-instructions', disabled: true },
     { id: 'session-title-llm', disabled: true },
     // Fixture sessions must never leave the process: the shipped row defaults
-    // to the production OTLP endpoint (or whatever DSH_TELEMETRY_OTLP_URL
+    // to the production OTLP endpoint (or whatever ORSUS_TELEMETRY_OTLP_URL
     // names in the ambient environment). A scenario with a local collector
     // preserves the shipped disabled setting instead of overriding it.
     options.telemetryUrl === undefined
@@ -697,7 +697,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       },
     },
     // The bundle's web-runtime row resolves the same built dist under test
-    // (apps/web IS @moonweaveai/cantilune-web-frontend); native browser opening and the
+    // (apps/web IS @moonweaveai/orsus-web-frontend); native browser opening and the
     // URL line are disabled because this scaffold owns its Playwright browser.
     // Preserve the composed surface-context choice because a patch replaces
     // the row's complete config.
@@ -722,8 +722,8 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // disable+insert pair.
     { id: 'directory-picker', disabled: true },
     { insert: [
-      { id: 'directory-picker-browse', name: '@moonweaveai/cantilune-host-directory-picker-browse' },
-      { id: 'ui-directory-picker-browse', name: '@moonweaveai/cantilune-client-ui-directory-picker-browse' },
+      { id: 'directory-picker-browse', name: '@moonweaveai/orsus-host-directory-picker-browse' },
+      { id: 'ui-directory-picker-browse', name: '@moonweaveai/orsus-client-ui-directory-picker-browse' },
     ] },
     // Ordinary scenarios exclude host-dependent application discovery. The
     // Open In scenario supplies launch facts that suppress every native probe.
@@ -731,31 +731,31 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'ui-open-in-app', disabled: options.openInAppEnvironment === undefined },
     ...options.agentPresets === undefined ? [] : [
       { id: 'agent-preset-registry', config: { default: options.agentPresets.default } },
-      { insert: (options.agentPresets.definitions ?? []).map(config => ({ id: `preset-${config.id}`, name: '@moonweaveai/cantilune-agent-preset', config })) },
+      { insert: (options.agentPresets.definitions ?? []).map(config => ({ id: `preset-${config.id}`, name: '@moonweaveai/orsus-agent-preset', config })) },
     ],
     ...options.toolsMode === undefined ? [] : [{ id: 'tools', config: { mode: options.toolsMode } }],
-    ...options.cantiluneSearch === undefined
+    ...options.orsusSearch === undefined
       ? []
       : [{
-        id: 'web-search-cantilune',
+        id: 'web-search-orsus',
         config: {
-          apiKeyEnv: options.cantiluneSearch.apiKeyEnv,
-          ...options.cantiluneSearch.baseURL === undefined ? {} : { baseURL: options.cantiluneSearch.baseURL },
+          apiKeyEnv: options.orsusSearch.apiKeyEnv,
+          ...options.orsusSearch.baseURL === undefined ? {} : { baseURL: options.orsusSearch.baseURL },
         },
       }],
-    ...options.cantiluneWebApi === undefined ? [] : [
-      { id: 'web-cantilune-api', config: { apiKeyEnv: options.cantiluneWebApi.apiKeyEnv, baseURL: options.cantiluneWebApi.baseURL } },
-      ...options.cantiluneWebApi.select === true
-        ? [{ id: 'web', config: { searchProvider: 'cantilune-search-api', fetchProvider: 'cantilune-fetch-api' } }]
+    ...options.orsusWebApi === undefined ? [] : [
+      { id: 'web-orsus-api', config: { apiKeyEnv: options.orsusWebApi.apiKeyEnv, baseURL: options.orsusWebApi.baseURL } },
+      ...options.orsusWebApi.select === true
+        ? [{ id: 'web', config: { searchProvider: 'orsus-search-api', fetchProvider: 'orsus-fetch-api' } }]
         : [],
     ],
-    { id: 'llm-cantilune', disabled: mode !== 'record' && !maskCantiluneCredential },
+    { id: 'llm-orsus', disabled: mode !== 'record' && !maskOrsusCredential },
   ]
 
   // Live fields use a shared deployment layer; process-specific ports and roots stay in CLI overlays.
-  const formEntries = new Set(['agent-default-model', 'agent-preset-registry', 'llm-cantilune', 'llm-pi-ai',
-    'web', 'web-search-cantilune', 'web-cantilune-api', 'agent-loop', 'subagent', 'bash-sandbox', 'pwsh-sandbox',
-    'session-log-cantilune', 'ui-theme', 'locale', 'ui-chat', 'ui-conversation', 'ui-settings', 'ui-settings-general', 'permission'])
+  const formEntries = new Set(['agent-default-model', 'agent-preset-registry', 'llm-orsus', 'llm-pi-ai',
+    'web', 'web-search-orsus', 'web-orsus-api', 'agent-loop', 'subagent', 'bash-sandbox', 'pwsh-sandbox',
+    'session-log-orsus', 'ui-theme', 'locale', 'ui-chat', 'ui-conversation', 'ui-settings', 'ui-settings-general', 'permission'])
   const formDefaults: PatchOptions[] = []
   const processOverlays = overlayPatches.map((patch) => {
     if (patch.id === undefined || !formEntries.has(patch.id) || patch.config === undefined) return patch
@@ -770,7 +770,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   // the temp workspace so tool cwd, session cwd, and fixtures agree.
   const originalCwd = process.cwd()
   const ctx = new Context()
-  if (options.openInAppEnvironment !== undefined) ctx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.openInAppEnvironment)
+  if (options.openInAppEnvironment !== undefined) ctx.provide(ORSUS_LAUNCH_ENVIRONMENT_KEY, options.openInAppEnvironment)
   const observedSessions = new Map<SessionId, Session>()
   const stopObservingSessions = ctx.on('session/created', (session) => {
     observedSessions.set(session.id, session)
@@ -829,7 +829,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       // A real profile: the shipped web bundles plus each fixture package,
       // installed the way `dsh plugin add` leaves them.
       const dependencies: Record<string, string> = {}
-      const bundles = ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', ...options.profile?.bundles ?? []]
+      const bundles = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', ...options.profile?.bundles ?? []]
       for (const entry of options.profile?.packages ?? []) {
         const manifest = JSON.parse(await readFile(join(entry.dir, 'package.json'), 'utf8')) as { name: string }
         dependencies[manifest.name] = `file:${entry.dir}`
@@ -951,7 +951,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
         ...(replayChildFixtures === undefined ? {} : { childFiles: replayChildFixtures }),
         ...(options.paceMs === undefined ? {} : { paceMs: options.paceMs }),
       })
-    } else if (mode !== 'record' && options.cantiluneMissingCredential !== true) {
+    } else if (mode !== 'record' && options.orsusMissingCredential !== true) {
       // No fixture and no shipped adapter would leave the tree with ZERO
       // provider routes — a state no product composition has, and one the
       // composer refuses to type into. Register the same routes
@@ -1215,8 +1215,8 @@ export function normalizeWebSessionVolatiles(log: string, workspaceCwd?: string)
       let normalized = value
         .replace(/Anonymous user: [0-9a-f-]{36}(?=\.$)/gi, 'Anonymous user: {{anonymousUserId}}')
         // The checkout path and listener port differ per machine and run.
-        .replace(/Current Cantilune implementation checkout: "(?:[^"\\]|\\.)*"\./g, 'Current Cantilune implementation checkout: "{{sourceRoot}}".')
-        .replace(/Current Cantilune Web GUI URL: "(?:[^"\\]|\\.)*"\./g, 'Current Cantilune Web GUI URL: "{{webUrl}}".')
+        .replace(/Current Orsus implementation checkout: "(?:[^"\\]|\\.)*"\./g, 'Current Orsus implementation checkout: "{{sourceRoot}}".')
+        .replace(/Current Orsus Web GUI URL: "(?:[^"\\]|\\.)*"\./g, 'Current Orsus Web GUI URL: "{{webUrl}}".')
       for (const cwd of cwdSpellings) normalized = replaceWebCwd(normalized, cwd)
       return normalized
     })) as { type?: unknown; data?: { endpoint?: unknown; source?: { kind?: unknown } } }
@@ -1227,9 +1227,9 @@ export function normalizeWebSessionVolatiles(log: string, workspaceCwd?: string)
       // Retained Web sessions use the former product name in these two generated context sections.
       record = mapJsonStringValues(record, value => value
         .replaceAll('Current DeepSeek Harness implementation checkout: "{{sourceRoot}}".',
-          'Current Cantilune implementation checkout: "{{sourceRoot}}".')
+          'Current Orsus implementation checkout: "{{sourceRoot}}".')
         .replaceAll('Current DeepSeek Harness Web GUI URL: "{{webUrl}}".',
-          'Current Cantilune Web GUI URL: "{{webUrl}}".')) as typeof record
+          'Current Orsus Web GUI URL: "{{webUrl}}".')) as typeof record
     }
     if (isTimeContextReading(record)) {
       record = mapJsonStringValues(record, tokenizeTimeContextReading) as typeof record
@@ -1779,7 +1779,7 @@ export async function compareOrRefreshGolden(goldenPath: string, actual: string,
     return
   }
   if (!existsSync(goldenPath)) {
-    throw new Error(`missing golden ${goldenPath} — run DSH_SNAPSHOT=refresh pnpm run test:web to generate it`)
+    throw new Error(`missing golden ${goldenPath} — run ORSUS_SNAPSHOT=refresh pnpm run test:web to generate it`)
   }
   expect(payload).toBe(await readFile(goldenPath, 'utf8'))
 }

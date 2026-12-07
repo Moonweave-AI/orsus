@@ -122,7 +122,7 @@ This plugin logs tool calls and results:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-tools'
+import '@moonweaveai/orsus-tools'
 
 export const name = 'tool-logger'
 

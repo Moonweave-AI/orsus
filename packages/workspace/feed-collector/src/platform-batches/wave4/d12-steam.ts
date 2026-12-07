@@ -1,4 +1,4 @@
-/** Steam's syndicated announcements for a game chosen in Cantilune. */
+/** Steam's syndicated announcements for a game chosen in Orsus. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'
 

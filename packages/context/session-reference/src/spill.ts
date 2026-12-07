@@ -1,7 +1,7 @@
 /** Full projected transcripts and model-visible spill outcomes for bounded reference previews. */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { SaveTextSpill, SpillRef, SpillStore } from '@moonweaveai/cantilune-spill'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SaveTextSpill, SpillRef, SpillStore } from '@moonweaveai/orsus-spill'
 import type { ReferencedSessionData, ReferenceRetentionStats } from './projection.ts'
 
 /** Warning shared by inline previews and retrievable full transcripts. */

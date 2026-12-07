@@ -1,8 +1,8 @@
 /** Static or interactive HTML in an opaque iframe, without parent application access. */
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { createHtmlDocument } from './bootstrap.ts'

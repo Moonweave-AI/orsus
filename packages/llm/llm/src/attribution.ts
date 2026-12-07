@@ -4,7 +4,7 @@
  * `docs/subsystems/llm-streaming.md#appidentity--app-attribution`.
  *
  * App-attribution vocabulary for provider requests.
- * @module @moonweaveai/cantilune-llm/attribution
+ * @module @moonweaveai/orsus-llm/attribution
  */
 
 import { createRequire } from 'node:module'
@@ -38,9 +38,9 @@ export interface AppIdentity {
  * can suppress attribution entirely.
  */
 export const APP_IDENTITY: AppIdentity = {
-  product: 'cantilune',
+  product: 'orsus',
   version,
-  url: 'https://github.com/Moonweave-AI/cantilune',
+  url: 'https://github.com/Moonweave-AI/orsus',
 }
 
 /**

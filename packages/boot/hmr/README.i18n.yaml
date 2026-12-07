@@ -5,42 +5,42 @@
 /:
   en: 0d369858959a42ab
   zh: aed78464c165f6bd
-/moonweaveai-cantilune-hmr:
-  en: aed6d2508c5114e2
-  zh: 3f2fbeafa96c7d8f
-/moonweaveai-cantilune-hmr/summary:
+/moonweaveai-orsus-hmr:
+  en: 1df57db4dc66ddec
+  zh: e4ec239261ec5852
+/moonweaveai-orsus-hmr/summary:
   en: a20180062e3ed8fb
   zh: 94bbaa4bbdb5ac9b
-/moonweaveai-cantilune-hmr/table-of-contents:
+/moonweaveai-orsus-hmr/table-of-contents:
   en: 76368b6b1da79c80
   zh: 52384aee991ac542
-/moonweaveai-cantilune-hmr/use-this-package:
-  en: 2c76fd8e21201d00
-  zh: 99a136d0e01f60c5
-/moonweaveai-cantilune-hmr/use-this-package/configuration:
+/moonweaveai-orsus-hmr/use-this-package:
+  en: 8f9994175f96a786
+  zh: fa0874221d1cc015
+/moonweaveai-orsus-hmr/use-this-package/configuration:
   en: 11ef18c6d08f39f3
   zh: 2911cdd03ff3747d
-/moonweaveai-cantilune-hmr/understand-the-implementation:
+/moonweaveai-orsus-hmr/understand-the-implementation:
   en: bd608f418630317f
   zh: 053fa77a3fa571a9
-/moonweaveai-cantilune-hmr/model-experience:
+/moonweaveai-orsus-hmr/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-hmr/model-experience/reloaded-plugins:
+/moonweaveai-orsus-hmr/model-experience/reloaded-plugins:
   en: 440394ecf06680e0
   zh: f1b515fca0a2db63
-/moonweaveai-cantilune-hmr/model-experience/reloaded-plugins/what-the-model-sees:
+/moonweaveai-orsus-hmr/model-experience/reloaded-plugins/what-the-model-sees:
   en: 9354fbd20bf1592d
   zh: 5a3b0cafba8455a8
-/moonweaveai-cantilune-hmr/model-experience/reloaded-plugins/token-effect:
+/moonweaveai-orsus-hmr/model-experience/reloaded-plugins/token-effect:
   en: 43453397533501ca
   zh: 207d34979ba8ccd0
-/moonweaveai-cantilune-hmr/model-experience/reloaded-plugins/kv-cache-effect:
+/moonweaveai-orsus-hmr/model-experience/reloaded-plugins/kv-cache-effect:
   en: 89e0624fafd701fb
   zh: 19d36a33c1d9af9d
-/moonweaveai-cantilune-hmr/known-limitations-and-deferred-work:
+/moonweaveai-orsus-hmr/known-limitations-and-deferred-work:
   en: 709368e0d6a644c2
   zh: 2d0f76c2cece79dc
-/moonweaveai-cantilune-hmr/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-hmr/known-limitations-and-deferred-work/dev-note:
   en: 7972e4b2005ec9a4
   zh: 754c49ec538c164c

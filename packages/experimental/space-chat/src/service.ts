@@ -1,18 +1,18 @@
 /**
  * Space-chat provider: channels, messages, resident delivery, bus projection, and card actions.
- * @module @moonweaveai/cantilune-experimental-space-chat/service
+ * @module @moonweaveai/orsus-experimental-space-chat/service
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { AgentBusService, BusEnvelope } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId, TriggerTrust } from '@moonweaveai/cantilune-experimental-duty/types'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
-import { createUserMessage, type UserMessage } from '@moonweaveai/cantilune-llm'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { AgentBusService, BusEnvelope } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/orsus-experimental-agent-bus'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId, TriggerTrust } from '@moonweaveai/orsus-experimental-duty/types'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
+import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { SpaceChatError } from './errors.ts'
 import {
   chatSource, frameChatMessage,
@@ -29,7 +29,7 @@ import {
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
 } from './types.ts'
-import type { BusThread, SendReceipt } from '@moonweaveai/cantilune-experimental-agent-bus/types'
+import type { BusThread, SendReceipt } from '@moonweaveai/orsus-experimental-agent-bus/types'
 
 type ChannelDomain = Domain<typeof chatChannelDomainSpec>
 type MessageDomain = Domain<typeof chatMessageDomainSpec>

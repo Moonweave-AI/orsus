@@ -1,12 +1,12 @@
 /**
- * Validated configuration schema and explicit request-to-spec resolution for `@moonweaveai/cantilune-experimental-pack-finance`.
+ * Validated configuration schema and explicit request-to-spec resolution for `@moonweaveai/orsus-experimental-pack-finance`.
  * Every deployment-varying parameter (SEC User-Agent, base URLs, credential gateway route, polite rate limits,
  * point-in-time cutoff policy, backtest thresholds, and safety guard patterns) is validated here, and any
  * trading/money-movement key descriptor is refused at load before services register.
- * @module @moonweaveai/cantilune-experimental-pack-finance/config
+ * @module @moonweaveai/orsus-experimental-pack-finance/config
  */
 
-import { isValidIsoDay } from '@moonweaveai/cantilune-experimental-research-loop'
+import { isValidIsoDay } from '@moonweaveai/orsus-experimental-research-loop'
 import z from '@moonweaveai/schemastery'
 import { PackFinanceError } from './errors.ts'
 import { assertNoTradingKeys, type FinanceKeyDescriptor } from './safety/guard.ts'
@@ -129,7 +129,7 @@ export interface Config {
   commandArguments: string[]
 }
 
-/** Input accepted from `cordis.yml` or `DSH_FINANCE_MCP_CONFIG`; omitted fields take schema defaults. */
+/** Input accepted from `cordis.yml` or `ORSUS_FINANCE_MCP_CONFIG`; omitted fields take schema defaults. */
 export interface ConfigInput {
   /** Descriptive User-Agent sent to SEC EDGAR and public market-data endpoints. */
   secUserAgent?: string
@@ -177,7 +177,7 @@ export interface ConfigInput {
 
 /** Validated configuration schema for Cordis loader and MCP server startup. */
 export const Config: z<ConfigInput, Config> = z.object({
-  secUserAgent: z.string().min(1).default('CantiluneFinancePack/0.2.1-rc.2 (research@cantilune.invalid)'),
+  secUserAgent: z.string().min(1).default('OrsusFinancePack/0.2.1-rc.2 (research@orsus.invalid)'),
   enabledAdapters: z.array(z.string()).default([...FINANCE_ADAPTERS]),
   baseUrls: z.object({
     secEdgar: z.string().min(1).default('https://data.sec.gov'),

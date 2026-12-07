@@ -5,7 +5,7 @@ import { connect as netConnect, createServer, Server, type Socket } from 'node:n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { buildDnsQueryPacket, startDnsForwarder } from '../src/dns.ts'
 import { listenServer } from '../src/gateway.ts'
 import { bootEgressHarness } from './support/harness.ts'

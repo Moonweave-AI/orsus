@@ -1,5 +1,5 @@
 /** Fake helper clients: record the transport and config the provider builds, and never touch a real helper. */
-import { SSH_PROTOCOL_VERSION, type HelperHello, type HelperTransport, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, type HelperHello, type HelperTransport, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from '@moonweaveai/orsus-remote-helper'
 import type { HelperClientFactory } from '../../src/index.ts'
 
 export interface FakeClient extends RemoteHelperConnection {
@@ -46,8 +46,8 @@ export function createFakeHelpers(): FakeHelpers {
           kind: 'executable',
           platform: 'linux',
           nodeVersion: 'v22.0.0',
-          executable: '/opt/cantilune/helper',
-          root: '/run/cantilune-helper',
+          executable: '/opt/orsus/helper',
+          root: '/run/orsus-helper',
           workspace: config.workspace,
         }
       })()
@@ -58,7 +58,7 @@ export function createFakeHelpers(): FakeHelpers {
         config,
         disposals: 0,
         ready,
-        ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+        ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
         request: (method, params, result) => Promise.resolve(result.parse({ method, params })),
         connectStream: () => Promise.reject(new Error('the fake client opens no streams')),
         dispose: () => {

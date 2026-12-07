@@ -230,8 +230,8 @@ export function fixClientPackageManifests(root: string, facts: ClientPackageFact
   const baseline = new Set([...facts.platformModules, ...facts.preloadedExternals])
   for (const declaration of facts.declarations.filter(entry => entry.dynamic)) {
     const target = document(declaration.manifest)
-    const meta = isRecord(target.manifest.cantilune)
-      ? target.manifest.cantilune
+    const meta = isRecord(target.manifest.orsus)
+      ? target.manifest.orsus
       : isRecord(target.manifest.dsh) ? target.manifest.dsh : undefined
     const client = isRecord(meta?.client) ? meta.client : undefined
     if (client === undefined) continue
@@ -444,7 +444,7 @@ function formatCycle(
 
 interface Manifest {
   name?: unknown
-  cantilune?: unknown
+  orsus?: unknown
   dsh?: unknown
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
@@ -458,8 +458,8 @@ function readDeclaration(
 ): ClientDeclaration | undefined {
   const manifest = JSON.parse(readFileSync(resolve(root, manifestPath), 'utf8')) as Manifest
   if (typeof manifest.name !== 'string') return undefined
-  const meta = isRecord(manifest.cantilune)
-    ? manifest.cantilune
+  const meta = isRecord(manifest.orsus)
+    ? manifest.orsus
     : isRecord(manifest.dsh) ? manifest.dsh : undefined
   const rawClient = meta?.client
   if (rawClient === undefined) {
@@ -513,7 +513,7 @@ async function readStaticLinkedRoster(root: string): Promise<Set<string>> {
     const loaded = await import(pathToFileURL(resolve(root, configPath)).href) as { default?: unknown }
     if (typeof loaded.default !== 'function') continue
     const configs = (loaded.default as (input: { env: Record<string, string> }) => unknown)({
-      env: { DSH_BUILD_FACE: 'client' },
+      env: { ORSUS_BUILD_FACE: 'client' },
     })
     if (!Array.isArray(configs) || !predicate(configs)) continue
     const manifest = JSON.parse(

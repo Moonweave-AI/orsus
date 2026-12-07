@@ -2,7 +2,7 @@
 
 English | [中文](evidence.zh.md)
 
-The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/cantilune-experimental-evidence`](../../packages/experimental/evidence/README.md)) records where each claim came from. A claim cites sources, a source records what was read and where, and a `result` claim also needs a run that holds the full reproducibility tuple. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the ledger.
+The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/orsus-experimental-evidence`](../../packages/experimental/evidence/README.md)) records where each claim came from. A claim cites sources, a source records what was read and where, and a `result` claim also needs a run that holds the full reproducibility tuple. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the ledger.
 
 <a id="records-and-storage-domain"></a>
 ## Records and storage domain
@@ -48,7 +48,7 @@ The verdict is `contradicted` when a `contradicts` source is confirmed or a reru
 <a id="model-tools"></a>
 ## Model tools
 
-`evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` are defined in the [tool catalog](../tool-catalog.md#moonweaveaidsh-experimental-evidence). Each call acts for the resident that owns the calling Session when one exists, otherwise for the Session, and a claim added by a tool cites the logged `tool/call` event. `evidence_verify` with `retract` records the `retracted` status with the reason as the note; the claim, its sources, and its history stay. Run commands are stored with credential-like values (URL user information, `Bearer` and `Basic` credentials, published token formats, and `NAME=value` or `--name value` pairs whose name matches `sensitiveParams`) replaced by `[REDACTED]`, so exports and tool results never show them. Result sizes are bounded by `defaultQueryLimit`, `maxQueryLimit`, `queryTextChars`, `maxToolSources`, `maxVerifyBytes`, and `maxVerifyChars`, and a verification stops after `verifyTimeoutMs`.
+`evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` are defined in the [tool catalog](../tool-catalog.md#moonweaveaiorsus-experimental-evidence). Each call acts for the resident that owns the calling Session when one exists, otherwise for the Session, and a claim added by a tool cites the logged `tool/call` event. `evidence_verify` with `retract` records the `retracted` status with the reason as the note; the claim, its sources, and its history stay. Run commands are stored with credential-like values (URL user information, `Bearer` and `Basic` credentials, published token formats, and `NAME=value` or `--name value` pairs whose name matches `sensitiveParams`) replaced by `[REDACTED]`, so exports and tool results never show them. Result sizes are bounded by `defaultQueryLimit`, `maxQueryLimit`, `queryTextChars`, `maxToolSources`, `maxVerifyBytes`, and `maxVerifyChars`, and a verification stops after `verifyTimeoutMs`.
 
 <a id="showing-claims-with-present"></a>
 ## Showing claims with present

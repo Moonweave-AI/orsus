@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 /** Browser single sign-on start and return handled by the Space plugin. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/cantilune-client-resources/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-client-resources/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import { usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
 import { api } from './space-api.ts'
 import { getHookSnapshot, injectedActions, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
 

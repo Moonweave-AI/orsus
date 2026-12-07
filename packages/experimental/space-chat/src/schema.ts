@@ -1,13 +1,13 @@
 /**
  * Durable schemas for chat channels, messages, and member read positions.
- * @module @moonweaveai/cantilune-experimental-space-chat/schema
+ * @module @moonweaveai/orsus-experimental-space-chat/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { memberRefSchema } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { CircleId, EnvelopeId } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { memberRefSchema } from '@moonweaveai/orsus-experimental-agent-bus'
+import { CircleId, EnvelopeId } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, CHAT_REPLY_MODES, ChannelId, ChatAttachmentId, ChatMessageId,
 } from './types.ts'

@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-api-remote-access",
+  "name": "@moonweaveai/orsus-api-remote-access",
   "description": "Method-level Remote access control for non-owner Peers and the per-Peer access snapshot",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/api/remote-access"
   },
   "type": "module",
@@ -37,14 +37,14 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "external": [
-        "@moonweaveai/cantilune-api-gateway/client"
+        "@moonweaveai/orsus-api-gateway/client"
       ],
       "inject": [
-        "@moonweaveai/cantilune-api-gateway",
-        "@moonweaveai/cantilune-client-ui-renderer"
+        "@moonweaveai/orsus-api-gateway",
+        "@moonweaveai/orsus-client-ui-renderer"
       ],
       "platform": "web"
     }
@@ -65,7 +65,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "zod": "4.4.3"
   },
   "peerDependencies": {
@@ -73,11 +73,11 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-typert-registry": "workspace:*"
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-typert-registry": "workspace:*"
   }
 }

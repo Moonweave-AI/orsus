@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import * as SkillRegistry from '@moonweaveai/cantilune-skill'
-import * as SandboxLocal from '@moonweaveai/cantilune-sandbox-local'
+import * as SkillRegistry from '@moonweaveai/orsus-skill'
+import * as SandboxLocal from '@moonweaveai/orsus-sandbox-local'
 import { expect, it } from 'vitest'
 import { ACL_DIAGNOSIS_SKILL } from '../src/acl-skill.ts'
 
@@ -31,8 +31,8 @@ it.skipIf(process.platform !== 'win32')('loads and unloads the ACL skill through
       resolveSync: unexpectedLoaderOperation,
       load: unexpectedLoaderOperation,
       async import(specifier: string) {
-        if (specifier === '@moonweaveai/cantilune-skill') return SkillRegistry
-        if (specifier === '@moonweaveai/cantilune-sandbox-local') return SandboxLocal
+        if (specifier === '@moonweaveai/orsus-skill') return SkillRegistry
+        if (specifier === '@moonweaveai/orsus-sandbox-local') return SandboxLocal
         throw new Error(`Unexpected Loader import: ${specifier}`)
       },
     }
@@ -52,7 +52,7 @@ it.skipIf(process.platform !== 'win32')('loads and unloads the ACL skill through
     expect(await ctx.skills.list()).toEqual([])
     expect(existsSync(resources)).toBe(false)
     await ctx.loader.create({
-      name: '@moonweaveai/cantilune-sandbox-local',
+      name: '@moonweaveai/orsus-sandbox-local',
       config: { runnerCommand: ['operator-runner'], runnerFailureSignatures: ['operator runner unavailable'] },
     })
     await ctx.loader.await()

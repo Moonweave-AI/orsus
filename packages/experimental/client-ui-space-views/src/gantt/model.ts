@@ -1,6 +1,6 @@
 /** Pure Gantt model: date bars, finish-to-start blockers, and the critical path. */
 
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
 
 /** Saved view passed to the renderer. */
 export type GanttSourceView = SpaceViewOwnerProps['view']

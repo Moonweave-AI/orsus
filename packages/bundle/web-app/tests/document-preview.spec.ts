@@ -6,17 +6,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include, { applyEntryPatches } from '@moonweaveai/cordis-plugin-include'
-import { loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
-import WorkspaceFiles, { type WorkspaceFileScope } from '@moonweaveai/cantilune-api-workspace-files'
-import OfficeToPdf from '@moonweaveai/cantilune-office-to-pdf'
-import * as DocumentPreview from '@moonweaveai/cantilune-client-ui-sidebar-documentpreview'
-import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import { loadOverlayPatches } from '@moonweaveai/orsus-app-boot'
+import WorkspaceFiles, { type WorkspaceFileScope } from '@moonweaveai/orsus-api-workspace-files'
+import OfficeToPdf from '@moonweaveai/orsus-office-to-pdf'
+import * as DocumentPreview from '@moonweaveai/orsus-client-ui-sidebar-documentpreview'
+import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import { FsError } from '@moonweaveai/orsus-fs'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import type { Converter, ConverterOptions } from '@deepseek-ai/libreoffice-kit'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
@@ -32,8 +32,8 @@ it('loads the shipped Office rows with separately patched settings and authorize
   })
   const configPath = join(directory, 'cordis.yml')
   const expectedRows = {
-    'office-to-pdf': '@moonweaveai/cantilune-office-to-pdf',
-    'ui-sidebar-documentpreview': '@moonweaveai/cantilune-client-ui-sidebar-documentpreview',
+    'office-to-pdf': '@moonweaveai/orsus-office-to-pdf',
+    'ui-sidebar-documentpreview': '@moonweaveai/orsus-client-ui-sidebar-documentpreview',
   }
   const rows = loadOverlayPatches('web-office-test', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
     .flatMap(patch => patch.insert ?? []).filter(row => row.id !== undefined && Object.hasOwn(expectedRows, row.id))
@@ -46,12 +46,12 @@ it('loads the shipped Office rows with separately patched settings and authorize
   ], (message) => { throw new Error(message) })
   expect(configured.find(row => row.id === 'ui-sidebar-documentpreview')!.config).toEqual(clientConfig)
   await writeFile(configPath, JSON.stringify([
-    { name: '@moonweaveai/cantilune-session' },
-    { name: '@moonweaveai/cantilune-session-projection' },
-    { name: '@moonweaveai/cantilune-sandbox-policy', config: { workspaceRoot: directory } },
-    { name: '@moonweaveai/cantilune-fs-local', config: { cwd: directory } },
-    { name: '@moonweaveai/cantilune-typert-registry' },
-    { name: '@moonweaveai/cantilune-api-workspace-files', config: { maxFileBytes: 1 } },
+    { name: '@moonweaveai/orsus-session' },
+    { name: '@moonweaveai/orsus-session-projection' },
+    { name: '@moonweaveai/orsus-sandbox-policy', config: { workspaceRoot: directory } },
+    { name: '@moonweaveai/orsus-fs-local', config: { cwd: directory } },
+    { name: '@moonweaveai/orsus-typert-registry' },
+    { name: '@moonweaveai/orsus-api-workspace-files', config: { maxFileBytes: 1 } },
     ...configured,
   ]))
   const pdf = Buffer.from('%PDF-1.7\nLoader preview\n%%EOF\n')
@@ -71,14 +71,14 @@ it('loads the shipped Office rows with separately patched settings and authorize
   ctx.loader.builtins.include = Include
   // Loader's native imports must share the test's source-plane Service classes.
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-sandbox-policy', SandboxPolicyService],
-    ['@moonweaveai/cantilune-fs-local', LocalFileSystem],
-    ['@moonweaveai/cantilune-typert-registry', TypertRegistry],
-    ['@moonweaveai/cantilune-api-workspace-files', WorkspaceFiles],
-    ['@moonweaveai/cantilune-office-to-pdf', OfficeToPdf],
-    ['@moonweaveai/cantilune-client-ui-sidebar-documentpreview', DocumentPreview],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-sandbox-policy', SandboxPolicyService],
+    ['@moonweaveai/orsus-fs-local', LocalFileSystem],
+    ['@moonweaveai/orsus-typert-registry', TypertRegistry],
+    ['@moonweaveai/orsus-api-workspace-files', WorkspaceFiles],
+    ['@moonweaveai/orsus-office-to-pdf', OfficeToPdf],
+    ['@moonweaveai/orsus-client-ui-sidebar-documentpreview', DocumentPreview],
   ])
   ctx.loader.internal = {
     version: 'v2',
@@ -94,7 +94,7 @@ it('loads the shipped Office rows with separately patched settings and authorize
   const injections: IndexInjection[] = []
   ctx.emit('webserver/index-inject', injections)
   expect(injections).toEqual([
-    { kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: clientConfig },
+    { kind: 'global', name: '__ORSUS_DOCUMENT_PREVIEW_CONFIG__', value: clientConfig },
   ])
 
   const id = SessionId('office-loader')

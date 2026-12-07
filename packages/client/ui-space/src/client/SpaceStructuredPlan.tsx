@@ -1,9 +1,9 @@
 /** Formal plan editing and current milestone acceptance. */
 import { useRef, useState } from 'react'
 import { Button, Input, Modal, StateDot, Tooltip, IconCloseOutlineRegular, IconPlusOutlineRegular,
-  IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { PlanApplyRequest, ProjectOverview, StructuredPlan, StructuredPlanState } from '@moonweaveai/cantilune-space/types'
+  IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { PlanApplyRequest, ProjectOverview, StructuredPlan, StructuredPlanState } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceTaskDraftKickoff, SpaceTaskDraftReview } from './SpaceTaskPlanning.tsx'

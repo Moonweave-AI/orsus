@@ -2,13 +2,13 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/cantilune-app-boot'
-import { loadProfileEnvironment, runProfile } from '@moonweaveai/cantilune/profile-boot'
-import type {} from '@moonweaveai/cantilune-client-connection'
-import type {} from '@moonweaveai/cantilune-host-webserver'
-import type {} from '@moonweaveai/cantilune-cantilune-account'
-import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
-import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/orsus-app-boot'
+import { loadProfileEnvironment, runProfile } from '@moonweaveai/orsus/profile-boot'
+import type {} from '@moonweaveai/orsus-client-connection'
+import type {} from '@moonweaveai/orsus-host-webserver'
+import type {} from '@moonweaveai/orsus-account'
+import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/orsus-feed-collector/desktop-provider'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import * as desktopFeeds from './feeds.ts'
 import * as desktopOffice from './office.ts'
 
@@ -23,10 +23,10 @@ async function main(): Promise<void> {
   const runtimeDir = args[0] as string
   const projectDir = args[1] as string
   installOfficeEngineResolution(runtimeDir)
-  const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'cantilune', 'package.json')
-  const profile = loadProfileDirectory('cantilune', projectDir, installAnchor)
-  reportSkippedBundles('cantilune', profile)
-  const environment = await loadProfileEnvironment('cantilune')
+  const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'orsus', 'package.json')
+  const profile = loadProfileDirectory('orsus', projectDir, installAnchor)
+  reportSkippedBundles('orsus', profile)
+  const environment = await loadProfileEnvironment('orsus')
   const application = runProfile({
     environment,
     profile: 'desktop',
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
         args: ['--expose-internals', args[3]],
         env: {
           ELECTRON_RUN_AS_NODE: '1',
-          DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
+          ORSUS_DESKTOP_NODE_EXECUTABLE: process.execPath,
           PATH: `${args[4] ?? ''}${delimiter}${process.env.PATH ?? ''}`,
         },
       },
@@ -111,7 +111,7 @@ async function main(): Promise<void> {
   await ctx.plugin(desktopOffice, {
     runtimeDir,
     source: args[2] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),
-    root: join(resolveDshHome(), 'dsh-runtimes', 'dsh-primary-runtime'),
+    root: join(resolveDshHome(), 'orsus-runtimes', 'orsus-primary-runtime'),
   })
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })

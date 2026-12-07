@@ -1,9 +1,9 @@
 /**
  * Claim descriptions that the `present` tool shows next to a delivered report.
- * @module @moonweaveai/cantilune-experimental-evidence/claim-reports
+ * @module @moonweaveai/orsus-experimental-evidence/claim-reports
  */
 
-import type { ClaimReports } from '@moonweaveai/cantilune-tool-present/types'
+import type { ClaimReports } from '@moonweaveai/orsus-tool-present/types'
 import { EvidenceError } from './errors.ts'
 import { ClaimId } from './ids.ts'
 import { linkedSources } from './links.ts'

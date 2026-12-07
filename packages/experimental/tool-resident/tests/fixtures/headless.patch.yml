@@ -1,7 +1,7 @@
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true
 
 - id: session-title-llm
@@ -9,8 +9,8 @@
 
 - id: agent-default-model
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: orsus-official
+    model: orsus-v4-flash
 
 - id: session-persistence-jsonl
   config:
@@ -23,14 +23,14 @@
 
 - insert:
     - id: resident-charter-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
+          - id: orsus-official
             name: Replay
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
     - id: resident
-      name: '@moonweaveai/cantilune-experimental-resident'
+      name: '@moonweaveai/orsus-experimental-resident'
     - id: tool-resident
-      name: '@moonweaveai/cantilune-experimental-tool-resident'
+      name: '@moonweaveai/orsus-experimental-tool-resident'

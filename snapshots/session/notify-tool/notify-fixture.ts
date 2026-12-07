@@ -1,11 +1,11 @@
 /** Scenario services: a fixed clock, a charter whose owner is one human, a recording inbox, and the intervention plugin. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { InboxItemId, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import { createInterventionPlugin, Config } from '@moonweaveai/cantilune-experimental-intervention'
-import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/cantilune-experimental-resident'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox'
+import { InboxItemId, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import { createInterventionPlugin, Config } from '@moonweaveai/orsus-experimental-intervention'
+import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
 
 export const name = 'notify-tool-fixture'
 

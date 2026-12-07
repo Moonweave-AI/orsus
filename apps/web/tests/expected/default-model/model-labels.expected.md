@@ -1,15 +1,15 @@
 [
   {
-    "provider": "cantilune-official",
-    "model": "cantilune-v4-flash",
-    "name": "Cantilune-V4-Flash",
+    "provider": "orsus-official",
+    "model": "orsus-v4-flash",
+    "name": "Orsus-V4-Flash",
     "slot": "conversation.input.model.label",
     "inline": true
   },
   {
-    "provider": "cantilune-official",
-    "model": "cantilune-v4-flash-vision-exp",
-    "name": "Cantilune-V4-Flash-Vision-Exp",
+    "provider": "orsus-official",
+    "model": "orsus-v4-flash-vision-exp",
+    "name": "Orsus-V4-Flash-Vision-Exp",
     "slot": "conversation.input.model.label",
     "inline": true
   },

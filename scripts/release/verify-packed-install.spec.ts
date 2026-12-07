@@ -43,7 +43,7 @@ fs.writeFileSync(process.env.CACHE_EVIDENCE, JSON.stringify({ consumer, files })
       writeFileSync(join(source, 'probe.cjs'), probe + (outcome === 'install failure' ? '\nprocess.exit(37)\n' : ''))
       writeFileSync(join(source, 'lib/bin.js'), outcome === 'entry failure' ? 'process.exit(37)\n' : 'console.log("0.0.1")\n')
       writeFileSync(join(source, 'package.json'), JSON.stringify({
-        name: '@moonweaveai/cantilune',
+        name: '@moonweaveai/orsus',
         version: '0.0.1',
         scripts: { postinstall: 'node probe.cjs' },
       }))
@@ -63,14 +63,14 @@ fs.writeFileSync(process.env.CACHE_EVIDENCE, JSON.stringify({ consumer, files })
         TEMP: temporary,
       })
       const result = spawnSync(process.execPath, [
-        '--import', 'tsx', 'scripts/release/verify-packed-install.ts', '--family', 'cantilune', '--from', packed,
+        '--import', 'tsx', 'scripts/release/verify-packed-install.ts', '--family', 'orsus', '--from', packed,
       ], { cwd: root, env: environment, encoding: 'utf8', timeout: 120_000 })
       expect(result.error).toBeUndefined()
       expect(result.signal).toBeNull()
       expect(result.status, result.stdout + result.stderr).toBe(outcome === 'success' ? 0 : 1)
       const observation = JSON.parse(readFileSync(evidence, 'utf8')) as { consumer: string; files: string[] }
       expect(observation.files.length, 'npm must write tarball content into the consumer-private cache').toBeGreaterThan(0)
-      expect(observation.consumer).toContain('dsh-packed-cantilune-')
+      expect(observation.consumer).toContain('dsh-packed-orsus-')
       expect(existsSync(observation.consumer), 'the verifier finally must remove its consumer and cache').toBe(false)
       expect(readdirSync(ambient)).toEqual(['sentinel'])
       expect(readFileSync(join(ambient, 'sentinel'), 'utf8')).toBe('ambient cache must survive\n')

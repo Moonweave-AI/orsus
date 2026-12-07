@@ -1,26 +1,26 @@
 /** Register the Chat Conversation target, renderers, stats, and details surface. */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { GroupKey } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-browser/client'
-import type {} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { GroupKey } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
+import type {} from '@moonweaveai/orsus-client-ui-input-trigger/client'
 // The `file` entry of `SidebarRightResourceParamsMap`, which types `{ params: { line } }` below.
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/client'
-import { fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-documentpreview/client'
+import { fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type {
   ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected,
   QuotaNoticeInjected, QuotaNoticeState, TurnTailOwnerProps,
@@ -166,7 +166,7 @@ export function apply(ctx: Context): void {
       }),
     }, LinkOpeningRow))
   })
-  const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
+  const transcriptView = new TranscriptViewPolicy(chatSettings, 'orsusDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
   const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming)
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })

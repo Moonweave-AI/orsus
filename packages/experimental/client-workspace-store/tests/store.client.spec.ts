@@ -1,6 +1,6 @@
 /** Cache ordering, reload, reconnect, action results, undo, projections, and disposal against a scripted Remote. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ActivityId, ApprovalItemId, EntityId, type ActResult, type EntityPatch, type WorkspaceChange } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { ActivityId, ApprovalItemId, EntityId, type ActResult, type EntityPatch, type WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { createWorkspaceStore, type WorkspaceStore } from '../src/client/store.ts'
 import type { LabelEntity } from '../src/client/types.ts'
 import { batch, CarrierDrop, entity, failure, FakeRemote, label } from './fake-remote.client.ts'

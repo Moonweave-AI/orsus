@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /** Feed navigation follows the shipped bundle roster and production Client Loader. */
 import { expect } from 'vitest'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 
-const SELF = '@moonweaveai/cantilune-client-ui-feed'
+const SELF = '@moonweaveai/orsus-client-ui-feed'
 const test = createClientTest({ roster: webApp.closure([SELF]) })
 
 test('retains the Feed panel address through boot and reload, and removes it on unload', async ({ start }) => {

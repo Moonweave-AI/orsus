@@ -175,8 +175,8 @@
         "seq": 71,
         "val": {
           "lastUsed": {
-            "provider": "cantilune-official",
-            "model": "cantilune-v4-flash",
+            "provider": "orsus-official",
+            "model": "orsus-v4-flash",
             "reasoningEffort": "high"
           },
           "pending": null

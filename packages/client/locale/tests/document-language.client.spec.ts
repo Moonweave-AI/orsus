@@ -10,11 +10,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
-import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { apply, inject } from '@moonweaveai/cantilune-client-locale/client'
-import type { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
+import { TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { apply, inject } from '@moonweaveai/orsus-client-locale/client'
+import type { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '../src/locale-settings.ts'
 
 /** Boot the plugin over a stub Host settings document. */

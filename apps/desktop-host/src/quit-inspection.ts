@@ -1,8 +1,8 @@
 /** Quit-time inspection of interruptible work and armed scheduled reminders for the Electron shell. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-workspace'
-import type {} from '@moonweaveai/cantilune-schedule'
+import type {} from '@moonweaveai/orsus-workspace'
+import type {} from '@moonweaveai/orsus-schedule'
 import { hasDesktopActiveTasks } from './update-tasks.ts'
 
 /** What quitting the Host now would affect. */

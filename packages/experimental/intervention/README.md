@@ -3,7 +3,7 @@ description: "Intervention policy for resident agents: the notify tool, a delive
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-intervention
+# @moonweaveai/orsus-experimental-intervention
 
 English | [中文](README.zh.md)
 
@@ -27,19 +27,19 @@ A resident that speaks only when it matters needs a rule for what matters. The `
 
 ### When to choose it
 
-Choose this package to give residents one tool for messages nobody asked for, instead of posting each finding to the inbox. Load it after `@moonweaveai/cantilune-experimental-resident`, `@moonweaveai/cantilune-experimental-human-inbox` and `@moonweaveai/cantilune-storage-domain`. Mount `@moonweaveai/cantilune-experimental-channels` before it when `channelThreads` is not empty, and `@moonweaveai/cantilune-experimental-autonomy` to classify the tool's calls. It reads the owner of a resident from the first human in the charter's `escalation` list.
+Choose this package to give residents one tool for messages nobody asked for, instead of posting each finding to the inbox. Load it after `@moonweaveai/orsus-experimental-resident`, `@moonweaveai/orsus-experimental-human-inbox` and `@moonweaveai/orsus-storage-domain`. Mount `@moonweaveai/orsus-experimental-channels` before it when `channelThreads` is not empty, and `@moonweaveai/orsus-experimental-autonomy` to classify the tool's calls. It reads the owner of a resident from the first human in the charter's `escalation` list.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-intervention'
+- name: '@moonweaveai/orsus-experimental-intervention'
   config:
     dailyInterruptions: 6
     digestTimes: ['08:00', '18:00']
     timeZone: 'Europe/Berlin'
 ```
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-intervention) lists every accepted field, and an unknown key fails at load. The relations between fields are checked at load too: a canonical IANA `timeZone`, at least one distinct `digestTimes` entry, ordered thresholds, ordered channel urgencies, and a mounted channels service when `channelThreads` is set.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-intervention) lists every accepted field, and an unknown key fails at load. The relations between fields are checked at load too: a canonical IANA `timeZone`, at least one distinct `digestTimes` entry, ordered thresholds, ordered channel urgencies, and a mounted channels service when `channelThreads` is set.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -107,7 +107,7 @@ The tool list is part of the request prefix. Mounting the plugin changes that pr
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Boundaries come only from the user model.** The package registers no boundary source itself. With `@moonweaveai/cantilune-experimental-user-model` loaded, stated boundaries reach the policy through `registerContext` at cost 1, which always holds a message for the digest; without it the policy sees no boundaries.
+- **Boundaries come only from the user model.** The package registers no boundary source itself. With `@moonweaveai/orsus-experimental-user-model` loaded, stated boundaries reach the policy through `registerContext` at cost 1, which always holds a message for the digest; without it the policy sees no boundaries.
 - **No focus or presence source ships.** Calendar focus blocks come from the mail and calendar connectors (S5-6) and presence from the client; until they register sources the policy sees no focus block and presence `unknown`, which counts as away for channel routing.
 - **No surface sends ratings yet.** `feedback` is a service method; no inbox action or client component calls it, so thresholds stay at `baseThreshold` until one does.
 - **The heartbeat does not name its agenda class.** Notifications use class `other` unless a host registers a class resolver, so per-class learning starts only then.

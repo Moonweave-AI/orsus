@@ -1,12 +1,12 @@
 /**
  * Adapter from the human inbox service to the inbox operations autonomy consumes.
- * @module @moonweaveai/cantilune-experimental-autonomy/inbox
+ * @module @moonweaveai/orsus-experimental-autonomy/inbox
  */
 
 import { createHash } from 'node:crypto'
-import type { HumanInboxService, InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { HumanInboxService, InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { AutonomyNoRecipient } from './errors.ts'
 import {
   AutonomyDraftId, MEMORY_CONFIRMATION_SECTION, type AutonomyActionRecord, type AutonomyContinuationPort, type AutonomyInboxPort,

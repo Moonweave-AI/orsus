@@ -2,18 +2,18 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Gateway from '@moonweaveai/cantilune-api-gateway'
-import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import { installFetchObserver, type FetchObserver } from '@moonweaveai/cantilune-experimental-inspector/src/host/inspection/network.ts'
-import { WorkerTunnel } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/client/client.ts'
-import { TunnelServer } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/transport/tunnel.ts'
-import WebServer, { type WebRoute } from '@moonweaveai/cantilune-host-webserver'
-import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/cantilune-space'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { Remote, RemoteScope, TypertRemoteService, peerUnaryRestriction, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import Gateway from '@moonweaveai/orsus-api-gateway'
+import RemoteAccess from '@moonweaveai/orsus-api-remote-access'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import { installFetchObserver, type FetchObserver } from '@moonweaveai/orsus-experimental-inspector/src/host/inspection/network.ts'
+import { WorkerTunnel } from '@moonweaveai/orsus-experimental-webworker-runtime/src/client/client.ts'
+import { TunnelServer } from '@moonweaveai/orsus-experimental-webworker-runtime/src/transport/tunnel.ts'
+import WebServer, { type WebRoute } from '@moonweaveai/orsus-host-webserver'
+import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/orsus-space'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { Remote, RemoteScope, TypertRemoteService, peerUnaryRestriction, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
@@ -22,7 +22,7 @@ import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, sp
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
 vi.mock('node:crypto', async (importOriginal) => {
   const native = await importOriginal<typeof import('node:crypto')>()
-  const worker = await import('@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/crypto.ts')
+  const worker = await import('@moonweaveai/orsus-experimental-webworker-runtime/src/node/builtin_modules/implemented/crypto.ts')
   return { ...native, randomBytes: worker.randomBytes, createHash: worker.createHash }
 })
 
@@ -37,7 +37,7 @@ const heldPreparationEndpoint = 'residentProfile/correctFact'
 const roots: Context[] = []
 const observations: FetchObserver[] = []
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     'space-peer-test-guest': { readonly kind: 'space-peer-test-guest' }
   }

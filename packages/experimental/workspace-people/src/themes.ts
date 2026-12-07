@@ -1,12 +1,12 @@
 /**
  * The `theme` kind and the lab's theme actions, as adapters over the per-member preferences.
- * @module @moonweaveai/cantilune-experimental-workspace-people/themes
+ * @module @moonweaveai/orsus-experimental-workspace-people/themes
  */
 
-import type { CustomTheme, MemberPreferencesView, ThemeSpec } from '@moonweaveai/cantilune-member-preferences/types'
+import type { CustomTheme, MemberPreferencesView, ThemeSpec } from '@moonweaveai/orsus-member-preferences/types'
 import {
   EntityId, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
   THEME_KIND, dropPatch, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, translate,
   type PeopleContext, type PeopleEnv,
@@ -34,8 +34,8 @@ interface BuiltInTheme {
 const BUILT_IN_THEMES: readonly BuiltInTheme[] = [
   { id: 'light', name: 'Light', base: 'light', accent: 1, density: 'comfortable' },
   { id: 'dark', name: 'Dark', base: 'dark', accent: 1, density: 'comfortable' },
-  { id: 'cantilune-light', name: 'Cantilune Light', base: 'light', accent: 1, density: 'comfortable' },
-  { id: 'cantilune-dark', name: 'Cantilune Dark', base: 'dark', accent: 1, density: 'comfortable' },
+  { id: 'orsus-light', name: 'Orsus Light', base: 'light', accent: 1, density: 'comfortable' },
+  { id: 'orsus-dark', name: 'Orsus Dark', base: 'dark', accent: 1, density: 'comfortable' },
   { id: 'paper', name: 'Paper', base: 'light', accent: 1, density: 'comfortable' },
   { id: 'warm', name: 'Warm', base: 'light', accent: 3, density: 'comfortable' },
   { id: 'nord-light', name: 'Nord Light', base: 'light', accent: 6, density: 'comfortable' },

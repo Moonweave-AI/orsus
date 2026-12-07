@@ -3,10 +3,10 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import FsLocal from '@moonweaveai/cantilune-fs-local'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import FsLocal from '@moonweaveai/orsus-fs-local'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import { renderPrompt } from '@moonweaveai/orsus-system-prompt'
 import {
   createInboxStub,
   mountAgentLoopTestDependencies,

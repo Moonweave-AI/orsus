@@ -1,13 +1,13 @@
 /**
  * Durable rows of the work area: projects, tasks, milestones, saved views, calendar blocks, and the per-Space task
  * number counter. Every row carries its Space and a revision that rises with each write.
- * @module @moonweaveai/cantilune-experimental-workspace-work/schema
+ * @module @moonweaveai/orsus-experimental-workspace-work/schema
  */
 
 import { z } from 'zod'
-import type { KvMigration, KvMutation } from '@moonweaveai/cantilune-storage'
-import { defineDomain, domainTable, scopedKey } from '@moonweaveai/cantilune-storage-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { KvMigration, KvMutation } from '@moonweaveai/orsus-storage'
+import { defineDomain, domainTable, scopedKey } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonValueSchema), z.record(z.string(), jsonValueSchema)]),

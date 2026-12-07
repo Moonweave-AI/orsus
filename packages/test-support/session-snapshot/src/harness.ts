@@ -13,7 +13,7 @@
  *
  * See packages/test-support/session-snapshot/README.md.
  *
- * @module @moonweaveai/cantilune-session-snapshot/harness
+ * @module @moonweaveai/orsus-session-snapshot/harness
  */
 
 import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
@@ -35,7 +35,7 @@ import {
   type AgentUnderTest,
   type LaunchedAcpTestAgent,
 } from './launcher.ts'
-import { clearedProxyEnv } from '@moonweaveai/cantilune-http-proxy'
+import { clearedProxyEnv } from '@moonweaveai/orsus-http-proxy'
 import {
   assertPersistedSessionVersion,
   latestPersistedSessionPaths,
@@ -177,7 +177,7 @@ export interface RunOptions {
   /**
    * Recorded SUBAGENT child-session fixture paths (replay). A nested-agent
    * scenario ships one per child (`session.1.jsonl`, …); the harness forwards
-   * them to `dsh-llm-replay` via `$DSH_SNAPSHOT_CHILD_FILES` so each child
+   * them to `dsh-llm-replay` via `$ORSUS_SNAPSHOT_CHILD_FILES` so each child
    * session replays from its own recorded script. Empty for single-session
    * scenarios. Ignored in record mode (children are harvested, not replayed).
    */
@@ -269,17 +269,17 @@ export async function runScenario(input: InputScript, opts: RunOptions): Promise
       // name from the child rather than setting it empty. The launcher falls back to the operating
       // system's proxy settings when no proxy variable is set, so the child also opts out of that.
       ...clearedProxyEnv(),
-      DSH_DISABLE_SYSTEM_PROXY: '1',
-      DSH_SNAPSHOT: opts.mode,
-      DSH_SNAPSHOT_FILE: opts.fixtureFile,
-      DSH_SNAPSHOT_SESSIONS_ROOT: sessionsRoot,
-      DSH_SNAPSHOT_SPILL_ROOT: spillRoot,
-      DSH_SNAPSHOT_SPILL_LOCATOR_ROOT: snapshotSpillRoot(opts.fixtureFile),
-      DSH_HOME: join(cwd, '.dsh'),
-      DSH_AGENTS_HOME: join(cwd, '.agents'),
-      ...opts.overrideFile !== undefined ? { DSH_SNAPSHOT_OVERRIDE: opts.overrideFile } : {},
+      ORSUS_DISABLE_SYSTEM_PROXY: '1',
+      ORSUS_SNAPSHOT: opts.mode,
+      ORSUS_SNAPSHOT_FILE: opts.fixtureFile,
+      ORSUS_SNAPSHOT_SESSIONS_ROOT: sessionsRoot,
+      ORSUS_SNAPSHOT_SPILL_ROOT: spillRoot,
+      ORSUS_SNAPSHOT_SPILL_LOCATOR_ROOT: snapshotSpillRoot(opts.fixtureFile),
+      ORSUS_HOME: join(cwd, '.dsh'),
+      ORSUS_AGENTS_HOME: join(cwd, '.agents'),
+      ...opts.overrideFile !== undefined ? { ORSUS_SNAPSHOT_OVERRIDE: opts.overrideFile } : {},
       ...opts.childFiles !== undefined && opts.childFiles.length > 0
-        ? { DSH_SNAPSHOT_CHILD_FILES: opts.childFiles.join(delimiter) }
+        ? { ORSUS_SNAPSHOT_CHILD_FILES: opts.childFiles.join(delimiter) }
         : {},
     }
 

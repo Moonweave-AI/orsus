@@ -2,14 +2,14 @@
  * arXiv release package builder, deterministic LaTeX flattener/comment cleaner,
  * subprocess ports (`latexpand`, `arxiv_latex_cleaner` / `ALC-NG`, arXiv TeX Live compiler),
  * and fail-loud post-assembly hygiene scanner (`scanArxivPackage`).
- * @module @moonweaveai/cantilune-experimental-research-loop/release/arxiv
+ * @module @moonweaveai/orsus-experimental-research-loop/release/arxiv
  */
 
 import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { ResearchLoopError } from '../errors.ts'
 import type { ArxivHygieneViolationKind } from '../ids.ts'
 

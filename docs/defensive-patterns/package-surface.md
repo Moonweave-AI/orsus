@@ -56,7 +56,7 @@ A package in one of the two shapes, with the standard manifest fields and no han
 
 ```json
 {
-  "name": "@moonweaveai/cantilune-example",
+  "name": "@moonweaveai/orsus-example",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -69,7 +69,7 @@ A package in one of the two shapes, with the standard manifest fields and no han
 A hand-written `external` list — and a `tsconfig.foo.json` invented beside it for one package — leaves the scans nothing to derive, so build output and manifest stop agreeing.
 
 ```json
-{ "name": "@moonweaveai/cantilune-example", "external": ["@moonweaveai/*"] }
+{ "name": "@moonweaveai/orsus-example", "external": ["@moonweaveai/*"] }
 ```
 
 ## `package.json` `exports` uses the standard key set
@@ -116,7 +116,7 @@ Keys opened for one package's local purposes — here `./brand` and `./worker`, 
 
 Dependency declarations and version consistency are guaranteed mechanically by the dependency scan; this page repeats neither the `devDependencies` and `peerDependencies` field rules nor a package admission list of its own. When the scan fails, reproduce it locally and fix the manifest it names, because the scan and its policy file own the rules. Editing the scan or relaxing its policy so that a change can land is not a normal edit and needs the domain owner's confirmation.
 
-- Entry point: [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts), run as `pnpm run verify-package-dependencies`, by `scripts/run-gates.ts` as the `package-dependencies` gate, and directly by `.github/workflows/release.yml`.
+- Entry point: [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts), run as `pnpm run verify-package-dependencies`, by `scripts/run-gates.ts` as the `package-dependencies` gate, and in `.github/workflows/ci.yml`.
 - Policy owner: [package-dependency-policy.ts](../../scripts/package-dependency-policy.ts) exports `PACKAGE_DEPENDENCY_POLICY`; the declaration sections, version forms, and exemptions are defined there, with package-level context in [packages/README.md](../../packages/README.md).
 - Boundary: this page lists no packages, field rules, or thresholds; it points at the owning file instead.
 - Find the wiring: `grep -rn "verify-package-dependencies" package.json .github/workflows scripts/run-gates.ts`.
@@ -129,10 +129,10 @@ The repeatable procedure: reproduce, read the diagnostic, and fix the manifest i
 pnpm run verify-package-dependencies
 
 # 2. The diagnostic names the manifest, the section, the dependency, and the expected range
-#    packages/example/package.json: dependencies.@moonweaveai/cantilune-base must use workspace:*, found workspace:~
+#    packages/example/package.json: dependencies.@moonweaveai/orsus-base must use workspace:*, found workspace:~
 
 # 3. The fix goes into the manifest, never into the policy file or the scan
-#    "dependencies": { "@moonweaveai/cantilune-base": "workspace:*" }
+#    "dependencies": { "@moonweaveai/orsus-base": "workspace:*" }
 
 # 4. Re-run the scan until every package matches the published policy
 pnpm run verify-package-dependencies
@@ -147,9 +147,9 @@ Restating a required-devDependency package list or the field rules on this page 
 
 ## Internal dependency syntax follows the package family
 
-Internal dependency syntax follows the package family: `@moonweaveai/cantilune` and `@moonweaveai/cantilune-*` use `workspace:*`, every other internal package uses `workspace:~`, and `workspace:^` has retired. The same dependency name is written the same way in every workspace, and a mismatch is a hard scan failure rather than a warning a reviewer can waive. The uniform syntax keeps one resolution path and prevents duplicate instances of a dependency and the resolution differences that follow them.
+Internal dependency syntax follows the package family: `@moonweaveai/orsus` and `@moonweaveai/orsus-*` use `workspace:*`, every other internal package uses `workspace:~`, and `workspace:^` has retired. The same dependency name is written the same way in every workspace, and a mismatch is a hard scan failure rather than a warning a reviewer can waive. The uniform syntax keeps one resolution path and prevents duplicate instances of a dependency and the resolution differences that follow them.
 
-- Judged by `workspaceRange()` in [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts): the `@moonweaveai/cantilune` and `@moonweaveai/cantilune-*` families get `workspace:*`, every other internal package gets `workspace:~`; the scan walks the managed manifests and compares every declaration of the same dependency name.
+- Judged by `workspaceRange()` in [verify-package-dependencies.ts](../../scripts/verify-package-dependencies.ts): the `@moonweaveai/orsus` and `@moonweaveai/orsus-*` families get `workspace:*`, every other internal package gets `workspace:~`; the scan walks the managed manifests and compares every declaration of the same dependency name.
 - Boundary: a same-namespace package that is not a workspace member declares an ordinary third-party range and is outside the family rule — `@deepseek-ai/libreoffice-kit` is declared `^0.1.5` in `apps/desktop-host/package.json` (dependencies), `packages/bundle/web-app/package.json` (devDependencies), `packages/document/office-to-pdf/package.json` (dependencies), and `packages/skill/skill-office/package.json` (dependencies).
 - Distribution is not restated here; the recompute command below prints the current counts of `workspace:*`, `workspace:~`, `workspace:^`, and any exact-range declaration outside the family rule.
 - Exception: the scan decides mechanically; a genuine exception means changing the scan and the policy file with the domain owner's confirmation and the reason on the change.
@@ -164,12 +164,12 @@ Each family in its form, with the non-member exception left as an ordinary versi
 ```json
 {
   "dependencies": {
-    "@moonweaveai/cantilune-base": "workspace:*",
+    "@moonweaveai/orsus-base": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@deepseek-ai/libreoffice-kit": "^0.1.5"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-typert-registry": "workspace:*"
+    "@moonweaveai/orsus-typert-registry": "workspace:*"
   }
 }
 ```
@@ -179,7 +179,7 @@ A `dsh-*` package on `workspace:~` and a workspace member pinned to an external 
 ```json
 {
   "dependencies": {
-    "@moonweaveai/cantilune-base": "workspace:~",
+    "@moonweaveai/orsus-base": "workspace:~",
     "@moonweaveai/cordis": "^4.0.0"
   }
 }
@@ -213,7 +213,7 @@ A hook added so that one specifier lands where this package expects it, or the e
 ```ts ignore-check
 // Added so one specifier resolves to the local source copy
 export async function resolve(specifier: string, parentURL: string, importAttributes: object) {
-  if (specifier === '@moonweaveai/cantilune-example') return { url: localSourceUrl, shortCircuit: true }
+  if (specifier === '@moonweaveai/orsus-example') return { url: localSourceUrl, shortCircuit: true }
   return defaultResolve(specifier, parentURL, importAttributes)
 }
 

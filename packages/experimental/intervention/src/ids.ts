@@ -1,10 +1,10 @@
 /**
  * Identifiers and closed vocabularies of the intervention policy.
- * @module @moonweaveai/cantilune-experimental-intervention/ids
+ * @module @moonweaveai/orsus-experimental-intervention/ids
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { AGENDA_CLASSES, type AgendaClass } from '@moonweaveai/cantilune-experimental-heartbeat'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { AGENDA_CLASSES, type AgendaClass } from '@moonweaveai/orsus-experimental-heartbeat'
 
 /** Identifies one notification the policy decided on. */
 export type NotificationId = Branded<'NotificationId'>

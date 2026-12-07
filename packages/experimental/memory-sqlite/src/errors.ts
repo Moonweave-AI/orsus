@@ -1,10 +1,10 @@
 /**
  * Typed failures of the SQLite memory provider that are not part of the shared `MemoryError` taxonomy.
- * @module @moonweaveai/cantilune-experimental-memory-sqlite/src/errors
+ * @module @moonweaveai/orsus-experimental-memory-sqlite/src/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import type { FactId } from '@moonweaveai/cantilune-experimental-memory'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import type { FactId } from '@moonweaveai/orsus-experimental-memory'
 
 /**
  * Stable machine-routable failure taxonomy of the provider's own storage and configuration.

@@ -4,7 +4,7 @@
  * Usage: `pnpm tsx scripts/seed-people-demo.ts --home <empty-or-scratch-dir>`.
  *
  * The script writes through the real people actions into `<home>/storages`, so a Web Host started with the same
- * `DSH_HOME` serves the rows. It refuses the default home and prints no credentials; the demo owner password is the
+ * `ORSUS_HOME` serves the rows. It refuses the default home and prints no credentials; the demo owner password is the
  * fixed test value {@link DEMO_PASSWORD}. Agents need the resident stack, so {@link seedAgents} creates them through the
  * `createAgent` action of a running Host: start the Web Host on the same home, then pass its tokenized URL as
  * `--host <url>` (with or without `--home`).
@@ -13,14 +13,14 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as storageJson from '@moonweaveai/cantilune-storage-json'
-import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
-import * as org from '@moonweaveai/cantilune-experimental-org'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import * as people from '@moonweaveai/cantilune-experimental-workspace-people'
+import Storage from '@moonweaveai/orsus-storage'
+import * as storageJson from '@moonweaveai/orsus-storage-json'
+import * as storageDomain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
+import * as org from '@moonweaveai/orsus-experimental-org'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import * as people from '@moonweaveai/orsus-experimental-workspace-people'
 
 /** Fixed test password of the demo members in an isolated home. */
 export const DEMO_PASSWORD = 'demo-password-only'
@@ -220,7 +220,7 @@ export async function seedAgents(host: HostCaller): Promise<number> {
  * @param defaultHome - the product default home that must never be seeded.
  * @returns the absolute home directory.
  */
-export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.cantilune')): string {
+export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.orsus')): string {
   const at = argv.indexOf('--home')
   const value = at < 0 ? undefined : argv[at + 1]
   if (value === undefined || value === '') throw new Error('seed-people-demo: pass --home <isolated directory>')

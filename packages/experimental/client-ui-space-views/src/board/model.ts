@@ -1,8 +1,8 @@
 /** Pure board model: settings, column/swimlane derivation, WIP limits, card distribution, and member mapping. */
 
 import { clauseHolds, parseClause, type FilterClause } from '../filter-clause.ts'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
-import { databaseSystemFields, formatMemberValue, memberRefKey, parseMemberValue, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/cantilune-space/types'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
+import { databaseSystemFields, formatMemberValue, memberRefKey, parseMemberValue, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/orsus-space/types'
 
 /** Saved view passed to the board renderer. */
 export type BoardSourceView = SpaceViewOwnerProps['view']

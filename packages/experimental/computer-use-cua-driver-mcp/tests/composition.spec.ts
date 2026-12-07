@@ -7,17 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import ComputerUse from '@moonweaveai/cantilune-computer-use'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import ComputerUse from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
 import * as Provider from '../src/index.ts'
 
 const TOOL = 'mcp__cua-driver-mcp__screenshot'
@@ -60,31 +60,31 @@ async function load(mode?: string): Promise<{ ctx: Context; root: string; model:
   roots.push(root)
   const model = new ScreenshotModel()
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-computer-use', ComputerUse],
-    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
-    ['@moonweaveai/cantilune-tools', ToolRuntime],
-    ['@moonweaveai/cantilune-llm', LlmRuntime],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-agent', AgentRegistry],
-    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-attachment-local', LocalAttachmentStore],
+    ['@moonweaveai/orsus-computer-use', ComputerUse],
+    ['@moonweaveai/orsus-system-prompt', SystemPrompt],
+    ['@moonweaveai/orsus-tools', ToolRuntime],
+    ['@moonweaveai/orsus-llm', LlmRuntime],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-agent', AgentRegistry],
+    ['@moonweaveai/orsus-agent-loop', AgentLoop],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-attachment-local', LocalAttachmentStore],
     ['@fixture/model', { inject: ['llm'], apply(ctx: Context) { ctx.effect(() => ctx.llm.registerAdapter(['fixture'], model)) } }],
-    ['@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp', Provider],
+    ['@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp', Provider],
   ])
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, JSON.stringify([...modules.keys()].map(name => ({
-    id: name === '@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp' ? 'computer-use-driver' : undefined,
+    id: name === '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp' ? 'computer-use-driver' : undefined,
     name,
-    config: name === '@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp'
+    config: name === '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp'
       ? {
         command: process.execPath,
         args: [fixture, root, ...(mode === undefined ? [] : [mode])],
         reconnect: { initialDelayMs: 20, maxDelayMs: 40, maxAttempts: 2 },
       }
-      : name === '@moonweaveai/cantilune-attachment-local'
+      : name === '@moonweaveai/orsus-attachment-local'
         ? { dshHome: root }
-        : name === '@moonweaveai/cantilune-agent-loop' ? { agents: [] } : {},
+        : name === '@moonweaveai/orsus-agent-loop' ? { agents: [] } : {},
   }))))
   const ctx = new Context()
   contexts.push(ctx)

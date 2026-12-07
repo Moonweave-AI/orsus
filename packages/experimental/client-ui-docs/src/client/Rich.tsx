@@ -2,7 +2,7 @@
 /** Rich inline rendering for paragraphs and editable Markdown tables with chips, wikilinks, mentions, and formatting. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseInline, parseTable, serializeTable } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'

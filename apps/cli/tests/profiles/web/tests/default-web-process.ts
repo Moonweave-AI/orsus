@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { request as httpRequest } from 'node:http'
 import type { IncomingHttpHeaders } from 'node:http'
-import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
+import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
 import ts from 'typescript'
 import { expect } from 'vitest'
 import type { TestContext } from 'vitest'
@@ -68,10 +68,10 @@ export async function withDefaultWeb(
         NODE_OPTIONS: undefined,
         NODE_PATH: undefined,
         TSX_TSCONFIG_PATH: undefined,
-        DSH_HOME: join(root, 'home'),
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_TELEMETRY_DISABLED: '1',
-        CANTILUNE_API_KEY: 'keyless-default-web-no-call',
+        ORSUS_HOME: join(root, 'home'),
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-default-web-no-call',
         NODE_NO_WARNINGS: '1',
       },
     })

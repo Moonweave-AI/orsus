@@ -3,10 +3,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
-import { allowAllAccess } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import { allowAllAccess } from '@moonweaveai/orsus-client-test-runtime'
 import { SidebarRightChrome, type SidebarRightChromeProps } from '../src/client/shell/SidebarRightChrome.tsx'
 
 const unused = (): never => { throw new Error('This isolated component does not consume framework hooks') }

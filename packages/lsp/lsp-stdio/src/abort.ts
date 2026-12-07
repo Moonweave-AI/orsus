@@ -1,9 +1,9 @@
 /**
  * Shared cancellation helpers for the local LSP provider's host-I/O, queue, and protocol phases.
- * @module @moonweaveai/cantilune-lsp-stdio/abort
+ * @module @moonweaveai/orsus-lsp-stdio/abort
  */
 
-import { timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { timeoutOf } from '@moonweaveai/orsus-timeout'
 
 /**
  * Build an abort Error carrying the signal's reason and preserving timeout classification.

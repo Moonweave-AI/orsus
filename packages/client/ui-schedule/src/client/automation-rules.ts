@@ -9,7 +9,7 @@
  * the page observe it.
  */
 import type { ComponentType } from 'react'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 
 /** One rule as the shared list renders it. */
 export interface AutomationRuleRow {

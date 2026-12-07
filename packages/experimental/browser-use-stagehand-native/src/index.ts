@@ -1,22 +1,22 @@
 /**
  * Stagehand browser tools with one native browser runtime per live Session.
- * @module @moonweaveai/cantilune-experimental-browser-use-stagehand-native
+ * @module @moonweaveai/orsus-experimental-browser-use-stagehand-native
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
-import { BrowserUseProviderName } from '@moonweaveai/cantilune-browser-use/brand'
-import { SessionResources } from '@moonweaveai/cantilune-experimental-browser-use-runtime'
-import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
+import { BrowserUseProviderName } from '@moonweaveai/orsus-browser-use/brand'
+import { SessionResources } from '@moonweaveai/orsus-experimental-browser-use-runtime'
+import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
 import { z } from 'zod'
 import { browserInputs, stagehandModelSchema, StagehandDrainError } from './native.ts'
 import type { BrowserMethod, NativeBrowserRuntime, StagehandModelConfig } from './native.ts'
 import { openBrowserWorker } from './worker-client.ts'
 import { launchChromium } from './launch.ts'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-browser-use'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-browser-use'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
 
 /** Cordis identity for the native Stagehand provider. */
 export const name = 'experimental-browser-use-stagehand-native'
@@ -190,7 +190,7 @@ function mountTools(ctx: Context, resources: SessionResources<BrowserResource>):
     })
     ctx.tools.register(toolDef)
     ctx.tools.attestEffect(toolDef, {
-      plugin: '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
+      plugin: '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
       effect: readMethods.has(method) ? 'read' : 'write',
     })
   }

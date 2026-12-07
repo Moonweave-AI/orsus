@@ -2,8 +2,8 @@
 /** An app card loads its document, runs it in the locked frame, and tears the channel down with the card. */
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import { McpApp, type McpAppActions } from '../src/client/McpApp.tsx'
 import { en } from '../src/client/locales.ts'
 import type { McpAppEntry } from '../src/client/node.ts'
@@ -127,7 +127,7 @@ it('applies the host frame bounds and reports the host version in the handshake'
   expect(frame()!.style.height).toBe('150px')
   send({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
   await waitFor(() => { expect(posted).toHaveBeenCalled() })
-  expect(posted.mock.calls[0]![0]).toMatchObject({ result: { hostInfo: { name: 'cantilune', version: '7.8.9' } } })
+  expect(posted.mock.calls[0]![0]).toMatchObject({ result: { hostInfo: { name: 'orsus', version: '7.8.9' } } })
 })
 
 it('stops the app and drops its channel when the frame loads a second document', async () => {

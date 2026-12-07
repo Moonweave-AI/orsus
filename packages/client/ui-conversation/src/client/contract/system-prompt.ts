@@ -1,6 +1,6 @@
 /** Immutable system-only interpretation of the loaded Session surface. */
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import { isSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import { isSurfaceEvent } from '@moonweaveai/orsus-session/surface'
 import type { SystemPromptNode } from './request-inspection.ts'
 
 interface PositionedSystem {

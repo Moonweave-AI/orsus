@@ -4,7 +4,7 @@
  * `null` is the one pnpm's own configuration names. This module runs in the
  * browser too, through the package's `./registry` entry, so the dialog and
  * the Host follow one rule.
- * @module @moonweaveai/cantilune-plugin-manager/registry
+ * @module @moonweaveai/orsus-plugin-manager/registry
  */
 
 import type { ParsedInstallSpec } from './install-spec.ts'

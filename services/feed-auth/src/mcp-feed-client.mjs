@@ -33,7 +33,7 @@ export async function withMcpFeedClient(endpoint, token, fetcher, operation) {
   const signal = AbortSignal.timeout(10_000)
   const options = { signal, timeout: 10_000 }
   const validator = new CfWorkerJsonSchemaValidator()
-  const client = new Client({ name: 'Cantilune Feeds', version: '1.0.0' }, { jsonSchemaValidator: validator })
+  const client = new Client({ name: 'Orsus Feeds', version: '1.0.0' }, { jsonSchemaValidator: validator })
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
     async fetch(input, init) {

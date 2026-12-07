@@ -3,7 +3,7 @@ description: "面向会话标题提供方的共享模型执行策略：路由、
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-session-title-llm
+# @moonweaveai/orsus-session-title-llm
 
 [English](README.md) | 中文
 

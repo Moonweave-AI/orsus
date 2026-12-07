@@ -1,9 +1,9 @@
 /**
  * Pure recall helpers: entity keys, FTS5 query text, vector encoding, and the relevance blend.
- * @module @moonweaveai/cantilune-experimental-memory-sqlite/src/search
+ * @module @moonweaveai/orsus-experimental-memory-sqlite/src/search
  */
 
-import { conflictPart } from '@moonweaveai/cantilune-experimental-memory'
+import { conflictPart } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 
 /** Weights of the recall blend: `0.6 * text + 0.3 * vector + 0.1 * recency`. A disabled vector index contributes 0. */

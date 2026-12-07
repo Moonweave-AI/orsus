@@ -6,7 +6,7 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   config:
     thinking: enabled
     reasoningEffort: max
@@ -14,7 +14,7 @@
       - id: deepseek-v4-pro
         contextWindow: 128000
         maxTokens: 8192
-      - id: cantilune-v4-flash
+      - id: orsus-v4-flash
         contextWindow: 128000
         maxTokens: 8192
 
@@ -22,11 +22,11 @@
   config:
     agents:
       - id: main
-        provider: cantilune-official
-        model: cantilune-v4-flash
+        provider: orsus-official
+        model: orsus-v4-flash
         cwd: !!js process.cwd()
 
 - id: session-persistence-jsonl
   config:
     root: './.sessions'
-    compression: !!js "process.env.DSH_SNAPSHOT === undefined ? 'zstd' : 'none'"
+    compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"

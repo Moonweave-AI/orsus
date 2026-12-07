@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import { CircleId, circleDomainSpec, Config, createOrgPlugin, OrgCircleNotFound, OrgInvalid, RoleId, roleDomainSpec } from '../src/index.ts'
 
 describe('org multi-Space isolation', () => {

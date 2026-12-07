@@ -78,7 +78,7 @@ const CHANNEL_ID = '(?:19:[A-Za-z0-9_-]{8,128}@thread[.]tacv2|' + GUID + ')'
 const TEAM_CHANNEL = new RegExp(`^${GUID}/${CHANNEL_ID}$`, 'i')
 const TEAM_AUTHOR = new RegExp(`^${GUID}/${CHANNEL_ID}/${GUID}$`, 'i')
 
-/** Registered issuer applications that Cantilune can ask the owner to connect. */
+/** Registered issuer applications that Orsus can ask the owner to connect. */
 export const issuerProviders: readonly IssuerProvider[] = [
   provider('github', ['GitHub'], 'Ov23liQce4KnGc47bxjh', 'https://github.com/login/oauth/authorize', 'read:user', { GitHub: ['F2', 'F6'] }, undefined, undefined, { pkce: true }),
   provider('codeberg', ['Codeberg'], 'ae96452e-6911-4189-a198-ed96f2549de2', 'https://codeberg.org/login/oauth/authorize', 'read:user read:activity', { Codeberg: ['F2'] }, undefined, undefined, { pkce: true }),

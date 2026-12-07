@@ -101,7 +101,7 @@ async function waitForStartup(
   let settled = false
   const finish = (): void => {
     if (settled || url === undefined) return
-    if (!stderrText.includes('cantilune: warning: 6 entries did not activate')) return
+    if (!stderrText.includes('orsus: warning: 6 entries did not activate')) return
     if (!stderrText.includes('web async apply failure')) return
     if (!stderrText.includes('webProbeMissingService')) return
     settled = true
@@ -144,10 +144,10 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       cwd: fixture.root,
       env: {
         ...process.env,
-        CANTILUNE_API_KEY: 'keyless-web-best-effort-no-call',
-        DSH_AGENTS_HOME: join(fixture.root, '.agents'),
-        DSH_HOME: fixture.home,
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-web-best-effort-no-call',
+        ORSUS_AGENTS_HOME: join(fixture.root, '.agents'),
+        ORSUS_HOME: fixture.home,
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_NO_WARNINGS: '1',
       },
       input: '',
@@ -166,10 +166,10 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       const page = await fetch(new URL('/', startup.url), { headers: { cookie } })
       const html = await page.text()
       expect(html).toContain('<div id="root"></div>')
-      expect(html).toContain('__DSH_BOOT__')
+      expect(html).toContain('__ORSUS_BOOT__')
       expect(readFileSync(fixture.events, 'utf8')).toBe('good apply\n')
       expect(startup.stderr).toContain('web-probe-import-failure')
-      expect(startup.stderr).toContain('@moonweaveai/cantilune-tool-todo')
+      expect(startup.stderr).toContain('@moonweaveai/orsus-tool-todo')
       expect(startup.stderr).toContain('web sync apply failure')
       expect(startup.stderr).toContain('web async apply failure')
       expect(startup.stderr).toContain('pending (waiting for service: webProbeMissingService)')
@@ -223,10 +223,10 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
         cwd: fixture.root,
         env: {
           ...process.env,
-          CANTILUNE_API_KEY: 'keyless-web-required-no-call',
-          DSH_AGENTS_HOME: join(fixture.root, '.agents'),
-          DSH_HOME: fixture.home,
-          DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: 'keyless-web-required-no-call',
+          ORSUS_AGENTS_HOME: join(fixture.root, '.agents'),
+          ORSUS_HOME: fixture.home,
+          ORSUS_TELEMETRY_DISABLED: '1',
           NODE_NO_WARNINGS: '1',
         },
         input: '',
@@ -276,10 +276,10 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
         cwd: root,
         env: {
           ...process.env,
-          CANTILUNE_API_KEY: 'keyless-web-required-bind-no-call',
-          DSH_AGENTS_HOME: join(root, '.agents'),
-          DSH_HOME: home,
-          DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: 'keyless-web-required-bind-no-call',
+          ORSUS_AGENTS_HOME: join(root, '.agents'),
+          ORSUS_HOME: home,
+          ORSUS_TELEMETRY_DISABLED: '1',
           NODE_NO_WARNINGS: '1',
         },
         input: '',
@@ -292,18 +292,18 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       expect(result.exitCode).toBe(1)
       expect(result.stdout).not.toContain('dsh web: http://')
       expect(result.stderr).toContain('startup failed:')
-      expect(result.stderr).toContain('cantilune: startup failed: 2 required plugins did not activate')
+      expect(result.stderr).toContain('orsus: startup failed: 2 required plugins did not activate')
       expect(result.stderr).toContain('Failed plugins (1):')
-      expect(result.stderr).toContain('  webserver (required)\n    Package: @moonweaveai/cantilune-host-webserver')
+      expect(result.stderr).toContain('  webserver (required)\n    Package: @moonweaveai/orsus-host-webserver')
       expect(result.stderr).toContain('Plugins waiting for services (')
       expect(result.stderr).toMatch(/web-runtime \(required\) +webServer/u)
       expect(result.stderr).toContain('at Server.setupListenHandle')
-      const summary = result.stderr.split(/\n\n(?:Full diagnostics:|cantilune: warning:)/u)[0]!
+      const summary = result.stderr.split(/\n\n(?:Full diagnostics:|orsus: warning:)/u)[0]!
       expect(summary.match(/EADDRINUSE/gu)).toHaveLength(1)
-      expect(summary).not.toMatch(/cantilune: warning:|\[cause\]|at boot \(|at runCli \(|Node\.js v/u)
+      expect(summary).not.toMatch(/orsus: warning:|\[cause\]|at boot \(|at runCli \(|Node\.js v/u)
       let report: string
       if (logsBlocked) {
-        expect(result.stderr).toContain('cantilune: warning: could not write startup diagnostics:')
+        expect(result.stderr).toContain('orsus: warning: could not write startup diagnostics:')
         expect(result.stderr).not.toMatch(/Full diagnostics: [^\r\n]/u)
         report = result.stderr.split('Full diagnostics:\n')[1]!
         expect(readFileSync(join(home, 'logs'), 'utf8')).toBe('blocked')
@@ -319,7 +319,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       expect(report).toContain('configurationPath:')
       expect(report).toContain("code: 'EADDRINUSE'")
       expect(report).toContain(`port: ${String(address.port)}`)
-      expect(report).toContain("module: '@moonweaveai/cantilune-web-app'")
+      expect(report).toContain("module: '@moonweaveai/orsus-web-app'")
       expect(report).toContain('at auditStartupEntries')
     } finally {
       await new Promise<void>((resolve, reject) => {
@@ -357,10 +357,10 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
         cwd: fixture.root,
         env: {
           ...process.env,
-          CANTILUNE_API_KEY: 'keyless-web-detached-no-call',
-          DSH_AGENTS_HOME: join(fixture.root, '.agents'),
-          DSH_HOME: fixture.home,
-          DSH_TELEMETRY_DISABLED: '1',
+          ORSUS_API_KEY: 'keyless-web-detached-no-call',
+          ORSUS_AGENTS_HOME: join(fixture.root, '.agents'),
+          ORSUS_HOME: fixture.home,
+          ORSUS_TELEMETRY_DISABLED: '1',
           NODE_NO_WARNINGS: '1',
         },
         input: '',

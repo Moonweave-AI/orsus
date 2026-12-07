@@ -23,14 +23,14 @@ const preloadImports = { packages: new Set(['electron', 'events', 'timers', 'url
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
 /** Use the client environment this build already received, otherwise the repository's own version and commit. */
-const clientEnvironment = resolveClientBuildEnvironment(process.env.DSH_CLIENT_VERSION === undefined
+const clientEnvironment = resolveClientBuildEnvironment(process.env.ORSUS_CLIENT_VERSION === undefined
   ? repositoryClientBuildEnvironment(REPOSITORY_ROOT, process.env)
   : process.env)
-const clientVersion = clientEnvironment.DSH_CLIENT_VERSION
-if (clientVersion === undefined) throw new Error('desktop build: the client environment carries no DSH_CLIENT_VERSION')
+const clientVersion = clientEnvironment.ORSUS_CLIENT_VERSION
+if (clientVersion === undefined) throw new Error('desktop build: the client environment carries no ORSUS_CLIENT_VERSION')
 
 /** Inline the one public build value the Node entry reads; every other variable stays a runtime lookup. */
-const clientVersionDefine = { 'process.env.DSH_CLIENT_VERSION': JSON.stringify(clientVersion) }
+const clientVersionDefine = { 'process.env.ORSUS_CLIENT_VERSION': JSON.stringify(clientVersion) }
 
 // electron-builder selects the main and worker bundles by filename.
 const nodeEntryBundle = {
@@ -56,7 +56,7 @@ export default defineConfig([
     dts: false,
     clean: false,
     codeSplitting: false,
-    deps: { alwaysBundle: ['@moonweaveai/cantilune-atomic-write'] },
+    deps: { alwaysBundle: ['@moonweaveai/orsus-atomic-write'] },
   },
   {
     ...nodeEntryBundle,
@@ -69,7 +69,7 @@ export default defineConfig([
         plugins: [{
           name: 'desktop-brand-font',
           async generateBundle() {
-            for (const name of ['brand-font.css', 'cantilune-display-400.woff2', 'cantilune-display-500.woff2', 'cantilune-display-600.woff2', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
+            for (const name of ['brand-font.css', 'orsus-display-400.woff2', 'orsus-display-500.woff2', 'orsus-display-600.woff2', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
               this.emitFile({
                 type: 'asset',
                 fileName: name,

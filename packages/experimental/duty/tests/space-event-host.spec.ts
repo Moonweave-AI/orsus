@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/orsus-space'
 import { describe, expect, it } from 'vitest'
 import type { SpaceEventHost } from '../src/sources/space-event.ts'
 

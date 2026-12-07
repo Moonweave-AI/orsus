@@ -5,9 +5,9 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Deque } from '@moonweaveai/cantilune-deque'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { FsObservation, FsTarget } from '@moonweaveai/cantilune-fs'
+import { Deque } from '@moonweaveai/orsus-deque'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { FsObservation, FsTarget } from '@moonweaveai/orsus-fs'
 import type { WorkspaceFileWatchFrame } from './types.ts'
 
 /** One target invalidation, optionally carrying its instrumented observation. */

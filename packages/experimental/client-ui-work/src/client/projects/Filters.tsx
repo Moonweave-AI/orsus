@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { ChevronDown, ListFilter, X } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { prioLabel, statusLabel } from './cells.tsx'
 import { LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useName, useT, useWork, type Prio, type Task } from './model.tsx'

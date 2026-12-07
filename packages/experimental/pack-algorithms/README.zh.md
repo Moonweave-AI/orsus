@@ -1,15 +1,15 @@
 ---
 description: "领域包 algorithms：基于硬件计数器的 C++23 与 Rust 优化、面向 evolve 与 verify 的差分预言机与属性测试框架、面向 render 的复杂度缩放图、SAT/SMT/MIP 求解器工具、技能、模板与评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-algorithms
+# @moonweaveai/orsus-experimental-pack-algorithms
 
 [English](README.md) | 中文
 
 ## 概述
 
-算法领域包（`ctx.algorithmsPack`）。该插件将基于计数器的算法优化与形式化验证接入 `@moonweaveai/cantilune-experimental-evolve`、`@moonweaveai/cantilune-experimental-verify` 和 `@moonweaveai/cantilune-experimental-render`。它负责构建确定性差分预言机与属性测试驱动、为 `ctx.evolve` 构造基于 `perf stat` 指令数与 cgroup 峰值 RSS 的评估方案、为 `ctx.render` 生成 Vega-Lite 与 SVG 复杂度缩放图、校验并解析 SAT/SMT/LP-MIP 求解器模型与输出、在 `ctx.verifiers` 注册 `solver-model` 验证器、附带三项内置智能体技能、导出经过校验的角色与职责模板，并提供覆盖 LiveCodeBench、ALE-Bench、指令数优化和求解器建模任务的同步无密钥评测套件。
+算法领域包（`ctx.algorithmsPack`）。该插件将基于计数器的算法优化与形式化验证接入 `@moonweaveai/orsus-experimental-evolve`、`@moonweaveai/orsus-experimental-verify` 和 `@moonweaveai/orsus-experimental-render`。它负责构建确定性差分预言机与属性测试驱动、为 `ctx.evolve` 构造基于 `perf stat` 指令数与 cgroup 峰值 RSS 的评估方案、为 `ctx.render` 生成 Vega-Lite 与 SVG 复杂度缩放图、校验并解析 SAT/SMT/LP-MIP 求解器模型与输出、在 `ctx.verifiers` 注册 `solver-model` 验证器、附带三项内置智能体技能、导出经过校验的角色与职责模板，并提供覆盖 LiveCodeBench、ALE-Bench、指令数优化和求解器建模任务的同步无密钥评测套件。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于实现算法、使用硬件计数器优化 C++23 或 Rust 热点路径，或使用 SAT、SMT、LP/MIP 建模组合优化问题的智能体。把 `cordis.patch.yml` 加入智能体配置即可一并挂载 `verify`、`evolve`、`render` 与 `pack-algorithms`；`skills` 与 `verifiers` 在宿主挂载时自动附着。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-algorithms/suite` 即可运行评测集。
+适用于实现算法、使用硬件计数器优化 C++23 或 Rust 热点路径，或使用 SAT、SMT、LP/MIP 建模组合优化问题的智能体。把 `cordis.patch.yml` 加入智能体配置即可一并挂载 `verify`、`evolve`、`render` 与 `pack-algorithms`；`skills` 与 `verifiers` 在宿主挂载时自动附着。在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-algorithms/suite` 即可运行评测集。
 
 ### 能力表
 
@@ -40,7 +40,7 @@ kind: "package-reference"
 | SAT、SMT 与 LP/MIP 求解器工具 | `src/solvers.ts`, `src/verifier.ts` | DIMACS CNF、SMT-LIB2 与 CPLEX LP 校验器，Kissat/CaDiCaL/Z3/HiGHS/SCIP/OR-Tools 输出解析器，独立 CNF 子句验证，以及 `solver-model` 验证器 |
 | 内置智能体技能 | `skills/` | `implement-and-prove-algorithm`、`optimize-hot-path-counters` 与 `model-mip-sat-smt` |
 | 角色与职责模板 | `src/templates.ts` | 三个角色模板（`algorithm-engineer`、`performance-optimizer`、`combinatorial-modeler`）与三个职责模板（`correctness-audit`、`hotpath-evolution`、`solver-verification`） |
-| 配置叠加层 | `cordis.patch.yml` | 挂载 `@moonweaveai/cantilune-experimental-verify`、`@moonweaveai/cantilune-experimental-evolve`、`@moonweaveai/cantilune-experimental-render` 与 `@moonweaveai/cantilune-experimental-pack-algorithms` |
+| 配置叠加层 | `cordis.patch.yml` | 挂载 `@moonweaveai/orsus-experimental-verify`、`@moonweaveai/orsus-experimental-evolve`、`@moonweaveai/orsus-experimental-render` 与 `@moonweaveai/orsus-experimental-pack-algorithms` |
 | 系统镜像层 | `image/Dockerfile` | C++23（带 ASan/UBSan/TSan 的 `g++`/`clang++`）、Rust（`rustc`/`cargo`/`criterion` 缓存）、`linux-perf`、FlameGraph、Valgrind/Cachegrind、Z3、Kissat、CaDiCaL、HiGHS、SCIP |
 | Python 工具链 | `pixi.toml` | 通过共享 `/cache` 解析 `ortools`、`highspy`、`pyscipopt`、`z3-solver`、`scipy`、`numpy` 与 `matplotlib` |
 | 评测套件 | `eval/`, `src/suite.ts` | 同步清单加载器（无顶层 `await`）及覆盖 LiveCodeBench、ALE-Bench、指令数优化和求解器建模的确定性无密钥评分器 |
@@ -76,9 +76,9 @@ kind: "package-reference"
 
 - [编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)：领域包布局与生命周期规则。
 - [基准运行器子系统](../../../docs/subsystems/bench.zh.md)：套件、阈值与成本上限。
-- [`@moonweaveai/cantilune-experimental-evolve`](../evolve/README.zh.md)：基于计数器的程序演进与种群存储。
-- [`@moonweaveai/cantilune-experimental-verify`](../verify/README.zh.md)：验证器注册表与证据记录。
-- [`@moonweaveai/cantilune-experimental-render`](../render/README.zh.md)：环境内的 Vega-Lite 与 SVG 渲染。
+- [`@moonweaveai/orsus-experimental-evolve`](../evolve/README.zh.md)：基于计数器的程序演进与种群存储。
+- [`@moonweaveai/orsus-experimental-verify`](../verify/README.zh.md)：验证器注册表与证据记录。
+- [`@moonweaveai/orsus-experimental-render`](../render/README.zh.md)：环境内的 Vega-Lite 与 SVG 渲染。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -101,7 +101,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像摘要为占位值。** `eval/manifest.json` 中的 `cantilune/pack-algorithms` 摘要目前为全零，直到镜像通过镜像目录构建并发布。
+- **镜像摘要为占位值。** `eval/manifest.json` 中的 `orsus/pack-algorithms` 摘要目前为全零，直到镜像通过镜像目录构建并发布。
 - **尚未提交 `pixi.lock`。** 构建生产领域包镜像前，需在目标 Linux 平台上运行 `pixi lock`。
 - **尚无在线模型基准基线。** 当前验证覆盖确定性无密钥单元测试、评分器测试和 `ctx.evolve` 集成测试；完整 LiveCodeBench 与 ALE-Bench 子集的在线模型评测排在旗舰战役阶段执行。
 

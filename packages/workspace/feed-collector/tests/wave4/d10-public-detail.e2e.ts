@@ -1,11 +1,11 @@
 /** Real Host requests for native artifact and abstract details. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
-describe.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('native artifacts and abstracts', { retry: 0 }, () => {
+describe.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('native artifacts and abstracts', { retry: 0 }, () => {
   it.each([
     { name: '魔搭ModelScope', flow: 'F4', query: 'Whisper-large-v3', url: 'https://modelscope.cn/models/iic/Whisper-large-v3', expected: /whisper/i },
     { name: 'PyPI', flow: 'F4', query: '', url: 'https://pypi.org/project/boto3/', expected: /AWS/i },

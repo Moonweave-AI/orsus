@@ -1,5 +1,5 @@
 /** Locale-owned copy for reasoning translation and its preferences. */
-import type { SettingsFormLabels } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SettingsFormLabels } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Dictionary namespace for this plugin. */
 export const NS = 'cotTranslation'
@@ -7,10 +7,10 @@ export const NS = 'cotTranslation'
 /** English copy and key source. */
 export const en = {
   provider: 'Translation service', google: 'Google', bing: 'Bing',
-  cantiluneAccount: 'Cantilune Flash — Account (paid)', cantiluneOfficial: 'Cantilune Flash — Official API (paid)',
+  orsusAccount: 'Orsus Flash — Account (paid)', orsusOfficial: 'Orsus Flash — Official API (paid)',
   providerUnavailableOption: '{provider} — unavailable',
-  providerUnavailable: 'This provider is unavailable. Configure your Cantilune account or Official API provider, or choose an available service.',
-  paidNotice: 'Each uncached fragment sends a separate paid Cantilune Flash request through the selected account or Official API credentials. Reopening reasoning reuses saved results; changing the provider, language, source text, or request settings may send a new paid request.',
+  providerUnavailable: 'This provider is unavailable. Configure your Orsus account or Official API provider, or choose an available service.',
+  paidNotice: 'Each uncached fragment sends a separate paid Orsus Flash request through the selected account or Official API credentials. Reopening reasoning reuses saved results; changing the provider, language, source text, or request settings may send a new paid request.',
   anonymousNotice: 'Bing and Google need no translation login or API key. Their anonymous endpoints may reject or limit requests.', targetLanguage: 'Target language',
   targetLanguageHint: 'auto follows the UI language; language codes such as zh, en, and ja also work.',
   privacy: 'Expanded reasoning is sent to the selected service. It may contain private code or conversation details.',
@@ -28,10 +28,10 @@ export type CotTranslationKey = keyof typeof en
 /** Chinese copy. */
 export const zh: Record<CotTranslationKey, string> = {
   provider: '翻译服务', google: 'Google', bing: 'Bing',
-  cantiluneAccount: 'Cantilune Flash · 账号（付费）', cantiluneOfficial: 'Cantilune Flash · 官方 API（付费）',
+  orsusAccount: 'Orsus Flash · 账号（付费）', orsusOfficial: 'Orsus Flash · 官方 API（付费）',
   providerUnavailableOption: '{provider} — 不可用',
-  providerUnavailable: '此服务暂不可用，请配置 Cantilune 账号或官方 API 服务，或选择可用的翻译服务',
-  paidNotice: '每个未缓存片段都会通过所选账号或官方 API 凭据单独发送一次付费的 Cantilune Flash 请求；重新展开会复用已保存的译文，更改服务、语言、原文或请求设置可能发送新的付费请求',
+  providerUnavailable: '此服务暂不可用，请配置 Orsus 账号或官方 API 服务，或选择可用的翻译服务',
+  paidNotice: '每个未缓存片段都会通过所选账号或官方 API 凭据单独发送一次付费的 Orsus Flash 请求；重新展开会复用已保存的译文，更改服务、语言、原文或请求设置可能发送新的付费请求',
   anonymousNotice: 'Bing 和 Google 翻译无需额外登录或 API key，但匿名接口可能拒绝或限制请求', targetLanguage: '目标语言',
   targetLanguageHint: 'auto 使用界面语言；也可填写语言代码，例如 zh、en、ja',
   privacy: '展开的思考内容会发送给所选翻译服务，可能包含私有代码或对话细节。',

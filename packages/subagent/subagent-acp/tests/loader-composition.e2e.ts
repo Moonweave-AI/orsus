@@ -3,8 +3,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { type SessionEvent } from '@moonweaveai/cantilune-session'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { type SessionEvent } from '@moonweaveai/orsus-session'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
 
 /**
  * Keyless REAL-composition coverage for the ACP provider through a test-only
@@ -59,7 +59,7 @@ describe('ACP subagent cwd inheritance through the production profile', () => {
       libBinScript: driver,
       configPath,
       tsconfigPath: repoTsconfig,
-      env: { DSH_TEST_MOCK_ACP_SERVER: mockServer },
+      env: { ORSUS_TEST_MOCK_ACP_SERVER: mockServer },
       inspect: async (cwd) => {
         // The child reports realpaths; canonicalize the temp workspace to match.
         workspace = realpathSync(cwd)
@@ -84,8 +84,8 @@ describe('ACP subagent cwd inheritance through the production profile', () => {
       configPath,
       tsconfigPath: repoTsconfig,
       env: {
-        DSH_TEST_MOCK_ACP_SERVER: mockServer,
-        DSH_TEST_ACP_MODE: 'diagnostic',
+        ORSUS_TEST_MOCK_ACP_SERVER: mockServer,
+        ORSUS_TEST_ACP_MODE: 'diagnostic',
       },
       inspect: async (cwd) => {
         const logs = await jsonlFiles(join(cwd, '.sessions'))

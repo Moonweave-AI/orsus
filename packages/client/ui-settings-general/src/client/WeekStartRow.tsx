@@ -1,8 +1,8 @@
 /** Week-start preference saved to the active Host profile. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { SegmentedControl } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SettingsMirrorSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
-import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SettingsMirrorSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { PRIVACY_NAMESPACE } from './PrivacySection.tsx'
 import css from './GeneralSection.module.css'
 

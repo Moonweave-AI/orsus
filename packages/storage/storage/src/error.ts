@@ -1,6 +1,6 @@
 /**
  * Error vocabulary for the storage hub and its backends.
- * @module @moonweaveai/cantilune-storage/src/error
+ * @module @moonweaveai/orsus-storage/src/error
  */
 
 /** Discriminant codes carried by every {@link StorageError}. */

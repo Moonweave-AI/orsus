@@ -34,7 +34,7 @@
 
 ```yaml
 # Local execution
-- name: '@moonweaveai/cantilune-bash-local'
+- name: '@moonweaveai/orsus-bash-local'
 
 # Replace this row with another package that provides the same service.
 ```
@@ -92,7 +92,7 @@ export interface MyCapResult {
 ```ts ignore-check
 // packages/my-cap/my-cap-local/src/index.ts
 import type { Context } from '@moonweaveai/cordis'
-import { MyCapService, type MyCapRequest, type MyCapResult } from '@moonweaveai/cantilune-my-cap'
+import { MyCapService, type MyCapRequest, type MyCapResult } from '@moonweaveai/orsus-my-cap'
 
 class MyCapLocal extends MyCapService {
   async execute(request: MyCapRequest): Promise<MyCapResult> {
@@ -113,7 +113,7 @@ export function apply(ctx: Context) {
 ```ts ignore-check
 // packages/my-cap/tool-my-cap/src/index.ts
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 export const name = 'tool-my-cap'
 export const inject = ['tools', 'myCap']
@@ -140,8 +140,8 @@ export function apply(ctx: Context) {
 ### 在 cordis.yml 中组合
 
 ```yaml
-- name: '@moonweaveai/cantilune-my-cap-local'
-- name: '@moonweaveai/cantilune-tool-my-cap'
+- name: '@moonweaveai/orsus-my-cap-local'
+- name: '@moonweaveai/orsus-tool-my-cap'
 ```
 
 ## 设计要点

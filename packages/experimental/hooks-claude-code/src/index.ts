@@ -5,26 +5,26 @@
  * mapping; shared execution and parsing live in `dsh-hook-protocol`.
  * `updatedInput` is logged and warned but not honored. Bespoke behavior should
  * use typed native plugins on the same extension points.
- * @module @moonweaveai/cantilune-hooks-claude-code
+ * @module @moonweaveai/orsus-hooks-claude-code
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { readFileSync } from 'node:fs'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision, TurnBoundaryProjection } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import type { Agent, PreStepDecision, TurnBoundaryProjection } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-session-projection'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'hooks-claude-code': { kind: 'hooks-claude-code' } & ContextFormed
   }
 }
 
-import type { ContentBlock, MessageSource } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-session'
-import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { ContentBlock, MessageSource } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-session'
+import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/orsus-tools'
 import {
   appendHookInvoked,
   appendHookResult,
@@ -36,10 +36,10 @@ import {
   selectHookGroups,
   type HookOutput,
   type MergedHookOutcome,
-} from '@moonweaveai/cantilune-hook-protocol'
+} from '@moonweaveai/orsus-hook-protocol'
 // Pulls in the declaration-merged subagent events and the identity pairing their
 // start/end edges.
-import type { SubagentRunId } from '@moonweaveai/cantilune-subagent'
+import type { SubagentRunId } from '@moonweaveai/orsus-subagent'
 import { parseClaudeCodeConfig, type ClaudeCodeHookConfig } from './config.ts'
 
 export const name = 'hooks-claude-code'

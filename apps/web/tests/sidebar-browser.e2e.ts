@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/orsus-agent'
 import {
   assertFixtureInventory,
   compareOrRefreshGolden,

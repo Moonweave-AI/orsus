@@ -1,15 +1,15 @@
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-messages
-            name: Cantilune
+          - id: orsus-messages
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 systemPromptUpdate: in-history
                 defaultMaxTokens: 256000
                 reasoningEfforts: [off, low, high, max]

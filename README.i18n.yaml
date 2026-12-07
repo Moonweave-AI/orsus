@@ -2,33 +2,33 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
-/cantilune:
-  en: 848b69a3379be69f
-  zh: eebd211208724eca
-/cantilune/developer-preview:
-  en: fc30dd3a218d60d3
-  zh: 22bb061e22e928d8
-/cantilune/run:
+/orsus:
+  en: 1ee06d56468368db
+  zh: b1e7a9849ef2fc71
+/orsus/developer-preview:
+  en: e32eccdd8951b037
+  zh: b7923e96ace6556a
+/orsus/run:
   en: 4e0248e4c6474fc6
   zh: 7532f70bb892f391
-/cantilune/run/run-from-npm:
+/orsus/run/run-from-npm:
   en: e22005cd42e6cbad
   zh: c339eddd4afeb487
-/cantilune/run/run-from-source:
+/orsus/run/run-from-source:
   en: 819e3f7c144d0d64
   zh: 66085db0d6bc248c
-/cantilune/community-and-support:
-  en: 2b2883bfee1d892a
-  zh: 55509d6691cbecae
-/cantilune/contributing:
+/orsus/community-and-support:
+  en: 7afb49efcf69a090
+  zh: 57097ec56cb0fe23
+/orsus/contributing:
   en: cabc2d3e9f8898bd
   zh: 83b6d238bae29ce3
-/cantilune/development:
+/orsus/development:
   en: 803ca2b11b497bed
   zh: 8b4071eb0e7783ef
-/cantilune/citation:
+/orsus/citation:
   en: 6704e9e5a8d49a91
   zh: 85c9cdd8d56f8e9d
-/cantilune/license:
+/orsus/license:
   en: 926995344fc1c72b
   zh: c92fab5abf85932f

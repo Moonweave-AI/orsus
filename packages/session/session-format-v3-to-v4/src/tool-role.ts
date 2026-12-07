@@ -1,7 +1,7 @@
 /** First-class tool-role messages in the V4 representation. */
 
-import { SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
-import type { SessionFormatEvent, SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject } from '@moonweaveai/orsus-session-format'
+import type { SessionFormatEvent, SessionFormatJsonValue } from '@moonweaveai/orsus-session-format'
 
 const WRAPPER_FIELDS = new Set(['type', 'toolCallId', 'content', 'isError'])
 const MESSAGE_FIELDS = new Set(['id', 'role', 'source', 'content'])

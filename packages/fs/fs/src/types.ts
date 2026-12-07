@@ -2,11 +2,11 @@
  * Vocabulary for the filesystem Service Definition (`ctx.fs`): the opaque target/version
  * identities, the metadata `stat` returns, the write-intent and outcome shapes, the
  * literal-edit request/outcome, and the typed error taxonomy.
- * @module @moonweaveai/cantilune-fs/types
+ * @module @moonweaveai/orsus-fs/types
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /**
  * Opaque key for stale guards and target lookup. The local backend uses a

@@ -5,33 +5,33 @@
 /:
   en: 88916b7aac3cfa9e
   zh: 8ce800daa10eb8f4
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods:
-  en: 0fc1a6c38c576950
-  zh: 857d51ee11839d3e
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/summary:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods:
+  en: b2cf93d99d8e6a77
+  zh: 03f2b50e6098d9e9
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/summary:
   en: 1f06afca4cea6c54
   zh: f35d49a5e8829947
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/table-of-contents:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/use-this-package:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/use-this-package:
   en: ca73e7e3ee8f081b
   zh: 9e288df88595a98c
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/understand-the-implementation:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/understand-the-implementation:
   en: 84e553fad0acc4e7
   zh: 59e022f910b106ab
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/further-exploration:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/further-exploration:
   en: 03b6c28629e1ceb3
   zh: dd5cb161f6a15738
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/model-experience:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/model-experience:
   en: 628c0f0f837e8f43
   zh: 63546356a4d74fda
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/model-experience/kv-cache-effect:
   en: 60835eca1cee4e0e
   zh: 045010345127cfbb
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/known-limitations-and-deferred-work:
   en: 93eb37dfcac156eb
   zh: 5043f1be81e1039a
-/moonweaveai-cantilune-experimental-client-ui-claude-code-mods/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-client-ui-claude-code-mods/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 0400e21a2683a23c

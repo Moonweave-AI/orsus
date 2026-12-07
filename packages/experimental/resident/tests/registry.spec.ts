@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import {
   CharterRevisionConflict, DutyId, ResidentArchived, ResidentId, ResidentInputInvalid, ResidentLimitReached,
   ResidentNotFound, ResidentSessionUnbound, ResidentThreadsUnavailable, TopicKey,

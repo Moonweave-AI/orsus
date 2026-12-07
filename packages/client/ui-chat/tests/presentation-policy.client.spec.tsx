@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
 import type { TranscriptViewMode } from '../src/chat-settings.ts'
 import { COLLAPSE_TIMINGS, derivePresentationPolicy, presentationPolicyFor, type ChatPresentationPolicy, type CollapseTiming } from '../src/client/presentation-policy.ts'
 

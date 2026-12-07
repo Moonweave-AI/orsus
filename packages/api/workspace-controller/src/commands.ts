@@ -1,7 +1,7 @@
 /** Workspace command implementation and stable Remote failure mapping. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Workspace } from '@moonweaveai/cantilune-workspace'
+import type { Workspace } from '@moonweaveai/orsus-workspace'
 import {
   WorkspaceActiveSessionError,
   WorkspaceArchivedSessionPinError,
@@ -9,8 +9,8 @@ import {
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
   WorkspaceUnknownSessionError,
-} from '@moonweaveai/cantilune-workspace'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-workspace'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { workspaceView } from './feed.ts'
 import type {
   WorkspaceArchiveSessionRequest,
@@ -279,7 +279,7 @@ interface WorkspaceAccountNote {
 }
 
 async function noteWorkspaceAccount(ctx: Context, id: string): Promise<void> {
-  const account = ctx.get('cantiluneAccount' as string) as Partial<WorkspaceAccountNote> | undefined
+  const account = ctx.get('orsusAccount' as string) as Partial<WorkspaceAccountNote> | undefined
   if (typeof account?.noteWorkspace === 'function') {
     await account.noteWorkspace(id)
   }

@@ -1,16 +1,16 @@
 /** Real Loader/native adapters with fixture-owned credentials and a bounded loopback wire. */
 import type { ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
-import { boot } from '@moonweaveai/cantilune-app-boot'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
-import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SqliteSessionQuery from '@moonweaveai/cantilune-session-query-sqlite'
-import * as Official from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import * as Account from '@moonweaveai/cantilune-llm-cantilune-account'
-import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
-import * as SessionLogCantilune from '@moonweaveai/cantilune-session-log-cantilune'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { boot } from '@moonweaveai/orsus-app-boot'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/orsus-session'
+import * as JsonlPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SqliteSessionQuery from '@moonweaveai/orsus-session-query-sqlite'
+import * as Official from '@moonweaveai/orsus-llm-orsus-api-key'
+import * as Account from '@moonweaveai/orsus-llm-orsus-account'
+import type { OrsusAccount } from '@moonweaveai/orsus-account'
+import OrsusLlmApiExtensionRegistry from '@moonweaveai/orsus-llm-api-extensions'
+import * as SessionLogOrsus from '@moonweaveai/orsus-session-log-orsus'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -73,11 +73,11 @@ export interface RestartOptions {
 export async function paidFixture(cleanups: Array<() => Promise<void>>, options: FixtureOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-paid-translator-'))
   cleanups.push(async () => { await rm(root, { recursive: true, force: true }) })
-  const previousHome = process.env.DSH_HOME
-  process.env.DSH_HOME = root
+  const previousHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = root
   cleanups.push(async () => {
-    if (previousHome === undefined) Reflect.deleteProperty(process.env, 'DSH_HOME')
-    else process.env.DSH_HOME = previousHome
+    if (previousHome === undefined) Reflect.deleteProperty(process.env, 'ORSUS_HOME')
+    else process.env.ORSUS_HOME = previousHome
   })
   const requests: NativeRequest[] = [], errors: unknown[] = [], handlers = new Set<Promise<void>>()
   let auditId = SessionId('paid-translation')
@@ -97,8 +97,8 @@ export async function paidFixture(cleanups: Array<() => Promise<void>>, options:
       const payload: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) throw new Error('Expected native Messages request object')
       const input: NativeRequest = { path: request.url ?? '', body: payload as Record<string, unknown>,
-        accountAuth: request.headers['x-dsh-auth-token'] !== undefined, officialAuth: request.headers['x-api-key'] !== undefined,
-        sessionHeader: request.headers['x-cantilune-session-id'] !== undefined,
+        accountAuth: request.headers['x-orsus-auth-token'] !== undefined, officialAuth: request.headers['x-api-key'] !== undefined,
+        sessionHeader: request.headers['x-orsus-session-id'] !== undefined,
         audit: await readEvents(auditId) }
       requests.push(input)
       response.writeHead(options.responseStatus ?? 200, { 'content-type': 'text/event-stream' })
@@ -126,30 +126,30 @@ export async function paidFixture(cleanups: Array<() => Promise<void>>, options:
   const configPath = join(root, 'cordis.yml'), storedRoot = join(root, 'sessions')
   let translator = options.translator ?? {}, withNativeOwners = true
   const rows = () => [
-    { id: 'llm', name: '@moonweaveai/cantilune-llm' },
-    { id: 'session', name: '@moonweaveai/cantilune-session' },
-    { id: 'storage', name: '@moonweaveai/cantilune-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
-    { id: 'official-custom-id', name: options.officialName ?? '@moonweaveai/cantilune-llm-cantilune-api-key', disabled: !withNativeOwners, config: {
+    { id: 'llm', name: '@moonweaveai/orsus-llm' },
+    { id: 'session', name: '@moonweaveai/orsus-session' },
+    { id: 'storage', name: '@moonweaveai/orsus-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
+    { id: 'official-custom-id', name: options.officialName ?? '@moonweaveai/orsus-llm-orsus-api-key', disabled: !withNativeOwners, config: {
       baseURL, apiKeyEnv: 'PAID_TRANSLATION_FIXTURE_KEY', models: options.officialModels ?? [{ id: 'deepseek-flash', name: 'Flash version-independent name' }],
     } },
-    { id: 'account-custom-id', name: '@moonweaveai/cantilune-llm-cantilune-account', disabled: !withNativeOwners, config: { baseURL } },
-    { id: 'translator', name: '@moonweaveai/cantilune-experimental-translator', config: translator },
+    { id: 'account-custom-id', name: '@moonweaveai/orsus-llm-orsus-account', disabled: !withNativeOwners, config: { baseURL } },
+    { id: 'translator', name: '@moonweaveai/orsus-experimental-translator', config: translator },
     ...options.withSessionQuery === true ? [
-      { id: 'query', name: '@moonweaveai/cantilune-session-query-sqlite', config: { path: join(root, 'query.sqlite'), openAt: 'never' } },
+      { id: 'query', name: '@moonweaveai/orsus-session-query-sqlite', config: { path: join(root, 'query.sqlite'), openAt: 'never' } },
     ] : [],
     ...options.withSessionLog === true ? [
-      { id: 'cantilune-llm-api-extensions', name: '@moonweaveai/cantilune-cantilune-llm-api-extensions' },
-      { id: 'session-log-cantilune', name: '@moonweaveai/cantilune-session-log-cantilune' },
+      { id: 'orsus-llm-api-extensions', name: '@moonweaveai/orsus-llm-api-extensions' },
+      { id: 'session-log-orsus', name: '@moonweaveai/orsus-session-log-orsus' },
     ] : [],
   ]
   await writeFile(configPath, JSON.stringify(rows()))
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-llm', LlmRuntime], ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlPersistence], ['@moonweaveai/cantilune-session-query-sqlite', SqliteSessionQuery],
-    [options.officialName ?? '@moonweaveai/cantilune-llm-cantilune-api-key', Official],
-    ['@moonweaveai/cantilune-llm-cantilune-account', Account], ['@moonweaveai/cantilune-experimental-translator', Translator],
-    ['@moonweaveai/cantilune-cantilune-llm-api-extensions', CantiluneLlmApiExtensionRegistry],
-    ['@moonweaveai/cantilune-session-log-cantilune', SessionLogCantilune],
+    ['@moonweaveai/orsus-llm', LlmRuntime], ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-persistence-jsonl', JsonlPersistence], ['@moonweaveai/orsus-session-query-sqlite', SqliteSessionQuery],
+    [options.officialName ?? '@moonweaveai/orsus-llm-orsus-api-key', Official],
+    ['@moonweaveai/orsus-llm-orsus-account', Account], ['@moonweaveai/orsus-experimental-translator', Translator],
+    ['@moonweaveai/orsus-llm-api-extensions', OrsusLlmApiExtensionRegistry],
+    ['@moonweaveai/orsus-session-log-orsus', SessionLogOrsus],
   ])
   const start = () => boot('paid-translator-composition', configPath, [], (host) => {
     const sourceModules: ModuleLoaderV2 = {
@@ -170,9 +170,9 @@ export async function paidFixture(cleanups: Array<() => Promise<void>>, options:
       describe: async () => ({ configured, writable: true }),
       resolve: async () => configured ? { value: 'fixture-native-key', source: 'fixture' } : undefined,
     } as never)
-    host.provide('cantiluneAccount', {
+    host.provide('orsusAccount', {
       resolveToken: async (_baseURL: string): Promise<string | undefined> => signedIn ? 'fixture-account-token' : undefined,
-    } as CantiluneAccount)
+    } as OrsusAccount)
   })
   let ctx = await start(), session: Session | undefined
   cleanups.push(async () => { await ctx.fiber.dispose() })
@@ -186,7 +186,7 @@ export async function paidFixture(cleanups: Array<() => Promise<void>>, options:
     await ctx.sessionPersistence.create(session.header)
     await ctx.sessions.flush(session)
   }
-  const translate = (provider: 'cantilune-account' | 'cantilune-official', text = 'Original paragraph', signal?: AbortSignal) =>
+  const translate = (provider: 'orsus-account' | 'orsus-official', text = 'Original paragraph', signal?: AbortSignal) =>
     ctx.translator.translate(ctx.translator.resolve({ text, targetLanguage: 'zh', provider,
       ...session === undefined ? {} : { sessionId: session.id } }), signal)
   return { get ctx() { return ctx }, get session() { return session }, root, requests, errors, translate, readEvents,

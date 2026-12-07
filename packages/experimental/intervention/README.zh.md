@@ -3,7 +3,7 @@ description: "面向常驻智能体的干预策略：notify 工具、由价值�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-intervention
+# @moonweaveai/orsus-experimental-intervention
 
 [English](README.md) | 中文
 
@@ -27,19 +27,19 @@ kind: "package-reference"
 
 ### 何时选择
 
-当要给常驻智能体一个发送无人请求之消息的统一工具，而不是把每个发现都投进收件箱时，选择本包。在 `@moonweaveai/cantilune-experimental-resident`、`@moonweaveai/cantilune-experimental-human-inbox` 与 `@moonweaveai/cantilune-storage-domain` 之后加载。`channelThreads` 非空时，须先挂载 `@moonweaveai/cantilune-experimental-channels`；挂载 `@moonweaveai/cantilune-experimental-autonomy` 可对该工具的调用分类。常驻智能体的所有者取自章程 `escalation` 列表中的第一位真人。
+当要给常驻智能体一个发送无人请求之消息的统一工具，而不是把每个发现都投进收件箱时，选择本包。在 `@moonweaveai/orsus-experimental-resident`、`@moonweaveai/orsus-experimental-human-inbox` 与 `@moonweaveai/orsus-storage-domain` 之后加载。`channelThreads` 非空时，须先挂载 `@moonweaveai/orsus-experimental-channels`；挂载 `@moonweaveai/orsus-experimental-autonomy` 可对该工具的调用分类。常驻智能体的所有者取自章程 `escalation` 列表中的第一位真人。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-intervention'
+- name: '@moonweaveai/orsus-experimental-intervention'
   config:
     dailyInterruptions: 6
     digestTimes: ['08:00', '18:00']
     timeZone: 'Europe/Berlin'
 ```
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-intervention)列出所有接受的字段，未知键在加载时失败。字段之间的关系也在加载时检查：规范的 IANA `timeZone`、至少一个互不相同的 `digestTimes`、有序的阈值、有序的渠道紧急度，以及设置 `channelThreads` 时已挂载渠道服务。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-intervention)列出所有接受的字段，未知键在加载时失败。字段之间的关系也在加载时检查：规范的 IANA `timeZone`、至少一个互不相同的 `digestTimes`、有序的阈值、有序的渠道紧急度，以及设置 `channelThreads` 时已挂载渠道服务。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -107,7 +107,7 @@ Host 与其他插件用 `ctx.intervention.registerContext` 添加关于用户的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **边界只来自用户模型。** 本包自身不注册任何边界来源。加载 `@moonweaveai/cantilune-experimental-user-model` 后，所有者声明的边界通过 `registerContext` 以成本 1 进入策略，总会让消息留到摘要；未加载时策略看不到任何边界。
+- **边界只来自用户模型。** 本包自身不注册任何边界来源。加载 `@moonweaveai/orsus-experimental-user-model` 后，所有者声明的边界通过 `registerContext` 以成本 1 进入策略，总会让消息留到摘要；未加载时策略看不到任何边界。
 - **没有自带专注或在线来源。** 日历专注时段来自邮件与日历连接器（S5-6），在线状态来自客户端；在它们注册来源之前，策略看不到专注时段，在线状态为 `unknown`，渠道路由按离开处理。
 - **尚无界面发送评价。** `feedback` 是服务方法；没有收件箱动作或客户端组件调用它，因此阈值停留在 `baseThreshold`，直到有调用方出现。
 - **心跳不命名其议程类别。** 除非 Host 注册类别解析器，通知使用类别 `other`，按类别学习此时才开始。

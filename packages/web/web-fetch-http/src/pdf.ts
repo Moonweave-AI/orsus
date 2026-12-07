@@ -2,10 +2,10 @@
  * Bounded PDF-to-Markdown transcoding for {@link HttpFetchProvider}.
  * Converts fetched `application/pdf` bytes into paginated Markdown using `pdfjs-dist`
  * with coordinate-aware line reconstruction, enforcing page and character caps.
- * @module @moonweaveai/cantilune-web-fetch-http/pdf
+ * @module @moonweaveai/orsus-web-fetch-http/pdf
  */
 
-import { WebError } from '@moonweaveai/cantilune-web'
+import { WebError } from '@moonweaveai/orsus-web'
 
 /** Default maximum PDF response size accepted for transcoding (25 MiB). */
 export const DEFAULT_MAX_PDF_BYTES = 25 * 1024 * 1024

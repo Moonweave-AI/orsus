@@ -1,7 +1,7 @@
 /** Paged revision metadata with full document bodies acquired only for expanded rows. */
 import { useState } from 'react'
-import { Button, MarkdownText, StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PageRevisionSummary } from '@moonweaveai/cantilune-api-space-controller/types'
+import { Button, MarkdownText, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PageRevisionSummary } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions, SpaceRevisionHistory as HistoryState } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceRevisionHistory.module.css'

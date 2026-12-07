@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/cantilune-experimental-environment'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/orsus-experimental-environment'
 import { createFakeProvider, type FakeProviderHarness, type FakeProviderOptions } from '../../environment/tests/support.ts'
 import {
   BenchRunId,
@@ -35,7 +35,7 @@ export function malformedTasks(json: string): readonly BenchTask[] {
   return JSON.parse(json) as readonly BenchTask[]
 }
 
-export const IMAGE = `cantilune/bench-tiny@sha256:${'b'.repeat(64)}`
+export const IMAGE = `orsus/bench-tiny@sha256:${'b'.repeat(64)}`
 
 /** What a scripted task does: its answer, whether it passes, its cost, and how long it takes on the fake clock. */
 export interface Script {
@@ -84,7 +84,7 @@ export function twoTaskSuite(overrides: Partial<BenchSuite> = {}, scripts?: Scri
     version: '1',
     image: IMAGE,
     setup: 'echo prepared',
-    preset: { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: 'pack-1', patches: [] },
+    preset: { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: 'pack-1', patches: [] },
     loadTasks: ({ limit }) => Promise.resolve(limit === undefined ? TASKS : TASKS.slice(0, limit)),
     grade: ({ context, transcript }): Promise<Grade> => {
       const script = scripts?.scripts.get(context.task.id)

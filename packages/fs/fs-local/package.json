@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-fs-local",
-  "description": "Local-filesystem implementation of the Cantilune filesystem seam (ctx.fs)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-fs-local",
+  "description": "Local-filesystem implementation of the Orsus filesystem seam (ctx.fs)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/fs/fs-local"
   },
   "type": "module",
@@ -27,7 +27,7 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -36,8 +36,8 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

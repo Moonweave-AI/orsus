@@ -1,21 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import BasicCompactionEngine from '@moonweaveai/cantilune-compaction-basic'
-import type { SummarizationInput } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
-import { CompactionId } from '@moonweaveai/cantilune-compaction'
-import type { CompactionResult } from '@moonweaveai/cantilune-compaction'
-import LlmRuntime, { createMessage, createUserMessage, LlmAdapter, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import * as ToolRecall from '@moonweaveai/cantilune-tool-recall'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import BasicCompactionEngine from '@moonweaveai/orsus-compaction-basic'
+import type { SummarizationInput } from '@moonweaveai/orsus-compaction-basic/src/summarizer.ts'
+import { CompactionId } from '@moonweaveai/orsus-compaction'
+import type { CompactionResult } from '@moonweaveai/orsus-compaction'
+import LlmRuntime, { createMessage, createUserMessage, LlmAdapter, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import type { ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import * as ToolRecall from '@moonweaveai/orsus-tool-recall'
 import { resolveConfig } from '../src/config.ts'
 import { renderRecall } from '../src/output.ts'
 import { collectSegments, pageTranscript, renderSegment } from '../src/segments.ts'
@@ -165,7 +165,7 @@ describe('registration', () => {
       .toEqual({ kind: 'list', count: 0, omitted: 2 })
     expect(tool.output.presentationMeta?.({}, { id: 'c1', offset: 3, totalChars: 9, text: 'abcd' }))
       .toEqual({ kind: 'segment', id: 'c1', offset: 3, returned: 4, totalChars: 9 })
-    expect(mounted.ctx.tools.attestedEffect(tool)).toEqual({ plugin: '@moonweaveai/cantilune-tool-recall', effect: 'read', intrinsic: false })
+    expect(mounted.ctx.tools.attestedEffect(tool)).toEqual({ plugin: '@moonweaveai/orsus-tool-recall', effect: 'read', intrinsic: false })
     await mounted.fiber.dispose()
     expect(mounted.ctx.tools.schemas()).toEqual([])
     expect(mounted.ctx.tools.attestedEffect(tool)).toBeUndefined()

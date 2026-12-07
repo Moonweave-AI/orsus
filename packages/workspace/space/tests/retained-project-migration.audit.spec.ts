@@ -6,12 +6,12 @@ import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
 import { expect, it } from 'vitest'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import SpaceRegistry from '../src/index.ts'
 
-const auditRoot = process.env['CANTILUNE_RELATION_AUDIT_ROOT']
+const auditRoot = process.env['ORSUS_RELATION_AUDIT_ROOT']
 const ledger = z.object({ unit: z.object({ version: z.number() }), tables: z.record(z.string(), z.record(z.string(), z.unknown())) })
 const nativeRun = z.object({ id: z.string(), projectId: z.string(), spaceId: z.string(), authorizer: z.string(),
   phase: z.string(), createdAt: z.string(), planVersion: z.number(), milestoneTasks: z.record(z.string(), z.string()),
@@ -20,7 +20,7 @@ const nativeLedger = z.object({ tables: z.object({ runs: z.record(z.string(), na
 
 it.skipIf(auditRoot === undefined)('preserves immutable delivery facts and is idempotent across retained verification adoption and restart', async () => {
   if (auditRoot === undefined) throw new Error('An isolated audit directory is required')
-  const directory = await mkdtemp(join(tmpdir(), 'cantilune-retained-relations-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-retained-relations-'))
   const original = await readFile(join(auditRoot, 'before', 'space.json'), 'utf8')
   const before = ledger.parse(JSON.parse(original))
   const runs = Object.values(nativeLedger.parse(JSON.parse(await readFile(join(auditRoot, 'before', 'native_project_runs.json'), 'utf8'))).tables.runs)

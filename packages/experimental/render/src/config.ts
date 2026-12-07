@@ -1,6 +1,6 @@
 /**
  * Validated plugin configuration and the explicit `resolveSettings()` step that fills every omitted value.
- * @module @moonweaveai/cantilune-experimental-render/config
+ * @module @moonweaveai/orsus-experimental-render/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -94,7 +94,7 @@ export interface LookConfig {
   viewport?: ViewportConfig | undefined
 }
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-render`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-render`. */
 export interface Config {
   /**
    * `'binding'` uses only worlds registered with `registerWorld()`;
@@ -223,7 +223,7 @@ const CREDENTIAL_NAME = /KEY|PASSWORD|SECRET|TOKEN/iu
 function checkEnv(where: string, env: Readonly<Record<string, string>>): void {
   for (const [name, value] of Object.entries(env)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)) fail(`\`${where}\` name "${name}" is not a valid environment variable name`)
-    if (name.toUpperCase().startsWith(RESERVED_ENV_PREFIX) || name.toUpperCase().startsWith('DSH_')) fail(`\`${where}\` name "${name}" is reserved`)
+    if (name.toUpperCase().startsWith(RESERVED_ENV_PREFIX) || name.toUpperCase().startsWith('ORSUS_')) fail(`\`${where}\` name "${name}" is reserved`)
     if (CREDENTIAL_NAME.test(name)) fail(`\`${where}\` name "${name}" looks like a credential; credentials never enter an environment`)
     if (typeof value !== 'string' || value.includes('\0')) fail(`\`${where}.${name}\` must be a string without NUL`)
   }

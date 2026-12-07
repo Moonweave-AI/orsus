@@ -1,9 +1,9 @@
 ---
 description: "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server, load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, templates, and evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-finance
+# @moonweaveai/orsus-experimental-pack-finance
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `finance`: a read-only quantitative finance and equity research bund
 
 ### When to choose it
 
-Choose this pack for agents conducting fundamental equity research, earnings briefs, quantitative factor research, backtest validity auditing, or read-only portfolio risk reporting. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume, and list `@moonweaveai/cantilune-experimental-pack-finance/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents conducting fundamental equity research, earnings briefs, quantitative factor research, backtest validity auditing, or read-only portfolio risk reporting. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume, and list `@moonweaveai/orsus-experimental-pack-finance/suite` in `@moonweaveai/orsus-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 
@@ -74,7 +74,7 @@ Deterministic fixture suite (`pack-finance` v1, 8 tasks across internal filing Q
 
 #### What the model sees
 
-When mounted via `cordis.patch.yml`, the model receives the four bundled Agent Skills (`company-teardown-filings`, `factor-research-leakage`, `portfolio-risk-report`, `earnings-brief`), the `finance-backtest` verifier alongside `verify`'s `data` verifier, hard `tools/pre-execute` refusals for `trade`/`payment`/`transfer`, and—when `DSH_FINANCE_MCP_CONFIG` is configured—11 read-only point-in-time `market_data_*` MCP tools annotated as read-only with untrusted-data and non-advice warnings.
+When mounted via `cordis.patch.yml`, the model receives the four bundled Agent Skills (`company-teardown-filings`, `factor-research-leakage`, `portfolio-risk-report`, `earnings-brief`), the `finance-backtest` verifier alongside `verify`'s `data` verifier, hard `tools/pre-execute` refusals for `trade`/`payment`/`transfer`, and—when `ORSUS_FINANCE_MCP_CONFIG` is configured—11 read-only point-in-time `market_data_*` MCP tools annotated as read-only with untrusted-data and non-advice warnings.
 
 #### Token effect
 
@@ -88,7 +88,7 @@ This package appends no per-turn system prompt text and mutates no prior Session
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-finance` with an all-zero digest until the image is built and its digest recorded.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-finance` with an all-zero digest until the image is built and its digest recorded.
 - **No committed `pixi.lock`.** Run `pixi lock` inside the target Linux image builder before publishing pinned production environments.
 - **Research only; trading and money movement are permanently excluded.** Exchange/broker trading keys are refused at load, and `trade`, `payment`, and `transfer` stay `never`-class.
 - **Model training cutoff disclosure.** Point-in-time enforcement blocks post-cutoff tool data, but reports must still state `asOf` because model training data may contain later facts.

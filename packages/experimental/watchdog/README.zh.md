@@ -3,7 +3,7 @@ description: "常驻工作的独立看门狗：单独的监视进程检测 Host 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-watchdog
+# @moonweaveai/orsus-experimental-watchdog
 
 [English](README.md) | 中文
 
@@ -27,10 +27,10 @@ kind: "package-reference"
 
 ### 挂载 Host 侧
 
-在启用了 Connection、Gateway 和 SessionQuery 的 Host profile 中挂载插件。将 32 个随机字节编码为小写十六进制，放入 `DSH_WATCHDOG_TOKEN`。在 `DSH_WATCHDOG_TOKEN_EXPIRES_AT` 中设置未来 24 天内的 Unix 毫秒到期时间。卸载 Host 的看门狗插件会立即撤销当前凭据。轮换时，用新令牌启动 Host 插件和监视器，并在 Host 上设置新到期时间。
+在启用了 Connection、Gateway 和 SessionQuery 的 Host profile 中挂载插件。将 32 个随机字节编码为小写十六进制，放入 `ORSUS_WATCHDOG_TOKEN`。在 `ORSUS_WATCHDOG_TOKEN_EXPIRES_AT` 中设置未来 24 天内的 Unix 毫秒到期时间。卸载 Host 的看门狗插件会立即撤销当前凭据。轮换时，用新令牌启动 Host 插件和监视器，并在 Host 上设置新到期时间。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-watchdog'
+- name: '@moonweaveai/orsus-experimental-watchdog'
   config:
     externalSendTools: [send_email]
 ```
@@ -41,8 +41,8 @@ kind: "package-reference"
 | `alertRetrySeconds` | `60` | 重试待处理警报的间隔秒数，必须是正整数。 |
 | `holdReasonMaxChars` | `500` | 1 到 2000 的整数：被挂起环境的保持标记所存原因的最大字符数。原因先由审计流存储，其中的凭据值和 Host 路径已被遮蔽。 |
 | `externalSendTools` | `[]` | 计为外部发送的工具名称。 |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放凭据的大写 `DSH_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
-| `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |
+| `tokenEnv` | `ORSUS_WATCHDOG_TOKEN` | 存放凭据的大写 `ORSUS_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
+| `tokenExpiresAtEnv` | `ORSUS_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |
 | `auditEgressAllows` | `true` | 是否把被允许的出站请求写入人类收件箱审计流，使其记录每一次出站决定；设为 `false` 则只保留拒绝和策略变更，它们始终写入。 |
 
 ### Host 侧总线环检测器
@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ### 运行监视器
 
-监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `dsh` 启动的独立进程。它挂载 `@moonweaveai/cantilune-experimental-watchdog/monitor`，不注入任何 Host 服务。
+监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `dsh` 启动的独立进程。它挂载 `@moonweaveai/orsus-experimental-watchdog/monitor`，不注入任何 Host 服务。
 
 | 字段 | 默认值 | 规则 |
 |---|---|---|
@@ -83,7 +83,7 @@ kind: "package-reference"
 | `restartOnHeartbeatTimeout` | `false` | 宕机后向监视进程发送 `SIGTERM`，交由其监督者重启。 |
 | `hostUrl` | `http://127.0.0.1:3080` | Host Gateway 的回环源地址。 |
 | `requestTimeoutSeconds` | `10` | 单个 Host 请求的期限。 |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 保存与 Host 相同凭据的大写 `DSH_WATCHDOG_` 环境变量。 |
+| `tokenEnv` | `ORSUS_WATCHDOG_TOKEN` | 保存与 Host 相同凭据的大写 `ORSUS_WATCHDOG_` 环境变量。 |
 | `environmentChecks` | `true` | 按下列四条规则监视环境；需要带有 `ctx.environments` 的 Host。 |
 | `suspendEnvironments` | `true` | 触发环境规则时挂起该环境；为 `false` 或 Host 无法挂起时，只发出告警。 |
 | `environmentWindowMinutes` | `10` | 恢复次数与出站请求计数的窗口，1–1440。 |

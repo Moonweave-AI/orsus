@@ -1,19 +1,19 @@
 /**
  * Model-facing `str_replace_editor` over the Harness filesystem seam.
- * @module @moonweaveai/cantilune-tool-str-replace-editor
+ * @module @moonweaveai/orsus-tool-str-replace-editor
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import type { FsInfo, FsTarget, FsWriteIntent } from '@moonweaveai/cantilune-fs'
-import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/cantilune-output-retention'
-import { isReadDenied, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxExecutionPolicy } from '@moonweaveai/cantilune-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { ToolCallView, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { FsError } from '@moonweaveai/orsus-fs'
+import type { FsInfo, FsTarget, FsWriteIntent } from '@moonweaveai/orsus-fs'
+import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/orsus-output-retention'
+import { isReadDenied, sandboxDenialMarker } from '@moonweaveai/orsus-sandbox'
+import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
+import type { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { ToolCallView, ToolRunContext } from '@moonweaveai/orsus-tools'
 
 const TRUNCATED_MESSAGE = '<response clipped><NOTE>To save on context only part of this file has been shown to you. You should retry this tool after you have searched inside the file with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>'
 
@@ -517,7 +517,7 @@ function registerStrReplaceEditor(ctx: Context, config: ResolvedConfig): void {
     presentCall: presentEditorCall,
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-str-replace-editor', effect: args => (args as { command?: unknown }).command === 'view' ? 'read' : 'write' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-str-replace-editor', effect: args => (args as { command?: unknown }).command === 'view' ? 'read' : 'write' })
 }
 
 export const name = 'tool-str-replace-editor'

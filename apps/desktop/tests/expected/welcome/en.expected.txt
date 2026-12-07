@@ -1,7 +1,7 @@
-Cantilune
-Cantilune
-Welcome to Cantilune
+Orsus
+Orsus
+Welcome to Orsus
 Choose how you want to start. You can change this later in Settings.
-Sign inUse your Cantilune account to access credit and sync your profile.
-Create accountCreate a Cantilune account to get started.
+Sign inUse your Orsus account to access credit and sync your profile.
+Create accountCreate a Orsus account to get started.
 Use my own API keyConnect a provider with a key you already have.

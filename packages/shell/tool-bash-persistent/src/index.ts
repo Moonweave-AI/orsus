@@ -1,17 +1,17 @@
 /**
  * Model-facing persistent `bash` tool over the owner-scoped PTY seam.
- * @module @moonweaveai/cantilune-tool-bash-persistent
+ * @module @moonweaveai/orsus-tool-bash-persistent
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/cantilune-output-retention'
-import type { TerminalReadResult, TerminalSessionId } from '@moonweaveai/cantilune-terminal'
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/orsus-output-retention'
+import type { TerminalReadResult, TerminalSessionId } from '@moonweaveai/orsus-terminal'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 // TODO: Replace the file-search advice; arbitrary command output need not come from a searchable file.
 const TRUNCATED_MESSAGE = '<response clipped><NOTE>To save on context only part of this file has been shown to you. You should retry this tool after you have searched inside the file with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>'
@@ -66,8 +66,8 @@ function maybeTruncate(content: string, maxOutputChars: number, incomplete = fal
 function markers(): CommandMarkers {
   const nonce = randomUUID()
   return {
-    start: `__DSH_PERSISTENT_BASH_START_${nonce}__`,
-    end: `__DSH_PERSISTENT_BASH_END_${nonce}:`,
+    start: `__ORSUS_PERSISTENT_BASH_START_${nonce}__`,
+    end: `__ORSUS_PERSISTENT_BASH_END_${nonce}:`,
   }
 }
 
@@ -437,7 +437,7 @@ function registerPersistentBash(ctx: Context, config: ResolvedConfig): void {
     presentCall: args => ({ card: 'terminal', title: args.command }),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-bash-persistent', effect: 'write', kind: 'run' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-tool-bash-persistent', effect: 'write', kind: 'run' })
 }
 
 export const name = 'tool-bash-persistent'

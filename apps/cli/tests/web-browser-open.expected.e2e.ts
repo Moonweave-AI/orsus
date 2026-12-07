@@ -15,7 +15,7 @@ const openingMessage = 'dsh web: opening the default browser; pass --no-open to 
 const tempRoots: string[] = []
 const builtArtifactsExist = existsSync(builtBin) && existsSync(frontendIndex)
 
-if (process.env.DSH_EXAMPLE_MODE === 'lib' && !builtArtifactsExist) {
+if (process.env.ORSUS_EXAMPLE_MODE === 'lib' && !builtArtifactsExist) {
   throw new Error('dsh web browser-open snapshot requires built CLI and Web artifacts in lib mode')
 }
 
@@ -50,10 +50,10 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
       cwd: root,
       env: {
         ...process.env,
-        CANTILUNE_API_KEY: 'keyless-browser-open-no-call',
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_HOME: join(root, '.dsh'),
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-browser-open-no-call',
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_NO_WARNINGS: '1',
         SSH_CONNECTION: '',
         SSH_TTY: '',
@@ -109,11 +109,11 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
       env: {
         ...process.env,
         BROWSER_OPEN_TEST_FAILURE: 'fixture desktop unavailable',
-        CANTILUNE_API_KEY: 'keyless-browser-open-no-call',
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_BROWSER_OPEN_TEST_EXIT_ON_FAILURE: '1',
-        DSH_HOME: join(root, '.dsh'),
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-browser-open-no-call',
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_BROWSER_OPEN_TEST_EXIT_ON_FAILURE: '1',
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_NO_WARNINGS: '1',
         SSH_CONNECTION: '',
         SSH_TTY: '',
@@ -156,11 +156,11 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
       cwd: root,
       env: {
         ...process.env,
-        CANTILUNE_API_KEY: 'keyless-browser-open-no-call',
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_BROWSER_OPEN_TEST_EXIT_ON_READY: '1',
-        DSH_HOME: join(root, '.dsh'),
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-browser-open-no-call',
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_BROWSER_OPEN_TEST_EXIT_ON_READY: '1',
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_NO_WARNINGS: '1',
         SSH_CONNECTION: '10.0.0.2 55000 10.0.0.9 22',
         SSH_TTY: '',
@@ -203,10 +203,10 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
       cwd: root,
       env: {
         ...process.env,
-        CANTILUNE_API_KEY: 'keyless-browser-open-no-call',
-        DSH_AGENTS_HOME: join(root, '.agents'),
-        DSH_HOME: join(root, '.dsh'),
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: 'keyless-browser-open-no-call',
+        ORSUS_AGENTS_HOME: join(root, '.agents'),
+        ORSUS_HOME: join(root, '.dsh'),
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_NO_WARNINGS: '1',
         SSH_CONNECTION: '',
         SSH_TTY: '',
@@ -218,8 +218,8 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
     })
 
     const diagnostic = result.stderr.split(/\r?\n/u)
-      .find(line => line.startsWith('Error: cantilune: '))
-      ?.replace(/^Error: cantilune: .*[/\\]\.env/u, 'cantilune: {{root}}/.env')
+      .find(line => line.startsWith('Error: orsus: '))
+      ?.replace(/^Error: orsus: .*[/\\]\.env/u, 'orsus: {{root}}/.env')
 
     expect({
       diagnostic,
@@ -229,7 +229,7 @@ describe.skipIf(!builtArtifactsExist)('dsh web browser-open assembled snapshot',
       ready: result.stdout.includes('dsh web: '),
     }).toMatchInlineSnapshot(`
       {
-        "diagnostic": "cantilune: {{root}}/.env sets "BROWSER", which only the launching environment may set (it decides how this process starts, where its code and instructions load from, or how it reaches the network); export BROWSER instead of putting it in a .env file",
+        "diagnostic": "orsus: {{root}}/.env sets "BROWSER", which only the launching environment may set (it decides how this process starts, where its code and instructions load from, or how it reaches the network); export BROWSER instead of putting it in a .env file",
         "exitCode": 1,
         "opened": false,
         "opening": false,

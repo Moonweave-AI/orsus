@@ -6,13 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, AgentStatus } from '@moonweaveai/cantilune-agent'
-import CommandRuntime from '@moonweaveai/cantilune-commands'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import * as CommandFeedback from '@moonweaveai/cantilune-command-feedback'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
-import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, AgentStatus } from '@moonweaveai/orsus-agent'
+import CommandRuntime from '@moonweaveai/orsus-commands'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import * as CommandFeedback from '@moonweaveai/orsus-command-feedback'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/orsus-anonymous-user-id'
+import { unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
 
 let root: string | undefined
 let context: Context | undefined
@@ -53,13 +53,13 @@ async function agent(ctx: Context): Promise<Agent> {
 describe('/feedback real Loader composition through cordis.yml', () => {
   it('boots cordis.yml and records feedback without model-visible output', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-command-feedback-loader-'))
-    vi.stubEnv('DSH_HOME', root)
+    vi.stubEnv('ORSUS_HOME', root)
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/cantilune-agent'",
-      "- name: '@moonweaveai/cantilune-session'",
-      "- name: '@moonweaveai/cantilune-commands'",
-      "- name: '@moonweaveai/cantilune-command-feedback'",
+      "- name: '@moonweaveai/orsus-agent'",
+      "- name: '@moonweaveai/orsus-session'",
+      "- name: '@moonweaveai/orsus-commands'",
+      "- name: '@moonweaveai/orsus-command-feedback'",
       '',
     ].join('\n'))
 
@@ -68,10 +68,10 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/cantilune-agent', AgentRegistry],
-      ['@moonweaveai/cantilune-session', SessionStore],
-      ['@moonweaveai/cantilune-commands', CommandRuntime],
-      ['@moonweaveai/cantilune-command-feedback', CommandFeedback],
+      ['@moonweaveai/orsus-agent', AgentRegistry],
+      ['@moonweaveai/orsus-session', SessionStore],
+      ['@moonweaveai/orsus-commands', CommandRuntime],
+      ['@moonweaveai/orsus-command-feedback', CommandFeedback],
     ])
     context.loader.internal = {
       version: 'v2',
@@ -90,7 +90,7 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     expect(context.commands.list(owner).map(command => command.name)).toContain('feedback')
 
     const accepted = await context.commands.execute(owner, '/feedback the diff view is unreadable', [], signal)
-    const userId = getOrCreateAnonymousUserId({ env: { DSH_HOME: root } })
+    const userId = getOrCreateAnonymousUserId({ env: { ORSUS_HOME: root } })
     expect(accepted?.result).toEqual({
       kind: 'success',
       text: `Feedback recorded for session feedback-loader-agent\nAnonymous user: ${userId}.`,

@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cantilune.api import final_response, finish_reason
-from cantilune.models import Notification
+from orsus.api import final_response, finish_reason
+from orsus.models import Notification
 
 
 def test_space_audit_records_do_not_replace_assistant_output() -> None:

@@ -4,20 +4,20 @@ import type { Context } from '@moonweaveai/cordis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent } from '@testing-library/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { SlotTestRuntime, type SlotView } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import { RightPanelCoordinator } from '@moonweaveai/cantilune-client-ui-layout/src/client/right-panel.ts'
-import type { PaneId, SplitId, TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import { dockPaneIds, getPane } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { SlotTestRuntime, type SlotView } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import { RightPanelCoordinator } from '@moonweaveai/orsus-client-ui-layout/src/client/right-panel.ts'
+import type { PaneId, SplitId, TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import { dockPaneIds, getPane } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { apply, inject } from '../src/client/index.ts'
 import { intentsFor } from '../src/client/shell/SidebarRight.tsx'
 import { registerSidebarShortcuts } from '../src/client/shortcuts.ts'
-import { ShortcutRegistry } from '@moonweaveai/cantilune-client-shortcuts/src/client/registry.ts'
+import { ShortcutRegistry } from '@moonweaveai/orsus-client-shortcuts/src/client/registry.ts'
 import type { SidebarRightTabInfo, SidebarRightTabMenuOwnerProps } from '../src/client/contract/slots.ts'
 import type { createSidebarRightStore } from '../src/client/stores.ts'
 
@@ -27,7 +27,7 @@ declare module '../src/client/contract/params.ts' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /** A Conversation-column stand-in rendered before the seat, opening a resource as soon as a seat is mounted. */
     'sidebar-right.test.opener': { kind: 'single'; scope: 'session'; owner: { armed: boolean } }

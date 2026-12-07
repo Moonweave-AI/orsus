@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-workspace-people",
+  "name": "@moonweaveai/orsus-experimental-workspace-people",
   "description": "People and organization kinds of the workspace domain: members, agents, teams, roles, and spaces, with their lab actions",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/workspace-people"
   },
   "type": "module",
@@ -26,65 +26,65 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/cantilune-experimental-objectives": "workspace:*",
-    "@moonweaveai/cantilune-experimental-org": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/cantilune-mcp-resources": "workspace:*",
-    "@moonweaveai/cantilune-member-preferences": "workspace:*",
-    "@moonweaveai/cantilune-plugin-manager": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*"
+    "@moonweaveai/orsus-experimental-automations": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-objectives": "workspace:*",
+    "@moonweaveai/orsus-experimental-org": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident-profile-controller": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-mcp-resources": "workspace:*",
+    "@moonweaveai/orsus-member-preferences": "workspace:*",
+    "@moonweaveai/orsus-plugin-manager": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-experimental-automations": {
+    "@moonweaveai/orsus-experimental-automations": {
       "optional": true
     },
-    "@moonweaveai/cantilune-experimental-objectives": {
+    "@moonweaveai/orsus-experimental-objectives": {
       "optional": true
     },
-    "@moonweaveai/cantilune-mcp-resources": {
+    "@moonweaveai/orsus-mcp-resources": {
       "optional": true
     },
-    "@moonweaveai/cantilune-plugin-manager": {
+    "@moonweaveai/orsus-plugin-manager": {
       "optional": true
     },
-    "@moonweaveai/cantilune-skill": {
+    "@moonweaveai/orsus-skill": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
-    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
-    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/cantilune-experimental-objectives": "workspace:*",
-    "@moonweaveai/cantilune-experimental-org": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
-    "@moonweaveai/cantilune-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/cantilune-mcp-resources": "workspace:*",
-    "@moonweaveai/cantilune-member-preferences": "workspace:*",
-    "@moonweaveai/cantilune-plugin-manager": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-space": "workspace:*",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-automations": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-objectives": "workspace:*",
+    "@moonweaveai/orsus-experimental-org": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident-profile-controller": "workspace:*",
+    "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-mcp-resources": "workspace:*",
+    "@moonweaveai/orsus-member-preferences": "workspace:*",
+    "@moonweaveai/orsus-plugin-manager": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

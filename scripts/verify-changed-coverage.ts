@@ -16,7 +16,7 @@
  * lines and a one-line edit never requires the rest of a large body. Uncovered
  * code on untouched lines is not judged.
  *
- * Base: `--base <ref>`, else `DSH_COVERAGE_BASE_REF`, else `origin/$GITHUB_BASE_REF`
+ * Base: `--base <ref>`, else `ORSUS_COVERAGE_BASE_REF`, else `origin/$GITHUB_BASE_REF`
  * on a pull request run, else locally `origin/main`, then `main`. The base is the
  * merge base of that ref and `HEAD`, resolved once. The check throws, so the
  * process exits non-zero, when the clone is shallow, no base resolves, or the
@@ -32,7 +32,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { matchesGlob, relative, resolve, sep } from 'node:path'
 
 /** Environment variable naming the base ref or commit; `--base` overrides it. */
-export const COVERAGE_BASE_ENV = 'DSH_COVERAGE_BASE_REF'
+export const COVERAGE_BASE_ENV = 'ORSUS_COVERAGE_BASE_REF'
 
 /** Repository-relative location of the report written by Vitest's `json` coverage reporter. */
 export const COVERAGE_REPORT_PATH = 'coverage/coverage-final.json'
@@ -223,7 +223,7 @@ export interface ResolvedBase {
 /**
  * Resolve the comparison base once.
  *
- * Precedence: `--base`, then `DSH_COVERAGE_BASE_REF`, then, on a GitHub pull request run,
+ * Precedence: `--base`, then `ORSUS_COVERAGE_BASE_REF`, then, on a GitHub pull request run,
  * `origin/$GITHUB_BASE_REF`, then locally the first resolvable of `origin/main` and `main`.
  * A configured ref has no fallback. The base is the merge base of the ref and `HEAD`.
  * @param git - git runner.

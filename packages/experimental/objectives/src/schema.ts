@@ -1,13 +1,13 @@
 /**
  * Stored-record schemas and the objective storage domain.
  * One domain holds every table, so deleting or moving records commits together.
- * @module @moonweaveai/cantilune-experimental-objectives/schema
+ * @module @moonweaveai/orsus-experimental-objectives/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { CircleId } from '@moonweaveai/cantilune-experimental-org/types'
-import { memberRefSchema } from '@moonweaveai/cantilune-experimental-resident'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { CircleId } from '@moonweaveai/orsus-experimental-org/types'
+import { memberRefSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
   MAX_CHECK_IN_NOTE_CHARS, MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT, CheckInId,

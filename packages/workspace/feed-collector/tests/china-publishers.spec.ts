@@ -1,7 +1,7 @@
 /** Publisher keyword routing and exact retained article reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 import { readPublicArticle } from '../src/public-article-reader.ts'

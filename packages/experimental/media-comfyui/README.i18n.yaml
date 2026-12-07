@@ -5,60 +5,60 @@
 /:
   en: cc0af45c0dfe49da
   zh: 1a687e84beb614e4
-/moonweaveai-cantilune-experimental-media-comfyui:
-  en: 8683ce4fa27f8026
-  zh: 827ce9f2fda24243
-/moonweaveai-cantilune-experimental-media-comfyui/summary:
+/moonweaveai-orsus-experimental-media-comfyui:
+  en: c519cdb663e2bd89
+  zh: b97762d8132dbc2b
+/moonweaveai-orsus-experimental-media-comfyui/summary:
   en: 4f2f736160720f79
   zh: 5b7800d0d43e9754
-/moonweaveai-cantilune-experimental-media-comfyui/table-of-contents:
+/moonweaveai-orsus-experimental-media-comfyui/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/when-to-choose-it:
-  en: 46ebc01543182903
-  zh: 455b909ed8eda012
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/when-to-choose-it:
+  en: 53cdd5536287c28e
+  zh: f4b73e8593bb764f
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/minimal-configuration:
   en: 5ccdd7cf2d9c956d
   zh: 5ce4da2c1ad4094c
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/templates:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/templates:
   en: dd74af0a185dc623
   zh: 1145623e69c0aedb
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/operations:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/operations:
   en: bdb73a9713aae52d
   zh: 4ed175249a8257a3
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/failures:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/failures:
   en: b05ec292abd6d789
   zh: b6c1a9eec340ae5a
-/moonweaveai-cantilune-experimental-media-comfyui/use-this-package/cancellation:
+/moonweaveai-orsus-experimental-media-comfyui/use-this-package/cancellation:
   en: 3c5e8c673338afc1
   zh: 52c91ae19852598e
-/moonweaveai-cantilune-experimental-media-comfyui/understand-the-implementation:
-  en: 3ed043139a3c75c0
-  zh: 756190188ad15c6d
-/moonweaveai-cantilune-experimental-media-comfyui/further-exploration:
+/moonweaveai-orsus-experimental-media-comfyui/understand-the-implementation:
+  en: bd49bddc349c7266
+  zh: 1df4cc2e76faa0d9
+/moonweaveai-orsus-experimental-media-comfyui/further-exploration:
   en: 75867bac056197d6
   zh: 1b0c40964800cdd1
-/moonweaveai-cantilune-experimental-media-comfyui/model-experience:
+/moonweaveai-orsus-experimental-media-comfyui/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-media-comfyui/model-experience/comfyui-provider:
+/moonweaveai-orsus-experimental-media-comfyui/model-experience/comfyui-provider:
   en: e2a6d1deb8443150
   zh: e40418d4a5302fc4
-/moonweaveai-cantilune-experimental-media-comfyui/model-experience/comfyui-provider/what-the-model-sees:
+/moonweaveai-orsus-experimental-media-comfyui/model-experience/comfyui-provider/what-the-model-sees:
   en: 50ba01b9f76baaa0
   zh: 5ae435dd363a6a4b
-/moonweaveai-cantilune-experimental-media-comfyui/model-experience/comfyui-provider/token-effect:
+/moonweaveai-orsus-experimental-media-comfyui/model-experience/comfyui-provider/token-effect:
   en: 02406f72729ea0cb
   zh: 6598c2e63c44cb47
-/moonweaveai-cantilune-experimental-media-comfyui/model-experience/comfyui-provider/kv-cache-effect:
+/moonweaveai-orsus-experimental-media-comfyui/model-experience/comfyui-provider/kv-cache-effect:
   en: 56890e1f1f53ffae
   zh: 408f39f9a7ead728
-/moonweaveai-cantilune-experimental-media-comfyui/known-limitations-and-deferred-work:
-  en: f829688d1955430e
-  zh: 6edcf3eb93f7cd9e
-/moonweaveai-cantilune-experimental-media-comfyui/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-media-comfyui/known-limitations-and-deferred-work:
+  en: 3f980a61036ecdc3
+  zh: 3392929f2a799376
+/moonweaveai-orsus-experimental-media-comfyui/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 1499f90e25f08424

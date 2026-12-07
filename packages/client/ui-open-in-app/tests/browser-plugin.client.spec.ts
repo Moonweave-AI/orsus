@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 /**
  * Browser-half lifecycle over the real SlotRegistry: the dictionary,
  * header-slot, and document-preview path registrations with fiber teardown
  * proving removal (HMR safety) and the injected controller faces.
  */
 
-import type { PropsRuntime, SlotComponent } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ShortcutCommand } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { PropsRuntime, SlotComponent } from '@moonweaveai/orsus-client-ui-slots'
+import type { ShortcutCommand } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { LayoutController, type MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import { createLayoutStore } from '@moonweaveai/cantilune-client-ui-layout/src/client/stores.ts'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { LayoutController, type MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import { createLayoutStore } from '@moonweaveai/orsus-client-ui-layout/src/client/stores.ts'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { apply, inject, type OpenInAppActionInjected, type OpenPathInjected } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { OpenInAppAction } from '../src/client/OpenInAppAction.tsx'

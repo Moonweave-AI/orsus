@@ -1,5 +1,5 @@
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { NativeMessageEpoch } from '@moonweaveai/orsus-experimental-messages/capture-types'
 /** Management Remote methods never publish native secrets and always release export snapshots. */
 import { Context } from '@moonweaveai/cordis'
 import { expect, it, vi } from 'vitest'

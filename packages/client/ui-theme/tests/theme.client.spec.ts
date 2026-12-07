@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { stubConfigForm, type StubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
+import { stubConfigForm, type StubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   ThemeSettings,
   ThemeSnapshot,
   ThemeTokenOverrides,
-} from '@moonweaveai/cantilune-client-ui-theme/client'
-import { ThemeRuntime } from '@moonweaveai/cantilune-client-ui-theme/client'
+} from '@moonweaveai/orsus-client-ui-theme/client'
+import { ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
 
 const make = (host = stubConfigForm<ThemeSettings>()): {
   ctx: Context

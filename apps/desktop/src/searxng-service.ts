@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import yaml from 'js-yaml'
 
 /** Search provider ids the desktop no longer keeps in a saved profile patch. */
-const RETIRED_SEARCH_PROVIDERS = new Set(['cantilune-official', 'cantilune-search-api'])
+const RETIRED_SEARCH_PROVIDERS = new Set(['orsus-official', 'orsus-search-api'])
 
 /** Local origin. The search provider uses this when its base URL is blank. */
 export const DESKTOP_SEARXNG_ORIGIN = 'http://127.0.0.1:8080'
@@ -34,11 +34,11 @@ const patchSchema = yaml.JSON_SCHEMA.extend(JsExpr)
 /** Settings written into the desktop data directory, not the signed resources. */
 export const DESKTOP_SEARXNG_SETTINGS = `use_default_settings: true
 general:
-  instance_name: Cantilune
+  instance_name: Orsus
 server:
   bind_address: 127.0.0.1
   port: ${String(SEARXNG_PORT)}
-  secret_key: cantilune-desktop
+  secret_key: orsus-desktop
   limiter: false
   image_proxy: false
 search:
@@ -67,7 +67,7 @@ engines:
 `
 
 /**
- * Rewrite a profile patch so a saved Cantilune search selection cannot override SearXNG.
+ * Rewrite a profile patch so a saved Orsus search selection cannot override SearXNG.
  * @param text - the profile `cordis.patch.yml` contents.
  * @returns the rewritten text and whether it changed.
  */
@@ -96,7 +96,7 @@ export function migrateWebSearchDocument(document: unknown): { changed: boolean;
       continue
     }
     const record = entry as Record<string, unknown>
-    if (record.id === 'web-search-cantilune') {
+    if (record.id === 'web-search-orsus') {
       changed = true
       continue
     }
@@ -123,7 +123,7 @@ export function migrateWebSearchDocument(document: unknown): { changed: boolean;
 
 /**
  * Migrate every profile patch under a Harness home.
- * @param home - `$DSH_HOME`.
+ * @param home - `$ORSUS_HOME`.
  * @returns how many patch files changed.
  */
 export async function migrateDesktopWebSearchSettings(home: string): Promise<number> {
@@ -193,7 +193,7 @@ export interface DesktopSearxngProcess {
 
 /**
  * Migrate saved search settings and run the bundled SearXNG instance.
- * Set `DSH_DESKTOP_SEARXNG=0` to skip, for tests that boot the shell without the runtime.
+ * Set `ORSUS_DESKTOP_SEARXNG=0` to skip, for tests that boot the shell without the runtime.
  * @param options - home, writable settings directory, and the prepared primary runtime.
  * @returns a stop function.
  */
@@ -202,7 +202,7 @@ export async function startDesktopSearxng(options: {
   dataDirectory: string
   primaryRuntime: string
 }): Promise<DesktopSearxngProcess> {
-  if (process.env.DSH_DESKTOP_SEARXNG === '0') return { stop: async () => {} }
+  if (process.env.ORSUS_DESKTOP_SEARXNG === '0') return { stop: async () => {} }
   const changed = await migrateDesktopWebSearchSettings(options.home)
   if (changed > 0) console.log(`desktop: migrated web search settings in ${String(changed)} profile(s)`)
   if (await desktopSearxngPortOpen()) {

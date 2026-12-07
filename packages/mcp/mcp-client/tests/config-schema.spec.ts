@@ -1,6 +1,6 @@
 /** Config schema: optional OAuth stays absent, while a supplied one is validated. */
 import { describe, expect, it } from 'vitest'
-import { Config } from '@moonweaveai/cantilune-mcp-client'
+import { Config } from '@moonweaveai/orsus-mcp-client'
 
 describe('mcp-client Config schema', () => {
   it('leaves oauth undefined for a Streamable HTTP server that declares none', () => {

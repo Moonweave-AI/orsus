@@ -3,7 +3,7 @@ description: "Replay-aware token and context-pressure measurement for users and 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-token-meter
+# @moonweaveai/orsus-token-meter
 
 English | [中文](README.zh.md)
 
@@ -57,8 +57,8 @@ Image offload reprices existing node identities while preserving prior usage anc
 ### Composition
 
 ```yaml
-- name: '@moonweaveai/cantilune-token-meter'
-- name: '@moonweaveai/cantilune-compaction-basic'
+- name: '@moonweaveai/orsus-token-meter'
+- name: '@moonweaveai/orsus-compaction-basic'
 ```
 
 Both plugins have usable defaults. The meter consumes only the optional `llm` service, and only to resolve route-declared request-image pricing; compaction remains optional. A deployment configures capacity and image pricing on its LLM adapter and compaction policy on `dsh-compaction-basic`.

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cantilune import CantiluneHarness
-from cantilune.errors import JsonRpcError
+from orsus import OrsusHarness
+from orsus.errors import JsonRpcError
 
 
 @pytest.mark.parametrize("outcome", ["restored", "missing"])
@@ -42,7 +42,7 @@ for line in sys.stdin:
 """,
         encoding="utf-8",
     )
-    with CantiluneHarness(
+    with OrsusHarness(
         _launch_args=(sys.executable, str(script)),
         env={"OUTCOME": outcome, "REQUESTS": str(requests)},
     ) as harness:

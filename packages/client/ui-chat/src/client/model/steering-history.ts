@@ -1,7 +1,7 @@
 /** Reconstruct durable steering identity from the event-sourced agent inbox. */
 
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { InboxTarget } from '@moonweaveai/cantilune-agent/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { InboxTarget } from '@moonweaveai/orsus-agent/types'
 
 /** Minimal pending identity retained while replaying durable inbox splices. */
 interface PendingIdentity {

@@ -1,8 +1,8 @@
 /** Theme-aware Mermaid and ECharts rendering with viewport-scoped lifetimes. */
 import { useEffect, useRef, useState } from 'react'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { ECharts, EChartsOption } from 'echarts'
-import { IconDataOutlineRegular, IconCodeOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconDataOutlineRegular, IconCodeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceBlockPresentation } from './SpaceBlockPresentation.tsx'

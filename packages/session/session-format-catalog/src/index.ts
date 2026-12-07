@@ -3,4 +3,4 @@
 export { sessionFormatCatalog } from './generated.ts'
 export { createSessionFormatCatalogWithChildren } from './children.ts'
 export { historicalSessionFormatCatalog } from './historical.ts'
-export { SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format'
+export { SessionFormatUnsupportedMigrationError } from '@moonweaveai/orsus-session-format'

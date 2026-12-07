@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeSeqRanges, encodeSeqRanges, SessionSeq } from '@moonweaveai/cantilune-session'
+import { decodeSeqRanges, encodeSeqRanges, SessionSeq } from '@moonweaveai/orsus-session'
 
 const seqs = (values: readonly number[]) => values.map(SessionSeq)
 

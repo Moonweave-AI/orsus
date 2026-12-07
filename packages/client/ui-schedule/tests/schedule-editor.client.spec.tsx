@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { ScheduleId, ScheduleRecord } from '@moonweaveai/cantilune-schedule/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { ScheduleId, ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { ScheduleEditor, type CreateScheduleFromEditor } from '../src/client/ScheduleEditor.tsx'
 import { en } from '../src/client/task-manager-locales.ts'
 

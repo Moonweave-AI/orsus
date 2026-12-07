@@ -1,7 +1,7 @@
 /** Isolate the official Yidun widget and accept verification only from the active attempt's iframe. */
 import { useEffect, useRef } from 'react'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { MaimaiNativeAuthorizationState } from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { MaimaiNativeAuthorizationState } from '@moonweaveai/orsus-feed-collector/types'
 import css from './FeedPage.module.css'
 
 interface Props extends PropsLocale<'feed'> {

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/moonweave/changes/README.md
 /:
-  en: b80d1bca7ef2c589
-  zh: e6d23d44ba8113ba
+  en: 13d865a8af092747
+  zh: 8466126da200b098
 /moonweave-change-records:
-  en: 8e2dce6b91e6c13b
-  zh: 62f9bbfed6a51970
+  en: ecdd70800ba84e68
+  zh: a13d9d96d0d9e5b8

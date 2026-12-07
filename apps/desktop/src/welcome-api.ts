@@ -1,7 +1,7 @@
 /** Operations available to the isolated native welcome renderer. */
 
-import type { AccountAuthIntent, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
-import type { ProductEventMap } from '@moonweaveai/cantilune-client-product-analytics/types'
+import type { AccountAuthIntent, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { ProductEventMap } from '@moonweaveai/orsus-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */

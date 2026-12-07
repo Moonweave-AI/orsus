@@ -4,7 +4,7 @@
  * @module dsh-space/undo
  */
 
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** The stored inverse of one recorded operation, with the identity the handler runs it under. */
 export interface UndoCommand {

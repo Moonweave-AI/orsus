@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-llm-replay",
+  "name": "@moonweaveai/orsus-llm-replay",
   "description": "Replay LLM plugin: short-circuits llm/stream with model chunks reconstructed from a recorded session JSONL (keyless snapshot tests)",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/test-support/llm-replay"
   },
   "type": "module",
@@ -28,25 +28,25 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-llm-api-extensions": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-cantilune-llm-api-extensions": {
+    "@moonweaveai/orsus-llm-api-extensions": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-llm-api-extensions": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-session-format-catalog": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*"
+    "@moonweaveai/orsus-session-format-catalog": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*"
   }
 }

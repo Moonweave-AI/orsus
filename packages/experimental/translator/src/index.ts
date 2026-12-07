@@ -6,10 +6,10 @@ import { TranslationError } from './error.ts'
 import { anonymousRecipe, translateText } from './provider.ts'
 import { TranslationStorage } from './storage.ts'
 import { addAbortListener } from 'node:events'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { availablePaidProviders, cantiluneRecipe, translateWithCantilune } from './cantilune.ts'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { availablePaidProviders, orsusRecipe, translateWithOrsus } from './orsus.ts'
 import type { TranslationIdentity } from './types.ts'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 export type * from './types.ts'
 export { TranslationError } from './error.ts'
@@ -36,9 +36,9 @@ export interface Config {
   /** Maximum anonymous JSON-body bytes or paid assembled UTF-8 translation bytes. */
   maxResponseBytes: number
   /** Deadline for native admission and complete translation output, in milliseconds. */
-  cantiluneTimeoutMs: number
+  orsusTimeoutMs: number
   /** Requested output-token cap for independent native Flash translation. */
-  cantiluneMaxOutputTokens: number
+  orsusMaxOutputTokens: number
 }
 
 function endpoint(value: string): string {
@@ -52,14 +52,14 @@ function endpoint(value: string): string {
 /** One Host service with explicit routing, cancellation and quiescent unload. */
 export default class Translator extends Service {
   static Config = z.object({
-    provider: z.union(['google', 'bing', 'cantilune-account', 'cantilune-official'] as const).default('bing'),
+    provider: z.union(['google', 'bing', 'orsus-account', 'orsus-official'] as const).default('bing'),
     googleEndpoint: z.transform(z.string(), endpoint).default('https://translate.googleapis.com/translate_a/single'),
     bingEndpoint: z.transform(z.string(), endpoint).default('https://edge.microsoft.com/translate/translatetext'),
     timeoutMs: z.natural().min(1).max(2_147_483_647).default(10_000),
     maxTextChars: z.natural().min(2).default(4_000),
     maxResponseBytes: z.natural().min(1).default(1024 * 1024),
-    cantiluneTimeoutMs: z.natural().min(1).max(2_147_483_647).default(60_000),
-    cantiluneMaxOutputTokens: z.natural().min(1).default(8192),
+    orsusTimeoutMs: z.natural().min(1).max(2_147_483_647).default(60_000),
+    orsusMaxOutputTokens: z.natural().min(1).default(8192),
   })
 
   private readonly lifetime = new AbortController()
@@ -103,8 +103,8 @@ export default class Translator extends Service {
     switch (provider) {
       case 'google':
       case 'bing': return { ...base, provider, ...request.sessionId === undefined ? {} : { sessionId: request.sessionId } }
-      case 'cantilune-account':
-      case 'cantilune-official': {
+      case 'orsus-account':
+      case 'orsus-official': {
         if (request.sessionId === undefined) throw new TranslationError('TRANSLATION_SESSION_REQUIRED', 'Paid translation requires a durable Session')
         return { ...base, provider, sessionId: request.sessionId }
       }
@@ -126,12 +126,12 @@ export default class Translator extends Service {
     const combined = this.signal(signal)
     const identity: TranslationIdentity = { provider: spec.provider, text: spec.text, sourceLanguage: spec.sourceLanguage,
       targetLanguage: spec.targetLanguage, recipe: spec.provider === 'google' || spec.provider === 'bing'
-        ? anonymousRecipe(spec.provider, this.config) : cantiluneRecipe(this.config) }
+        ? anonymousRecipe(spec.provider, this.config) : orsusRecipe(this.config) }
     const inSession = (id: SessionId) => this.storage.run(id, identity, combined, async (log) => {
       switch (spec.provider) {
-        case 'cantilune-account':
-        case 'cantilune-official':
-          return translateWithCantilune(this.ctx, spec, this.config, combined, (work) => { this.track(work) }, log, identity)
+        case 'orsus-account':
+        case 'orsus-official':
+          return translateWithOrsus(this.ctx, spec, this.config, combined, (work) => { this.track(work) }, log, identity)
         case 'google':
         case 'bing': {
           const requestSeq = await log.request(identity)
@@ -149,8 +149,8 @@ export default class Translator extends Service {
       switch (spec.provider) {
         case 'google':
         case 'bing': return spec.sessionId === undefined ? translateText(spec, this.config, combined) : inSession(spec.sessionId)
-        case 'cantilune-account':
-        case 'cantilune-official': return inSession(spec.sessionId)
+        case 'orsus-account':
+        case 'orsus-official': return inSession(spec.sessionId)
         /* v8 ignore next -- TranslationSpec has a closed provider union resolved before same-process dispatch. */
         default: return assertNever(spec)
       }

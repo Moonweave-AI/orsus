@@ -2,7 +2,7 @@
  * Surface retention selection and the shared log-recorded compaction
  * transaction for automatic open-turn and manual idle-session compaction.
  *
- * @module @moonweaveai/cantilune-compaction-basic/region
+ * @module @moonweaveai/orsus-compaction-basic/region
  */
 
 import { randomUUID } from 'node:crypto'
@@ -13,14 +13,14 @@ import {
   compactCheckpointSource,
   toolPairingBalancedAfter,
   toolPairingBalancedBefore,
-} from '@moonweaveai/cantilune-compaction'
-import type { CompactionResult } from '@moonweaveai/cantilune-compaction'
-import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
-import { createUserMessage, errorChain } from '@moonweaveai/cantilune-llm'
-import type { Message, UserMessage } from '@moonweaveai/cantilune-llm'
-import type { TokenMeasurement, TokenMeter } from '@moonweaveai/cantilune-token-meter'
-import { SessionSeq, type Session, type SessionEvent } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-compaction'
+import type { CompactionResult } from '@moonweaveai/orsus-compaction'
+import type { CommandId } from '@moonweaveai/orsus-commands/brand'
+import { createUserMessage, errorChain } from '@moonweaveai/orsus-llm'
+import type { Message, UserMessage } from '@moonweaveai/orsus-llm'
+import type { TokenMeasurement, TokenMeter } from '@moonweaveai/orsus-token-meter'
+import { SessionSeq, type Session, type SessionEvent } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { frameSummary } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult } from './summarizer.ts'
 interface RegionDependencies {

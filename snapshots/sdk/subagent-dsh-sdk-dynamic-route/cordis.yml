@@ -1,50 +1,50 @@
 # SDK-profile patch for a deterministic parent model that selects a route for
 # a separate SDK child runtime. Both runtimes persist their request headers.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   disabled: true
 
 - id: sdk-jsonrpc-server
-  name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
+  name: '@moonweaveai/orsus-sdk-jsonrpc-server'
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - insert:
     - id: mock-llm
-      name: '../../../packages/subagent/subagent-dsh-sdk/tests/fixtures/loader/mock-delegating-llm.ts'
-      disabled: !!js process.env.DSH_SNAPSHOT !== 'record'
+      name: '../../../packages/subagent/subagent-orsus-sdk/tests/fixtures/loader/mock-delegating-llm.ts'
+      disabled: !!js process.env.ORSUS_SNAPSHOT !== 'record'
 
-    - id: subagent-dsh-sdk
-      name: '@moonweaveai/cantilune-subagent-dsh-sdk'
+    - id: subagent-orsus-sdk
+      name: '@moonweaveai/orsus-subagent-orsus-sdk'
       config:
         profile: sdk
-        patches: !!js JSON.parse(process.env.DSH_TEST_CHILD_PATCHES ?? '[]')
-        dshHome: !!js process.env.DSH_TEST_CHILD_HOME
+        patches: !!js JSON.parse(process.env.ORSUS_TEST_CHILD_PATCHES ?? '[]')
+        dshHome: !!js process.env.ORSUS_TEST_CHILD_HOME
         provider: mock
         model: mock-routed
         env:
-          DSH_TELEMETRY_DISABLED: '1'
+          ORSUS_TELEMETRY_DISABLED: '1'
 
     - id: subagent-model-selection-settings
-      name: '@moonweaveai/cantilune-tool-subagent/model-selection-settings'
+      name: '@moonweaveai/orsus-tool-subagent/model-selection-settings'
       config:
         enabled: true
         allowedModels:
           - provider: mock
             model: mock-routed
 
-    - id: tool-subagent-dsh-sdk
-      name: '../../../packages/subagent/subagent-dsh-sdk/tests/fixtures/loader/scoped-tool-subagent.ts'
+    - id: tool-subagent-orsus-sdk
+      name: '../../../packages/subagent/subagent-orsus-sdk/tests/fixtures/loader/scoped-tool-subagent.ts'
       config:
         provider: dsh-sdk
         toolName: subagent
@@ -53,13 +53,13 @@
         maxDepth: 'provider-managed'
 
     - id: sdk-jsonrpc-server-dynamic-live
-      name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
+      name: '@moonweaveai/orsus-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
-      disabled: !!js process.env.DSH_SNAPSHOT !== 'record'
+      disabled: !!js process.env.ORSUS_SNAPSHOT !== 'record'
       config:
         maxTokensAsSuccess: true
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false
 

@@ -1,7 +1,7 @@
 /**
  * Shared folder-git icon for conversation header and empty-hero workspace badges.
  *
- * @module @moonweaveai/cantilune-client-ui-conversation/src/client/skeleton/FolderGitIcon.tsx
+ * @module @moonweaveai/orsus-client-ui-conversation/src/client/skeleton/FolderGitIcon.tsx
  */
 
 import type { CSSProperties } from 'react'

@@ -3,24 +3,24 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import CantiluneTools from '@moonweaveai/cantilune-cantilune-tools'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SessionTitle from '@moonweaveai/cantilune-session-title'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import * as Fork from '@moonweaveai/cantilune-subagent-fork-in-process'
-import * as Spawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import OrsusTools from '@moonweaveai/orsus-workspace-tools'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SessionTitle from '@moonweaveai/orsus-session-title'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import * as Fork from '@moonweaveai/orsus-subagent-fork-in-process'
+import * as Spawn from '@moonweaveai/orsus-subagent-spawn-in-process'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
 import { afterEach, expect, it } from 'vitest'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function boot(script: ConstructorParameters<typeof MockAdapter>[0], root?: string) {
   if (root === undefined) {
-    root = await mkdtemp(join(tmpdir(), 'cantilune-project-planning-'))
+    root = await mkdtemp(join(tmpdir(), 'orsus-project-planning-'))
     roots.push(root)
   }
   const ctx = new Context()
@@ -68,7 +68,7 @@ async function boot(script: ConstructorParameters<typeof MockAdapter>[0], root?:
     saveDefaultModelSelection: async (selection) => { defaultWrites.push(selection) },
     cwd: root,
   })
-  await ctx.plugin(CantiluneTools)
+  await ctx.plugin(OrsusTools)
   const plugin = await ctx.plugin(SpaceController, { autoReview: false, trashSweepIntervalMs: 0 })
   return { ctx, root, sessions, adapter, plugin, defaultWrites, controller: ctx.spaceController, registry: ctx.spaceRegistry }
 }

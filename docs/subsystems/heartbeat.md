@@ -2,7 +2,7 @@
 
 English | [中文](heartbeat.zh.md)
 
-The heartbeat subsystem (`ctx.heartbeat`, provided by [`@moonweaveai/cantilune-experimental-heartbeat`](../../packages/experimental/heartbeat/README.md)) runs a resident's routine ticks. It builds on the [duty](duty.md) heartbeat source and admission. A tick carries a light context, ends silently when nothing needs a person, waits while the resident is busy, and spends only a daily share of the resident's budget. The [positive heartbeat Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md) records the decision behind it.
+The heartbeat subsystem (`ctx.heartbeat`, provided by [`@moonweaveai/orsus-experimental-heartbeat`](../../packages/experimental/heartbeat/README.md)) runs a resident's routine ticks. It builds on the [duty](duty.md) heartbeat source and admission. A tick carries a light context, ends silently when nothing needs a person, waits while the resident is busy, and spends only a daily share of the resident's budget. The [positive heartbeat Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md) records the decision behind it.
 
 <a id="charter-section"></a>
 

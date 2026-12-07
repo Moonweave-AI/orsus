@@ -3,15 +3,15 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, ToolSchema } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import type { ContextBreakdownProjection } from '@moonweaveai/cantilune-token-meter/client'
-import { CompactionId } from '@moonweaveai/cantilune-compaction'
+import { createMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, ToolSchema } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import type { ContextBreakdownProjection } from '@moonweaveai/orsus-token-meter/client'
+import { CompactionId } from '@moonweaveai/orsus-compaction'
 import { contextBreakdownProjectionDefinition } from '../src/breakdown-projection.ts'
 import {
   estimateContent,
@@ -20,7 +20,7 @@ import {
   estimateToolsTokens,
 } from '../src/estimate.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

@@ -1,14 +1,14 @@
 /**
  * Proactive chat model tools (`chat_list_channels` and `chat_send`) allowing agents in Work Sessions,
  * background jobs, or scheduled runs to inspect workspace chat channels and post updates directly to groups or DMs.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/proactive-tools
+ * @module @moonweaveai/orsus-experimental-workspace-comms/proactive-tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SpaceChat, type ChatChannel, type ChatRef } from '@moonweaveai/cantilune-experimental-space-chat'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SpaceChat, type ChatChannel, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import { MESSAGE_KIND } from './messages.ts'

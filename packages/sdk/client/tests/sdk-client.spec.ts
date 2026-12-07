@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import { ReasoningEffortId } from '@moonweaveai/orsus-llm'
 import {
-  CantiluneHarness,
+  OrsusHarness,
   HarnessClient,
   HarnessSession,
   JsonRpcResponseError,
@@ -21,7 +21,7 @@ import {
   TransportClosedError,
   type HarnessNotification,
 } from '../src/index.ts'
-import { createProcessCantiluneHarness, finalResponse, normalizeInput } from '../src/api.ts'
+import { createProcessOrsusHarness, finalResponse, normalizeInput } from '../src/api.ts'
 import { createProcessHarnessClient } from '../src/client.ts'
 import type { RuntimeProcessOptions } from '../src/launch.ts'
 
@@ -50,8 +50,8 @@ function processClient(options: RuntimeProcessOptions): HarnessClient {
   return createProcessHarnessClient(options)
 }
 
-function harnessWith(env: Record<string, string> = {}, extra: LaunchOverrides = {}): CantiluneHarness {
-  const harness = createProcessCantiluneHarness(fakeLaunch(env, extra))
+function harnessWith(env: Record<string, string> = {}, extra: LaunchOverrides = {}): OrsusHarness {
+  const harness = createProcessOrsusHarness(fakeLaunch(env, extra))
   cleanups.push(() => harness.close())
   return harness
 }
@@ -62,7 +62,7 @@ async function tempDir(prefix: string): Promise<string> {
   return dir
 }
 
-describe('CantiluneHarness', () => {
+describe('OrsusHarness', () => {
   it('returns a restored handle that can run followups on the same identity', async () => {
     const harness = harnessWith()
     const session = await harness.resumeSession('saved-session')
@@ -138,7 +138,7 @@ describe('CantiluneHarness', () => {
           async * [Symbol.asyncIterator]() {},
         }),
       },
-    } as unknown as CantiluneHarness
+    } as unknown as OrsusHarness
 
     const result = await new HarnessSession(harness, 'owned').run('go')
 
@@ -230,7 +230,7 @@ describe('CantiluneHarness', () => {
           async * [Symbol.asyncIterator]() {},
         }),
       },
-    } as unknown as CantiluneHarness
+    } as unknown as OrsusHarness
 
     const result = await new HarnessSession(harness, 'owned').run('go')
 
@@ -293,11 +293,11 @@ describe('CantiluneHarness', () => {
   it.each([
     { name: 'configured', route: { provider: 'custom-provider', model: 'custom-model' },
       expected: { provider: 'custom-provider', model: 'custom-model' } },
-    { name: 'default', route: {}, expected: { provider: 'cantilune-official', model: 'deepseek-flash' } },
+    { name: 'default', route: {}, expected: { provider: 'orsus-official', model: 'deepseek-flash' } },
   ])('sends the $name route and configured cwd/reasoningEffort/maxTokens in the handshake exactly once', async ({ route, expected }) => {
     const dir = await tempDir('sdk-client-init-')
     const recordFile = join(dir, 'init.jsonl')
-    const harness = createProcessCantiluneHarness(fakeLaunch({ FAKE_RECORD_INIT: recordFile }), {
+    const harness = createProcessOrsusHarness(fakeLaunch({ FAKE_RECORD_INIT: recordFile }), {
       cwd: dir,
       ...route,
       reasoningEffort: ReasoningEffortId('max'),
@@ -326,7 +326,7 @@ describe('CantiluneHarness', () => {
     await mkdir(inner)
     const relativeCwd = relative(process.cwd(), inner)
     expect(isAbsolute(relativeCwd)).toBe(false)
-    const harness = createProcessCantiluneHarness(
+    const harness = createProcessOrsusHarness(
       fakeLaunch({ FAKE_RECORD_INIT: recordFile, FAKE_ECHO_CWD_IN_INIT: '1' }, { cwd: relativeCwd }),
     )
     cleanups.push(() => harness.close())
@@ -361,12 +361,12 @@ describe('CantiluneHarness', () => {
     const initialize = vi.spyOn(HarnessClient.prototype, 'initialize').mockRejectedValue(initializeError)
     const close = vi.spyOn(HarnessClient.prototype, 'close').mockRejectedValue(cleanupError)
     try {
-      const harness = createProcessCantiluneHarness(fakeLaunch())
+      const harness = createProcessOrsusHarness(fakeLaunch())
       const failedClient = harness.client
       const failure = await harness.start().catch((error: unknown) => error)
       expect(failure).toBeInstanceOf(AggregateError)
       expect((failure as AggregateError).errors).toEqual([initializeError, cleanupError])
-      expect((failure as Error).message).toBe('Cantilune initialization and cleanup failed')
+      expect((failure as Error).message).toBe('Orsus initialization and cleanup failed')
       expect(harness.client).toBe(failedClient)
     } finally {
       start.mockRestore()
@@ -382,7 +382,7 @@ describe('CantiluneHarness', () => {
     const initialize = vi.spyOn(HarnessClient.prototype, 'initialize').mockReturnValue(initializeResult)
     const close = vi.spyOn(HarnessClient.prototype, 'close').mockResolvedValue()
     try {
-      const harness = createProcessCantiluneHarness(fakeLaunch())
+      const harness = createProcessOrsusHarness(fakeLaunch())
       const original = harness.client
       const pending = harness.start()
       await harness.close()
@@ -418,9 +418,9 @@ describe('CantiluneHarness', () => {
   })
 
   it('supports await using disposal', async () => {
-    let captured: CantiluneHarness
+    let captured: OrsusHarness
     {
-      await using harness = createProcessCantiluneHarness(fakeLaunch())
+      await using harness = createProcessOrsusHarness(fakeLaunch())
       captured = harness
       const result = await harness.run('scoped')
       expect(result.finalResponse).toBe('hello from fake runtime')
@@ -430,7 +430,7 @@ describe('CantiluneHarness', () => {
   })
 
   it('constructs the public dsh-backed client lazily', async () => {
-    const harness = new CantiluneHarness()
+    const harness = new OrsusHarness()
     expect(harness.client).toBeInstanceOf(HarnessClient)
     await harness.close()
   })
@@ -594,7 +594,7 @@ describe('HarnessClient', () => {
 
     // A bare unbounded request with omitted params sends `{}` on the wire.
     const identity = await client.request('initialize') as { serverInfo: { name: string } }
-    expect(identity.serverInfo.name).toBe('cantilune-sdk-runtime')
+    expect(identity.serverInfo.name).toBe('orsus-sdk-runtime')
 
     // Async iteration consumes queued items and then parks.
     const collected: string[] = []

@@ -1,8 +1,8 @@
 /** Cybernetic Blackboard Mission Scheduler & Ground-Truth Delta Verifier tests. */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ChannelId, ChatMessageId, frameChatMessage, frameMissionStep } from '@moonweaveai/cantilune-experimental-space-chat'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ChannelId, ChatMessageId, frameChatMessage, frameMissionStep } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   createMissionScheduler,
   decideNextTick,

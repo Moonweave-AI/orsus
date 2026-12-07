@@ -3,7 +3,7 @@
 
 - insert:
     - id: media
-      name: '@moonweaveai/cantilune-experimental-media'
+      name: '@moonweaveai/orsus-experimental-media'
       config:
         provider: comfyui
     - id: media-comfyui-fixture

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
 import { BenchError, BenchRunId } from '../src/index.ts'
 import { disposeHosts, host, ScriptedRunner, twoTaskSuite, untilAborted, malformedSuite, malformedTasks, type Host } from './support.ts'
 
@@ -26,7 +26,7 @@ describe('a run', () => {
     const first = await h.ctx.bench.run({ suite: 'two-task' })
     const second = await h.ctx.bench.run({ suite: 'two-task' })
     expect(first).toMatchObject({
-      id: 'bench-run-1', suite: 'two-task', suiteVersion: '1', preset: 'headless-default', model: 'cantilune-official/cantilune-v4-flash',
+      id: 'bench-run-1', suite: 'two-task', suiteVersion: '1', preset: 'headless-default', model: 'orsus-official/orsus-v4-flash',
       packVersion: 'pack-1', status: 'complete', taskCount: 2, executed: 2, passed: 2, passRate: 1, costUsd: 1, estimateUsd: 1.2,
     })
     expect(first.durationMs).toBeGreaterThanOrEqual(2_000)
@@ -259,7 +259,7 @@ describe('suite validation', () => {
   it.each([
     ['an id that is not kebab-case', { id: 'Two Task' }],
     ['no version', { version: ' ' }],
-    ['an unpinned image', { image: 'cantilune/bench-tiny:latest' }],
+    ['an unpinned image', { image: 'orsus/bench-tiny:latest' }],
     ['a non-string setup', malformedSuite('{"setup":null}')],
     ['an empty preset model', { preset: { id: 'p', model: '', packVersion: 'v', patches: [] } }],
     ['an empty patch', { preset: { id: 'p', model: 'm', packVersion: 'v', patches: [''] } }],

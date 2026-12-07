@@ -1,8 +1,8 @@
 /** Browser-safe durable image selection declaration and pure replay definition. */
 
-import type { Message } from '@moonweaveai/cantilune-llm'
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { SessionMessageProjection } from '@moonweaveai/cantilune-session/surface'
+import type { Message } from '@moonweaveai/orsus-llm'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { SessionMessageProjection } from '@moonweaveai/orsus-session/surface'
 import { offloadMessageImages } from './project-message.ts'
 
 /** Exact input-image occurrences selected by one durable offload decision. */
@@ -13,7 +13,7 @@ export interface ImageOffloadTarget {
   imageIndexes: number[]
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Permanently omit selected input-image occurrences from subsequent model requests.

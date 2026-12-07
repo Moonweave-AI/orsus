@@ -1,6 +1,6 @@
 /**
  * Types for the OpenTofu / Terraform JSON plan reviewer and its evidence claim drafts.
- * @module @moonweaveai/cantilune-experimental-pack-systems/iac/types
+ * @module @moonweaveai/orsus-experimental-pack-systems/iac/types
  */
 
 /** Severity of a finding produced by the IaC plan reviewer. */

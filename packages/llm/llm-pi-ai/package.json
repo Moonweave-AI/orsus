@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-llm-pi-ai",
-  "description": "pi-ai-backed Cantilune adapter for the Cantilune LLM seam (design-verification twin of dsh-llm-cantilune)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-llm-pi-ai",
+  "description": "pi-ai-backed Orsus adapter for the Orsus LLM seam (design-verification twin of dsh-llm-orsus)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/llm/llm-pi-ai"
   },
   "type": "module",
@@ -30,35 +30,35 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-attachment": "workspace:*",
-    "@moonweaveai/cantilune-authorization": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/orsus-attachment": "workspace:*",
+    "@moonweaveai/orsus-authorization": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@earendil-works/pi-ai": "^1.1.0"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-attachment": "workspace:*",
-    "@moonweaveai/cantilune-authorization": "workspace:*",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-launch-environment": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
-    "@moonweaveai/cantilune-llm-cantilune-api-key": "workspace:*",
-    "@moonweaveai/cantilune-timeout": "workspace:*",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*",
+    "@moonweaveai/orsus-attachment": "workspace:*",
+    "@moonweaveai/orsus-authorization": "workspace:*",
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-llm-orsus": "workspace:*",
+    "@moonweaveai/orsus-llm-orsus-api-key": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-settings": "workspace:*"
+    "@moonweaveai/orsus-settings": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/cordis-plugin-loader": {

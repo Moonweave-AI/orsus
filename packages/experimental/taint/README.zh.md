@@ -3,7 +3,7 @@ description: "按会话的污点状态与敏感出口闸门：自上次人工验
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-taint
+# @moonweaveai/orsus-experimental-taint
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-taint'
+- name: '@moonweaveai/orsus-experimental-taint'
   config:
     sinks:
       external-send: approve
@@ -53,7 +53,7 @@ kind: "package-reference"
 | `trustedFileRoots`、`maxTrackedFiles` | `[]`、`10000` | 未经智能体写入但视为 `internal` 的宿主机绝对目录（绝不作用于租用环境内），以及内存中保留的 `internal` 文件标签上限。 |
 | `signalEgress` | `true` | 被污染的会话是否把其租用环境的出站切换为 `strict`。 |
 
-默认策略：`egress-widen` 与 `environment-widen` 为 `refuse`，其余七类（`external-send`、`external-write`、`credential-use`、`capability-install`、`memory-write`、`space-write-shared` 与 `unclassified-tool`）为 `approve`。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-taint)列出所有接受的字段。无效的名称、模式、规则、根目录或上限会在加载时失败，不会注册任何内容。
+默认策略：`egress-widen` 与 `environment-widen` 为 `refuse`，其余七类（`external-send`、`external-write`、`credential-use`、`capability-install`、`memory-write`、`space-write-shared` 与 `unclassified-tool`）为 `approve`。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-taint)列出所有接受的字段。无效的名称、模式、规则、根目录或上限会在加载时失败，不会注册任何内容。
 
 ### 污点期间的工具分类
 
@@ -67,8 +67,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-experimental-taint'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-experimental-taint'
 
 declare const ctx: Context
 declare const session: Session

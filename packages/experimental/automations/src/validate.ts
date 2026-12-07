@@ -1,10 +1,10 @@
 /**
  * Rule validation against the configured limits, and the digest that binds an approval to external actions.
- * @module @moonweaveai/cantilune-experimental-automations/validate
+ * @module @moonweaveai/orsus-experimental-automations/validate
  */
 
 import { createHash } from 'node:crypto'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { AutomationInvalid } from './errors.ts'
 import { actionSchema, conditionSchema, triggerSchema } from './schema.ts'
 import { EXTERNAL_ACTION_KINDS } from './types.ts'

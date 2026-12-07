@@ -5,11 +5,11 @@
  * / epoch-guard behavior of the original global cache; the session-key axis
  * is the only extra dimension.
  */
-import type { CommandDescriptor } from '@moonweaveai/cantilune-commands/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { CommandDescriptor } from '@moonweaveai/orsus-commands/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { resolveCommand } from './resolution.ts'
 
-export type { CommandDescriptor } from '@moonweaveai/cantilune-commands/types'
+export type { CommandDescriptor } from '@moonweaveai/orsus-commands/types'
 
 /**
  * cold = never pulled; pending = pull in flight with nothing servable;

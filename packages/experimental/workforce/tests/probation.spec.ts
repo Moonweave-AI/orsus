@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig, createEnvironmentPlugin,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { CircleId } from '@moonweaveai/cantilune-experimental-org'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-environment'
+import { CircleId } from '@moonweaveai/orsus-experimental-org'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { createFakeProvider, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import {
   Config, apply, inject, name, ProbationConfig, ProbationError, ProbationRunId, RequisitionId, validateProbationConfig,
   workforceRecordDomainSpec, type ProbationRun, type WorkforceRecord, type WorkforceState,
 } from '../src/index.ts'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 const CANDIDATE = ResidentId('candidate')
 
 const contexts: Context[] = []
@@ -75,7 +75,7 @@ describe('probation spawner', () => {
       ['an empty provider list', { providers: [] }, 'at least one provider'],
       ['a repeated provider', { providers: ['docker', 'docker'] }, 'repeats provider "docker"'],
       ['the host provider', { providers: ['docker', 'host'] }, 'must not name "host"'],
-      ['an unpinned image', { image: 'cantilune/env-core:latest' }, 'digest-pinned'],
+      ['an unpinned image', { image: 'orsus/env-core:latest' }, 'digest-pinned'],
       ['a relative workspace path', { workspacePath: 'workspace' }, 'absolute POSIX path'],
       ['a Windows workspace path', { workspacePath: '/work\\space' }, 'absolute POSIX path'],
     ])('refuses %s at load', async (_case, probation, message) => {
@@ -84,7 +84,7 @@ describe('probation spawner', () => {
     })
 
     it('refuses to load enabled without environments and mounts nothing when disabled', async () => {
-      await expect(host({ mountEnvironments: false })).rejects.toThrow('mount @moonweaveai/cantilune-experimental-environment before Workforce')
+      await expect(host({ mountEnvironments: false })).rejects.toThrow('mount @moonweaveai/orsus-experimental-environment before Workforce')
       const { ctx } = await host({ probation: { enabled: false } })
       expect(ctx.get('workforceProbation')).toBeUndefined()
     })

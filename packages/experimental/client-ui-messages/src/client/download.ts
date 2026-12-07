@@ -22,7 +22,7 @@ export function downloads<Epoch>(open: (account: string, epoch: Epoch, signal: A
     const url = URL.createObjectURL(new Blob(parts, { type: 'application/x-ndjson;charset=utf-8' }))
     urls.add(url)
     const link = document.createElement('a')
-    link.href = url; link.download = 'cantilune-messages.jsonl'; link.click()
+    link.href = url; link.download = 'orsus-messages.jsonl'; link.click()
     const timer = setTimeout(() => { URL.revokeObjectURL(url); urls.delete(url); timers.delete(timer) }, 0)
     timers.add(timer)
   }

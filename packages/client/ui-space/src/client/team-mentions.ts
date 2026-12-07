@@ -1,7 +1,7 @@
 /** Member mentions resolve existing identities and act only from the committed Send hook. */
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import type { DraftReference } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { TeamMember } from '@moonweaveai/cantilune-space/types'
+import type { DraftReference } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { TeamMember } from '@moonweaveai/orsus-space/types'
 
 /** Portable identity retained when a member is renamed. */
 export interface TeamMemberReference { readonly spaceId: string; readonly memberId: string }
@@ -14,7 +14,7 @@ export interface TeamMemberReference { readonly spaceId: string; readonly member
  */
 export function teamMemberMention(spaceId: string, member: Pick<TeamMember, 'id' | 'name'>): string {
   const label = member.name.replace(/\\/g, '\\\\').replace(/[\[\]]/g, '\\$&').replace(/[\r\n]/g, ' ')
-  return `@[${label}](#cantilune-team-member=${encodeURIComponent(JSON.stringify({ spaceId, memberId: member.id }))})`
+  return `@[${label}](#orsus-team-member=${encodeURIComponent(JSON.stringify({ spaceId, memberId: member.id }))})`
 }
 
 /**
@@ -23,7 +23,7 @@ export function teamMemberMention(spaceId: string, member: Pick<TeamMember, 'id'
  * @returns identity, or null for another URL or malformed input.
  */
 export function parseTeamMemberReference(ref: string): TeamMemberReference | null {
-  const prefix = '#cantilune-team-member='
+  const prefix = '#orsus-team-member='
   if (!ref.startsWith(prefix)) return null
   try {
     const value: unknown = JSON.parse(decodeURIComponent(ref.slice(prefix.length)))

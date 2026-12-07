@@ -1,6 +1,6 @@
 /**
  * Deployment configuration of the scholar service and its resolution into a validated spec.
- * @module @moonweaveai/cantilune-experimental-scholar/config
+ * @module @moonweaveai/orsus-experimental-scholar/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -15,7 +15,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 /** Longest cache freshness, 100 years, which keeps `storedAt + cacheTtlMs` a safe integer in the durable row. */
 const MAX_CACHE_TTL_MS = 100 * 365 * 24 * 60 * 60 * 1000
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-scholar`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-scholar`. */
 export interface Config {
   /**
    * Email address the polite pools of OpenAlex, Crossref, NCBI, and Unpaywall ask for. Sent in `mailto` query

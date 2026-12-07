@@ -9,6 +9,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -26,7 +27,7 @@ export interface DesktopToolchainProbeFailure {
 async function probeTar(): Promise<string | undefined> {
   // GNU tar reads the colon in an absolute Windows path as a remote-host separator, which the
   // release scripts avoid by running beside the archive; this probe confirms the archive reader works there.
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-tar-probe-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-tar-probe-'))
   try {
     const member = join(directory, 'probe.txt')
     await writeFile(member, 'probe\n')
@@ -52,19 +53,33 @@ async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): P
     : join(programFiles, 'Microsoft Visual Studio/Installer/vswhere.exe')
   if (vswhere === undefined) {
     failures.push({ tool: 'vswhere', detail: 'ProgramFiles(x86) is not set, so Visual Studio cannot be located' })
+    return failures
   }
-  else {
-    try {
-      const located = await run(vswhere, ['-latest', '-products', '*',
-        '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
+  try {
+    const located = await run(vswhere, ['-latest', '-products', '*', '-property', 'installationPath'],
       { windowsHide: true, timeout: 30_000 })
-      if (located.stdout.trim() === '') {
-        failures.push({ tool: 'vswhere', detail: 'Visual Studio C++ build tools are not installed, so the installer helper cannot compile' })
+    const installation = located.stdout.trim()
+    if (installation === '') {
+      failures.push({ tool: 'vswhere', detail: 'Visual Studio C++ build tools are not installed, so the installer helper cannot compile' })
+      return failures
+    }
+    const candidates = [
+      join(installation, 'VC/Auxiliary/Build/vcvarsarm64_x86.bat'),
+      join(installation, 'VC/Auxiliary/Build/vcvars32.bat'),
+      join(installation, 'VC/Tools/Llvm/ARM64/bin/clang-cl.exe'),
+      join(installation, 'VC/Tools/Llvm/x64/bin/clang-cl.exe'),
+      join(installation, 'VC/Tools/Llvm/bin/clang-cl.exe'),
+    ]
+    if (!candidates.some(candidate => existsSync(candidate))) {
+      try {
+        await run('clang-cl.exe', ['--version'], { env: environment, windowsHide: true, timeout: 15_000 })
+      } catch {
+        failures.push({ tool: 'vswhere', detail: 'Visual Studio x86 C++ build tools (vcvarsarm64_x86, vcvars32, or clang-cl) are not installed, so the installer helper cannot compile' })
       }
     }
-    catch (error) {
-      failures.push({ tool: 'vswhere', detail: error instanceof Error ? error.message : String(error) })
-    }
+  }
+  catch (error) {
+    failures.push({ tool: 'vswhere', detail: error instanceof Error ? error.message : String(error) })
   }
   return failures
 }

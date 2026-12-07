@@ -2,7 +2,7 @@
  * Client configuration values and atomic write operations.
  */
 
-import type { SettingsPathOpView } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SettingsPathOpView } from '@moonweaveai/orsus-api-remotes/client'
 
 /** Client-side sync state of one settings namespace. */
 export interface ConfigFormSnapshot<T> {

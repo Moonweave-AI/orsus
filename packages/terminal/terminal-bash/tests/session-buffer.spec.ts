@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SubprocessOutcome, SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
-import type { TerminalReadRequest } from '@moonweaveai/cantilune-terminal'
+import type { SubprocessOutcome, SubprocessTerminalHandle } from '@moonweaveai/orsus-subprocess'
+import type { TerminalReadRequest } from '@moonweaveai/orsus-terminal'
 import type { ResolvedConfig } from '../src/config.ts'
 import { LocalPtySession } from '../src/session.ts'
 

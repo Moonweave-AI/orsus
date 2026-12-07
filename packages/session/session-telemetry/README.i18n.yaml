@@ -5,60 +5,60 @@
 /:
   en: 5c553664bfb6ebaa
   zh: 0ad10e1597cb65bc
-/moonweaveai-cantilune-session-telemetry:
-  en: 3a022d3f54ee08b5
-  zh: 7a2ae9d8ecd5f4db
-/moonweaveai-cantilune-session-telemetry/summary:
+/moonweaveai-orsus-session-telemetry:
+  en: 755c4f44d3d23b5c
+  zh: c3d92ab01e9fca39
+/moonweaveai-orsus-session-telemetry/summary:
   en: 2ee6fcb4e68f6c9b
   zh: 8ddc8d1f3c645757
-/moonweaveai-cantilune-session-telemetry/table-of-contents:
+/moonweaveai-orsus-session-telemetry/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-session-telemetry/use-this-package:
+/moonweaveai-orsus-session-telemetry/use-this-package:
   en: f103da7913199503
   zh: 623f7a102c451289
-/moonweaveai-cantilune-session-telemetry/use-this-package/choosing-and-mounting-a-backend:
+/moonweaveai-orsus-session-telemetry/use-this-package/choosing-and-mounting-a-backend:
   en: cc1b92c9563ec9e9
   zh: 6e80c5e002a6c83d
-/moonweaveai-cantilune-session-telemetry/use-this-package/the-backend-contract:
+/moonweaveai-orsus-session-telemetry/use-this-package/the-backend-contract:
   en: e3cc8ee7774a0ad5
   zh: 3c039339870b8cf9
-/moonweaveai-cantilune-session-telemetry/use-this-package/what-gets-captured:
+/moonweaveai-orsus-session-telemetry/use-this-package/what-gets-captured:
   en: 5b7fbbe1c55997e8
   zh: d62d9118fd8df2f4
-/moonweaveai-cantilune-session-telemetry/use-this-package/the-sharing-disclosure:
+/moonweaveai-orsus-session-telemetry/use-this-package/the-sharing-disclosure:
   en: 5c325a8aaadf17c7
   zh: 5c493d2333f82b28
-/moonweaveai-cantilune-session-telemetry/use-this-package/redacting-records:
+/moonweaveai-orsus-session-telemetry/use-this-package/redacting-records:
   en: 22ed345bf7746611
   zh: a57d2eaa878c8cce
-/moonweaveai-cantilune-session-telemetry/understand-the-implementation:
+/moonweaveai-orsus-session-telemetry/understand-the-implementation:
   en: cad1e9d195916553
   zh: 2192f3ce5e2196bd
-/moonweaveai-cantilune-session-telemetry/understand-the-implementation/design-concept:
+/moonweaveai-orsus-session-telemetry/understand-the-implementation/design-concept:
   en: 2eeafa2e73202e92
   zh: 003b796d53af7577
-/moonweaveai-cantilune-session-telemetry/understand-the-implementation/source-map:
+/moonweaveai-orsus-session-telemetry/understand-the-implementation/source-map:
   en: 5dc345ec3dda38b8
   zh: 189d673734a2c20e
-/moonweaveai-cantilune-session-telemetry/understand-the-implementation/capture-flow:
+/moonweaveai-orsus-session-telemetry/understand-the-implementation/capture-flow:
   en: f86c2777668ae89e
   zh: 710c28c18f3f4402
-/moonweaveai-cantilune-session-telemetry/understand-the-implementation/the-handoff-cursor:
+/moonweaveai-orsus-session-telemetry/understand-the-implementation/the-handoff-cursor:
   en: c213358e20f27173
   zh: 84a5501335891f0b
-/moonweaveai-cantilune-session-telemetry/further-exploration:
+/moonweaveai-orsus-session-telemetry/further-exploration:
   en: de4295bc2bbfb076
   zh: efaacf0686d460a6
-/moonweaveai-cantilune-session-telemetry/model-experience:
+/moonweaveai-orsus-session-telemetry/model-experience:
   en: 6a6b429828997572
   zh: bde61df9dab8f840
-/moonweaveai-cantilune-session-telemetry/model-experience/kv-cache-effect:
+/moonweaveai-orsus-session-telemetry/model-experience/kv-cache-effect:
   en: 7593cf5d0d2cedd6
   zh: f57cc48a1b5cbfa9
-/moonweaveai-cantilune-session-telemetry/known-limitations-and-deferred-work:
+/moonweaveai-orsus-session-telemetry/known-limitations-and-deferred-work:
   en: dc950b1f59a057ec
   zh: 6f353d426b03abb1
-/moonweaveai-cantilune-session-telemetry/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-session-telemetry/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

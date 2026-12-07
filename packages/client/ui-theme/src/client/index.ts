@@ -9,17 +9,17 @@
  * surface. Desktop shortcuts adjust text, code, and terminal font sizes together.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { BoundActions } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { NormalizedBinding } from '@moonweaveai/cantilune-client-shortcuts/protocol'
+import type { BoundActions } from '@moonweaveai/orsus-client-ui-slots'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { NormalizedBinding } from '@moonweaveai/orsus-client-shortcuts/protocol'
 // Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
 // goes through the service, never a value import (client bundle purity gate).
-import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { writeClipboard } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import { writeClipboard } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AppearanceRowInjected } from './AppearanceRow.tsx'
 import { AppearanceRow } from './AppearanceRow.tsx'
 import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
@@ -50,7 +50,7 @@ export type { FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings 
 /** Namespace owning this feature's settings-row copy. */
 export const SETTINGS_NS = 'settings.theme'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The Appearance settings row's copy. */
     'settings.theme': ThemeKey

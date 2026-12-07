@@ -3,23 +3,23 @@
  * `workspace_list`, `workspace_get`, `workspace_act`, `workspace_batch`, `workspace_schema`, and `workspace_activity`.
  * All action input normalization, aliasing, and self-healing remediation live declaratively in `schemaKit` and
  * `ActionDefinition`, with zero procedural `if-else` action ladders here.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/tools
+ * @module @moonweaveai/orsus-experimental-workspace-domain/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-space'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-space'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActOptions, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceKindUnknown } from './errors.ts'
 import { ExecutionEnvelopeService } from './execution-envelope.ts'
 import { EntityId, type BatchOperationInput, type EntityFilter, type WorkspaceActor, type WorkspaceEntity } from './types.ts'
 
 /** Package identifier used to attest workspace domain tools. */
-export const WORKSPACE_DOMAIN_PLUGIN = '@moonweaveai/cantilune-experimental-workspace-domain'
+export const WORKSPACE_DOMAIN_PLUGIN = '@moonweaveai/orsus-experimental-workspace-domain'
 
 const DEFAULT_LIST_LIMIT = 50
 const MAX_LIST_LIMIT = 100
@@ -83,7 +83,7 @@ const GET_PARAMETERS = {
   id: {
     type: 'string',
     required: true,
-    description: 'Entity ID (or cantilune://<kind>/<id> URI) to read.',
+    description: 'Entity ID (or orsus://<kind>/<id> URI) to read.',
   },
   spaceId: {
     type: 'string',
@@ -801,7 +801,7 @@ export function registerWorkspaceTools(ctx: Context, service: WorkspaceDomainSer
           '- **Schema discovery**: Before guessing unfamiliar action parameters, call `workspace_schema({ action })` or `workspace_schema({ kind })` to get exact fields, aliases, enum values, and a valid JSON example.',
           '- **Atomic multi-step mutations**: Prefer `workspace_batch` when creating linked entities (e.g. a Project + Tasks + Doc). Reference earlier outputs with `"$ops.<stepId>.id"`; any failure rolls back prior steps automatically.',
           '- **One-shot docs & concurrent edits**: Pass initial `text` (or `schema`/`views`/`rows` for `kind: "db"`) directly to `createDoc`. Use `writeDoc` with `mode: "append"` or `mode: "replace-section"` (with `sectionHeading`) when multiple agents edit the same doc concurrently. Pass multi-segment relative `path` with `upsert: true` to `createFile`.',
-          '- **Semantic entity citations (CRITICAL)**: Whenever citing a Space task, doc, database, file, goal, project, session, or person in replies, docs, comments, or messages, ALWAYS emit a canonical link `[Human Title](cantilune://<kind>/<id>)` (or a standalone `cantilune://<kind>/<id>` line for an interactive embed card). NEVER paste bare raw UUIDs or opaque session IDs in user-facing prose.',
+          '- **Semantic entity citations (CRITICAL)**: Whenever citing a Space task, doc, database, file, goal, project, session, or person in replies, docs, comments, or messages, ALWAYS emit a canonical link `[Human Title](orsus://<kind>/<id>)` (or a standalone `orsus://<kind>/<id>` line for an interactive embed card). NEVER paste bare raw UUIDs or opaque session IDs in user-facing prose.',
           '- **Space upkeep**: Reconcile rather than accumulate — inspect existing Space Docs before creating duplicates, advance Tasks `todo` -> `progress` -> `done` only when deliverables are verified, and keep Project `health` and Goal KR `current` synchronized with real progress.',
           '- **Approvals**: Sensitive actions pause for inline user approval and continue in the same turn once approved.',
         ].join('\n') + kindsLine

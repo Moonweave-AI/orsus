@@ -4,17 +4,17 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import {
   boot, composeEntries, createRuntimeResolution,
   PluginPackages, type Profile,
-} from '@moonweaveai/cantilune-app-boot'
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+} from '@moonweaveai/orsus-app-boot'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProfile } from '../src/profile-boot.ts'
 
-vi.mock('@moonweaveai/cantilune-app-boot', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonweaveai/cantilune-app-boot')>()
+vi.mock('@moonweaveai/orsus-app-boot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/orsus-app-boot')>()
   return {
     ...actual,
     boot: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('@moonweaveai/cantilune-app-boot', async (importOriginal) => {
     installFailLoud: vi.fn(),
   }
 })
-vi.mock('@moonweaveai/cantilune-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
+vi.mock('@moonweaveai/orsus-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
 
 const homes: string[] = []
 afterEach(() => {
@@ -41,7 +41,7 @@ describe('runProfile with an application-owned profile', () => {
     mkdirSync(join(home, 'runtime'))
     writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
     writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
-    vi.stubEnv('DSH_HOME', home)
+    vi.stubEnv('ORSUS_HOME', home)
     vi.spyOn(process, 'on').mockReturnValue(process)
     const ctx = new Context()
     ctx.provide('loader', { create: vi.fn() })
@@ -98,8 +98,8 @@ describe('runProfile with an application-owned profile', () => {
     const localManifest = '{"name":"test-local","version":"1.0.0","exports":"./index.cjs"}'
     writeFileSync(join(localPackageDir, 'package.json'), localManifest)
     writeFileSync(join(localPackageDir, 'index.cjs'), 'module.exports = "profile"\n')
-    vi.stubEnv('DSH_HOME', home)
-    vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
+    vi.stubEnv('ORSUS_HOME', home)
+    vi.stubEnv('ORSUS_TELEMETRY_DISABLED', '1')
     vi.spyOn(process, 'on').mockReturnValue(process)
     const oldExitCode = process.exitCode
     const ctx = new Context()

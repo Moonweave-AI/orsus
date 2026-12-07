@@ -1,9 +1,9 @@
 /**
  * Typed failures of the connectors package.
- * @module @moonweaveai/cantilune-experimental-connectors/errors
+ * @module @moonweaveai/orsus-experimental-connectors/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 
 /**
  * Stable failure taxonomy of the connectors package.

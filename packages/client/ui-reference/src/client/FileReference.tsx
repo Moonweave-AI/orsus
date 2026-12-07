@@ -1,8 +1,8 @@
 /** File navigation feedback belongs to the individual inline reference that requested it. */
 import { useState } from 'react'
-import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import { Button, Modal, ReferenceChip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import { Button, Modal, ReferenceChip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { NS } from './locales.ts'
 import type {} from './user-text-rules.ts'
 

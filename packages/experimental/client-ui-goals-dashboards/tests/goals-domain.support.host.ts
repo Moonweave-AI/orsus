@@ -1,11 +1,11 @@
 /** In-memory Host for the goals domain: real Space ledger, objectives engine, and workspace domain with a fake inbox and residents. */
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as objectives from '@moonweaveai/cantilune-experimental-objectives'
-import * as workspace from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { ActResult, WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as objectives from '@moonweaveai/orsus-experimental-objectives'
+import * as workspace from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { ActResult, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { GoalsDomain } from '../src/goals/domain.ts'
 import type { GoalFields } from '../src/goals/entity.ts'
 

@@ -1,8 +1,8 @@
 /** Path controller behavior: the once-per-page desktop read and the open/reveal outcomes over the Session Remote. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionOpenWorkspacePathRequest } from '@moonweaveai/cantilune-api-session-controller/types'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionOpenWorkspacePathRequest } from '@moonweaveai/orsus-api-session-controller/types'
 import { OpenInAppPathController, type OpenInAppPathRemote } from '../src/client/open-path.ts'
 
 type SessionRemote = OpenInAppPathRemote['session']

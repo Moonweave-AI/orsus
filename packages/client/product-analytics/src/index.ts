@@ -1,13 +1,13 @@
 /** Desktop-only analytics RPC and live compaction collection. */
 import { type Context, type Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-host-product-telemetry-otel'
-import type {} from '@moonweaveai/cantilune-cantilune-account'
-import type {} from '@moonweaveai/cantilune-settings'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-host-product-telemetry-otel'
+import type {} from '@moonweaveai/orsus-account'
+import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-compaction/types'
+import type {} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-compaction/types'
 import type { ProductEvent } from './events.ts'
 import { collectEnvironment, type EnvironmentAttributes } from './environment.ts'
 
@@ -31,7 +31,7 @@ declare module '@moonweaveai/cordis' {
 
 /** Authenticated event intake; disabled instances do not inspect identity or accept new events. */
 export default class ProductAnalytics extends TypertRemoteService {
-  static inject = ['cantiluneAccount', 'productTelemetry']
+  static inject = ['orsusAccount', 'productTelemetry']
   static Config = z.object({
     enabled: z.boolean().default(true).volatile(), appVersion: z.string(),
     environmentQueryTimeoutMillis: z.number().step(1).min(1).max(2_147_483_647).default(5000),
@@ -106,7 +106,7 @@ export default class ProductAnalytics extends TypertRemoteService {
         signal: this.environmentLifetime.signal,
       })
       const [environment, identity] = await Promise.all([
-        this.environment, this.ctx.cantiluneAccount.getDeviceIdentity().catch(() => undefined),
+        this.environment, this.ctx.orsusAccount.getDeviceIdentity().catch(() => undefined),
       ])
       if (!this.enabled()) return
       const { missing_fields: missingFields, ...metadata } = environment

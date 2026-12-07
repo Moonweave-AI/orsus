@@ -1,6 +1,6 @@
 /** The API key reaches nothing but the request header: not errors, events, tool output, approval prompts, or URLs. */
 
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SECRET, bootZotero, call, rejectedWith, replay, reply, scripted, textOf, type ZoteroWorld } from './support/zotero-harness.ts'
 

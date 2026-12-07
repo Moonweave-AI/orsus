@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-persistence-jsonl",
-  "description": "JSONL durable session persistence backend for the Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-session-persistence-jsonl",
+  "description": "JSONL durable session persistence backend for the Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/session/session-persistence-jsonl"
   },
   "type": "module",
@@ -30,24 +30,24 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session-format": "workspace:*",
-    "@moonweaveai/cantilune-session-format-catalog": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session-format": "workspace:*",
+    "@moonweaveai/orsus-session-format-catalog": "workspace:*",
+    "@moonweaveai/orsus-session-format-v3-to-v4": "workspace:*",
     "@moonweaveai/node-addon-system": "workspace:~",
     "@moonweaveai/schemastery": "workspace:~",
     "koffi": "3.1.1",
     "p-limit": "7.3.3"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v0-to-v1": "workspace:*",
-    "@moonweaveai/cantilune-session-persistence": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/orsus-session-persistence": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

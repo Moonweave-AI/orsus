@@ -11,9 +11,9 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Win32Error } from '@moonweaveai/cantilune-win32-process'
-import { ERROR_BROKEN_PIPE } from '@moonweaveai/cantilune-win32-process/src/abi.ts'
-import { processInformationType } from '@moonweaveai/cantilune-win32-process/src/ffi.ts'
+import { Win32Error } from '@moonweaveai/orsus-win32-process'
+import { ERROR_BROKEN_PIPE } from '@moonweaveai/orsus-win32-process/src/abi.ts'
+import { processInformationType } from '@moonweaveai/orsus-win32-process/src/ffi.ts'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import koffi from 'koffi'
 

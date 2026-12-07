@@ -6,28 +6,28 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import * as Agency from '@moonweaveai/cantilune-cantilune-tools/agency'
-import * as Content from '@moonweaveai/cantilune-cantilune-tools/content'
-import * as Space from '@moonweaveai/cantilune-cantilune-tools/space'
-import * as Work from '@moonweaveai/cantilune-cantilune-tools/work'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
-import { createUserMessage, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import * as TitleProvider from '@moonweaveai/cantilune-session-title-first-prompt-llm'
-import SpaceRegistry, { SpaceStateError, spaceDomainSpec } from '@moonweaveai/cantilune-space'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import * as Agency from '@moonweaveai/orsus-workspace-tools/agency'
+import * as Content from '@moonweaveai/orsus-workspace-tools/content'
+import * as Space from '@moonweaveai/orsus-workspace-tools/space'
+import * as Work from '@moonweaveai/orsus-workspace-tools/work'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
+import { createUserMessage, type StreamChunk } from '@moonweaveai/orsus-llm'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import * as TitleProvider from '@moonweaveai/orsus-session-title-first-prompt-llm'
+import SpaceRegistry, { SpaceStateError, spaceDomainSpec } from '@moonweaveai/orsus-space'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
 import SpaceController from '../src/index.ts'
@@ -39,7 +39,7 @@ class ConversationAdapter extends MockAdapter {
 }
 
 async function conversationFixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-conversation-lifecycle-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-conversation-lifecycle-'))
   const sqlitePath = join(root, 'space.sqlite')
   let active: Context | undefined
   onTestFinished(async () => {
@@ -64,7 +64,7 @@ async function conversationFixture() {
     await ctx.plugin(DataTree)
     await ctx.plugin(ProjectGraph)
     ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
-    await ctx.plugin(CantiluneToolRegistry)
+    await ctx.plugin(OrsusToolRegistry)
     for (const provider of [Space, Content, Work, Agency]) await ctx.plugin(provider)
     await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
     ctx.provide('shell', { sandboxMode: 'workspace-write' })

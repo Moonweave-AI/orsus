@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate, RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { ScheduleCatalogEntry, ScheduleDeleteResult } from '@moonweaveai/cantilune-schedule/client'
-import { ScheduleId } from '@moonweaveai/cantilune-schedule'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-ui-renderer/src/client/bind.ts'
+import { makeTranslate, RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { ScheduleCatalogEntry, ScheduleDeleteResult } from '@moonweaveai/orsus-schedule/client'
+import { ScheduleId } from '@moonweaveai/orsus-schedule'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { bindSnapshotSelector } from '@moonweaveai/orsus-client-ui-renderer/src/client/bind.ts'
 import { createCatalogSource, type CatalogInjected } from '../src/client/catalog-source.ts'
 import {
   formatScheduleAbsolute, formatScheduleFrequency, formatScheduleRelative,

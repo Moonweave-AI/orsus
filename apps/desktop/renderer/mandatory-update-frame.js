@@ -1,5 +1,5 @@
 /** The embedded shell page delegates actions only to its owning application preload. */
-if (window.parent !== window && window.dshMandatoryUpdate === undefined) {
+if (window.parent !== window && window.orsusMandatoryUpdate === undefined) {
   let state
   let port
   let sequence = 0
@@ -22,13 +22,13 @@ if (window.parent !== window && window.dshMandatoryUpdate === undefined) {
     }
   }
   window.addEventListener('message', event => {
-    if (!event.isTrusted || event.source !== window.parent || event.origin !== 'cantilune-app://app'
+    if (!event.isTrusted || event.source !== window.parent || event.origin !== 'orsus-app://app'
       || event.data?.type !== 'dsh-mandatory-connect' || event.ports.length !== 1 || port) return
     port = event.ports[0]
     port.onmessage = receive
   })
   window.addEventListener('pagehide', () => { port?.close() }, { once: true })
-  window.dshMandatoryUpdate = {
+  window.orsusMandatoryUpdate = {
     status: () => state ? Promise.resolve(state) : initial.promise,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     action: (action, version, revision) => {

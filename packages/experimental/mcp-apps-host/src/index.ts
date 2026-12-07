@@ -1,7 +1,7 @@
 /**
  * Host half of MCP Apps: stores UI resources that MCP tool results carry and forwards
  * app-initiated tool calls through the Session's normal tool pipeline.
- * @module @moonweaveai/cantilune-experimental-mcp-apps-host
+ * @module @moonweaveai/orsus-experimental-mcp-apps-host
  */
 
 import { randomUUID } from 'node:crypto'
@@ -9,18 +9,18 @@ import { createRequire } from 'node:module'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-api-session-controller'
-import type {} from '@moonweaveai/cantilune-attachment'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-api-session-controller'
+import type {} from '@moonweaveai/orsus-attachment'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { FileAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { scanUiResources } from './ui-resource.ts'
 import type {
   McpAppCallOutcome,

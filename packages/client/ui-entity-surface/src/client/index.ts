@@ -1,21 +1,21 @@
 /**
- * Polymorphic entity surface client plugin (`@moonweaveai/cantilune-client-ui-entity-surface`):
+ * Polymorphic entity surface client plugin (`@moonweaveai/orsus-client-ui-entity-surface`):
  * provides `ctx.entityRegistry` and `ctx.entityRouter`, occupies `entity.chip` and `entity.embed`
- * shell slots, registers `[[` and `@` entity autocomplete sources, and highlights `dsh://` / `[[...]]`
+ * shell slots, registers `[[` and `@` entity autocomplete sources, and highlights `orsus://` / `[[...]]`
  * entity mentions in user conversation messages.
- * @module @moonweaveai/cantilune-client-ui-entity-surface/client
+ * @module @moonweaveai/orsus-client-ui-entity-surface/client
  */
 
 import { createElement } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { InputTriggerCandidate, InputTriggerCandidateIcon, InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
-import { formatEntityMarkdownLink, formatEntityUri, parseEntityUri, scanEntityRefs } from '@moonweaveai/cantilune-entity-ref/types'
-import { EntityChip, entityIconKindOf } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { InputTriggerCandidate, InputTriggerCandidateIcon, InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
+import { formatEntityMarkdownLink, formatEntityUri, parseEntityUri, scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
+import { EntityChip, entityIconKindOf } from '@moonweaveai/orsus-client-ui-primitives'
 import { en, NS, zh } from './locales.ts'
 export type { EntitySurfaceKey } from './locales.ts'
 import { EntityChipSlot, EntityEmbedSlot, type EntitySurfaceLabels } from './EntitySlots.tsx'
@@ -35,9 +35,9 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface UserTextDataMap {
-    /** Canonical `dsh://<kind>/<id>` entity mention rendered as a polymorphic inline chip. */
+    /** Canonical `orsus://<kind>/<id>` entity mention rendered as a polymorphic inline chip. */
     'entity-ref': {
       readonly kind: string
       readonly id: string

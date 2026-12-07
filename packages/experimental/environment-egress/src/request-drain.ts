@@ -1,6 +1,6 @@
 /**
  * Bounded read of the request body that follows a refused HTTP request.
- * @module @moonweaveai/cantilune-experimental-environment-egress/request-drain
+ * @module @moonweaveai/orsus-experimental-environment-egress/request-drain
  */
 
 import type { IncomingMessage } from 'node:http'

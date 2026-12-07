@@ -3,7 +3,7 @@ description: "Change one Session’s working directory while existing processes 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-working-directory
+# @moonweaveai/orsus-working-directory
 
 English | [中文](README.zh.md)
 
@@ -25,10 +25,10 @@ Change one Session’s working directory while existing processes retain theirs.
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount alongside `fs`, `sessionProjections`, and `systemPrompt`. `defaultDirectory` selects an absolute fallback for Sessions without an original directory; omission uses the launch directory. See the [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-working-directory).
+Mount alongside `fs`, `sessionProjections`, and `systemPrompt`. `defaultDirectory` selects an absolute fallback for Sessions without an original directory; omission uses the launch directory. See the [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-working-directory).
 
 ```yaml
-- name: '@moonweaveai/cantilune-working-directory'
+- name: '@moonweaveai/orsus-working-directory'
 ```
 
 -----

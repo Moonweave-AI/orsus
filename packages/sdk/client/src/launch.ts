@@ -1,6 +1,6 @@
 /**
  * Resolve the public SDK launch configuration to one dsh subprocess.
- * @module @moonweaveai/cantilune-sdk-client/launch
+ * @module @moonweaveai/orsus-sdk-client/launch
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -59,9 +59,9 @@ export function resolveDshBinFromManifests(dshManifestUrl: string, clientManifes
     throw new Error(`dsh SDK client ${String(clientManifest.version)} requires the same dsh version, got ${String(dshManifest.version)}`)
   }
   const bin = typeof dshManifest.bin === 'object' && dshManifest.bin !== null
-    ? (dshManifest.bin as Record<string, unknown>).cantilune ?? (dshManifest.bin as Record<string, unknown>).dsh
+    ? (dshManifest.bin as Record<string, unknown>).orsus ?? (dshManifest.bin as Record<string, unknown>).dsh
     : dshManifest.bin
-  if (typeof bin !== 'string' || bin === '') throw new Error('@moonweaveai/cantilune declares no dsh executable')
+  if (typeof bin !== 'string' || bin === '') throw new Error('@moonweaveai/orsus declares no dsh executable')
   return resolve(dirname(fileURLToPath(dshManifestUrl)), bin)
 }
 
@@ -71,7 +71,7 @@ export function resolveDshBinFromManifests(dshManifestUrl: string, clientManifes
  */
 export function installedDshBin(): string {
   return resolveDshBinFromManifests(
-    import.meta.resolve('@moonweaveai/cantilune/package.json'),
+    import.meta.resolve('@moonweaveai/orsus/package.json'),
     new URL('../package.json', import.meta.url).href,
   )
 }
@@ -97,7 +97,7 @@ export function resolveDshNodeLaunchFromManifests(
   const sourceTsconfig = resolve(packageDir, 'tsconfig.json')
   if (!existsSync(sourceBin) || !existsSync(sourcePatch) || !existsSync(sourceTsconfig)) {
     throw new Error(
-      `@moonweaveai/cantilune is missing its built executable ${bin} and complete source launch files ${sourceBin}, ${sourcePatch}, ${sourceTsconfig}`,
+      `@moonweaveai/orsus is missing its built executable ${bin} and complete source launch files ${sourceBin}, ${sourcePatch}, ${sourceTsconfig}`,
     )
   }
   const loader = sourceLoaderUrl ?? import.meta.resolve('tsx/esm')
@@ -114,7 +114,7 @@ export function resolveDshNodeLaunchFromManifests(
  */
 function installedDshNodeLaunch(): DshNodeLaunch {
   return resolveDshNodeLaunchFromManifests(
-    import.meta.resolve('@moonweaveai/cantilune/package.json'),
+    import.meta.resolve('@moonweaveai/orsus/package.json'),
     new URL('../package.json', import.meta.url).href,
   )
 }
@@ -145,7 +145,7 @@ export function resolveDshLaunch(
     environment: () => ({
       ...(options.env ?? process.env),
       ...dshLaunch.environment,
-      ...dshHome === undefined ? {} : { CANTILUNE_HOME: dshHome, DSH_HOME: dshHome },
+      ...dshHome === undefined ? {} : { ORSUS_HOME: dshHome, DSH_HOME: dshHome },
     }),
     description: `dsh profile ${JSON.stringify(profile)}`,
     initializeTimeoutMs: options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS,

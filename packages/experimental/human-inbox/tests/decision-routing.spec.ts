@@ -1,10 +1,10 @@
 /** Open decisions follow Space ownership, using the real Space registry and human inbox. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import type { HumanInboxProvider } from '../src/service.ts'
 import {
   Config, InboxDecisionForbidden, createHumanInboxPlugin, organizationApprovers, type InboxChange, type NewInboxItem,

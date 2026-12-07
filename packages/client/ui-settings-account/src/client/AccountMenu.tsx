@@ -4,8 +4,8 @@ import {
   Avatar, Toast, Menu, MenuItemButton,
   IconChevronDownOutlineRegular, IconEllipsisOutlineMedium,
   IconSettingsOutlineMedium,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
 import { pickAccountOAuthProps, SignInDialog } from './SignInDialog.tsx'
@@ -134,7 +134,7 @@ export function AccountMenu(props: AccountMenuProps) {
       {...pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })}
       recovery={recovery} t={t}
       close={() => { setSwitchingAccount(false); showLogin(false) }}
-      useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('cantilune-official') }} />}
+      useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('orsus-official') }} />}
     {signedIn && signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
       close={() => { setSignOutImpact(undefined) }} t={t} />}
   </div>

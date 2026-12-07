@@ -1,7 +1,7 @@
 import { request } from 'node:http'
 import { gunzipSync } from 'node:zlib'
 import { Context } from '@moonweaveai/cordis'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
+import WebServer from '@moonweaveai/orsus-host-webserver'
 import { describe, expect, it } from 'vitest'
 import type { BrowserAuth } from '../src/browser-auth.ts'
 import { createWebConnectionRpc } from '../src/client/rpc.ts'

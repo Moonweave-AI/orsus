@@ -1,10 +1,10 @@
 /** Request-header canonicalization, equality, and snapshot folding. */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '@moonweaveai/cantilune-session'
-import type { EpochHeader, SessionEvent } from '@moonweaveai/cantilune-session'
-import { createUserMessage, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import type { ToolSchema } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '@moonweaveai/orsus-session'
+import type { EpochHeader, SessionEvent } from '@moonweaveai/orsus-session'
+import { createUserMessage, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import type { ToolSchema } from '@moonweaveai/orsus-llm'
 
 const CONFIG = { provider: 'mock', model: 'm' }
 

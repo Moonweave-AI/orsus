@@ -31,10 +31,10 @@ import {
   IconGaugeOutlineRegular,
   IconQueueOutlineRegular,
   IconCordisPluginOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import { evaluate } from 'mathjs'
-import { databaseSystemFields, databasePropertyTypes, isLegacyViewKind, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/cantilune-space/types'
+import { databaseSystemFields, databasePropertyTypes, isLegacyViewKind, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/orsus-space/types'
 import type { SpaceKey } from './locales.ts'
 import css from './SpaceDatabaseView.module.css'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'

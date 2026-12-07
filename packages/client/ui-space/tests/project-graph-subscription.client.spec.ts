@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** Project graph resource refresh and cleanup across Client connection generations. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/cantilune-client-resources/client'
-import type { ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
-import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-client-resources/client'
+import type { ProjectGraphResult } from '@moonweaveai/orsus-project-graph/types'
+import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import { projectGraphAddress } from '../src/client/project-graph-resource.ts'
 import { api } from './space-api.ts'
 
-const SPACE_CLIENT = '@moonweaveai/cantilune-client-ui-space'
+const SPACE_CLIENT = '@moonweaveai/orsus-client-ui-space'
 const EVENTS = '$events'
 const test = createClientTest({ roster: webApp.closure([SPACE_CLIENT]) })
 

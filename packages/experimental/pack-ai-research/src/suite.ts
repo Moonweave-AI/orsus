@@ -3,14 +3,14 @@
  * with zero module-scope `await`. Covers PaperBench code-development subset fixtures, MLE-bench lite
  * subset fixtures, ScienceAgentBench subset fixtures, and manuscript verifier pass-rate fixtures
  * (`latex-claim-consistency` and `latex-compile-log`).
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/suite
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/suite
  */
 
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/cantilune-experimental-bench'
-import { isContentHash, isValidCommit, isValidImageDigest } from '@moonweaveai/cantilune-experimental-evidence'
+import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
+import { isContentHash, isValidCommit, isValidImageDigest } from '@moonweaveai/orsus-experimental-evidence'
 import { z } from 'zod'
 import { resolveAiResearchConfig } from './config.ts'
 import { checkManuscriptOffline } from './report.ts'

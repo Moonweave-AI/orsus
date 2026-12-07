@@ -1,8 +1,8 @@
 /** Unit tests for keyless per-source live search, URL normalization, placeholder excerpt filtering, and source-scoped mode: 'all'. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { feedCatalog } from '../src/catalog.ts'
 import FeedController from '../src/index.ts'
@@ -581,7 +581,7 @@ describe('keyless per-source live search adapters', () => {
 
     const bgmFetch = vi.fn<typeof fetch>(async (_url, init) => {
       const headers = new Headers(init?.headers)
-      expect(headers.get('user-agent')).toContain('Cantilune-Feed-Collector')
+      expect(headers.get('user-agent')).toContain('Orsus-Feed-Collector')
       return Response.json({
         list: [{
           id: 253,
@@ -757,7 +757,7 @@ describe('keyless per-source live search adapters', () => {
           data: {
             result: [{
               bvid: 'BV1TestVideo1',
-              title: 'Cantilune <em>Bento</em> Board Walkthrough',
+              title: 'Orsus <em>Bento</em> Board Walkthrough',
               pic: '//i0.hdslb.com/bfs/archive/bento.jpg',
               author: 'Moonweave',
               duration: '08:15',

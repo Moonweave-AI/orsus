@@ -1,19 +1,19 @@
-- name: '@moonweaveai/cantilune-session'
-- name: '@moonweaveai/cantilune-system-prompt'
-- name: '@moonweaveai/cantilune-tools'
-- name: '@moonweaveai/cantilune-fs-local'
-- name: '@moonweaveai/cantilune-session-projection'
-- name: '@moonweaveai/cantilune-working-directory'
-- name: '@moonweaveai/cantilune-tool-fs'
-- name: '@moonweaveai/cantilune-session-query-sqlite'
+- name: '@moonweaveai/orsus-session'
+- name: '@moonweaveai/orsus-system-prompt'
+- name: '@moonweaveai/orsus-tools'
+- name: '@moonweaveai/orsus-fs-local'
+- name: '@moonweaveai/orsus-session-projection'
+- name: '@moonweaveai/orsus-working-directory'
+- name: '@moonweaveai/orsus-tool-fs'
+- name: '@moonweaveai/orsus-session-query-sqlite'
   config:
     path: ':memory:'
     openAt: never
-- name: '@moonweaveai/cantilune-session-reference'
+- name: '@moonweaveai/orsus-session-reference'
   config:
     maxReferenceBytes: 360
 - name: './source-session.ts'
-- name: '@moonweaveai/cantilune-spill-local'
+- name: '@moonweaveai/orsus-spill-local'
   config:
     root: '{{spillRoot}}'
     cleanupPeriodDays: 0

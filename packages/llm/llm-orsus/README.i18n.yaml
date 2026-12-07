@@ -1,0 +1,91 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-orsus/README.md
+/:
+  en: c6924d7c0d7c82ff
+  zh: 95fbf06db428f532
+/moonweaveai-orsus-llm-orsus:
+  en: 76522198e83d5bd9
+  zh: c616836ae04098a9
+/moonweaveai-orsus-llm-orsus/summary:
+  en: 0435ac933efa775c
+  zh: 5419a45879e22708
+/moonweaveai-orsus-llm-orsus/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-orsus-llm-orsus/use-this-package:
+  en: fe27b41cb85cd031
+  zh: 52d833f0909d94f1
+/moonweaveai-orsus-llm-orsus/use-this-package/when-to-choose-it:
+  en: 8f21203e5b87176c
+  zh: 62acfd473050942f
+/moonweaveai-orsus-llm-orsus/use-this-package/minimal-configuration:
+  en: ff980ca25163756b
+  zh: 2eee50d4df26230c
+/moonweaveai-orsus-llm-orsus/use-this-package/endpoint-and-wire-format:
+  en: ac6a09808dc8596f
+  zh: b6b16cbe6ba09ba9
+/moonweaveai-orsus-llm-orsus/use-this-package/account-credentials:
+  en: 2808d2d75e069ee7
+  zh: 49c7c27386fd5ac6
+/moonweaveai-orsus-llm-orsus/use-this-package/streaming-with-thinking-and-images:
+  en: 81bf213499f015ba
+  zh: e9107ef322213e56
+/moonweaveai-orsus-llm-orsus/use-this-package/dynamic-configuration:
+  en: 49290fc5647136b4
+  zh: 96fa9ce0f9e83c13
+/moonweaveai-orsus-llm-orsus/use-this-package/provider-specific-request-fields:
+  en: 1ea2bd9f479db11b
+  zh: 9cff1baba61560da
+/moonweaveai-orsus-llm-orsus/use-this-package/failures-and-recovery:
+  en: 56c2c50942cd31f7
+  zh: ac568c30be032d48
+/moonweaveai-orsus-llm-orsus/understand-the-implementation:
+  en: 1598ac8a8bb9b6bf
+  zh: fdd089c5ae7722cd
+/moonweaveai-orsus-llm-orsus/understand-the-implementation/design-philosophy:
+  en: 829203c4c282dc46
+  zh: e05dada4a1420a95
+/moonweaveai-orsus-llm-orsus/understand-the-implementation/source-map:
+  en: dc2d2409ad8c41cc
+  zh: 51fc4ad65dab6378
+/moonweaveai-orsus-llm-orsus/understand-the-implementation/wire-flow:
+  en: 9477d8af3d762450
+  zh: 52a2967518509f94
+/moonweaveai-orsus-llm-orsus/further-exploration:
+  en: 48d8a7fb503bab64
+  zh: 2655f665725e5c85
+/moonweaveai-orsus-llm-orsus/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-request:
+  en: 1dc50052999253c6
+  zh: 7abf968fc18bffcd
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-request/what-the-model-sees:
+  en: 14110610860656e8
+  zh: 995e28d6931ebe4e
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-request/token-effect:
+  en: 67f4bfa42cbee911
+  zh: 5e9dc9bc07253686
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-request/kv-cache-effect:
+  en: 87ac92776176ee15
+  zh: bb49edf3a68dda07
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-response:
+  en: 957d6665495e5ca5
+  zh: 0aa72b2c2dc07167
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-response/what-the-model-sees:
+  en: 36a3d0297d6ca209
+  zh: bfc68b8300f61593
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-response/token-effect:
+  en: 533309d1f93b89de
+  zh: 4cc0b86f05c9be53
+/moonweaveai-orsus-llm-orsus/model-experience/deepseek-response/kv-cache-effect:
+  en: ddfbea043596878d
+  zh: 4fbf5864a684c053
+/moonweaveai-orsus-llm-orsus/known-limitations-and-deferred-work:
+  en: a4e30d261803820d
+  zh: 771cffe15db70d1a
+/moonweaveai-orsus-llm-orsus/known-limitations-and-deferred-work/dev-note:
+  en: 872ea30d732af10a
+  zh: a891d4ecfb0663ec

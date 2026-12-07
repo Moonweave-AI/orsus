@@ -1,4 +1,4 @@
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { describe, expect, it } from 'vitest'
 import { FeedCollection } from '../src/collection.ts'
 import type { FeedSourceId } from '../src/types.ts'
@@ -14,14 +14,14 @@ describe('collected feeds', () => {
       items: [{ id: 'same', title: 'Weekly notes', content: { text: 'Ｃａｎｔｉｌｕｎｅ 真實消息', format: 'text' } }],
     })
     const b = collection.retain(atom, 'F2', undefined, { status: 'ok', fetchedAt,
-      items: [{ id: 'same', title: 'Cantilune', summary: 'Preview only' }],
+      items: [{ id: 'same', title: 'Orsus', summary: 'Preview only' }],
     })
     const ref = a.items[0]!.ref!
     expect(ref).not.toBe(b.items[0]!.ref)
     expect(a.items[0]).not.toHaveProperty('content')
-    expect(collection.search({ mode: 'collected', query: 'cantilune 消息', source: rss, flow: 'F5' }))
+    expect(collection.search({ mode: 'collected', query: 'orsus 消息', source: rss, flow: 'F5' }))
       .toMatchObject({ status: 'ok', items: [{ ref, source: rss, item: { title: 'Weekly notes' } }], truncated: false })
-    expect(collection.search({ mode: 'collected', query: 'cantilune', source: atom, flow: 'F5' }))
+    expect(collection.search({ mode: 'collected', query: 'orsus', source: atom, flow: 'F5' }))
       .toEqual({ status: 'ok', mode: 'collected', items: [], truncated: false })
     expect(collection.readItem(ref)).toMatchObject({
       status: 'ok', content: { kind: 'full', text: 'Ｃａｎｔｉｌｕｎｅ 真實消息', format: 'text' },

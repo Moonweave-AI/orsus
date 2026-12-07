@@ -1,10 +1,10 @@
 /**
- * Reusable finance resident role and standing duty templates compatible with `@moonweaveai/cantilune-experimental-resident`.
+ * Reusable finance resident role and standing duty templates compatible with `@moonweaveai/orsus-experimental-resident`.
  * Every template is strictly research and analysis only: zero trading, order placement, payment, or transfer privileges.
- * @module @moonweaveai/cantilune-experimental-pack-finance/templates
+ * @module @moonweaveai/orsus-experimental-pack-finance/templates
  */
 
-import { DutyId, type DutySpec, type RoleRef, type SkillRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { DutyId, type DutySpec, type RoleRef, type SkillRef } from '@moonweaveai/orsus-experimental-resident/types'
 import type { FinanceAdapterId } from './config.ts'
 
 /** Role template descriptor shipped by the finance pack. */
@@ -31,7 +31,7 @@ export interface FinanceDutyTemplate {
   readonly id: string
   /** Matching {@link FinanceRoleTemplate.id}. */
   readonly roleTemplateId: string
-  /** Standing duty definition compatible with `@moonweaveai/cantilune-experimental-resident`. */
+  /** Standing duty definition compatible with `@moonweaveai/orsus-experimental-resident`. */
   readonly duty: DutySpec
 }
 

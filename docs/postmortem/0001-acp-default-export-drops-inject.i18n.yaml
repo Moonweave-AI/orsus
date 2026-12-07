@@ -9,8 +9,8 @@
   en: 4c04bfd12a9abc10
   zh: 65cd77656e04c2b5
 /post-mortem-0001-acp-server-crashed-on-connect-export-default-dropped-the-plugin-s-inject/summary:
-  en: 1da5a736fe557a61
-  zh: d8d630e663d1569d
+  en: b4349ff4d47b3ad7
+  zh: f226f163fce43077
 /post-mortem-0001-acp-server-crashed-on-connect-export-default-dropped-the-plugin-s-inject/impact:
   en: c0280f3cf50c52de
   zh: c66f9d63463cbbe0
@@ -18,8 +18,8 @@
   en: 0a3527d26904f25b
   zh: 2c5f309eb2ee720d
 /post-mortem-0001-acp-server-crashed-on-connect-export-default-dropped-the-plugin-s-inject/root-cause-1-export-default-apply-drops-the-plugin-s-inject-broke-session-new:
-  en: 90bf58b0273c32f2
-  zh: a2953f3eae21cbda
+  en: fd698f43d7071719
+  zh: 00fa5bcad06bd192
 /post-mortem-0001-acp-server-crashed-on-connect-export-default-dropped-the-plugin-s-inject/root-cause-2-optional-service-read-trips-the-inject-guard-through-a-traceable-shadow-broke-session-load:
   en: dcb8a8c88825aa15
   zh: eabfa6213c6cd6cf

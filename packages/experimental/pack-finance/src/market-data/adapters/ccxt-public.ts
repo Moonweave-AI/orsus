@@ -4,7 +4,7 @@
  * when `asOf` equals the current UTC day). Refuses any authenticated, private, order, account, margin,
  * or withdrawal endpoint with `FINANCE_CCXT_PRIVATE_ENDPOINT_REFUSED`, and refuses caller-supplied
  * exchange credentials with `FINANCE_TRADING_KEY_REFUSED`.
- * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/adapters/ccxt-public
+ * @module @moonweaveai/orsus-experimental-pack-finance/market-data/adapters/ccxt-public
  */
 
 import type { FinanceSpec } from '../../config.ts'

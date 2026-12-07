@@ -5,14 +5,14 @@
  * patch overlays to apply, and the config dumps — and hands **everything after
  * its own flags** to the booted tree verbatim, where injected app plugins parse
  * their own flag families and print their own `--help` (see
- * `@moonweaveai/cantilune-cmdline`). Launcher flags therefore come first: the first
+ * `@moonweaveai/orsus-cmdline`). Launcher flags therefore come first: the first
  * token this parser does not recognize starts the inner arguments, so
  * `dsh --profile tui --resume abc` boots the tui profile with `--resume abc`,
  * and `dsh --profile web -h` prints the web app's help, not this one's.
  *
  * `dsh <name>` abbreviates `dsh --profile <name>`; `plugin` manages a profile's
  * plugin dependencies by forwarding to pnpm.
- * @module @moonweaveai/cantilune/args
+ * @module @moonweaveai/orsus/args
  */
 
 import { Command, CommanderError, InvalidArgumentError } from 'commander'
@@ -89,14 +89,14 @@ function rejectElectronProfile(program: Command, profile: string): void {
 /** The launcher's own help text; each app prints its own. */
 const HELP_EXAMPLES = `
 Examples:
-  cantilune web                                   boot the web profile (same as: cantilune --profile web)
-  cantilune rescue --from-default-profile web
+  orsus web                                   boot the web profile (same as: orsus --profile web)
+  orsus rescue --from-default-profile web
                                                   recreate rescue from the shipped web template, then boot it
-  cantilune headless "run the tests"              answer one task, print the result, and exit
-  cantilune tui --patch ./extra.yml               boot a custom profile with one extra overlay
-  cantilune tui --resume <session>                arguments after the launcher flags reach the app
-  cantilune web --help                            the web app's own flags and help
-  cantilune plugin --profile tui add <package>    install a plugin into the tui profile
+  orsus headless "run the tests"              answer one task, print the result, and exit
+  orsus tui --patch ./extra.yml               boot a custom profile with one extra overlay
+  orsus tui --resume <session>                arguments after the launcher flags reach the app
+  orsus web --help                            the web app's own flags and help
+  orsus plugin --profile tui add <package>    install a plugin into the tui profile
 `
 
 /**
@@ -150,22 +150,22 @@ export function parseDshArgs(argv: readonly string[], version: string, manageDes
   // inferred type would be circular through its own chain.
   const program: Command = new Command()
   program
-    .name('cantilune')
+    .name('orsus')
     .version(version, '-V, --version', 'output the version number')
-    .usage('[--profile] <name> [options] [app-args...]\n       cantilune plugin --profile <name> <pnpm-args...>')
-    .description('cantilune: boot a Cantilune profile — an ordered stack of plugin-bundle patch layers under your own overrides.')
+    .usage('[--profile] <name> [options] [app-args...]\n       orsus plugin --profile <name> <pnpm-args...>')
+    .description('orsus: boot a Orsus profile — an ordered stack of plugin-bundle patch layers under your own overrides.')
     .addHelpText('after', HELP_EXAMPLES)
     .exitOverride()
     // The launcher's flags come first and end at the first token it does not
     // know; everything from there on belongs to the booted app, including
-    // its -h. `cantilune -h` with no profile still prints this help, below.
+    // its -h. `orsus -h` with no profile still prints this help, below.
     .helpOption(false)
     .helpCommand(false)
     .allowUnknownOption()
     .passThroughOptions()
     .enablePositionalOptions()
-    .argument('[args...]', 'arguments for the booted profile\'s app (see: cantilune --profile <name> --help)')
-    .option('--profile <name>', 'the profile under $CANTILUNE_HOME/profiles to boot', selectProfile)
+    .argument('[args...]', 'arguments for the booted profile\'s app (see: orsus --profile <name> --help)')
+    .option('--profile <name>', 'the profile under $ORSUS_HOME/profiles to boot', selectProfile)
     .option('--from-default-profile <name>', 'replace a custom profile with a fresh copy of a shipped profile template')
     .option('--patch <path>', 'extra patch-list overlay applied after the profile layer (repeatable)', collect)
     .option('--dump-config', 'print the composed profile tree and exit')
@@ -211,6 +211,6 @@ export function parseDshArgs(argv: readonly string[], version: string, manageDes
     return process.exit(error instanceof CommanderError ? error.exitCode : 1)
   }
   /* v8 ignore next -- an action resolves or Commander throws */
-  if (resolved === undefined) throw new Error('cantilune: no invocation resolved')
+  if (resolved === undefined) throw new Error('orsus: no invocation resolved')
   return resolved
 }

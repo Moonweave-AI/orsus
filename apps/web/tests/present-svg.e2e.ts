@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type {} from '@moonweaveai/cantilune-tool-present/types'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import type {} from '@moonweaveai/orsus-tool-present/types'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/orsus-llm-replay'
 import {
   assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria, compareOrRefreshGolden,
   fixtureUserPrompts, launchWebScaffold, recordFixture, watchConsole,

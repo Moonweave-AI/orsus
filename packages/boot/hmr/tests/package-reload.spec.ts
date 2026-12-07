@@ -9,7 +9,7 @@ import Loader, { ModuleLoader, type Entry } from '@moonweaveai/cordis-plugin-loa
 import {
   boot, initProfile, ProfileRuntimeResolution, readProfileManifest, readProfilePatches, reconcileProfilePatches, ResolutionRestartRequired,
   type PluginPackages, type ProfileContext, type RuntimeResolution,
-} from '@moonweaveai/cantilune-app-boot'
+} from '@moonweaveai/orsus-app-boot'
 import Timer from '@moonweaveai/cordis-plugin-timer'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import Hmr from '../src/index.ts'
@@ -1202,7 +1202,7 @@ it.each(['disabled', 'removed', 'incompatible', 'dynamic'] as const)('never eval
   if (kind === 'incompatible') {
     const path = join(f.dir, 'node_modules', 'addon', 'package.json')
     file(path, JSON.stringify({ name: 'addon', version: '2.0.0', type: 'module', exports: './index.mjs',
-      peerDependencies: { '@moonweaveai/cantilune': '<0.0.0' }, dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+      peerDependencies: { '@moonweaveai/orsus': '<0.0.0' }, dsh: { bundle: { patch: './cordis.patch.yml' } } }))
   } else if (kind === 'removed') {
     f.select(['other'])
   } else {

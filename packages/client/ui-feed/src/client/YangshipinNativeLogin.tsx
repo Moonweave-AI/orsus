@@ -1,8 +1,8 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedAccountResult, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
-  YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+  YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
 import { useReplaceablePhoneSignIn } from './account-requests.ts'
 import { ConnectedAccountActions, PhoneEntryForm, SmsCodeForm } from './AccountSignInControls.tsx'
 import { YangshipinTencentChallenge } from './YangshipinTencentChallenge.tsx'

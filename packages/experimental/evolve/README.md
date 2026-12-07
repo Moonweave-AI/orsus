@@ -3,7 +3,7 @@ description: "Evaluator-guided program evolution with an environment-persisted M
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-evolve
+# @moonweaveai/orsus-experimental-evolve
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Runs evaluator-guided program search inside the Session's environment (`ctx.evol
 
 ### When to choose it
 
-Choose this package when an algorithm or kernel needs automated iterative optimization backed by reproducible evidence rather than ad-hoc timing benchmarks. Mount `@moonweaveai/cantilune-experimental-evidence` (and its storage domain) before loading this plugin; mount `@moonweaveai/cantilune-experimental-verify` as well to register the `evolve-stability` verifier. All commands and file writes execute through `ctx.subprocess` and `ctx.fs`, so the bound environment owns execution with no host-only fallback.
+Choose this package when an algorithm or kernel needs automated iterative optimization backed by reproducible evidence rather than ad-hoc timing benchmarks. Mount `@moonweaveai/orsus-experimental-evidence` (and its storage domain) before loading this plugin; mount `@moonweaveai/orsus-experimental-verify` as well to register the `evolve-stability` verifier. All commands and file writes execute through `ctx.subprocess` and `ctx.fs`, so the bound environment owns execution with no host-only fallback.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-evolve'
+- name: '@moonweaveai/orsus-experimental-evolve'
   config:
     maxGenerations: 10
     maxEvaluations: 50
@@ -80,9 +80,9 @@ Unknown top-level or `measure.*` keys, half-set proposer routes, escaping paths 
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-experimental-evolve'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-experimental-evolve'
 
 declare const ctx: Context
 

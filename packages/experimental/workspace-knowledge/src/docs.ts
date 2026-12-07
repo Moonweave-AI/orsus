@@ -3,7 +3,7 @@
 /**
  * The `doc` kind: pages, databases, and folders of the Space ledger as the lab's `Doc`, and its actions.
  * Entities are projections of ledger pages; the ledger stays the owner of titles, parents, revisions, grants, and trash.
- * @module @moonweaveai/cantilune-experimental-workspace-knowledge/docs
+ * @module @moonweaveai/orsus-experimental-workspace-knowledge/docs
  */
 
 import { randomUUID } from 'node:crypto'
@@ -12,7 +12,7 @@ import {
   type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch,
   type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import { appendLinkedDbRow, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow } from './schema.ts'
@@ -281,7 +281,7 @@ function summarizeDoc(docEntity: WorkspaceEntity): EntitySummary {
     ...(subtitle === undefined ? {} : { subtitle }),
     ...(badge === undefined ? {} : { badge }),
     icon,
-    href: `cantilune://${DOC_KIND}/${String(docEntity.id)}`,
+    href: `orsus://${DOC_KIND}/${String(docEntity.id)}`,
   }
 }
 
@@ -301,7 +301,7 @@ function summarizePageQuick(ports: KnowledgePorts, page: Page): EntitySummary {
     ...(subtitle === undefined ? {} : { subtitle }),
     ...(badge === undefined ? {} : { badge }),
     icon,
-    href: `cantilune://${DOC_KIND}/${page.id}`,
+    href: `orsus://${DOC_KIND}/${page.id}`,
   }
 }
 
@@ -388,8 +388,8 @@ function adapter(ports: KnowledgePorts): KindAdapter {
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const canonicalPrefix = `cantilune://${DOC_KIND}/`
-        const legacyPrefix = `dsh://${DOC_KIND}/`
+        const canonicalPrefix = `orsus://${DOC_KIND}/`
+        const legacyPrefix = `orsus://${DOC_KIND}/`
         const stripped = raw.startsWith(canonicalPrefix)
           ? raw.slice(canonicalPrefix.length)
           : raw.startsWith(legacyPrefix)
@@ -507,7 +507,7 @@ function resolveShareWho(ports: KnowledgePorts, principalId: string, spaceId: st
 export function registerDocs(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
   const sk = workspace.schemaKit
   const { dbViewField, dbPropertyField, dbInitialRowField } = buildDbSchemaFields(sk)
-  const docIdField = sk.entityRef(DOC_KIND, { aliases: ['docId', 'pageId'], description: 'Document id or cantilune://doc/<id> URI.' })
+  const docIdField = sk.entityRef(DOC_KIND, { aliases: ['docId', 'pageId'], description: 'Document id or orsus://doc/<id> URI.' })
   const docLockKey = (input: { readonly id: string }, actor: WorkspaceActor): readonly string[] => [`doc:${actor.spaceId}:${input.id}`]
 
   const idFields = { id: docIdField }

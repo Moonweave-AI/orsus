@@ -4,9 +4,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import type { Config } from '@moonweaveai/cantilune-mcp-client'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import type { Config } from '@moonweaveai/orsus-mcp-client'
 
 const { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era } = vi.hoisted(() => {
   const mockConnect = vi.fn<(transport?: unknown, options?: unknown) => Promise<void>>()
@@ -39,10 +39,10 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
   StdioClientTransport: vi.fn(function () { return { close: () => Promise.resolve(), send: () => Promise.resolve() } }),
 }))
 
-import { resolveReconnectPolicy, startConnection } from '@moonweaveai/cantilune-mcp-client/src/connection.ts'
-import { testMcpServer } from '@moonweaveai/cantilune-mcp-client/src/probe.ts'
+import { resolveReconnectPolicy, startConnection } from '@moonweaveai/orsus-mcp-client/src/connection.ts'
+import { testMcpServer } from '@moonweaveai/orsus-mcp-client/src/probe.ts'
 import * as mcpProber from '../src/prober.ts'
-import McpResourceRuntime from '@moonweaveai/cantilune-mcp-resources'
+import McpResourceRuntime from '@moonweaveai/orsus-mcp-resources'
 
 function stdio(reconnect?: Config['reconnect']): Config {
   return { transport: 'stdio', serverName: 'srv', command: 'echo', args: [], env: {}, cwd: '', toolCallTimeoutMs: 60_000,

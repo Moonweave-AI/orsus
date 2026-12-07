@@ -1,6 +1,6 @@
 /** Open-page commands against the real ledger: each stores its change, and a Host refusal is reported without one. */
 import { expect, it } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { api } from './space-api.ts'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 

@@ -3,7 +3,7 @@ description: "Session right-sidebar workbench: Start launcher, Git Review, Works
 kind: "package-reference"
 ---
 
-# `@moonweaveai/cantilune-experimental-client-ui-session-workbench`
+# `@moonweaveai/orsus-experimental-client-ui-session-workbench`
 
 English | [中文](README.zh.md)
 

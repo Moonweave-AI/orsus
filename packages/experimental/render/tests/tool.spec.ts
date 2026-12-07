@@ -2,12 +2,12 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import LlmRuntime, { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import LlmRuntime, { ToolCallId } from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import { createRenderTool } from '../src/tool.ts'
 import type { RenderRequest, RenderResult } from '../src/index.ts'
 
@@ -41,9 +41,9 @@ describe('render tool', () => {
   it('forwards only the options the model gave and summarizes an unnamed image without sanitization', async () => {
     const { ctx, requests } = await boot({
       kind: 'mermaid',
-      sourcePath: '.cantilune/render/a.mmd',
+      sourcePath: '.orsus/render/a.mmd',
       outputs: [{
-        path: '.cantilune/render/a.png',
+        path: '.orsus/render/a.png',
         format: 'png',
         bytes: 9,
         attachment: { kind: 'image', ref: { attachmentId: AttachmentId('img-1'), mediaType: 'image/png', bytes: 9, width: 3, height: 2 } },
@@ -52,7 +52,7 @@ describe('render tool', () => {
     const result = await call(ctx, { kind: 'mermaid', source: 'graph TD; a-->b' })
     expect(requests).toEqual([{ kind: 'mermaid', source: 'graph TD; a-->b', options: {} }])
     expect(result.content.map(block => block.type)).toEqual(['text', 'image'])
-    expect(JSON.stringify(result.content)).toContain('mermaid -> .cantilune/render/a.png (png, 3x2 px, 9 bytes)')
+    expect(JSON.stringify(result.content)).toContain('mermaid -> .orsus/render/a.png (png, 3x2 px, 9 bytes)')
     expect(JSON.stringify(result.content)).not.toContain('Sanitized')
   })
 

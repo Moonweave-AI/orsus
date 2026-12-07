@@ -3,59 +3,59 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/attachment/attachment-local/README.md
 /:
-  en: 5d8d225549347391
-  zh: 0fc0e5ee73acf917
-/moonweaveai-cantilune-attachment-local:
-  en: 881aa98221f30b6c
-  zh: 16ad5ef819c4ab13
-/moonweaveai-cantilune-attachment-local/summary:
-  en: 2350024cee2e9954
-  zh: 73a4900b1e40013b
-/moonweaveai-cantilune-attachment-local/table-of-contents:
+  en: a8932eea71cd6911
+  zh: c49b271ff6a6b0f5
+/moonweaveai-orsus-attachment-local:
+  en: 379e6ae7770593b4
+  zh: d11e63d44bbe3f53
+/moonweaveai-orsus-attachment-local/summary:
+  en: 19aacb627d124280
+  zh: 178b80655b838b77
+/moonweaveai-orsus-attachment-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-attachment-local/use-this-package:
+/moonweaveai-orsus-attachment-local/use-this-package:
   en: 912a19be4b59ff8a
   zh: 9c14694cf2ebbaf2
-/moonweaveai-cantilune-attachment-local/use-this-package/minimal-configuration:
-  en: bc74c49a296b1394
-  zh: 467eb1486d6ab9da
-/moonweaveai-cantilune-attachment-local/use-this-package/where-your-images-are-stored-and-how-long-they-last:
-  en: 4ee90b8f74baa38c
-  zh: 9c577709ec55eb82
-/moonweaveai-cantilune-attachment-local/use-this-package/what-happens-when-you-attach-an-image:
+/moonweaveai-orsus-attachment-local/use-this-package/minimal-configuration:
+  en: bda7aaba5730c064
+  zh: b5777e6637d00a93
+/moonweaveai-orsus-attachment-local/use-this-package/where-your-images-are-stored-and-how-long-they-last:
+  en: 441ee89e28fbbbf9
+  zh: 3514177e5aa83bba
+/moonweaveai-orsus-attachment-local/use-this-package/what-happens-when-you-attach-an-image:
   en: 75ba799b1e4edba4
   zh: 06c5f76200e8da8a
-/moonweaveai-cantilune-attachment-local/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-attachment-local/use-this-package/what-can-go-wrong:
   en: 377696b2dc08b170
   zh: 6b831ef31c93f712
-/moonweaveai-cantilune-attachment-local/understand-the-implementation:
+/moonweaveai-orsus-attachment-local/understand-the-implementation:
   en: e44b0aa3e234a0ef
   zh: b7dd6829478eb7f1
-/moonweaveai-cantilune-attachment-local/understand-the-implementation/design-decisions:
+/moonweaveai-orsus-attachment-local/understand-the-implementation/design-decisions:
   en: dcd9857653645420
   zh: a27259a09f17465d
-/moonweaveai-cantilune-attachment-local/understand-the-implementation/write-and-read-paths:
-  en: 609ccc784a87b770
-  zh: bc702582cf2b3316
-/moonweaveai-cantilune-attachment-local/understand-the-implementation/source-map:
+/moonweaveai-orsus-attachment-local/understand-the-implementation/write-and-read-paths:
+  en: 6b715109efdba6be
+  zh: dbd4d8f0008554c4
+/moonweaveai-orsus-attachment-local/understand-the-implementation/source-map:
   en: 05af85aa85934d01
   zh: 1c89e80d496dc0a3
-/moonweaveai-cantilune-attachment-local/further-exploration:
-  en: 2c3f1f2887bdbb28
-  zh: 743d5a14141c3406
-/moonweaveai-cantilune-attachment-local/model-experience:
+/moonweaveai-orsus-attachment-local/further-exploration:
+  en: 60adfc143f0f4b65
+  zh: 1b106124353d06b1
+/moonweaveai-orsus-attachment-local/model-experience:
   en: 2e18b3dfbc5af126
   zh: aaee1745632c561a
-/moonweaveai-cantilune-attachment-local/model-experience/kv-cache-effect:
+/moonweaveai-orsus-attachment-local/model-experience/kv-cache-effect:
   en: 64670486210bdab7
   zh: 44c988dd6268c1ff
-/moonweaveai-cantilune-attachment-local/known-limitations-and-deferred-work:
+/moonweaveai-orsus-attachment-local/known-limitations-and-deferred-work:
   en: 46a33da5b3740127
   zh: c3ac244228b81d8f
-/moonweaveai-cantilune-attachment-local/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-attachment-local/known-limitations-and-deferred-work/dev-note:
   en: d56846da29ad869c
   zh: 41e655e01351fd1d
-/moonweaveai-cantilune-attachment-local/known-limitations-and-deferred-work/dev-note/future-retention-and-remote-storage:
-  en: d4bbda6aadc3c879
-  zh: 97a22323e77affb3
+/moonweaveai-orsus-attachment-local/known-limitations-and-deferred-work/dev-note/future-retention-and-remote-storage:
+  en: d891fdcfb3a851b2
+  zh: 94b81d9dca2ac0b4

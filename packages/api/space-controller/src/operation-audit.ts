@@ -5,11 +5,11 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { pageMutationRevision, SpaceStateError } from '@moonweaveai/cantilune-space'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { ActivityEntry } from '@moonweaveai/cantilune-space/types'
-import type { CantiluneOperationAudit, OperationAuditEntry } from '@moonweaveai/cantilune-cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { pageMutationRevision, SpaceStateError } from '@moonweaveai/orsus-space'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { ActivityEntry } from '@moonweaveai/orsus-space/types'
+import type { OrsusOperationAudit, OperationAuditEntry } from '@moonweaveai/orsus-workspace-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** The member an Agent's operations are recorded under and the member that permitted them. */
 export interface OperationAuditScope {
@@ -67,9 +67,9 @@ function inverseOf(entry: OperationAuditEntry, page: PageOfSpace | null): Activi
  * @param ctx - Host context for failure logging.
  * @param registry - Space ledger that owns the activity rows.
  * @param scope - current actor and permitting member; read for every operation because delegation can change.
- * @returns the sink {@link CantiluneToolRegistry.install} records operations through.
+ * @returns the sink {@link OrsusToolRegistry.install} records operations through.
  */
-export function createOperationAudit(ctx: Context, registry: SpaceRegistry, scope: () => OperationAuditScope): CantiluneOperationAudit {
+export function createOperationAudit(ctx: Context, registry: SpaceRegistry, scope: () => OperationAuditScope): OrsusOperationAudit {
   return {
     async record(entry) {
       const resolved = target(registry, entry)

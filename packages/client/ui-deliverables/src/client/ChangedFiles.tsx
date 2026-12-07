@@ -1,8 +1,8 @@
 /** Turn changes use a compact single-file card or a header with a folded file list. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { resolveWorkspacePath } from '@moonweaveai/cantilune-util-workspace-path'
-import { FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale, SessionStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import { resolveWorkspacePath } from '@moonweaveai/orsus-util-workspace-path'
+import { FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale, SessionStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
 import type { DeliverablesInjected } from './Deliverables.tsx'
 import { FileDiff } from './FileDiff.tsx'

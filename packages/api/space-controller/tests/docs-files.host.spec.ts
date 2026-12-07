@@ -4,18 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 
 const faults = vi.hoisted(() => ({ rename: undefined as Error | undefined, platform: undefined as NodeJS.Platform | undefined }))
@@ -48,7 +48,7 @@ afterEach(async () => {
 })
 
 async function boot(config: Config = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-docs-files-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-docs-files-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -62,7 +62,7 @@ async function boot(config: Config = {}) {
   await ctx.plugin(DataFiles)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   await ctx.plugin(SpaceController, { trashSweepIntervalMs: 0, ...config })
   return { root, ctx, space: ctx.spaceRegistry, controller: ctx.spaceController }
 }
@@ -100,7 +100,7 @@ it('renames a project file, follows it with mounted pages, and announces the old
 })
 
 it('moves a deleted entry to the configured trash and refuses when none exists', async () => {
-  const trash = await mkdtemp(join(tmpdir(), 'cantilune-trash-'))
+  const trash = await mkdtemp(join(tmpdir(), 'orsus-trash-'))
   const f = await linked({ projectTrashDirectory: trash })
   const events: string[] = []
   f.ctx.on('space/changed', (event) => { events.push(event.reason) })
@@ -184,7 +184,7 @@ it('refuses a base64 upload that decodes past the limit although its encoded len
 })
 
 it('reports a rename across volumes, a failed trash move and a host without a trash', async () => {
-  const trash = await mkdtemp(join(tmpdir(), 'cantilune-trash-'))
+  const trash = await mkdtemp(join(tmpdir(), 'orsus-trash-'))
   const f = await linked({ projectTrashDirectory: trash })
   faults.rename = Object.assign(new Error('EXDEV'), { code: 'EXDEV', syscall: 'rename' })
   await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides', to: 'moved' }))
@@ -202,7 +202,7 @@ it('reports a rename across volumes, a failed trash move and a host without a tr
 })
 
 it('stops a rename or delete when the grant changes the linked folder before the move', async () => {
-  const f = await linked({ projectTrashDirectory: await mkdtemp(join(tmpdir(), 'cantilune-trash-')) })
+  const f = await linked({ projectTrashDirectory: await mkdtemp(join(tmpdir(), 'orsus-trash-')) })
   const prototype = Object.getPrototypeOf(f.controller) as { authorizedProjectRoot: (request: object) => string }
   const original = prototype.authorizedProjectRoot
   let calls = 0

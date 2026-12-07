@@ -1,17 +1,17 @@
 /**
  * Per-Session taint state and sink gating, provided as `ctx.taint`: the lowest trust that influenced the model
  * since the last human-verified input, and a decision for sensitive operations while that trust is `untrusted`.
- * @module @moonweaveai/cantilune-experimental-taint
+ * @module @moonweaveai/orsus-experimental-taint
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-api-session-controller/types'
-import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-api-session-controller/types'
+import type {} from '@moonweaveai/orsus-experimental-agent-bus'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import { resolveTaintSpec, type Config } from './config.ts'
 import { FileLabels, taintFileDomainSpec } from './files.ts'
 import { taintProjection } from './projection.ts'

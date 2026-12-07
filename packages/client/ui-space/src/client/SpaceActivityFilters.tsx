@@ -1,8 +1,8 @@
 /** Edit the action and actor filters stored with an Activity view. */
 
 import { useState } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ActivityViewConfig, TeamMember } from '@moonweaveai/cantilune-space/types'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ActivityViewConfig, TeamMember } from '@moonweaveai/orsus-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { teamActivityActionGroups } from './team-presentation.ts'
 import css from './SpaceTeamActivity.module.css'

@@ -1,15 +1,15 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Events } from '@moonweaveai/cordis'
-import { bindScopeParent, createScope } from '@moonweaveai/cantilune-scope'
-import type { Scope } from '@moonweaveai/cantilune-scope'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import type { PreToolDecision, ToolDefinition, ToolExecution, ToolExecutionInput, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import { bindScopeParent, createScope } from '@moonweaveai/orsus-scope'
+import type { Scope } from '@moonweaveai/orsus-scope'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import type { PreToolDecision, ToolDefinition, ToolExecution, ToolExecutionInput, ToolExecutionToken } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 const testToolSignal = new AbortController().signal
 

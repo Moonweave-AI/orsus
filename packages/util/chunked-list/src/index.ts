@@ -1,6 +1,6 @@
 /**
  * Persistent append-only lists with bounded copying and JSON checkpoint validation.
- * @module @moonweaveai/cantilune-chunked-list
+ * @module @moonweaveai/orsus-chunked-list
  */
 
 import { z } from 'zod'

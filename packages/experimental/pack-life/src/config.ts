@@ -1,6 +1,6 @@
 /**
  * Validated configuration of the daily-life pack: ledger limits, heartbeat check windows, and commerce guard patterns.
- * @module @moonweaveai/cantilune-experimental-pack-life/config
+ * @module @moonweaveai/orsus-experimental-pack-life/config
  */
 
 import z from '@moonweaveai/schemastery'

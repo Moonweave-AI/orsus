@@ -3,12 +3,12 @@
  * chunks its output ring hands out. This leaf reaches no Host package, so
  * browser programs and Remote wire types import it without pulling the
  * registry's Host declaration merges.
- * @module @moonweaveai/cantilune-jobs/view
+ * @module @moonweaveai/orsus-jobs/view
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 // Type-only: the Workspace registry's archive-admission family map this seam merges `job` into.
-import type {} from '@moonweaveai/cantilune-workspace/types'
+import type {} from '@moonweaveai/orsus-workspace/types'
 import type { JobId } from './brand.ts'
 
 /**
@@ -18,7 +18,7 @@ import type { JobId } from './brand.ts'
  */
 export type JobStatus = 'running' | 'stopping' | 'completed' | 'killed' | 'failed'
 
-declare module '@moonweaveai/cantilune-workspace/types' {
+declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {
     /** A background job owned by this session is running or stopping. */
     job: true

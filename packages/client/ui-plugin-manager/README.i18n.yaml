@@ -5,63 +5,63 @@
 /:
   en: 65c981be6a40344b
   zh: 468873de4e2db85f
-/moonweaveai-cantilune-client-ui-plugin-manager:
-  en: cd1563c15c4b1962
-  zh: 1b1ec00651089fb3
-/moonweaveai-cantilune-client-ui-plugin-manager/summary:
+/moonweaveai-orsus-client-ui-plugin-manager:
+  en: b8aa9f6fa95bdb9b
+  zh: eb6880e2726d7fb8
+/moonweaveai-orsus-client-ui-plugin-manager/summary:
   en: 0dc67850ca5358de
   zh: 4ff1bb5bdc184e3e
-/moonweaveai-cantilune-client-ui-plugin-manager/table-of-contents:
+/moonweaveai-orsus-client-ui-plugin-manager/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package:
-  en: d4bdc18567deea19
-  zh: d843e35e96c961e4
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/installing-a-bundle:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package:
+  en: ea665c828887150f
+  zh: bee1e445ddb46bc1
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/installing-a-bundle:
   en: 8fc067fd8f257f77
   zh: 7cd0b55e5f5bf997
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/switching-a-bundle:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/switching-a-bundle:
   en: 684a312d8bb6404d
   zh: dfb2c437d16469cf
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/switching-one-row-of-a-bundle:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/switching-one-row-of-a-bundle:
   en: d3627d4dba5e6cc2
   zh: e0d0eada4c20331f
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/configuration-pages:
-  en: f28abfd0d6bd0efe
-  zh: 8456cebad66aca54
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/detail-page-extension-points:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/configuration-pages:
+  en: cbbd523e48ec790b
+  zh: 686f36e3fc473dce
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/detail-page-extension-points:
   en: 5266d86638cc5cd7
   zh: 398d710df9806cea
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/page-tabs:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/page-tabs:
   en: b6ab67cf12aa16fc
   zh: 38d9c35753949df3
-/moonweaveai-cantilune-client-ui-plugin-manager/use-this-package/customize-page:
+/moonweaveai-orsus-client-ui-plugin-manager/use-this-package/customize-page:
   en: edef6f102987fb9b
   zh: 944ccee9363bf9cc
-/moonweaveai-cantilune-client-ui-plugin-manager/understand-the-implementation:
+/moonweaveai-orsus-client-ui-plugin-manager/understand-the-implementation:
   en: 203168fc87e939bd
   zh: 72d0ccd2c54f3f44
-/moonweaveai-cantilune-client-ui-plugin-manager/understand-the-implementation/registration:
+/moonweaveai-orsus-client-ui-plugin-manager/understand-the-implementation/registration:
   en: 3d70281f082988a5
   zh: 17c6f595e3b57260
-/moonweaveai-cantilune-client-ui-plugin-manager/understand-the-implementation/the-store:
+/moonweaveai-orsus-client-ui-plugin-manager/understand-the-implementation/the-store:
   en: 21a0bbe8eb92229c
   zh: 096ff63db61992bb
-/moonweaveai-cantilune-client-ui-plugin-manager/understand-the-implementation/configuration-slots:
-  en: dc3172f48099e209
-  zh: addffb58adca3188
-/moonweaveai-cantilune-client-ui-plugin-manager/further-exploration:
+/moonweaveai-orsus-client-ui-plugin-manager/understand-the-implementation/configuration-slots:
+  en: 78786c1596c70399
+  zh: 352ddce57851857e
+/moonweaveai-orsus-client-ui-plugin-manager/further-exploration:
   en: f07b4c846de342ef
   zh: c73d59b5c36f1b42
-/moonweaveai-cantilune-client-ui-plugin-manager/model-experience:
+/moonweaveai-orsus-client-ui-plugin-manager/model-experience:
   en: 8dcc6c6fbfb567d2
   zh: 43690ae350f1d6a7
-/moonweaveai-cantilune-client-ui-plugin-manager/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-plugin-manager/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 2064958b0754647e
-/moonweaveai-cantilune-client-ui-plugin-manager/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-plugin-manager/known-limitations-and-deferred-work:
   en: 344ba1e802163bb4
   zh: f3cc2e30ffb037cb
-/moonweaveai-cantilune-client-ui-plugin-manager/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-plugin-manager/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

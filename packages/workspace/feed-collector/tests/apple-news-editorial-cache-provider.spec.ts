@@ -2,7 +2,7 @@
 import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppleNewsCacheError } from '../src/apple-news-cache-types.ts'
 import { AppleNewsEditorialCacheAccount, createAppleNewsEditorialCacheSystem, decodeAppleNewsEditorialStores,
@@ -143,7 +143,7 @@ it.skipIf(process.platform !== 'darwin')('decodes current native-written KVS for
 })
 
 async function nativeFixture() {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'cantilune-news-editorial-fixture-'))); temporary.push(base)
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'orsus-news-editorial-fixture-'))); temporary.push(base)
   const home = join(base, 'home'); const cache = join(home, 'Library', 'Containers', 'com.apple.news', 'Data', 'Library', 'Caches')
   const directory = join(cache, 'fixture-production'); await mkdir(directory, { recursive: true, mode: 0o700 })
   const config = join(directory, 'for-you-config-record-source'); const list = join(directory, 'article-list-record-source')

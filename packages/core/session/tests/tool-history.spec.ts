@@ -1,9 +1,9 @@
 /** Capability-independent tool history folded from committed headers and developer messages. */
 import { describe, expect, it } from 'vitest'
-import { createDeveloperMessage, projectToolUpdates } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, ToolSchema } from '@moonweaveai/cantilune-llm'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { createDeveloperMessage, projectToolUpdates } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, ToolSchema } from '@moonweaveai/orsus-llm'
+import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { ToolHistoryProjection } from '../src/tool-history.ts'
 
 const search: ToolSchema = { name: 'search', description: 'Search', parameters: {} }

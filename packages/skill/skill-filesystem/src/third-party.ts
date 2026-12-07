@@ -1,13 +1,13 @@
 /**
  * Third-party skill support: directory snapshots and digests, the digest cache, and the authenticated review ledger.
  *
- * @module @moonweaveai/cantilune-skill-filesystem/third-party
+ * @module @moonweaveai/orsus-skill-filesystem/third-party
  */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { appendFile, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { SkillReviewRecord } from '@moonweaveai/cantilune-skill'
+import type { SkillReviewRecord } from '@moonweaveai/orsus-skill'
 
 /** Limits that keep a digest walk bounded. */
 export interface DigestLimits {

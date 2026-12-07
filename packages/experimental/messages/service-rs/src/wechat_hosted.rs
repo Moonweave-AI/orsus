@@ -5,7 +5,7 @@
 /// # Safety
 /// The host must supply a readable buffer of `length` bytes for the duration of the call.
 #[no_mangle]
-pub unsafe extern "C" fn cantilune_wechat_stream(config: *const u8, length: usize) -> i32 {
+pub unsafe extern "C" fn orsus_wechat_stream(config: *const u8, length: usize) -> i32 {
     if config.is_null() || !(1..=65_536).contains(&length) {
         return 1;
     }

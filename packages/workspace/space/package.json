@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/cantilune-space",
+  "name": "@moonweaveai/orsus-space",
   "description": "Product space ledger: pages, revisions, comments, and AI agents over the domain store, intersecting mounted project files without copying them.",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -29,30 +29,30 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*"
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/orsus-data-tree": "workspace:*",
     "diff": "^9.0.0",
     "zod": "4.4.3",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
-    "@moonweaveai/cantilune-brand": "workspace:*"
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-storage": "workspace:*",
-    "@moonweaveai/cantilune-storage-domain": "workspace:*",
-    "@moonweaveai/cantilune-storage-sqlite": "workspace:*",
-    "@moonweaveai/cantilune-storage-json": "workspace:*",
-    "@moonweaveai/cantilune-settings": "workspace:*"
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-storage-sqlite": "workspace:*",
+    "@moonweaveai/orsus-storage-json": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*"
   },
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/workspace/space"
   }
 }

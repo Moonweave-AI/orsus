@@ -1,11 +1,11 @@
 /**
  * Service Definition for the workflow capability seam. Service Providers execute orchestration scripts;
  * observe-only lifecycle events never expose run control.
- * @module @moonweaveai/cantilune-workflow
+ * @module @moonweaveai/orsus-workflow
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import type {
   WorkflowAgentEndInfo,
   WorkflowAgentInfo,

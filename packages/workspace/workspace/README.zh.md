@@ -3,7 +3,7 @@ description: "面向选择、挂载或排查持久 workspace 记录与会话头�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-workspace
+# @moonweaveai/orsus-workspace
 
 [English](README.md) | 中文
 
@@ -36,14 +36,14 @@ kind: "package-reference"
 此包需要会话存储、会话持久化后端，以及保存其记录的存储行。最小组合如下：
 
 ```yaml
-- name: '@moonweaveai/cantilune-session'
-- name: '@moonweaveai/cantilune-session-persistence-jsonl'
-- name: '@moonweaveai/cantilune-storage'
-- name: '@moonweaveai/cantilune-storage-json'
-- name: '@moonweaveai/cantilune-storage-domain'
+- name: '@moonweaveai/orsus-session'
+- name: '@moonweaveai/orsus-session-persistence-jsonl'
+- name: '@moonweaveai/orsus-storage'
+- name: '@moonweaveai/orsus-storage-json'
+- name: '@moonweaveai/orsus-storage-domain'
   config:
     backend: json
-- name: '@moonweaveai/cantilune-workspace'
+- name: '@moonweaveai/orsus-workspace'
 ```
 
 挂载这些行之后，创建项目会立即出现在列表中并在重启后保留；首次启动还会按会话运行的目录对既有会话分组。如果缺少某个必需依赖，workspace 功能会一直不可用，直到它被挂载。

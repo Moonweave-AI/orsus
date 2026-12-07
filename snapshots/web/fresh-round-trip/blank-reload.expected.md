@@ -6,5 +6,5 @@
 - textbox "Describe what you want to build, / commands, @ files or sessions"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
+- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 - button "Send message" [disabled]

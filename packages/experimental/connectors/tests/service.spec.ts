@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { Config, resolveConnectorsConfig } from '../src/config.ts'
 import { ConnectorError } from '../src/errors.ts'
 import { createFetchHttpClient } from '../src/http.ts'
@@ -83,7 +83,7 @@ describe('duty delivery', () => {
     const world = await boot()
     await world.connectors.host.emit('a1', event)
     const [delivered] = world.duties.delivered
-    expect(envelopeOf(delivered!)).toMatchObject({ type: 'ai.moonweave.cantilune.connector.mail.received', source: 'cantilune:connector/a1', data })
+    expect(envelopeOf(delivered!)).toMatchObject({ type: 'ai.moonweave.orsus.connector.mail.received', source: 'orsus:connector/a1', data })
     expect(delivered?.targets).toBeUndefined()
   })
 

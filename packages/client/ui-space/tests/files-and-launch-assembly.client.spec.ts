@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { act } from '@testing-library/react'
 import { expect, onTestFinished, vi } from 'vitest'
-import { usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import { usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import { en } from '../src/client/locales.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
 import { api } from './space-api.ts'
@@ -20,7 +20,7 @@ import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 function face(client: TestClient, slot: 'main' | 'sidebar.navigation' | 'shell.overlay', key: string): unknown {
   const entry = client.ctx.slots.entries(slot).find(item => item.options.key === key || item.options.id === key)
@@ -32,7 +32,7 @@ function face(client: TestClient, slot: 'main' | 'sidebar.navigation' | 'shell.o
 const hooksOf = (value: unknown): unknown => (value as { readonly hooks: unknown }).hooks
 
 async function linkedSpace() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-files-assembly-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-files-assembly-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'project')
   await mkdir(directory)

@@ -1,13 +1,13 @@
 /** Registration of the `board` view renderer and its dictionaries. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { en, BOARD_NS, zh, type SpaceBoardKey } from './locales.ts'
 import { BoardView } from './BoardView.tsx'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Space board view copy. */
     'space-board': SpaceBoardKey

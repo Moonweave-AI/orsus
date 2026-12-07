@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { Duplex, PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { RemoteHelperClient, SSH_PROTOCOL_VERSION, SshRpcPeer, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
+import { RemoteHelperClient, SSH_PROTOCOL_VERSION, SshRpcPeer, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
 import { SshTransport } from '../src/transport.ts'
 
 const mocks = vi.hoisted(() => ({
@@ -69,7 +69,7 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
           kind: 'executable',
           platform: 'linux',
           nodeVersion: 'v24.19.0',
-          executable: '/opt/cantilune/dsh-ssh-helper',
+          executable: '/opt/orsus/dsh-ssh-helper',
           root: '/tmp/remote-helper',
           workspace: '/workspace',
         }
@@ -102,7 +102,7 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
     const transport: HelperTransport = new SshTransport({
       host: 'transport-alias',
       launch: { kind: 'executable' },
-      helper: '/opt/cantilune/dsh-ssh-helper',
+      helper: '/opt/orsus/dsh-ssh-helper',
       requestTimeoutMs: 5000,
     })
     const client = new RemoteHelperClient(transport, {
@@ -147,7 +147,7 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
       mocks.rm.mockResolvedValue(undefined)
       mocks.spawn.mockReturnValue(child)
       const transport = new SshTransport({
-        host: 'transport-alias', launch: { kind: 'executable' }, helper: '/opt/cantilune/dsh-ssh-helper', requestTimeoutMs: 5000,
+        host: 'transport-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
       })
       onTestFinished(async () => {
         await transport.close()

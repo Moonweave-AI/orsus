@@ -1,7 +1,7 @@
 /** Relay socket over fake process handles: back pressure, half close, failures, and teardown. */
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/orsus-subprocess'
 import { RelaySocket } from '../src/relay.ts'
 
 const endpoint = { host: '127.0.0.1', port: 9222 }

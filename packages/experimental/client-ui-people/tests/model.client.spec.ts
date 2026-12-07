@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
-import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { describe, expect, it, vi } from 'vitest'
 import { OrgController, outcomeErrorText, outcomeOf, reasonKey } from '../src/client/controller.ts'
 import { en, zh } from '../src/client/locales.ts'

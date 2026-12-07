@@ -34,7 +34,7 @@ async function probe(path: string, name: typeof binaries[number][0], arch: Archi
   const architectures = await run('/usr/bin/lipo', ['-archs', path], { timeout: 15_000 })
   if (architectures.stdout.trim() !== expectedArchitecture) throw new Error(`desktop messages: ${name} must target ${expectedArchitecture}`)
   const output = await run(path, ['--bundle-probe', 'wechat-articles'], { timeout: 15_000 })
-  if (output.stdout.trim() !== `cantilune-${name}/wechat-articles-1` || output.stderr !== '') {
+  if (output.stdout.trim() !== `orsus-${name}/wechat-articles-1` || output.stderr !== '') {
     throw new Error(`desktop messages: ${name} failed its WeChat article support probe`)
   }
 }
@@ -84,7 +84,7 @@ export async function prepareMessageRuntime(runtimeRoot: string, cargoTarget: st
   await run('cargo', ['build', '--locked', '--release', '--target', target, '--target-dir', cargoTarget,
     '--bin', 'message-service', '--bin', 'wechat-scan'], {
     cwd: crate, maxBuffer: 4 * 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CSC_|APPLE_|DSH_DESKTOP_)/u.test(name))),
+    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CSC_|APPLE_|ORSUS_DESKTOP_)/u.test(name))),
   })
   const stage = await mkdtemp(join(runtimeRoot, '.messages-'))
   try {

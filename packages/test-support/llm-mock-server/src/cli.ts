@@ -1,6 +1,6 @@
 /**
  * Dependency-free CLI parsing for the standalone mock LLM server.
- * @module @moonweaveai/cantilune-llm-mock-server/cli
+ * @module @moonweaveai/orsus-llm-mock-server/cli
  */
 
 import { parseArgs } from 'node:util'

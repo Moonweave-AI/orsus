@@ -1,15 +1,15 @@
 /**
  * Stored-record schemas for the human inbox and its append-only audit.
- * @module @moonweaveai/cantilune-experimental-human-inbox/schema
+ * @module @moonweaveai/orsus-experimental-human-inbox/schema
  */
 
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import { FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { memberRefSchema } from '@moonweaveai/cantilune-experimental-resident'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import { FactId } from '@moonweaveai/orsus-experimental-memory'
+import { memberRefSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
   INBOX_AUDIT_ACTIONS, INBOX_DECISION_SCOPES, INBOX_DECISIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, INBOX_RISK_LEVELS,
   INBOX_RISK_MODES, InboxItemId,

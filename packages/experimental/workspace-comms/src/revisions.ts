@@ -2,10 +2,10 @@
  * Revision book: the monotonic `rev` of every entity this package serves. The services that own groups, messages,
  * Inbox items, and allowances keep no revision, so the book counts each change observed on their storage domains and
  * each action. Counters live in memory and are written behind to the `rev` table; a Host restart reloads them.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/revisions
+ * @module @moonweaveai/orsus-experimental-workspace-comms/revisions
  */
 
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { workspaceCommsSpec } from './schema.ts'
 
 type CommsDomain = Domain<typeof workspaceCommsSpec>

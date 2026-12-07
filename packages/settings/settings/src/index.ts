@@ -7,8 +7,8 @@ import { parse } from 'yaml'
 import { Context, FiberState, Service, resolveConfig, type Fiber } from '@moonweaveai/cordis'
 import type z from '@moonweaveai/schemastery'
 import { interpolate, type Entry } from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/cantilune-config-editor'
-import type {} from '@moonweaveai/cantilune-app-boot'
+import type {} from '@moonweaveai/orsus-config-editor'
+import type {} from '@moonweaveai/orsus-app-boot'
 import { redactSecrets, type RedactedSecret } from './redact.ts'
 import { isVolatilePath, plainConfig, projectForm, volatileForm } from './schema.ts'
 import type { SettingsNamespace } from './types.ts'
@@ -207,7 +207,7 @@ const LEGACY_SECTION_ENTRIES: Record<string, string> = {
 }
 
 /** Namespaces whose volatile overrides are isolated per signed-in principal account. */
-const USER_SCOPED_NAMESPACES = new Set(['llm-pi-ai', 'agent-default-model', 'llm-cantilune'])
+const USER_SCOPED_NAMESPACES = new Set(['llm-pi-ai', 'agent-default-model', 'llm-orsus'])
 const SIGNED_OUT_SETTINGS_ERROR = 'Sign in required to update model settings'
 
 interface PrincipalScopeReader {
@@ -215,7 +215,7 @@ interface PrincipalScopeReader {
 }
 
 function readAccountPrincipalScope(ctx: Context): string | null {
-  const account = ctx.get('cantiluneAccount' as string) as PrincipalScopeReader | undefined
+  const account = ctx.get('orsusAccount' as string) as PrincipalScopeReader | undefined
   return typeof account?.principalScope === 'function' ? account.principalScope() : null
 }
 
@@ -303,9 +303,9 @@ export class SettingsForms extends Service {
     ctx.effect(() => () => { this.closed = true })
     ctx.on('app-boot/config-reload', () => { this.invalidate() })
     const onAccountChange = (): void => { void this.enqueuePrincipalSync() }
-    ctx.on('cantilune-account/identity-changed' as never, onAccountChange as never)
-    ctx.on('cantilune-account/signed-out' as never, onAccountChange as never)
-    ctx.inject(['cantiluneAccount'] as never, () => { void this.enqueuePrincipalSync() })
+    ctx.on('orsus-account/identity-changed' as never, onAccountChange as never)
+    ctx.on('orsus-account/signed-out' as never, onAccountChange as never)
+    ctx.inject(['orsusAccount'] as never, () => { void this.enqueuePrincipalSync() })
     void ctx.root.loader.await()
       .then(async () => {
         await this.importLegacyDocument()

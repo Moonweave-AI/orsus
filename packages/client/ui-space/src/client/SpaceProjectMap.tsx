@@ -1,8 +1,8 @@
 /** Project relationships and activity timelines over already authorized project facts. */
 import { appLocale } from './format-locale.ts'
 import { useId, useMemo, useState, type ComponentProps } from 'react'
-import { Button, Tooltip, IconCloseOutlineRegular, IconClockOutlineRegular, IconBranchOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/cantilune-space/types'
+import { Button, Tooltip, IconCloseOutlineRegular, IconClockOutlineRegular, IconBranchOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/orsus-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { projectMap, type ProjectMap, type ProjectMapNode } from './project-map.ts'
 import { projectNodeStatus } from './project-map-labels.ts'

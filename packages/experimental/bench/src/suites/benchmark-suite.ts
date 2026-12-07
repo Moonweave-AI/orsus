@@ -3,7 +3,7 @@
  * format, its requirements, its default subset size and cost bound, how a row becomes a task, and how a finished task
  * is graded; this module adds the pinned-dataset checks, the subset limit, the cost estimate, and the factory the
  * plugin calls with the owner's `suiteOptions`. No dataset ships with the package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/benchmark-suite
+ * @module @moonweaveai/orsus-experimental-bench/suites/benchmark-suite
  */
 
 import { z } from 'zod'
@@ -288,7 +288,7 @@ export function createBenchmarkSuite<Row>(format: BenchmarkFormat<Row>, input: S
     version: `${format.version}@${pin}`,
     image: options.image ?? PROACTIVE_IMAGE,
     setup: format.setup,
-    preset: { id: 'headless-default', model: 'cantilune-official/cantilune-v4-flash', packVersion: `${format.suite}-1`, patches: [] },
+    preset: { id: 'headless-default', model: 'orsus-official/orsus-v4-flash', packVersion: `${format.suite}-1`, patches: [] },
     loadTasks: ({ limit }) => loadDatasetTasks(dataset, rows, Math.min(limit ?? subset, subset), options.sha256),
     grade: grading => format.grade(grading, settings),
     estimateCostUsd: tasks => tasks.length * cost,

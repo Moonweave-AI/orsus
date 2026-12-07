@@ -1,24 +1,24 @@
 /**
  * Log-backed session title service, deterministic fallback, and provider contract.
- * @module @moonweaveai/cantilune-session-title
+ * @module @moonweaveai/orsus-session-title
  */
 
 import { Context, FiberState, Service, type Fiber } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import { isAgentLoopRequest } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions } from '@moonweaveai/cantilune-llm'
-import { assertNever, deepFreeze } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import { isAgentLoopRequest } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions } from '@moonweaveai/orsus-llm'
+import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
 import type {
   Session,
   SessionEvent,
-} from '@moonweaveai/cantilune-session'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-agent'
+} from '@moonweaveai/orsus-session'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-agent'
 export type {
   SessionTitleEventData,
   SessionTitleModelIdentity,
@@ -68,7 +68,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Latest-wins session title snapshot. Log-only: it never enters the model

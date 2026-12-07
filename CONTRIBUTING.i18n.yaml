@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write CONTRIBUTING.md
 /contributing:
-  en: c2dfabcf9bf870f8
-  zh: 70d9f49ae5358da2
+  en: 1a95eb2c7e9a23d9
+  zh: b4338067b97ea631

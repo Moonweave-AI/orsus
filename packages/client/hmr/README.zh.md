@@ -3,7 +3,7 @@ description: "Web 客户端插件的动态图同步与开发时 bundle 重载。
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-hmr
+# @moonweaveai/orsus-client-hmr
 
 [English](README.md) | 中文
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 |---|---|---|
 | `pollIntervalMs` | `500` | bundle stat 轮询间隔，单位为毫秒 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-client-hmr)是所有受支持字段及其 JSDoc 的完整真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-client-hmr)是所有受支持字段及其 JSDoc 的完整真源。
 
 ### 观察成功
 
@@ -78,7 +78,7 @@ fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | node 半侧：bundle stat 轮询、`rebuilt` 上报、`/plugins/events` SSE 通道 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器半侧：页面有外壳提供的 `__DSH_TRANSPORT__.fetch`（worker preview 的隧道）时经它订阅 SSE，否则用 `EventSource`；并调用共享条目控制器 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器半侧：页面有外壳提供的 `__ORSUS_TRANSPORT__.fetch`（worker preview 的隧道）时经它订阅 SSE，否则用 `EventSource`；并调用共享条目控制器 |
 | [`src/events.ts`](src/events.ts) | 共享帧类型（`graph` / `rebuilt`）与端点常量 |
 
 </details>
@@ -93,7 +93,7 @@ fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方
 - [客户端模块系统](../modules/README.zh.md)——本驱动器驱动的惰性 CJS 模块表与 `invalidate`/`prefetch` 钩子。
 - [Web 启动内核](../web/README.zh.md)——启动插件树并展示 entry 状态的外壳。
 - [客户端组地图](../README.zh.md)——本包重载的浏览器半侧。
-- [生成配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-client-hmr)——每个受支持配置字段及其源声明。
+- [生成配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-client-hmr)——每个受支持配置字段及其源声明。
 
 -----
 

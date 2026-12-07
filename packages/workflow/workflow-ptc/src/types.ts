@@ -1,12 +1,12 @@
 /**
  * Workflow guest inputs and the child callbacks consumed by its VM helpers.
  * PTC transfers initialization data, requests and results as lossless JSON.
- * @module @moonweaveai/cantilune-workflow-ptc/types
+ * @module @moonweaveai/orsus-workflow-ptc/types
  */
 
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { WorkflowMeta } from '@moonweaveai/cantilune-workflow'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
+import type { WorkflowMeta } from '@moonweaveai/orsus-workflow'
 
 /**
  * Ordinary script limits enforced by the guest helpers.

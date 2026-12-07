@@ -5,39 +5,39 @@
 /:
   en: 6b3d8ac2af2c7c65
   zh: 5c66a762d3b1a35b
-/moonweaveai-cantilune-reply-language:
-  en: acb085b1795e3f7a
-  zh: 4c830d609aa8945b
-/moonweaveai-cantilune-reply-language/summary:
+/moonweaveai-orsus-reply-language:
+  en: 6369108fb46967a0
+  zh: 454781c0ba322f93
+/moonweaveai-orsus-reply-language/summary:
   en: fa03cb40b25fde98
   zh: dc9b78ce25468f41
-/moonweaveai-cantilune-reply-language/table-of-contents:
+/moonweaveai-orsus-reply-language/table-of-contents:
   en: 9d0119b83faf086c
   zh: 4ac46eb3061c7c87
-/moonweaveai-cantilune-reply-language/use-this-package:
+/moonweaveai-orsus-reply-language/use-this-package:
   en: 84f88485f8c2b4a0
   zh: 73fb8b43a0642c3b
-/moonweaveai-cantilune-reply-language/source-map:
+/moonweaveai-orsus-reply-language/source-map:
   en: 349b0759f1674b42
   zh: 0f39103b59203b6c
-/moonweaveai-cantilune-reply-language/model-experience:
+/moonweaveai-orsus-reply-language/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-reply-language/model-experience/reply-language-section:
+/moonweaveai-orsus-reply-language/model-experience/reply-language-section:
   en: 2bbb7996b5bac66a
   zh: dee5e6970082ba0a
-/moonweaveai-cantilune-reply-language/model-experience/reply-language-section/what-the-model-sees:
+/moonweaveai-orsus-reply-language/model-experience/reply-language-section/what-the-model-sees:
   en: 081fb0e5ddb164c7
   zh: 39ce6888b1db514e
-/moonweaveai-cantilune-reply-language/model-experience/reply-language-section/token-effect:
+/moonweaveai-orsus-reply-language/model-experience/reply-language-section/token-effect:
   en: 1e19e5c08bd2d7da
   zh: e7a812ae28578596
-/moonweaveai-cantilune-reply-language/model-experience/reply-language-section/kv-cache-effect:
+/moonweaveai-orsus-reply-language/model-experience/reply-language-section/kv-cache-effect:
   en: 45eada63ca6db685
   zh: 59d03e92e6e81d9b
-/moonweaveai-cantilune-reply-language/known-limitations-and-deferred-work:
+/moonweaveai-orsus-reply-language/known-limitations-and-deferred-work:
   en: 10a6e7c7b1a1f726
   zh: d9944750ef9975ef
-/moonweaveai-cantilune-reply-language/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-reply-language/known-limitations-and-deferred-work/dev-note:
   en: da1f2a65ce54db88
   zh: 16f8431b9c19044e

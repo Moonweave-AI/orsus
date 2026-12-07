@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/cantilune-desktop-host",
+  "name": "@moonweaveai/orsus-desktop-host",
   "description": "Private Node-mode host process for the Electron desktop application",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -14,23 +14,23 @@
     "koffi": "3.1.1",
     "@deepseek-ai/libreoffice-kit": "^0.1.5",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune": "workspace:*",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*",
-    "@moonweaveai/cantilune-jobs": "workspace:*",
-    "@moonweaveai/cantilune-schedule": "workspace:*",
-    "@moonweaveai/cantilune-tool-workspace-dependencies": "workspace:*",
-    "@moonweaveai/cantilune-skill-office": "workspace:*",
-    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
-    "@moonweaveai/cantilune-workspace": "workspace:*",
-    "@moonweaveai/cantilune-feed-collector": "workspace:*"
+    "@moonweaveai/orsus": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
+    "@moonweaveai/orsus-schedule": "workspace:*",
+    "@moonweaveai/orsus-tool-workspace-dependencies": "workspace:*",
+    "@moonweaveai/orsus-skill-office": "workspace:*",
+    "@moonweaveai/orsus-account": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*",
+    "@moonweaveai/orsus-feed-collector": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-skill": "workspace:*"
+    "@moonweaveai/orsus-skill": "workspace:*"
   }
 }

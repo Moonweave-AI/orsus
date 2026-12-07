@@ -1,7 +1,7 @@
 /**
  * Pure client-safe token-projection vocabulary.
  *
- * @module @moonweaveai/cantilune-token-meter/projection
+ * @module @moonweaveai/orsus-token-meter/projection
  */
 
 /**
@@ -67,7 +67,7 @@ export interface ContextBreakdownProjection {
   filesTokens: number
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Provider-reported usage accumulated across the complete durable log. */
     tokenUsage: TokenUsageProjection

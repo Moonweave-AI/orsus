@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Undo2 } from 'lucide-react'
-import { Dialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ActivityEntry } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { Dialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
 import { useName, usePersonOf, useT, useWork, type Id } from './model.tsx'

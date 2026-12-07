@@ -1,11 +1,11 @@
 /** A task owner's admission passes plugin permissions in one Session and keeps every other restriction. */
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { ToolDefinition, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
-import { ResidentToolPolicySeat, type ResidentToolAdmission } from '@moonweaveai/cantilune-experimental-resident'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ActionClass, AutonomyLevel } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { ToolDefinition, ToolExecutionToken } from '@moonweaveai/orsus-tools'
+import { ResidentToolPolicySeat, type ResidentToolAdmission } from '@moonweaveai/orsus-experimental-resident'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ActionClass, AutonomyLevel } from '@moonweaveai/orsus-experimental-resident/types'
 import { DutyId, ResidentId, agentOf, boot, charter, residentView, textOf, type Host } from './harness.ts'
 
 function resident(host: Host, id: string, levels: Partial<Record<ActionClass, AutonomyLevel>> = {}): Agent {

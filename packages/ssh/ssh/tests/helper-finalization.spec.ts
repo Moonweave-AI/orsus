@@ -6,12 +6,12 @@ import { PassThrough } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
 import { createServer, type Server, type TLSSocket } from 'node:tls'
 import { Context } from '@moonweaveai/cordis'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
-import { LocalSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-local'
-import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/cantilune-subprocess'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
+import { LocalSubprocessRuntime } from '@moonweaveai/orsus-subprocess-local'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/orsus-subprocess'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '@moonweaveai/cantilune-remote-helper'
+import { authenticateStream } from '@moonweaveai/orsus-remote-helper'
 
 vi.mock('node:tls', async (original) => {
   const actual = await original<typeof import('node:tls')>()

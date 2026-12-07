@@ -12,14 +12,14 @@
   en: a3022a87337058c5
   zh: 1d53a08a25ed6eb3
 /agent-note-add-immutable-profile-resolution-generations/decision/one-selection-algorithm:
-  en: 0347ec6b0d5a4a92
-  zh: a873b3b2e4ade031
+  en: 2606a560393638ed
+  zh: d6d2cf9a8749f691
 /agent-note-add-immutable-profile-resolution-generations/decision/ordinary-and-linked-package-examples:
   en: f77ef79e2499a0dc
   zh: 4bc28292763a1075
 /agent-note-add-immutable-profile-resolution-generations/decision/source-and-built-module-identity:
-  en: d8bef60e5fb0256c
-  zh: 3e37d4abea325d4c
+  en: e168f9ec6d4bc87f
+  zh: 77b8ff44b4c566e5
 /agent-note-add-immutable-profile-resolution-generations/decision/immutable-generations:
   en: e10b224e0e68b701
   zh: d43fbdf37e6bfc54
@@ -27,8 +27,8 @@
   en: 0e0575a04a081b52
   zh: 94c74334939e6d13
 /agent-note-add-immutable-profile-resolution-generations/decision/active-plugin-list-and-package-metadata:
-  en: 49a3c7a672a1e43a
-  zh: 0a97729e2d8e6df6
+  en: c7693ae64d646d6c
+  zh: a713bb358e979149
 /agent-note-add-immutable-profile-resolution-generations/decision/workers-and-generation-updates:
   en: 99308bd758859e02
   zh: 35f1e7719fe80d2e
@@ -36,8 +36,8 @@
   en: 39d27cff0d419259
   zh: 6cbdc88a450614d0
 /agent-note-add-immutable-profile-resolution-generations/decision/filesystem-and-runtime-carriers:
-  en: b0607713102a093d
-  zh: 2de9c33bfaa0e3e2
+  en: 20befe9807bc9d60
+  zh: 02b5321ec9fa1bc7
 /agent-note-add-immutable-profile-resolution-generations/decision/performance-and-verification:
   en: bf7bd2f8371f54f3
   zh: 426c3b33af8874b8

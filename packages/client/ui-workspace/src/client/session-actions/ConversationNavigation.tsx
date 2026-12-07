@@ -2,12 +2,12 @@
 import { useState, type ReactNode } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconEllipsisOutlineRegular, Menu, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { NavigationDestination } from '@moonweaveai/cantilune-client-ui-layout/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {
   GlobalStandardProps, HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
-} from '@moonweaveai/cantilune-client-ui-slots'
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+} from '@moonweaveai/orsus-client-ui-slots'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type {
   ArchiveSessionInjected, ForkSessionInjected, MenuOpenState, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
   SessionRowOwnerProps,

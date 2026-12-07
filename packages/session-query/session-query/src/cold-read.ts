@@ -1,9 +1,9 @@
 /** One-shot cold session read through the handle-based persistence seam. */
 
-import { interruptedTurnClosers } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset, SessionSeedEventState } from '@moonweaveai/cantilune-session'
-import type SessionPersistence from '@moonweaveai/cantilune-session-persistence'
-import type { SessionHandleReadResult } from '@moonweaveai/cantilune-session-persistence'
+import { interruptedTurnClosers } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset, SessionSeedEventState } from '@moonweaveai/orsus-session'
+import type SessionPersistence from '@moonweaveai/orsus-session-persistence'
+import type { SessionHandleReadResult } from '@moonweaveai/orsus-session-persistence'
 
 /** A stored session log balanced for read-only viewing. */
 export interface ColdSessionLog {

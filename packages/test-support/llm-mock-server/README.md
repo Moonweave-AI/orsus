@@ -3,7 +3,7 @@ description: "Scriptable Messages-compatible fault server for testing LLM adapte
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-llm-mock-server
+# @moonweaveai/orsus-llm-mock-server
 
 English | [中文](README.zh.md)
 
@@ -42,8 +42,8 @@ pnpm run mock:llm \
 Point the shipping DeepSeek adapter at the server; it sends requests to `/messages` beneath the server's `/v1` root:
 
 ```sh
-CANTILUNE_BASE_URL=http://127.0.0.1:8000/v1 \
-CANTILUNE_API_KEY=mock-key \
+ORSUS_BASE_URL=http://127.0.0.1:8000/v1 \
+ORSUS_API_KEY=mock-key \
 pnpm dsh --profile headless "test provider recovery"
 ```
 
@@ -92,10 +92,10 @@ The CLI exposes `--success-text`, `--partial-text`, `--reasoning-text`, `--chunk
 
 ### Named response scripts
 
-The library option `scripts` maps a name to ordered responses. A request carrying the header `x-dsh-test-script: <name>` (exported as `MOCK_LLM_SCRIPT_HEADER`) consumes that script instead of `sequence`, so triage, episode summarization, and fact extraction tests each get fixed structured output without sharing one cursor. A response is `{ text }` streamed verbatim, `{ json }` streamed as `JSON.stringify(json)`, or `{ behavior }` running any concrete wire behavior such as `rate_limit` to script a fault before a recovered answer. Each script has its own cursor, exhaustion returns the same structured HTTP 500 unless the script sets `repeatLast`, and captured requests carry `scriptName` and `scriptIndex`.
+The library option `scripts` maps a name to ordered responses. A request carrying the header `x-orsus-test-script: <name>` (exported as `MOCK_LLM_SCRIPT_HEADER`) consumes that script instead of `sequence`, so triage, episode summarization, and fact extraction tests each get fixed structured output without sharing one cursor. A response is `{ text }` streamed verbatim, `{ json }` streamed as `JSON.stringify(json)`, or `{ behavior }` running any concrete wire behavior such as `rate_limit` to script a fault before a recovered answer. Each script has its own cursor, exhaustion returns the same structured HTTP 500 unless the script sets `repeatLast`, and captured requests carry `scriptName` and `scriptIndex`.
 
 ```ts
-import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 
 const server = await startMockLlmServer({
   sequence: ['success'],
@@ -103,7 +103,7 @@ const server = await startMockLlmServer({
     triage: { responses: [{ json: { decisions: [] } }, { behavior: 'rate_limit' }, { text: '{not json' }] },
   },
 })
-// A request with `x-dsh-test-script: triage` consumes the triage script.
+// A request with `x-orsus-test-script: triage` consumes the triage script.
 const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 ```
 
@@ -113,13 +113,13 @@ Register the test route from a provider plugin context with the LLM registry inj
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
-import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/cantilune-llm-mock-server'
-import type { MockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { registerOrsusProvider, resolveAdapterOptions } from '@moonweaveai/orsus-llm-orsus'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/orsus-llm-mock-server'
+import type { MockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 
 function registerTriageRoute(ctx: Context, server: MockLlmServer): void {
   const connection = resolveAdapterOptions({ baseURL: server.baseURL })
-  registerCantiluneProvider(ctx, 'mock-triage', {
+  registerOrsusProvider(ctx, 'mock-triage', {
     options: () => connection,
     providerName: 'Mock triage',
     resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),

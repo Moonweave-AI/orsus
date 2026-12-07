@@ -1,10 +1,10 @@
 /** A resident's `zotero_write` through the real autonomy, user-approval, and human-inbox plugins. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import { agentOf, boot, charter, textOf, turnToken } from '../../autonomy/tests/harness.ts'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import { Config, createZoteroPlugin } from '../src/zotero.ts'

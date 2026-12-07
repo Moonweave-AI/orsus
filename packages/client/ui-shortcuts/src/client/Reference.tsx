@@ -1,9 +1,9 @@
 /** Searchable editable shortcut reference and its General Settings row. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal, rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ObservableSnapshot, PropsStore } from '@moonweaveai/cantilune-client-store'
-import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, ShortcutPlatform, Shortcuts } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal, rankByName } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { ObservableSnapshot, PropsStore } from '@moonweaveai/orsus-client-store'
+import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, ShortcutPlatform, Shortcuts } from '@moonweaveai/orsus-client-shortcuts/client'
 import { ShortcutEditor } from './Editor.tsx'
 import { ShortcutIcon } from './Icons.tsx'
 import { shortcutFailure, shortcutReadFailure } from './feedback.ts'

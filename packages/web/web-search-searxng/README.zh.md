@@ -3,7 +3,7 @@ description: "ctx.web 的 SearXNG 搜索提供方：一次 JSON 搜索请求变�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-web-search-searxng
+# @moonweaveai/orsus-web-search-searxng
 
 [English](README.md) | 中文
 
@@ -34,17 +34,17 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/orsus-web'
   config:
     searchProvider: searxng
-- name: '@moonweaveai/cantilune-web-search-searxng'
+- name: '@moonweaveai/orsus-web-search-searxng'
 ```
 
 | 字段 | 默认 | 含义 |
 |---|---|---|
 | `baseURL` | `http://127.0.0.1:8080` | 实例根地址。程序追加 `/search`。留空恢复默认 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-web-search-searxng)是每个接受字段及其 JSDoc 的完整来源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-web-search-searxng)是每个接受字段及其 JSDoc 的完整来源。
 
 ### 一次搜索返回什么
 

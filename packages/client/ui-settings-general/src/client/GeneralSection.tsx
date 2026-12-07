@@ -1,6 +1,6 @@
 /** The General section: one column rendering feature-owned item contributions. */
 import { Fragment } from 'react'
-import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import css from './GeneralSection.module.css'
 
 /** Full component props: section owner share plus item render share. */

@@ -11,11 +11,11 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import cantilune_runtime as runtime
+import orsus_runtime as runtime
 import pytest
-from cantilune_runtime._resources import validate_resources
+from orsus_runtime._resources import validate_resources
 
-from cantilune_runtime import (
+from orsus_runtime import (
     RUNTIME_MODE_ENV_VAR,
     bundled_package_dir,
     main,
@@ -26,12 +26,12 @@ from cantilune_runtime import (
 def test_runtime_package_contains_the_metadata_required_by_its_public_import() -> None:
     root = bundled_package_dir()
     metadata = json.loads((root / runtime.PACKAGE_METADATA_FILENAME).read_text())
-    assert metadata["name"] == "cantilune-runtime-bin"
+    assert metadata["name"] == "orsus-runtime-bin"
 
 
 def _resource_sidecars(executable: Path, native_targets: tuple[str, ...] = ("darwin-arm64", "darwin-x64", "win32-x64")) -> Path:
     office = executable.with_name(f"{executable.name.removesuffix('.exe')}-office")
-    tag = executable.name.removeprefix("cantilune-sdk-runtime-").removesuffix(".exe")
+    tag = executable.name.removeprefix("orsus-sdk-runtime-").removesuffix(".exe")
     native = tag.replace("win-", "win32-").replace("macos-", "darwin-")
     engine = native if native in native_targets else "wasm"
     for required in ("@deepseek-ai/libreoffice-kit/package.json", f"@deepseek-ai/libreoffice-kit-{engine}/prebuilds.json"):
@@ -77,7 +77,7 @@ def test_unknown_explicit_mode_fails_loud() -> None:
 @pytest.mark.parametrize("target", ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "win-x64"])
 @pytest.mark.parametrize("invalid", [None, "manifest", "platform", "python", "skills", "packages", "mode", "node", "node-mode"])
 def test_authoring_resources_validate_installed_and_wheel_payloads(tmp_path: Path, target: str, invalid: str | None) -> None:
-    executable = tmp_path / f"cantilune-sdk-runtime-{target}"
+    executable = tmp_path / f"orsus-sdk-runtime-{target}"
     _resource_sidecars(executable)
     root = tmp_path / target
     python = root / "primary-runtime/dependencies/python" / ("python.exe" if target == "win-x64" else "bin/python3")
@@ -136,11 +136,11 @@ def test_runtime_requires_spawn_helper_only_on_macos(
 ) -> None:
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir()
-    linux = runtime_dir / "cantilune-sdk-runtime-linux-x64"
+    linux = runtime_dir / "orsus-sdk-runtime-linux-x64"
     linux.touch()
     Path(f"{linux}-rg").touch()
     _resource_sidecars(linux)
-    macos = runtime_dir / "cantilune-sdk-runtime-macos-arm64"
+    macos = runtime_dir / "orsus-sdk-runtime-macos-arm64"
     macos.touch()
     Path(f"{macos}-rg").touch()
     monkeypatch.setattr(runtime, "bundled_package_dir", lambda: tmp_path)
@@ -157,9 +157,9 @@ def test_windows_runtime_uses_exe_payload_and_exe_sidecar(
 ) -> None:
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir()
-    executable = runtime_dir / "cantilune-sdk-runtime-win-x64.exe"
+    executable = runtime_dir / "orsus-sdk-runtime-win-x64.exe"
     executable.touch()
-    (runtime_dir / "cantilune-sdk-runtime-win-x64-rg.exe").touch()
+    (runtime_dir / "orsus-sdk-runtime-win-x64-rg.exe").touch()
     _resource_sidecars(executable)
     monkeypatch.setattr(runtime, "bundled_package_dir", lambda: tmp_path)
     monkeypatch.setattr(runtime, "_current_platform_tag", lambda: "win-x64")
@@ -189,7 +189,7 @@ def test_runtime_requires_ripgrep_sidecar(
 ) -> None:
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir()
-    (runtime_dir / "cantilune-sdk-runtime-linux-x64").touch()
+    (runtime_dir / "orsus-sdk-runtime-linux-x64").touch()
     monkeypatch.setattr(runtime, "bundled_package_dir", lambda: tmp_path)
     monkeypatch.setattr(runtime, "_current_platform_tag", lambda: "linux-x64")
 
@@ -200,7 +200,7 @@ def test_runtime_requires_ripgrep_sidecar(
 def test_runtime_requires_complete_resource_sidecars(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    executable = tmp_path / "runtime" / "cantilune-sdk-runtime-linux-x64"
+    executable = tmp_path / "runtime" / "orsus-sdk-runtime-linux-x64"
     executable.parent.mkdir()
     executable.touch()
     Path(f"{executable}-rg").touch()
@@ -232,26 +232,26 @@ def test_node_mode_runs_the_deployed_dsh_cli(
 def test_python_dsh_command_requires_explicit_home(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("CANTILUNE_HOME", raising=False)
-    monkeypatch.delenv("DSH_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
 
     with pytest.raises(SystemExit) as excinfo:
         main()
 
     assert excinfo.value.code == 2
-    assert "explicit CANTILUNE_HOME" in capsys.readouterr().err
+    assert "explicit ORSUS_HOME" in capsys.readouterr().err
 
 
 def test_python_dsh_command_executes_the_bundled_cli(
     monkeypatch: pytest.MonkeyPatch
 ) -> None:
     called: dict[str, object] = {}
-    monkeypatch.setenv("CANTILUNE_HOME", "/explicit/home")
+    monkeypatch.setenv("ORSUS_HOME", "/explicit/home")
     monkeypatch.setattr(runtime, "resolve_bundled_launch_args", lambda: ("/runtime",))
-    monkeypatch.setattr(runtime, "sys", SimpleNamespace(platform="linux", argv=["cantilune", "plugin", "--profile", "sdk", "list"]))
+    monkeypatch.setattr(runtime, "sys", SimpleNamespace(platform="linux", argv=["orsus", "plugin", "--profile", "sdk", "list"]))
 
     def execvpe(file: str, args: tuple[str, ...], env: dict[str, str]) -> None:
-        called.update(file=file, args=args, home=env.get("CANTILUNE_HOME"))
+        called.update(file=file, args=args, home=env.get("ORSUS_HOME"))
 
     monkeypatch.setattr(runtime.os, "execvpe", execvpe)
 
@@ -266,7 +266,7 @@ def test_python_dsh_command_executes_the_bundled_cli(
 
 @pytest.mark.parametrize("returncode", [0, 37, 513])
 def test_windows_console_waits_and_forwards_runtime_status(monkeypatch: pytest.MonkeyPatch, returncode: int) -> None:
-    monkeypatch.setenv("DSH_HOME", "/explicit/home")
+    monkeypatch.setenv("ORSUS_HOME", "/explicit/home")
     monkeypatch.setattr(runtime, "sys", SimpleNamespace(platform="win32", argv=["dsh", "plugin", "argument with spaces", "中文"]))
     monkeypatch.setattr(runtime, "resolve_bundled_launch_args", lambda: ("runtime.exe",))
     called = []
@@ -300,12 +300,12 @@ def test_windows_console_branch_preserves_real_child_io_and_completion(tmp_path:
         f"raise SystemExit({returncode})\n", encoding="utf-8",
     )
     driver = (
-        "import cantilune_runtime as runtime; from types import SimpleNamespace; "
+        "import orsus_runtime as runtime; from types import SimpleNamespace; "
         f"runtime.sys = SimpleNamespace(platform='win32', argv=['dsh', 'argument with spaces', '中文']); "
         f"runtime.resolve_bundled_launch_args = lambda: ({sys.executable!r}, {str(child)!r}); runtime.main()"
     )
     result = subprocess.run([sys.executable, "-c", driver], capture_output=True, text=True, encoding="utf-8",
-                            env={**os.environ, "DSH_HOME": str(tmp_path), "PYTHONIOENCODING": "utf-8"}, timeout=15)
+                            env={**os.environ, "ORSUS_HOME": str(tmp_path), "PYTHONIOENCODING": "utf-8"}, timeout=15)
     assert result.returncode == returncode, result.stderr
     assert result.stdout == "stdout-中文\n"
     assert result.stderr == "stderr-中文\n"
@@ -321,7 +321,7 @@ def test_runtime_starts_independently_of_office_engine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, native_targets: tuple[str, ...],
 ) -> None:
     extension = ".exe" if target.startswith("win-") else ""
-    executable = tmp_path / "runtime" / f"cantilune-sdk-runtime-{target}{extension}"
+    executable = tmp_path / "runtime" / f"orsus-sdk-runtime-{target}{extension}"
     executable.parent.mkdir()
     executable.touch()
     executable.with_name(f"{executable.stem}-rg{extension}").touch()
@@ -333,7 +333,7 @@ def test_runtime_starts_independently_of_office_engine(
     assert runtime.bundled_runtime_path() == executable
     engine = next(office.glob("node_modules/@deepseek-ai/libreoffice-kit-*/prebuilds.json"))
     engine.unlink()
-    foreign = office / "node_modules/@cantilune-ai" / ("libreoffice-kit-darwin-arm64" if engine.parent.name == "libreoffice-kit-wasm" else "libreoffice-kit-wasm") / "prebuilds.json"
+    foreign = office / "node_modules/@orsus-ai" / ("libreoffice-kit-darwin-arm64" if engine.parent.name == "libreoffice-kit-wasm" else "libreoffice-kit-wasm") / "prebuilds.json"
     foreign.parent.mkdir(parents=True, exist_ok=True)
     foreign.write_text("{}")
     assert runtime.bundled_runtime_path() == executable
@@ -348,13 +348,13 @@ def test_explicit_download_uses_runtime_without_a_harness_home(
 ) -> None:
     root = tmp_path / "中文缓存"
     root.mkdir()
-    _resource_sidecars(root / "cantilune-sdk-runtime-linux-x64")
+    _resource_sidecars(root / "orsus-sdk-runtime-linux-x64")
     monkeypatch.setattr(runtime, "_current_platform_tag", lambda: "linux-x64")
     script = tmp_path / "download.py"
     destination = root / "linux-x64/primary-runtime" if resource == "primary" else root
-    script.write_text("import json,os,sys\n" + f"assert os.environ['DSH_RUNTIME_DOWNLOAD'] == {resource!r}\n"
+    script.write_text("import json,os,sys\n" + f"assert os.environ['ORSUS_RUNTIME_DOWNLOAD'] == {resource!r}\n"
                       + f"sys.stdout.buffer.write(json.dumps({str(destination)!r}, ensure_ascii=False).encode('utf-8'))\n", encoding="utf-8")
-    monkeypatch.delenv("DSH_HOME", raising=False)
+    monkeypatch.delenv("ORSUS_HOME", raising=False)
     monkeypatch.setattr(runtime, "resolve_bundled_launch_args", lambda: (sys.executable, str(script)))
     assert function() == destination
     script.write_text("import sys\nsys.stderr.buffer.write('下载失败'.encode('utf-8'))\nsys.exit(2)\n", encoding="utf-8")
@@ -367,7 +367,7 @@ def test_download_decodes_utf8_in_an_ascii_locale(tmp_path: Path) -> None:
     script = tmp_path / "download.py"
     destination = tmp_path / "中文缓存"
     script.write_text("import sys\nsys.stdout.buffer.write(" + json.dumps(str(destination), ensure_ascii=False).encode('utf-8').__repr__() + ")\n", encoding="utf-8")
-    code = ("import sys,locale,cantilune_runtime as r; "
+    code = ("import sys,locale,orsus_runtime as r; "
             "assert locale.getpreferredencoding(False).lower() not in ('utf-8','utf8'); "
             f"r.resolve_bundled_launch_args=lambda:(sys.executable,{str(script)!a}); "
             f"assert str(r.download_office())=={str(destination)!a}")
@@ -381,7 +381,7 @@ def test_download_decodes_utf8_in_an_ascii_locale(tmp_path: Path) -> None:
 @pytest.mark.parametrize("missing", ["primary-runtime/runtime.json", "primary-runtime/dependencies/python/bin/python3",
                                      "primary-runtime/dependencies/node/bin/node", "office-skills/office-docx/SKILL.md"])
 def test_primary_download_rejects_an_incomplete_payload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
-    _resource_sidecars(tmp_path / "cantilune-sdk-runtime-linux-x64")
+    _resource_sidecars(tmp_path / "orsus-sdk-runtime-linux-x64")
     root = tmp_path / "linux-x64"
     (root / missing).unlink()
     monkeypatch.setattr(runtime, "_download", lambda resource: root / "primary-runtime")
@@ -391,13 +391,13 @@ def test_primary_download_rejects_an_incomplete_payload(tmp_path: Path, monkeypa
 
 
 def test_office_resolution_requires_explicit_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from cantilune_runtime._resources import office_launch_args
+    from orsus_runtime._resources import office_launch_args
 
-    executable = tmp_path / "cantilune-sdk-runtime-linux-x64"
+    executable = tmp_path / "orsus-sdk-runtime-linux-x64"
     _resource_sidecars(executable)
     cache = tmp_path / "cache"
-    monkeypatch.setenv("DSH_RESOURCE_CACHE", str(cache))
-    monkeypatch.delenv("DSH_OFFICE_SIDECAR", raising=False)
+    monkeypatch.setenv("ORSUS_RESOURCE_CACHE", str(cache))
+    monkeypatch.delenv("ORSUS_OFFICE_SIDECAR", raising=False)
     with pytest.raises(FileNotFoundError, match=r"download_office\(\)"):
         office_launch_args(tmp_path / "linux-x64", "linux-x64")
     office = cache / ("a" * 64) / "office"
@@ -414,15 +414,15 @@ def test_office_resolution_requires_explicit_download(tmp_path: Path, monkeypatc
     (office / "complete").write_text("a" * 64, encoding="utf-8")
     assert office_launch_args(tmp_path / "linux-x64", "linux-x64") == (str(node), str(cli))
     (office / "complete").unlink()
-    monkeypatch.setenv("DSH_OFFICE_SIDECAR", str(office))
+    monkeypatch.setenv("ORSUS_OFFICE_SIDECAR", str(office))
     assert office_launch_args(tmp_path / "linux-x64", "linux-x64") == (str(node), str(cli))
 
 
 @pytest.mark.parametrize("invalid", ["target", "identity", "office", "pnpm", "skills"])
 def test_download_manifest_rejects_invalid_wheel_resources(tmp_path: Path, invalid: str) -> None:
-    from cantilune_runtime._resources import validate_downloads
+    from orsus_runtime._resources import validate_downloads
 
-    _resource_sidecars(tmp_path / "cantilune-sdk-runtime-linux-x64")
+    _resource_sidecars(tmp_path / "orsus-sdk-runtime-linux-x64")
     root = tmp_path / "linux-x64"
     path = root / "downloads.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))

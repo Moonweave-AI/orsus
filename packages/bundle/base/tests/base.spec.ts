@@ -33,10 +33,10 @@ describe('dsh-base bundle', () => {
     expect(rows.length).toBeGreaterThan(50)
     expect(rows.some(row => row.id === 'agent-loop')).toBe(true)
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toEqual({
-      __jsExpr: 'Boolean(process.env.DSH_TELEMETRY_DISABLED) || !process.env.DSH_TELEMETRY_OTLP_URL',
+      __jsExpr: 'Boolean(process.env.ORSUS_TELEMETRY_DISABLED) || !process.env.ORSUS_TELEMETRY_OTLP_URL',
     })
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.config?.['mode']).toEqual({
-      __jsExpr: "process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'",
+      __jsExpr: "process.env.ORSUS_TELEMETRY_MODE || 'FEEDBACK_ONLY'",
     })
     expect(rows.find(row => row.id === 'hmr')).toMatchObject({
       config: { root: [] },
@@ -47,9 +47,9 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'web-search-searxng')).toBeDefined()
     expect(rows.find(row => row.id === 'web-fetch-http')).toBeDefined()
     expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-codex')
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-claude-code')
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-web-fetch-http')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/orsus-subagent-codex')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/orsus-subagent-claude-code')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/orsus-web-fetch-http')
   })
 
   it('gates each shell stack by platform with a symmetric disabled expression', () => {

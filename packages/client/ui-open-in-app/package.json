@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-open-in-app",
+  "name": "@moonweaveai/orsus-client-ui-open-in-app",
   "description": "Web \"Open In...\" controls: the Session-header split button opening the workspace directory in an installed application, and the document preview's default-application controls for one file",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-open-in-app"
   },
   "type": "module",
@@ -37,19 +37,19 @@
     "watch": "tsdown --watch"
   },
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-gateway",
-        "@moonweaveai/cantilune-api-remotes",
-        "@moonweaveai/cantilune-api-session-controller",
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-shortcuts",
-        "@moonweaveai/cantilune-client-ui-conversation",
-        "@moonweaveai/cantilune-client-ui-layout",
-        "@moonweaveai/cantilune-client-ui-renderer",
-        "@moonweaveai/cantilune-client-ui-session",
-        "@moonweaveai/cantilune-client-ui-sidebar-documentpreview"
+        "@moonweaveai/orsus-api-gateway",
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-api-session-controller",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-shortcuts",
+        "@moonweaveai/orsus-client-ui-conversation",
+        "@moonweaveai/orsus-client-ui-layout",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-session",
+        "@moonweaveai/orsus-client-ui-sidebar-documentpreview"
       ],
       "platform": "web"
     }
@@ -59,24 +59,24 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-gateway": "workspace:*",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-sidebar-documentpreview": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-host-open-in-app": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-api-session-controller": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-conversation": "workspace:*",
+    "@moonweaveai/orsus-client-ui-layout": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar-documentpreview": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-host-open-in-app": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
     "react": "^18.2.0",
-    "@moonweaveai/cantilune-client-ui-deliverables": "workspace:*",
-    "@moonweaveai/cantilune-native-command": "workspace:*",
-    "@moonweaveai/cantilune-client-shortcuts": "workspace:*"
+    "@moonweaveai/orsus-client-ui-deliverables": "workspace:*",
+    "@moonweaveai/orsus-native-command": "workspace:*",
+    "@moonweaveai/orsus-client-shortcuts": "workspace:*"
   }
 }

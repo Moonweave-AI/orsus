@@ -1,12 +1,12 @@
 /** Fold of `ask_user_question` tool events into the answerable question set, and its Session projection. */
 import { z } from 'zod'
-import { SessionLogOffset, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/cantilune-session'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-agent/types'
-import type {} from '@moonweaveai/cantilune-tools/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, ToolSchema } from '@moonweaveai/cantilune-llm'
+import { SessionLogOffset, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/orsus-session'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-agent/types'
+import type {} from '@moonweaveai/orsus-tools/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, ToolSchema } from '@moonweaveai/orsus-llm'
 import type { AskUserQuestionAnswerItem, AskUserQuestionItem, AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionProjectionView } from './types.ts'
 
 /**
@@ -330,7 +330,7 @@ export const userQuestionProjectionDefinition = {
   stateVersion: 2,
 } satisfies ProjectionDefinition<'userQuestions', UserQuestionProjectionState>
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     userQuestions: UserQuestionProjectionState
   }

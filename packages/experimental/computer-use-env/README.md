@@ -3,7 +3,7 @@ description: "Desktop display and computer use inside the environment bound to a
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-computer-use-env
+# @moonweaveai/orsus-experimental-computer-use-env
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Registers the computer-use provider for Agents that work inside an isolated envi
 
 ### When to choose it
 
-Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains a desktop (`env-gui`) and the Agent must operate graphical applications there instead of on the Host. Mount it after `@moonweaveai/cantilune-experimental-environment`, its Agent bindings, `@moonweaveai/cantilune-remote-helper`, and `@moonweaveai/cantilune-computer-use`. It occupies the single `ctx.computerUse` provider slot, so it replaces the macOS providers in a deployment; it reuses the `cua` request validation, coordinate mapping, and object API of `@moonweaveai/cantilune-cua`.
+Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains a desktop (`env-gui`) and the Agent must operate graphical applications there instead of on the Host. Mount it after `@moonweaveai/orsus-experimental-environment`, its Agent bindings, `@moonweaveai/orsus-remote-helper`, and `@moonweaveai/orsus-computer-use`. It occupies the single `ctx.computerUse` provider slot, so it replaces the macOS providers in a deployment; it reuses the `cua` request validation, coordinate mapping, and object API of `@moonweaveai/orsus-cua`.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-computer-use-env'
+- name: '@moonweaveai/orsus-experimental-computer-use-env'
   config:
     idleStopMs: 600000
 ```

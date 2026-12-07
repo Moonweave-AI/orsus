@@ -5,63 +5,63 @@
 /:
   en: f05430dc6311d1e1
   zh: ad9779e051bc21f8
-/moonweaveai-cantilune-typert-protocol:
-  en: 5cd9001a47bbf32b
-  zh: 0b716f80d04c64f4
-/moonweaveai-cantilune-typert-protocol/summary:
+/moonweaveai-orsus-typert-protocol:
+  en: 7be2ab4b417ad14f
+  zh: 8d0f71cf49159d0c
+/moonweaveai-orsus-typert-protocol/summary:
   en: 2eaad6529802274f
   zh: 6a8aa3cbc2ea6aad
-/moonweaveai-cantilune-typert-protocol/table-of-contents:
+/moonweaveai-orsus-typert-protocol/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-typert-protocol/use-this-package:
+/moonweaveai-orsus-typert-protocol/use-this-package:
   en: c479b5b665822198
   zh: 1ffb789c18043baf
-/moonweaveai-cantilune-typert-protocol/use-this-package/exposing-a-host-method:
-  en: c37c8ea06cb3918a
-  zh: a525ad21f5827957
-/moonweaveai-cantilune-typert-protocol/use-this-package/identifying-the-caller-and-admitting-non-owner-callers:
+/moonweaveai-orsus-typert-protocol/use-this-package/exposing-a-host-method:
+  en: 1d57fb1100032eeb
+  zh: 9611e1e719c13b1d
+/moonweaveai-orsus-typert-protocol/use-this-package/identifying-the-caller-and-admitting-non-owner-callers:
   en: 40e6e9108be42a0a
   zh: dcb538e631b01c64
-/moonweaveai-cantilune-typert-protocol/use-this-package/associating-host-objects-and-contexts-with-wire-identities:
+/moonweaveai-orsus-typert-protocol/use-this-package/associating-host-objects-and-contexts-with-wire-identities:
   en: 3db384ae6f215632
   zh: 56207184b09d4018
-/moonweaveai-cantilune-typert-protocol/use-this-package/reporting-and-reading-a-remote-failure:
+/moonweaveai-orsus-typert-protocol/use-this-package/reporting-and-reading-a-remote-failure:
   en: 4ba5266ddb014029
   zh: e31ae6438b9b4aa5
-/moonweaveai-cantilune-typert-protocol/use-this-package/receiving-forwarded-host-events-on-the-client:
+/moonweaveai-orsus-typert-protocol/use-this-package/receiving-forwarded-host-events-on-the-client:
   en: 1101bd1d1419618c
   zh: 6ff036538d237e0a
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation:
   en: f1a51c9826244574
   zh: bd3ebd8831c6bf84
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation/design-concept:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation/design-concept:
   en: 4f45bb46a1920984
   zh: 70408d3b59d2735a
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation/remote-markers:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation/remote-markers:
   en: 082530713c5cea83
   zh: 592fe5d9636ef288
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation/protocol-maps-and-descriptors:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation/protocol-maps-and-descriptors:
   en: c202904201402211
   zh: 3db1d83683b4fd2a
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation/wire-identity-grammar:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation/wire-identity-grammar:
   en: aac79a7b4682371e
   zh: bc9cc513c1ced3e6
-/moonweaveai-cantilune-typert-protocol/understand-the-implementation/source-map:
+/moonweaveai-orsus-typert-protocol/understand-the-implementation/source-map:
   en: 74fdb78bf4e7753b
   zh: dad439ba2a323ff9
-/moonweaveai-cantilune-typert-protocol/further-exploration:
+/moonweaveai-orsus-typert-protocol/further-exploration:
   en: 84191d1b07fb8bb6
   zh: 9a5212732ed38ab6
-/moonweaveai-cantilune-typert-protocol/model-experience:
+/moonweaveai-orsus-typert-protocol/model-experience:
   en: dc0c83c97e195e97
   zh: 1f11dd080898d6c0
-/moonweaveai-cantilune-typert-protocol/model-experience/kv-cache-effect:
+/moonweaveai-orsus-typert-protocol/model-experience/kv-cache-effect:
   en: b1c49d5e440d9d41
   zh: 87ead78472415189
-/moonweaveai-cantilune-typert-protocol/known-limitations-and-deferred-work:
+/moonweaveai-orsus-typert-protocol/known-limitations-and-deferred-work:
   en: 32a7ede4de20ad4e
   zh: 57b86c314cd376b8
-/moonweaveai-cantilune-typert-protocol/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-typert-protocol/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

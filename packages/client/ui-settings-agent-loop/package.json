@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-settings-agent-loop",
+  "name": "@moonweaveai/orsus-client-ui-settings-agent-loop",
   "description": "Settings page of the agent loop on the dsh web client's Plugins page: the parallel tool-call cap of the agent-loop namespace",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-settings-agent-loop"
   },
   "type": "module",
@@ -26,11 +26,11 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-settings"
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-settings"
       ],
       "platform": "web"
     }
@@ -45,14 +45,14 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-settings": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "react": "^18.2.0"
   },
   "files": [

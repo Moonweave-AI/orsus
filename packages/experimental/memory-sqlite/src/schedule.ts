@@ -1,10 +1,10 @@
 /**
  * The cron-driven timer behind nightly consolidation, armed through {@link MemoryClock}.
- * @module @moonweaveai/cantilune-experimental-memory-sqlite/src/schedule
+ * @module @moonweaveai/orsus-experimental-memory-sqlite/src/schedule
  */
 
-import { ScheduleId, createCronScheduleRecord } from '@moonweaveai/cantilune-schedule'
-import { MAX_CLOCK_DELAY_MS, systemClock as sharedSystemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { ScheduleId, createCronScheduleRecord } from '@moonweaveai/orsus-schedule'
+import { MAX_CLOCK_DELAY_MS, systemClock as sharedSystemClock, type Clock } from '@moonweaveai/orsus-util-time'
 
 /** Time source and one-shot timers. Injected clocks may use any opaque handle type. */
 export interface MemoryClock extends Pick<Clock, 'now'> {

@@ -5,54 +5,54 @@
 /:
   en: 39a011b5c9eb8499
   zh: fae06acc253c0650
-/moonweaveai-cantilune-experimental-taint:
-  en: 5f0ab3a2695a0849
-  zh: fd7f80e0a8654eff
-/moonweaveai-cantilune-experimental-taint/summary:
+/moonweaveai-orsus-experimental-taint:
+  en: 349c4d16cd25ecad
+  zh: 41303f3842bfa799
+/moonweaveai-orsus-experimental-taint/summary:
   en: bd075f60852dedef
   zh: a1026ad4148de0e2
-/moonweaveai-cantilune-experimental-taint/table-of-contents:
+/moonweaveai-orsus-experimental-taint/table-of-contents:
   en: 1148488a65cf4379
   zh: 85f9bba5d7b9133e
-/moonweaveai-cantilune-experimental-taint/use-this-package:
+/moonweaveai-orsus-experimental-taint/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-taint/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-taint/use-this-package/when-to-choose-it:
   en: 509a372faf19675f
   zh: c8d6ca42fbace2a0
-/moonweaveai-cantilune-experimental-taint/use-this-package/minimal-configuration:
-  en: f9e5bb485c44058a
-  zh: 1d4b120fb935a276
-/moonweaveai-cantilune-experimental-taint/use-this-package/tool-classification-under-taint:
+/moonweaveai-orsus-experimental-taint/use-this-package/minimal-configuration:
+  en: ea6aa09eba10ba15
+  zh: a715bf847cc65e1a
+/moonweaveai-orsus-experimental-taint/use-this-package/tool-classification-under-taint:
   en: 88bbc8f55ba14129
   zh: 7753e78add02827d
-/moonweaveai-cantilune-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
+/moonweaveai-orsus-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
   en: d298ec51f2d561ff
   zh: 88f20b9abd51a2a2
-/moonweaveai-cantilune-experimental-taint/understand-the-implementation:
+/moonweaveai-orsus-experimental-taint/understand-the-implementation:
   en: 0f85781afe649e17
   zh: 6d490810d91036d7
-/moonweaveai-cantilune-experimental-taint/further-exploration:
+/moonweaveai-orsus-experimental-taint/further-exploration:
   en: fa2381c86c0a45b2
   zh: a06333b79a552240
-/moonweaveai-cantilune-experimental-taint/model-experience:
+/moonweaveai-orsus-experimental-taint/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-taint/model-experience/taint-and-sink-gating:
+/moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating:
   en: 1846e7349a80d47b
   zh: 62083a76f6313551
-/moonweaveai-cantilune-experimental-taint/model-experience/taint-and-sink-gating/what-the-model-sees:
+/moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating/what-the-model-sees:
   en: 5821d375dd2084b3
   zh: 0fe20e0a140f8560
-/moonweaveai-cantilune-experimental-taint/model-experience/taint-and-sink-gating/token-effect:
+/moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating/token-effect:
   en: b313c5d2a1cfbb7e
   zh: 6308b3bbf7c322a8
-/moonweaveai-cantilune-experimental-taint/model-experience/taint-and-sink-gating/kv-cache-effect:
+/moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating/kv-cache-effect:
   en: bfb02cf20e04c1a0
   zh: b1b217809e708776
-/moonweaveai-cantilune-experimental-taint/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-taint/known-limitations-and-deferred-work:
   en: a4c72f25f2654f73
   zh: 09e16579d739bd63
-/moonweaveai-cantilune-experimental-taint/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-taint/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

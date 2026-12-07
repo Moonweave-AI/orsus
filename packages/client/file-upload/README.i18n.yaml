@@ -5,33 +5,33 @@
 /:
   en: c983fa9f5976bac3
   zh: b3c2c2fdf19b461e
-/moonweaveai-cantilune-client-file-upload:
-  en: 70bfdbc29d8750f8
-  zh: 6affcda4f4885612
-/moonweaveai-cantilune-client-file-upload/summary:
+/moonweaveai-orsus-client-file-upload:
+  en: 1e2b8a0179587f45
+  zh: 60a7ee6e9255e058
+/moonweaveai-orsus-client-file-upload/summary:
   en: 430b79a11643da11
   zh: 5fbab8d425b7f15a
-/moonweaveai-cantilune-client-file-upload/table-of-contents:
+/moonweaveai-orsus-client-file-upload/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-file-upload/use-this-package:
+/moonweaveai-orsus-client-file-upload/use-this-package:
   en: 9d5bbf52599b0d00
   zh: 7907542ce1e34549
-/moonweaveai-cantilune-client-file-upload/understand-the-implementation:
-  en: 77937960a540cf51
-  zh: 52c478bd11200975
-/moonweaveai-cantilune-client-file-upload/further-exploration:
+/moonweaveai-orsus-client-file-upload/understand-the-implementation:
+  en: 33897f1bd0147033
+  zh: 28d9c057517995bf
+/moonweaveai-orsus-client-file-upload/further-exploration:
   en: ac94eb9da9ecc296
   zh: 25cc3362e2bea330
-/moonweaveai-cantilune-client-file-upload/model-experience:
+/moonweaveai-orsus-client-file-upload/model-experience:
   en: a928c345333d4d93
   zh: 710172520aacfbe1
-/moonweaveai-cantilune-client-file-upload/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-file-upload/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
-/moonweaveai-cantilune-client-file-upload/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-file-upload/known-limitations-and-deferred-work:
   en: 8592a9aab413e5dc
   zh: ae12d9777eda0b63
-/moonweaveai-cantilune-client-file-upload/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-file-upload/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

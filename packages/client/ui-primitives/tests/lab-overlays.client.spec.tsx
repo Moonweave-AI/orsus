@@ -516,7 +516,7 @@ describe('lab Popover and Dropdown', () => {
 
 describe('lab Resizable (useResizable, ResizablePane, SplitView)', () => {
   it('drags with pointer, moves with keyboard, resets and handles storage failures', () => {
-    localStorage.setItem('cantilune.size.start-pane', '300')
+    localStorage.setItem('orsus.size.start-pane', '300')
     function StartHost() {
       const rz = lab.useResizable({ id: 'start-pane', initial: 240, min: 150, max: 400, edge: 'start' })
       return (

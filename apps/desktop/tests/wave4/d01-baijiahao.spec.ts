@@ -1,5 +1,5 @@
 import type { IPage } from '@jackwener/opencli/types'
-import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
 import { describe, expect, it, vi } from 'vitest'
 import { runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError, feedPageActorKey } from '../../src/feed-descriptor.ts'

@@ -1,8 +1,8 @@
 /** Resource addresses select one Host query, keep its refusals, and stop with their reader. */
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { ProjectGraphResult } from '@moonweaveai/orsus-project-graph/types'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { projectGraphAddress, projectGraphResourceProvider } from '../src/client/project-graph-resource.ts'
 import { teamAddress, teamResourceProvider } from '../src/client/team-resource.ts'
 

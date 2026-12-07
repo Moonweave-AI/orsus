@@ -1,11 +1,11 @@
 /**
  * Input trust of Session messages, and the log-derived record of whether a Session ever took unverified input.
- * @module @moonweaveai/cantilune-experimental-autonomy/input-trust
+ * @module @moonweaveai/orsus-experimental-autonomy/input-trust
  */
 
 import { z } from 'zod'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 import type { InputTrust } from './types.ts'
 
 /** Message sources the Host writes from its own state; they neither lift nor lower input trust. */
@@ -86,7 +86,7 @@ export interface ResidentInputTrustState {
   readonly unverified: boolean
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     residentInputTrust: ResidentInputTrustState
   }

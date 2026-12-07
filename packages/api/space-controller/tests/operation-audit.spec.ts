@@ -1,10 +1,10 @@
 /** Audit rows of Agent operations: kind, outcome, permitting member, tool-call origin, and stored undo. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
-import type { OperationAuditEntry } from '@moonweaveai/cantilune-cantilune-tools'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { OperationAuditEntry } from '@moonweaveai/orsus-workspace-tools'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { createOperationAudit } from '../src/operation-audit.ts'
 

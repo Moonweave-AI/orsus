@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 /** todo_write atomic Tool presentation and its plan-summary model. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { useDisclosure } from '@moonweaveai/orsus-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TodoItem } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import type { TodoItem } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import { TodoRow, todoToolview } from '../src/client/tool/toolviews/todo-row.tsx'
 import { planSummary } from '../src/client/tool/toolviews/plan-summary.ts'
 import { CONVERSATION_NS as NS } from '../src/client/locale.ts'
-import { zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { zh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 type TodoRowProps = Parameters<typeof TodoRow>[0]
 

@@ -1,24 +1,24 @@
 import { Context } from '@moonweaveai/cordis'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import ToolResultPruner from '@moonweaveai/cantilune-compaction-tool-result-pruner'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import * as SessionCheckpointPolicy from '@moonweaveai/cantilune-session-checkpoint-policy'
-import { BasicCompactionEngine } from '@moonweaveai/cantilune-compaction-basic'
-import type { BasicCompactionConfig } from '@moonweaveai/cantilune-compaction-basic'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as ToolTodo from '@moonweaveai/orsus-tool-todo'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import ToolResultPruner from '@moonweaveai/orsus-compaction-tool-result-pruner'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import * as SessionCheckpointPolicy from '@moonweaveai/orsus-session-checkpoint-policy'
+import { BasicCompactionEngine } from '@moonweaveai/orsus-compaction-basic'
+import type { BasicCompactionConfig } from '@moonweaveai/orsus-compaction-basic'
 
 /**
  * Shared harness for the headless-agent e2e suites: the full plugin stack
- * with the real Cantilune adapter and the real bash + todo_write tools. Lives
+ * with the real Orsus adapter and the real bash + todo_write tools. Lives
  * outside the *.e2e.ts pattern so importing it never re-registers another
  * file's tests.
  */
@@ -70,7 +70,7 @@ export async function codingHarness(workdir: string, options: CodingHarnessOptio
     systemPrompt: { personaPrefix: options.personaPrefix ?? '' },
   })
   await ctx.plugin(AgentLoop, { agents: [] })
-  await ctx.plugin(LlmCantilune, {
+  await ctx.plugin(LlmOrsus, {
     ...options.modelContextWindow === undefined && options.modelMaxTokens === undefined ? {} : {
       models: [{
         id: 'deepseek-flash',

@@ -1,4 +1,4 @@
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
 import { describe, expect, it, vi } from 'vitest'
 import { ApprovalLedger, REQUEST_TOOL_NAME } from '../src/index.ts'
 import { ENTRY } from './install-support.ts'

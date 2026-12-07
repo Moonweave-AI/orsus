@@ -1,9 +1,9 @@
 import { access } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { type EgressAuditEvent } from '../src/types.ts'
 import {
   bootEgressHarness,
@@ -93,7 +93,7 @@ describe('credential gateway, persistence, and lifecycle', () => {
     const envId = EnvironmentId('env-gw-1')
     const attachment = await harness.ctx.egress.attach({
       environmentId: envId,
-      networkName: 'cantilune-net-1',
+      networkName: 'orsus-net-1',
       policy: { posture: 'balanced' },
       agentId: 'res-1',
     })

@@ -1,6 +1,6 @@
 /** A directory agent's run refusals reach the screen as localized copy at the preview and at the confirmation. */
 import { afterEach, expect, it } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import type { SpaceApi } from '../src/client/store-types.ts'
 import { taskComposerFixture } from './space-api.ts'

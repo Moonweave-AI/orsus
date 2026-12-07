@@ -1,12 +1,12 @@
 /**
  * Durable rows of the knowledge kinds that the Space ledger does not own: file identities and their DSH trash, editor tabs,
  * closure notices, the trash markers of doc subtrees, goal comments, attachments, and moved comment anchors.
- * @module @moonweaveai/cantilune-experimental-workspace-knowledge/schema
+ * @module @moonweaveai/orsus-experimental-workspace-knowledge/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { i18nTextSchema } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { i18nTextSchema } from '@moonweaveai/orsus-experimental-workspace-domain'
 
 /** File kinds the Files page distinguishes. */
 export const FILE_KINDS = ['folder', 'md', 'html', 'text', 'image', 'csv'] as const

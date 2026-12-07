@@ -3,7 +3,7 @@ description: "Shell layout for the Web GUI: the three-column AppFrame whose righ
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-layout
+# @moonweaveai/orsus-client-ui-layout
 
 English | [中文](README.zh.md)
 

@@ -1,8 +1,8 @@
 - insert:
     - id: experimental-inspector
-      name: '@moonweaveai/cantilune-experimental-inspector'
+      name: '@moonweaveai/orsus-experimental-inspector'
       disabled: false
       config:
         captureFetch: true
     - id: session-inspector
-      name: '@moonweaveai/cantilune-experimental-session-inspector'
+      name: '@moonweaveai/orsus-experimental-session-inspector'

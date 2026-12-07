@@ -53,7 +53,7 @@ impl SourceSnapshot {
             return Err(io::Error::new(io::ErrorKind::NotFound, "source_missing"));
         }
         let directory = tempfile::Builder::new()
-            .prefix("cantilune-source-")
+            .prefix("orsus-source-")
             .tempdir()?;
         let database = directory.path().join("source.db");
         fs::copy(source, &database)?;

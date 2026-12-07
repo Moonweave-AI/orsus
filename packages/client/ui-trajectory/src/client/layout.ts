@@ -11,8 +11,8 @@ import type {
   RequestView,
   ToolCallBlock,
   ToolResultNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type {
   TrajectoryCellProps,
   TrajectorySourceBlock,

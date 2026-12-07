@@ -1,9 +1,9 @@
 /** Fixed Escape routing into the current Conversation turn's scoped cancellation. */
-import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { Shortcuts } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { UiSession } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ISessions, SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { Shortcuts } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { UiSession } from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { StopSequence } from './stop-sequence.ts'
 
 /**

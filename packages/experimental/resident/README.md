@@ -3,7 +3,7 @@ description: "Resident agent registry for maintainers composing durable agent id
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-resident
+# @moonweaveai/orsus-experimental-resident
 
 English | [中文](README.zh.md)
 
@@ -31,7 +31,7 @@ An approved charter can select a provider/model route, a system prompt, skills, 
 
 A charter's optional `environment` section (`mode` of `own`, `project`, `host`, or `ephemeral`, plus a request with provider, image, resources, egress, and idle limits) selects the resident's environment. The ordinary thread emits the `resident/charter-attach` event when opening its Agent (`@mode serial`; the listener receives the Agent, charter and resident readers, `claim()`, and `onDispose()`). The `environment-binding` row of `dsh-experimental-environment` listens, binds the section, and logs `environment/bound`; amending the section rebinds at the next turn boundary. A charter with an `environment` section fails the thread start when no listener calls `claim()`. Resident owns the section type (`CharterEnvironment`) and does not depend on the environment package. The field is protected, so a change needs approval. A charter without the section leaves the Agent unbound by the `environment-binding` default. The optional `heartbeat` section (`CharterHeartbeat`: interval, jitter, time zone, active and quiet hours, checklist, and idle budget share) configures the ticks of `dsh-experimental-heartbeat`; resident validates and stores it, never reads it at runtime, and a change needs approval.
 
-`capabilities.skills` is the list of skills the resident may load, and an empty list admits none. The one exception is a charter whose `pluginPermissions` names `@moonweaveai/cantilune-tool-skill`: an empty list then admits every skill the Agent can see.
+`capabilities.skills` is the list of skills the resident may load, and an empty list admits none. The one exception is a charter whose `pluginPermissions` names `@moonweaveai/orsus-tool-skill`: an empty list then admits every skill the Agent can see.
 
 A charter's `role` is optional. `resident:identity` renders the titles returned by the first `registerRoleTitles` source that answers for the resident, otherwise the charter's `role`: `Role: "<title>"` for one, `Roles: [...]` for none or several.
 
@@ -42,7 +42,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-resident'
+- name: '@moonweaveai/orsus-experimental-resident'
   config:
     maxResidents: 24
 ```
@@ -54,7 +54,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 | `requireBudgetAdmission` | `false` | Refuses residents while no loaded plugin has registered the `budget` admission precondition. |
 | `requireWorkforceAdmission` | `false` | The same for the `workforce` admission precondition. |
 
-Both numeric fields must be integers of at least 1. A plugin row with another value fails when it loads. While a required owner is absent (not yet loaded, failed, unloaded, or reloading), thread open, bound Session use, model requests attributed to a resident, and credential access under a resident-initiated Agent are refused with `ResidentAdmissionDenied` or a credential denial. These checks stop with the resident plugin itself, and they do not reach a credential or model call that has no initiating Agent and no stamped Session. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
+Both numeric fields must be integers of at least 1. A plugin row with another value fails when it loads. While a required owner is absent (not yet loaded, failed, unloaded, or reloading), thread open, bound Session use, model requests attributed to a resident, and credential access under a resident-initiated Agent are refused with `ResidentAdmissionDenied` or a credential denial. These checks stop with the resident plugin itself, and they do not reach a credential or model call that has no initiating Agent and no stamped Session. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-resident) is the exhaustive source for every accepted field.
 
 When absent, `episodeExtraction` is disabled. An enabled block needs a model route and an atomic memory provider. Eligible work ranges run in a tool-denied daily maintenance Session. The logged input contains a bounded JSON excerpt of work messages and tool results. The extraction prompt requests optional `entity` (subject name, also included in `entities`) and `predicate` (stable property name, not its value) for single-subject facts; it omits both when unclear and reuses them for changed values so consolidation can resolve conflicts. Malformed replies write no memory. A restart can consume a completed recorded reply without making another model request. Each job retains its accepted excerpt bounds. An incomplete live source waits for a durable flush. The worker releases the Agent after each job and keeps the maintenance Session for the day. Episode trust folds the source Session from `seq 0` through `job.to` (matching `taint` rules so an earlier tainted turn stays untrusted across scheduled triggers or truncated excerpts until a human-verified message clears it).
 
@@ -62,13 +62,13 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 
 A provider can admit specific tools for one Session through `residentToolPolicy.admit({ sessionId, residentId, plugin, tools, open })`, where each entry of `tools` pairs a definition with its declared `read` or `write` effect. The admission matches the exact registered definition objects in that Session of that resident and is removed by its disposer or by policy deactivation. It only removes the need for plugin permission and attestation: frozen admissions, read isolation, a missing policy delegate, and a closed `open()` still refuse, and the delegate's autonomy rules evaluate the declared effect. `admitted(agent, definition)` lets that delegate recognize such a call. `recheck(agent, definition)` returns a refusal reason for use immediately before a commit, and `permits(residentId, effect)` reports the standing restrictions; both fail closed when the delegate supplied none.
 
-When `ctx.sandboxPolicy` is mounted, this package restricts resident Sessions and their descendants, and any Session whose resident ancestry cannot be read. They cannot read the Harness home (`DSH_HOME` and the default home) or the files `ctx.credentials.secretPaths()` names; `dsh-runtimes`, `skills`, and `AGENTS.md` under the home stay readable, as does a workspace strictly inside it. The `<file>.*` siblings of files the credential provider rewrites are denied too. File tools enforce this on every platform. Shell commands run only under Seatbelt or bubblewrap; on Windows, on Landlock-only Linux, over SSH, with a custom runner or an unconfined executor, and in `danger-full-access` they are refused, and approval cannot override the refusal.
+When `ctx.sandboxPolicy` is mounted, this package restricts resident Sessions and their descendants, and any Session whose resident ancestry cannot be read. They cannot read the Harness home (`ORSUS_HOME` and the default home) or the files `ctx.credentials.secretPaths()` names; `orsus-runtimes`, `skills`, and `AGENTS.md` under the home stay readable, as does a workspace strictly inside it. The `<file>.*` siblings of files the credential provider rewrites are denied too. File tools enforce this on every platform. Shell commands run only under Seatbelt or bubblewrap; on Windows, on Landlock-only Linux, over SSH, with a custom runner or an unconfined executor, and in `danger-full-access` they are refused, and approval cannot override the refusal.
 
 The restriction does not cover files outside those paths (for example `~/.ssh`, browser profiles, or Desktop application data), storage roots configured outside the home, services of the same user reachable over a socket or the network (container daemons, terminal multiplexers, SSH to localhost), MCP servers granted to a resident, which run in the Host process context, or environment variables whose names the subprocess scrub does not recognise. Network access is not restricted, and the autonomy classifier's recognition of network-capable commands is not relied on.
 
 ### Knowledge questions
 
-`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/cantilune-experimental-client-ui-knowledge`.
+`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/orsus-experimental-client-ui-knowledge`.
 
 This package does not answer questions, search Sessions, recall memory, or create pages.
 
@@ -132,7 +132,7 @@ An amendment resolves only the references in fields it changes, so a skill that 
 
 The registry does not know presets, skills, Space, or the approval inbox. Providers that own those answer through `registerCharterResolver`; a `CharterResolver` implements only the checks it owns (`hasPreset`, `hasSkill`, `hasScope`, `hasHuman`, `verifyApproval`). An object exists when any resolver implementing the check confirms it; approval verdicts must all be `accepted`. While no resolver implements a check a call needs, or when a resolver throws, the call rejects with `CharterVerificationFailed` instead of guessing, and nothing is written.
 
-`@moonweaveai/cantilune-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
+`@moonweaveai/orsus-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
 
 <a id="work-threads"></a>
 ### Work threads
@@ -147,7 +147,7 @@ A work thread closes after `threadIdleCloseMinutes` without an `openThread` call
 
 During unload, new and queued opens reject with `ResidentThreadsClosed`. The plugin drains thread operations already in flight before it closes storage. The Agents it owns stop. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
 
-A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/cantilune-util-time`.
+A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/orsus-util-time`.
 
 -----
 

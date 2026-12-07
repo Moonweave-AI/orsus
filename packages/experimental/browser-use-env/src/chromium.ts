@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
-import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { RawData, WebSocket } from 'ws'
 import { parseCdpMessage } from './cdp-scope.ts'
 import type { Config } from './config.ts'
@@ -268,7 +268,7 @@ export class EnvironmentBrowser {
     options: BrowserStartOptions = {},
   ): Promise<EnvironmentBrowser> {
     const hostWorld = world.hostWorld === true
-    const baseProfileDir = hostWorld ? join(tmpdir(), 'cantilune-browser-env') : config.profileDir
+    const baseProfileDir = hostWorld ? join(tmpdir(), 'orsus-browser-env') : config.profileDir
     const profileDir = options.profileDir ?? residentProfileDir(baseProfileDir, options.owner)
     const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : config.cdpPort)
     const relays = new Relays({

@@ -3,7 +3,7 @@ description: "Open a global command palette to jump between pages, create a Sess
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-command-palette
+# @moonweaveai/orsus-experimental-client-ui-command-palette
 
 English | [中文](README.zh.md)
 

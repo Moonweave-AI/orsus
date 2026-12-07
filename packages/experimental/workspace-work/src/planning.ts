@@ -1,13 +1,13 @@
 /**
  * The `milestone`, `view`, and `block` kinds and their actions.
- * @module @moonweaveai/cantilune-experimental-workspace-work/planning
+ * @module @moonweaveai/orsus-experimental-workspace-work/planning
  */
 
 import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedTable } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, opaqueId, slug } from './ids.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
@@ -27,7 +27,7 @@ function summarizeMilestone(entity: WorkspaceEntity): EntitySummary {
   return {
     title,
     icon: MILESTONE_KIND,
-    href: `cantilune://${MILESTONE_KIND}/${String(entity.id)}`,
+    href: `orsus://${MILESTONE_KIND}/${String(entity.id)}`,
   }
 }
 
@@ -40,7 +40,7 @@ function summarizeView(entity: WorkspaceEntity): EntitySummary {
     title,
     ...(layout === undefined ? {} : { badge: layout }),
     icon: VIEW_KIND,
-    href: `cantilune://${VIEW_KIND}/${String(entity.id)}`,
+    href: `orsus://${VIEW_KIND}/${String(entity.id)}`,
   }
 }
 
@@ -64,7 +64,7 @@ function summarizeBlock(entity: WorkspaceEntity): EntitySummary {
     ...(kind === undefined ? {} : { badge: kind }),
     icon: BLOCK_ENTITY_KIND,
     ...(statusTone === undefined ? {} : { statusTone }),
-    href: `cantilune://${BLOCK_ENTITY_KIND}/${String(entity.id)}`,
+    href: `orsus://${BLOCK_ENTITY_KIND}/${String(entity.id)}`,
   }
 }
 

@@ -3,7 +3,7 @@ description: "覆盖十个来源的礼貌池学术元数据客户端：按来源
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-scholar
+# @moonweaveai/orsus-experimental-scholar
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选用
 
-当工作需要来自公开 API 的书目记录、开放获取链接或 arXiv 源文件时选用本包。加载插件前先挂载 `@moonweaveai/cantilune-storage-domain`。必填的 `contact` 邮箱写入每个请求的 `User-Agent`，以便礼貌池联系你；它没有默认值。
+当工作需要来自公开 API 的书目记录、开放获取链接或 arXiv 源文件时选用本包。加载插件前先挂载 `@moonweaveai/orsus-storage-domain`。必填的 `contact` 邮箱写入每个请求的 `User-Agent`，以便礼貌池联系你；它没有默认值。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar'
+- name: '@moonweaveai/orsus-experimental-scholar'
   config:
     contact: researcher@example.org
     enabledSources: [openalex, crossref, arxiv]
@@ -50,13 +50,13 @@ kind: "package-reference"
 | `cacheTtlMs`、`cacheMaxEntries` | 24 小时、`5000` | 缓存时长（至多 100 年）与容量；TTL 为零则禁用缓存。 |
 | `defaultLimit`、`maxLimit` | `10`、`50` | 每次检索的结果数。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-scholar)列出所有可接受字段。缺少或格式错误的 `contact`、未知键或来源、以及不一致的上限都会在加载时失败。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-scholar)列出所有可接受字段。缺少或格式错误的 `contact`、未知键或来源、以及不一致的上限都会在加载时失败。
 
 ### 调用服务
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-scholar'
+import type {} from '@moonweaveai/orsus-experimental-scholar'
 
 declare const ctx: Context
 
@@ -72,25 +72,25 @@ const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', directi
 ### 在环境中启动 MCP 服务器
 
 ```yaml
-- name: '@moonweaveai/cantilune-mcp-client'
+- name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: scholar
     transport: stdio
     command: node
     args: ['/workspace/scholar-mcp-server.mjs']
     env:
-      DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
+      ORSUS_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
     placement: environment
 ```
 
-挂载 `@moonweaveai/cantilune-experimental-mcp-environment`，条目才能在绑定到 Agent 的环境内运行。服务器从 `DSH_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。该包是 `lib/mcp-server.js`，由 `pnpm run build:artifacts` 构建；重新固定的 `env-core` 镜像附带它之后，它位于 `/opt/cantilune/scholar-mcp-server.mjs`，请把 `args` 指向该路径；对于更旧的镜像，请把该文件以 `scholar-mcp-server.mjs` 为名复制到工作区卷中 `args` 所示的路径。
+挂载 `@moonweaveai/orsus-experimental-mcp-environment`，条目才能在绑定到 Agent 的环境内运行。服务器从 `ORSUS_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。该包是 `lib/mcp-server.js`，由 `pnpm run build:artifacts` 构建；重新固定的 `env-core` 镜像附带它之后，它位于 `/opt/orsus/scholar-mcp-server.mjs`，请把 `args` 指向该路径；对于更旧的镜像，请把该文件以 `scholar-mcp-server.mjs` 为名复制到工作区卷中 `args` 所示的路径。
 
 ### 连接 Zotero 文库
 
 加载第二个插件，即可通过 Zotero Web API v3 读取并修改一个 Zotero 文库。它需要 `credentials` 与 `tools`，挂载 `autonomy` 时向其声明自己的工具。API 密钥保存在凭据存储中，引用名由 `apiKeyRef` 指定；插件在每次请求时解析它，并且只把它放在 `Zotero-API-Key` 请求头里。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar/zotero'
+- name: '@moonweaveai/orsus-experimental-scholar/zotero'
   config:
     libraryType: user
     libraryId: 123456
@@ -117,7 +117,7 @@ const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', directi
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-scholar/zotero'
+import type {} from '@moonweaveai/orsus-experimental-scholar/zotero'
 
 declare const ctx: Context
 
@@ -127,10 +127,10 @@ const next = changes.truncated ? 42 : changes.version // a truncated result cont
 
 ### 监视文献
 
-加载第三个插件 `@moonweaveai/cantilune-experimental-scholar/literature`，为驻留者提供排序后的阅读清单。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`spaceId` 与 `owner` 没有默认值。驻留者的监视来自 `watches` 列表或 `ctx.literature.addWatch`。
+加载第三个插件 `@moonweaveai/orsus-experimental-scholar/literature`，为驻留者提供排序后的阅读清单。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`spaceId` 与 `owner` 没有默认值。驻留者的监视来自 `watches` 列表或 `ctx.literature.addWatch`。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar/literature'
+- name: '@moonweaveai/orsus-experimental-scholar/literature'
   config:
     spaceId: research
     owner: owner-1

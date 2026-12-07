@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LlmAttemptId } from '@moonweaveai/cantilune-llm'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
+import { LlmAttemptId } from '@moonweaveai/orsus-llm'
+import { SessionSeq } from '@moonweaveai/orsus-session'
 import { SessionAssistantStreamAccumulator } from '../src/assistant-stream.ts'
 
 describe('SessionAssistantStreamAccumulator', () => {

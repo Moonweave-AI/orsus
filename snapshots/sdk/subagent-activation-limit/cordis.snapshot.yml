@@ -1,27 +1,27 @@
 # Keyless activation-capacity overlay holds the first child until the parent finishes.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: orsus-official
+    model: orsus-v4-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -29,7 +29,7 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: sandbox
-  name: '@moonweaveai/cantilune-sandbox-local'
+  name: '@moonweaveai/orsus-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -41,13 +41,13 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -58,6 +58,6 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/subagent-activation-limit.ts'
 
 - id: subagent
-  name: '@moonweaveai/cantilune-subagent'
+  name: '@moonweaveai/orsus-subagent'
   config:
     maxActiveSubagents: 8

@@ -1,7 +1,7 @@
 /**
  * Parameter-search integration hook compatible with `ctx.evolve`: builds `EvolveRunRequest` specs for parametric
  * code-CAD optimization and provides a MAP-Elites feature extractor and deterministic candidate scorer.
- * @module @moonweaveai/cantilune-experimental-pack-build/cad/evolve-hook
+ * @module @moonweaveai/orsus-experimental-pack-build/cad/evolve-hook
  */
 
 import type {
@@ -12,7 +12,7 @@ import type {
   FeatureDescriptor,
   FeatureExtractor,
   ReproducibilityMetadata,
-} from '@moonweaveai/cantilune-experimental-evolve'
+} from '@moonweaveai/orsus-experimental-evolve'
 import { PackBuildError } from '../errors.ts'
 import { checkCadDimensions, type CadDimensionReport, type CadPartSpec, type CadToleranceConfig } from './checker.ts'
 

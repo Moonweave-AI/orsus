@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config,
   createEnvironmentPlugin,
@@ -14,7 +14,7 @@ import {
 } from '../src/index.ts'
 import { createFakeProvider, expectEnvError, type FakeProviderHarness } from './support.ts'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
 const OWNER: EnvironmentOwner = { kind: 'session', id: 'run-1' }
 const HOLDER = { id: 'run-1', kind: 'system', priority: 'work' } as const
 const HUMAN = { kind: 'human', id: 'alice' } as const

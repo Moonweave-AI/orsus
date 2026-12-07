@@ -4,10 +4,10 @@ import { queryObjects } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { type RawData } from 'ws'
 import { Context, symbols } from '@moonweaveai/cordis'
-import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/cantilune-client-connection'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import type { AppReady } from '@moonweaveai/cantilune-cmdline'
+import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/orsus-client-connection'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import type { AppReady } from '@moonweaveai/orsus-cmdline'
 import {
   Remote,
   remoteErrorOf,
@@ -19,11 +19,11 @@ import {
   type TypertContextMap,
   type TypertContextWire,
   RemoteError,
-} from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
-import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
+} from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
+import RemoteAccessService from '@moonweaveai/orsus-api-remote-access'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'fixture/rejected': { readonly retryable: boolean }
     'fixture/broken': { readonly count: bigint }
@@ -36,7 +36,7 @@ import TypertGatewayService, {
   type TypertRemoteEventDispatch,
   type TypertRemoteEventInvocation,
   type TypertRemoteEventOutcome,
-} from '@moonweaveai/cantilune-api-gateway'
+} from '@moonweaveai/orsus-api-gateway'
 import { z } from 'zod'
 import type {
   RemoteEventClientId,

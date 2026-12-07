@@ -1,6 +1,6 @@
 /**
  * Static hygiene gate enforcing polymorphic entity surface coverage and zero raw `.sessionId` JSX text leaks:
- * 1. `@moonweaveai/cantilune-client-ui-entity-surface` must register `entity.chip` and `entity.embed` slots.
+ * 1. `@moonweaveai/orsus-client-ui-entity-surface` must register `entity.chip` and `entity.embed` slots.
  * 2. Core domain UI packages (`ui-reference`, `client-ui-docs`, `client-ui-files`, `client-ui-work`,
  *    `client-ui-comms`, `client-ui-people`, `client-ui-goals-dashboards`) must register adapters on `entityRegistry`.
  * 3. Client TSX views under `packages/experimental/client-ui-*` must not render raw `{*.sessionId}` directly as
@@ -76,7 +76,7 @@ export function verifyEntitySurfaceCoverage(rootDir: string = ROOT): EntitySurfa
     violations.push({
       file: 'packages/client/ui-entity-surface/src/client/index.ts',
       rule: 'missing-surface-slots',
-      detail: 'Missing @moonweaveai/cantilune-client-ui-entity-surface client entrypoint.',
+      detail: 'Missing @moonweaveai/orsus-client-ui-entity-surface client entrypoint.',
     })
   } else {
     const content = readFileSync(coreFile, 'utf8')

@@ -1,7 +1,7 @@
 /**
  * Shell builtins: the programs that read or change the shell's own state
  * (directory, environment, exit status) rather than the filesystem.
- * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/shell/programs/builtins
+ * @module @moonweaveai/orsus-experimental-webworker-runtime/src/shell/programs/builtins
  */
 
 import { readVariable } from '../expand.ts'

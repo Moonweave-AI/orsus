@@ -8,7 +8,7 @@ it('refreshes the model catalog when ui-settings-account/identity-changed fires'
   const modelCatalog = vi.fn(async () => ({
     ok: true as const,
     value: {
-      default: { provider: 'cantilune-account', model: 'deepseek-chat' },
+      default: { provider: 'orsus-account', model: 'deepseek-chat' },
       groups: [],
       failures: [],
     },

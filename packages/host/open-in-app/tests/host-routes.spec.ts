@@ -18,11 +18,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import type { NativeCommandRunner } from '@moonweaveai/cantilune-native-command'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import type { NativeCommandRunner } from '@moonweaveai/orsus-native-command'
 import {
-  createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentLayerInput,
-} from '@moonweaveai/cantilune-launch-environment'
+  createLaunchEnvironmentSnapshot, ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentLayerInput,
+} from '@moonweaveai/orsus-launch-environment'
 import * as OpenInApp from '../src/index.ts'
 import { internals } from '../src/internals.ts'
 import type { OpenInAppLauncher } from '../src/resolver.ts'
@@ -53,11 +53,11 @@ async function boot(layers: readonly LaunchEnvironmentLayerInput[] = []): Promis
   root = await mkdtemp(join(tmpdir(), 'dsh-open-in-app-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/cantilune-host-webserver'",
+    "- name: '@moonweaveai/orsus-host-webserver'",
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
-    "- name: '@moonweaveai/cantilune-host-open-in-app'",
+    "- name: '@moonweaveai/orsus-host-open-in-app'",
     '  config:',
     '    probeTimeoutMs: 5000',
     '    iconTimeoutMs: 5000',
@@ -66,7 +66,7 @@ async function boot(layers: readonly LaunchEnvironmentLayerInput[] = []): Promis
   ].join('\n'))
 
   context = new Context()
-  context.provide(DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot(layers))
+  context.provide(ORSUS_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot(layers))
   context.baseUrl = pathToFileURL(root).href + '/'
   context.provide('connection', { requestRejection: () => trust.rejection } as never)
   // The plugin resolves PATH names through the composition's subprocess
@@ -77,8 +77,8 @@ async function boot(layers: readonly LaunchEnvironmentLayerInput[] = []): Promis
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-host-webserver', WebServer],
-    ['@moonweaveai/cantilune-host-open-in-app', OpenInApp],
+    ['@moonweaveai/orsus-host-webserver', WebServer],
+    ['@moonweaveai/orsus-host-open-in-app', OpenInApp],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -482,7 +482,7 @@ describe('open-in-app host routes (real Loader composition)', () => {
     const base = await boot()
     expect((await fetch(`${base}/open-in-app/apps`)).status).toBe(200)
     const entry = [...(context as Context).loader.entries()]
-      .find(candidate => candidate.options.name === '@moonweaveai/cantilune-host-open-in-app')
+      .find(candidate => candidate.options.name === '@moonweaveai/orsus-host-open-in-app')
     await entry?.fiber?.dispose()
     // The webserver survives; the routes are gone (its 404 fallback answers).
     expect((await fetch(`${base}/open-in-app/apps`)).status).toBe(404)

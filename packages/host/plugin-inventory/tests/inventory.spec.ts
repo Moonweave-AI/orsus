@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, FiberState, type Plugin } from '@moonweaveai/cordis'
-import { PluginPackages, readPluginMeta, type RuntimeResolution } from '@moonweaveai/cantilune-app-boot'
+import { PluginPackages, readPluginMeta, type RuntimeResolution } from '@moonweaveai/orsus-app-boot'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
-import type { AgentPresetRegistry } from '@moonweaveai/cantilune-agent-preset-registry'
+import { remoteMethods } from '@moonweaveai/orsus-typert-protocol'
+import type { AgentPresetRegistry } from '@moonweaveai/orsus-agent-preset-registry'
 import PluginInventoryGateway from '../src/index.ts'
 
 const contexts: Context[] = []

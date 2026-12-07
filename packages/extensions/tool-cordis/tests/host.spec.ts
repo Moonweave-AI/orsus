@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import { CordisInspectRegistryService } from '@moonweaveai/cantilune-cordis-host-runner'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRegistry from '@moonweaveai/cantilune-tools'
+import { CordisInspectRegistryService } from '@moonweaveai/orsus-cordis-host-runner'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRegistry from '@moonweaveai/orsus-tools'
 import { describe, expect, it } from 'vitest'
 import * as CordisInspectProviders from '../src/host.ts'
 

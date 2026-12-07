@@ -1,45 +1,45 @@
 /**
- * High-level run API over {@link HarnessClient}: `CantiluneHarness` owns one
+ * High-level run API over {@link HarnessClient}: `OrsusHarness` owns one
  * runtime subprocess across many sessions; `HarnessSession.run` sends a
  * prompt and settles when the whole agent next becomes idle.
  *
- * @module @moonweaveai/cantilune-sdk-client/api
+ * @module @moonweaveai/orsus-sdk-client/api
  */
 
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
-import type { SessionEvent, TurnEndReason } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, TurnEndReason } from '@moonweaveai/orsus-session'
 import { createProcessHarnessClient, HarnessClient, isRecord, SdkProtocolError } from './client.ts'
 import type { RuntimeProcessOptions } from './launch.ts'
-import type { ContentBlock, CantiluneHarnessOptions, HarnessNotification, RunResult, SdkPromptContentBlock } from './types.ts'
+import type { ContentBlock, OrsusHarnessOptions, HarnessNotification, RunResult, SdkPromptContentBlock } from './types.ts'
 
 /**
- * Reusable SDK for running Cantilune agent turns in a runtime
+ * Reusable SDK for running Orsus agent turns in a runtime
  * subprocess. The subprocess starts lazily on first use and stays owned by
  * this instance until {@link close}; always close (or `await using`) so the
  * child is reaped.
  */
-export class CantiluneHarness implements AsyncDisposable {
+export class OrsusHarness implements AsyncDisposable {
   private clientInstance: HarnessClient
   private readonly createClient: () => HarnessClient
   private readonly cwd: string
   private readonly provider: string
   private readonly model: string
-  private readonly reasoningEffort: CantiluneHarnessOptions['reasoningEffort']
+  private readonly reasoningEffort: OrsusHarnessOptions['reasoningEffort']
   private readonly maxTokens: number | undefined
   private initialized: Promise<void> | undefined
   private closed = false
 
   /** @param options - dsh launch configuration plus the session route, effort, and output cap. */
-  constructor(options?: CantiluneHarnessOptions)
-  constructor(options: CantiluneHarnessOptions = {}, clientFactory?: () => HarnessClient) {
+  constructor(options?: OrsusHarnessOptions)
+  constructor(options: OrsusHarnessOptions = {}, clientFactory?: () => HarnessClient) {
     this.createClient = clientFactory ?? (() => new HarnessClient(options))
     this.clientInstance = this.createClient()
     // Absolute before the handshake: the child spawns relative to THIS
     // process's cwd, but the wire cwd is resolved again inside the child — a
     // relative value would double-resolve (e.g. `worker` → `worker/worker`).
     this.cwd = resolve(options.cwd ?? options.processCwd ?? process.cwd())
-    this.provider = options.provider ?? 'cantilune-official'
+    this.provider = options.provider ?? 'orsus-official'
     this.model = options.model ?? 'deepseek-flash'
     this.reasoningEffort = options.reasoningEffort
     this.maxTokens = options.maxTokens
@@ -84,7 +84,7 @@ export class CantiluneHarness implements AsyncDisposable {
         } catch (cleanupError: unknown) {
           throw new AggregateError(
             [error, cleanupError],
-            'Cantilune initialization and cleanup failed',
+            'Orsus initialization and cleanup failed',
           )
         }
         if (!this.closed) this.clientInstance = this.createClient()
@@ -146,14 +146,14 @@ export class CantiluneHarness implements AsyncDisposable {
 }
 
 /** Construct the high-level API against a generic process for package-local fake-runtime tests. */
-export function createProcessCantiluneHarness(
+export function createProcessOrsusHarness(
   runtime: RuntimeProcessOptions,
-  options: CantiluneHarnessOptions = {},
-): CantiluneHarness {
-  const Constructor = CantiluneHarness as new (
-    publicOptions: CantiluneHarnessOptions,
+  options: OrsusHarnessOptions = {},
+): OrsusHarness {
+  const Constructor = OrsusHarness as new (
+    publicOptions: OrsusHarnessOptions,
     clientFactory: () => HarnessClient,
-  ) => CantiluneHarness
+  ) => OrsusHarness
   return new Constructor({
     ...runtime.cwd === undefined ? {} : { processCwd: runtime.cwd },
     ...options,
@@ -176,7 +176,7 @@ export class HarnessSession {
    * @param harness - the owning harness (supplies the client and handshake).
    * @param id - the wire session id this handle runs on.
    */
-  constructor(readonly harness: CantiluneHarness, readonly id: string) {}
+  constructor(readonly harness: OrsusHarness, readonly id: string) {}
 
   /**
    * Read the effective directory and recover a missing directory to the Session origin.

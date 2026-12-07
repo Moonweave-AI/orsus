@@ -1,14 +1,14 @@
 /** Actual observed bytes retain their source truth and a separate exact capture receipt. */
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import DataTree, { type DataAdapter, type DataObject } from '@moonweaveai/cantilune-data-tree'
-import { createNativeDataExecution, type CantiluneCallContext } from '@moonweaveai/cantilune-cantilune-tools'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import DataTree, { type DataAdapter, type DataObject } from '@moonweaveai/orsus-data-tree'
+import { createNativeDataExecution, type OrsusCallContext } from '@moonweaveai/orsus-workspace-tools'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { nativeReadObserver } from '../src/native-read-observation.ts'
 
 it.each(['captured', 'unsupported', 'mismatched-digest'] as const)('records actual source retention and exact capture (%s)', async (capture) => {
@@ -49,7 +49,7 @@ it.each(['captured', 'unsupported', 'mismatched-digest'] as const)('records actu
   const access = () => ({ actorId: 'owner', scopes: [{ sourceKind: target.sourceKind, scopeId: target.scopeId }],
     runId: started.run.id, sessionId: String(session.id) })
   const execution = createNativeDataExecution({ dataTree: ctx.dataTree, access, onRead: nativeReadObserver(ctx, session, access) })
-  const call = { callId: brandString<CantiluneCallContext['callId']>('actual-source-read'), name: 'data_object_read' }
+  const call = { callId: brandString<OrsusCallContext['callId']>('actual-source-read'), name: 'data_object_read' }
   const read = execution.dataObjectRead({ reference: { target, selection: { mode: 'current' } } }, new AbortController().signal, call)
   if (capture === 'captured') await expect(read).resolves.toMatchObject({ status: 'resolved' })
   else await expect(read).rejects.toThrow(capture === 'mismatched-digest'

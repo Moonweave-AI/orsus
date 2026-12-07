@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-entity-surface",
+  "name": "@moonweaveai/orsus-client-ui-entity-surface",
   "description": "Polymorphic client entity surface core: ctx.entityRegistry, ctx.entityRouter, Tier 1/2/3 chip/hover/embed renderers, and [[ / @ entity triggers",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-entity-surface"
   },
   "type": "module",
@@ -26,15 +26,15 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-renderer",
-        "@moonweaveai/cantilune-client-ui-slots",
-        "@moonweaveai/cantilune-client-ui-layout",
-        "@moonweaveai/cantilune-client-ui-input-trigger",
-        "@moonweaveai/cantilune-client-ui-conversation"
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-slots",
+        "@moonweaveai/orsus-client-ui-layout",
+        "@moonweaveai/orsus-client-ui-input-trigger",
+        "@moonweaveai/orsus-client-ui-conversation"
       ],
       "platform": "web"
     }
@@ -49,14 +49,14 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-input-trigger": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-entity-ref": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-conversation": "workspace:*",
+    "@moonweaveai/orsus-client-ui-input-trigger": "workspace:*",
+    "@moonweaveai/orsus-client-ui-layout": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-entity-ref": "workspace:*",
     "react": "^18.2.0"
   },
   "files": [

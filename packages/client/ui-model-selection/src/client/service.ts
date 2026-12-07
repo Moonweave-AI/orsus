@@ -12,12 +12,12 @@
  * strings, and it models global+shadow named registries — this is a
  * per-session singleton with no global layer to merge.
  */
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
+import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { WeakMapWithValues } from '@moonweaveai/orsus-util-values'
 import { ModelCatalogDirectory } from './catalog.ts'
 import { ModelDirectory } from './directory.ts'
 

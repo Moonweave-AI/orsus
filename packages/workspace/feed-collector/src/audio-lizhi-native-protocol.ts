@@ -51,7 +51,7 @@ export class LizhiNativeProtocol {
     if (checked.data.prompt) throw new FeedAccountError('denied')
     if (checked.data.rcode !== 1) throw new FeedAccountError(checked.data.rcode === 0 ? 'invalid-input' : 'denied')
     const raw = await this.request(1, 'LoginRequest', { head: this.head(deviceId), mail: phone,
-      password: createHash('md5').update(password, 'utf8').digest('hex'), platform: 0, channel: 'Cantilune', network: 19, rFlag: '3', versionId: 1 }, 'LoginResponse', signal)
+      password: createHash('md5').update(password, 'utf8').digest('hex'), platform: 0, channel: 'Orsus', network: 19, rFlag: '3', versionId: 1 }, 'LoginResponse', signal)
     const result = status.safeParse(raw)
     if (!result.success) throw new FeedAccountError('protocol')
     if (result.data.rcode !== 0 || result.data.prompt) throw new FeedAccountError('denied')
@@ -91,9 +91,9 @@ export class LizhiNativeProtocol {
 
   private head(deviceId: string, grant?: LizhiNativeGrant): Record<string, unknown> {
     const now = String(Date.now())
-    return { clientVersion: 156474, deviceID: deviceId, deviceType: 'Cantilune Desktop', channelID: 'Cantilune',
+    return { clientVersion: 156474, deviceID: deviceId, deviceType: 'Orsus Desktop', channelID: 'Orsus',
       appID: 0, subAppID: 0, stage: 0, uniqueId: now, lang: 'zh-CN',
-      traceID: createHash('md5').update('Cantilune' + deviceId + (grant?.uid ?? '0') + now).digest('hex'),
+      traceID: createHash('md5').update('Orsus' + deviceId + (grant?.uid ?? '0') + now).digest('hex'),
       ...(grant && { uid: grant.uid, sessionKey: grant.sessionKey }) }
   }
 

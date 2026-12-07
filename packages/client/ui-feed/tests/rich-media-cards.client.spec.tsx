@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FeedItemRef, FeedItemResult, FeedSearchResult, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedItemRef, FeedItemResult, FeedSearchResult, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedItem } from '../src/client/FeedItems.tsx'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { en, zh } from '../src/client/locales.ts'
@@ -322,11 +322,11 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     fireEvent.click(screen.getByRole('tab', { name: en.sourceSearchTab }))
     expect(screen.queryByText(en.nativeUnsupported)).toBeNull()
     const freeSearch = within(screen.getByRole('region', { name: en.freeSourceSearch }))
-    fireEvent.change(freeSearch.getByRole('searchbox'), { target: { value: 'cantilune' } })
+    fireEvent.change(freeSearch.getByRole('searchbox'), { target: { value: 'orsus' } })
     fireEvent.click(freeSearch.getByRole('button', { name: en.submitSearch }))
     expect(await freeSearch.findByText('Live Search Bilibili Video')).toBeTruthy()
     expect(searchItems).toHaveBeenCalledWith(expect.objectContaining({
-      query: 'cantilune',
+      query: 'orsus',
       mode: 'all',
       live: true,
       source: 'bili',

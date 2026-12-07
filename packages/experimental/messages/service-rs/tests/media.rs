@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
-use cantilune_message_store::{
+use orsus_message_store::{
     media::{MediaDescriptor, CHUNK_BYTES},
     Message, Store,
 };
@@ -106,7 +106,7 @@ fn media_is_scoped_resumable_verified_and_retained_after_restart() {
 
 #[test]
 fn source_reference_tracks_moves_and_rejects_missing_changed_or_escaped_files() {
-    use cantilune_message_store::media::MediaSource;
+    use orsus_message_store::media::MediaSource;
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("store.db");
     let root = dir.path().join("downloads");

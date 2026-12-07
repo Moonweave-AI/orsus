@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { stubConfigForm, type StubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import type { LocaleSettings, LocaleSnapshot } from '@moonweaveai/cantilune-client-locale/client'
-import { FALLBACK_LOCALE, LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { stubConfigForm, type StubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import type { LocaleSettings, LocaleSnapshot } from '@moonweaveai/orsus-client-locale/client'
+import { FALLBACK_LOCALE, LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 const make = (host?: StubConfigForm<LocaleSettings>): {
   ctx: Context
   svc: LocaleRuntime

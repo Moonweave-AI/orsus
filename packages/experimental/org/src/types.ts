@@ -1,13 +1,13 @@
 /**
  * Organization registry records: circles, roles, assignments, and integrative decisions.
- * @module @moonweaveai/cantilune-experimental-org/types
+ * @module @moonweaveai/orsus-experimental-org/types
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 
-export type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+export type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Identifies one circle. */
 export type CircleId = Branded<'CircleId'>

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Tag } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TagTone } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TagTone } from '@moonweaveai/orsus-client-ui-primitives'
 
 afterEach(cleanup)
 

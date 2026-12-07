@@ -1,4 +1,4 @@
-import { brandNumber, brandString, type Branded, type BrandedNumber } from '@moonweaveai/cantilune-brand'
+import { brandNumber, brandString, type Branded, type BrandedNumber } from '@moonweaveai/orsus-brand'
 import type {
   AssistantMessage,
   DeveloperMessage,
@@ -13,9 +13,9 @@ import type {
   ToolResultMessage,
   ToolSchema,
   UserMessage,
-} from '@moonweaveai/cantilune-llm'
-import type { TypertResource } from '@moonweaveai/cantilune-typert-protocol'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-llm'
+import type { TypertResource } from '@moonweaveai/orsus-typert-protocol'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Identifies one session in the store (and its persistence artifacts). */
 export type SessionId = Branded<'SessionId'>
@@ -566,7 +566,7 @@ export interface PluginRecord {
   readonly data: unknown
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertResourceMap {
     /** One Session; the Session Controller registers its default `sessionId` wire field. */
     session: TypertResource<SessionId>

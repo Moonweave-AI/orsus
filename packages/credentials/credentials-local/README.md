@@ -3,7 +3,7 @@ description: "The file-backed credentials provider for users and maintainers cho
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-credentials-local
+# @moonweaveai/orsus-credentials-local
 
 English | [中文](README.zh.md)
 
@@ -34,7 +34,7 @@ Use it as the default local store: the product's base composition loads it, and 
 ### Setting it up
 
 ```yaml
-- name: '@moonweaveai/cantilune-credentials-local'
+- name: '@moonweaveai/orsus-credentials-local'
   config:
     path: /absolute/path/to/.credentials.yaml
 ```
@@ -42,14 +42,14 @@ Use it as the default local store: the product's base composition loads it, and 
 | Field | Default | Meaning |
 |---|---|---|
 | `path` | `<harness home>/.credentials.yaml` | Where the credential file lives |
-| `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness home used when `path` is omitted |
+| `dshHome` | `$ORSUS_HOME` or `~/.dsh` | Harness home used when `path` is omitted |
 | `watch` | `true` | Reload the file automatically when it changes on disk |
 | `debounceMs` | `100` | Wait this long after a change before reloading, in milliseconds |
 | `storage` | `file` | `file` keeps new secrets in the private file; `keychain` keeps them in the OS keychain (falls back to the file with a warning when none is usable) |
 | `keychainService` | `moonweaveai-dsh` | Service name that groups this store's keychain entries |
 | `migrate` | `false` | Move the secrets still in the file into the keychain at startup, once the keychain is active |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-credentials-local) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-credentials-local) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Keeping secrets in the OS keychain
 
@@ -65,11 +65,11 @@ Save a key with `set`, remove it with `unset`, and check whether a key is config
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
 
 declare const ctx: Context
 
-const ref = credentialRef('CANTILUNE_API_KEY')
+const ref = credentialRef('ORSUS_API_KEY')
 await ctx.credentials.set(ref, 'sk-…')          // save
 await ctx.credentials.describe(ref)             // { configured, source?, writable } — never the value
 await ctx.credentials.unset(ref)                // remove
@@ -84,11 +84,11 @@ Keys are resolved in one fixed order — the first place that has a value wins:
 | Place | Writable? | Wins over |
 |---|---|---|
 | The stored file | yes (`set`/`unset`) | everything |
-| The environment you launched in (`CANTILUNE_API_KEY=… dsh`) | not here | both `.env` files |
+| The environment you launched in (`ORSUS_API_KEY=… dsh`) | not here | both `.env` files |
 | Your project's `.env` (`<invocation cwd>/.env`) | not here | your home `.env` |
-| Your home `.env` (`$DSH_HOME/.env`) | not here | nothing |
+| Your home `.env` (`$ORSUS_HOME/.env`) | not here | nothing |
 
-The stored file wins because a credential explicitly saved through the product must take effect consistently for every provider ([decision](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.md)). The launching environment — `CANTILUNE_API_KEY=… dsh`, a CI secret, or a container `-e` — is the fallback when no stored value exists; a project `.env` then outranks the harness-home `.env`. A save always writes the winning layer, so `describe` reports `writable: true` for every reference, and its `source` names the place that currently supplies the value. The environment layer is the launcher's snapshot taken at launch ([environment snapshot](../../util/launch-environment/README.md)), so a variable exported after startup is not seen.
+The stored file wins because a credential explicitly saved through the product must take effect consistently for every provider ([decision](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.md)). The launching environment — `ORSUS_API_KEY=… dsh`, a CI secret, or a container `-e` — is the fallback when no stored value exists; a project `.env` then outranks the harness-home `.env`. A save always writes the winning layer, so `describe` reports `writable: true` for every reference, and its `source` names the place that currently supplies the value. The environment layer is the launcher's snapshot taken at launch ([environment snapshot](../../util/launch-environment/README.md)), so a variable exported after startup is not seen.
 
 ### The credential file
 
@@ -98,7 +98,7 @@ A versioned YAML document with one section per key space, and nothing else:
 version: 1
 
 refs:
-  CANTILUNE_API_KEY: sk-…
+  ORSUS_API_KEY: sk-…
   OPENAI_API_KEY: sk-…
 
 records:

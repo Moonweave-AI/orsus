@@ -1,9 +1,9 @@
 /**
  * Deployment configuration schema and explicit resolution to runtime settings.
- * @module @moonweaveai/cantilune-experimental-deep-research/settings
+ * @module @moonweaveai/orsus-experimental-deep-research/settings
  */
 
-import type { ScholarSource } from '@moonweaveai/cantilune-experimental-scholar'
+import type { ScholarSource } from '@moonweaveai/orsus-experimental-scholar'
 import z from '@moonweaveai/schemastery'
 import { DeepResearchError } from './errors.ts'
 
@@ -25,7 +25,7 @@ export type SearchableScholarSource = (typeof SEARCHABLE_SCHOLAR_SOURCES)[number
 
 const SEARCHABLE_SET: ReadonlySet<string> = new Set(SEARCHABLE_SCHOLAR_SOURCES)
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-deep-research`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-deep-research`. */
 export interface Config {
   /** Maximum planned sub-questions per research run across all BFS depths. */
   maxSubQuestions: number

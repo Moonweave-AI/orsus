@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { knowledgeAssistantCharter } from '@moonweaveai/cantilune-experimental-resident'
+import { knowledgeAssistantCharter } from '@moonweaveai/orsus-experimental-resident'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'

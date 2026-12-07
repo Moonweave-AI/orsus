@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/environments.md
 /agent-environments:
-  en: 66674d34c64ccc65
-  zh: bda8e2644bae6ed0
+  en: ff87e5b10d789bc5
+  zh: 736087e3d202da41
 /agent-environments/records-and-storage-domain:
   en: 91468445b5323664
   zh: 73bd3aae8884839d
@@ -12,26 +12,26 @@
   en: 563916c3cce2af37
   zh: 9e0b9cd00e9970be
 /agent-environments/provider-selection-and-isolation:
-  en: 0550a30a14812b2b
-  zh: 4c2410cd47ac5589
+  en: f219da6555ed018c
+  zh: 976561d52c1ac710
 /agent-environments/leases-idle-suspend-and-host-limits:
-  en: 27e1615aba1f5ccd
-  zh: 0acb4285b5436baa
+  en: b0d1bee1180ee8ee
+  zh: 7b333f14ae8b71a0
 /agent-environments/docker-compatible-provider:
-  en: 9829960b370a2446
-  zh: 698b1b537ae32cf4
+  en: b3dacf727f5cdcf1
+  zh: 6e88d9180d4f66c6
 /agent-environments/gpu-and-remote-compute:
   en: c4ecf4d6976554f8
   zh: fbe19c6aa895ccf1
 /agent-environments/credential-gateway-and-sni-dns-egress-proxy:
-  en: 3a98d6076322aada
-  zh: e99261d7f7705262
+  en: a0f624ad7581a6cf
+  zh: 9b206d4b7307a737
 /agent-environments/lifecycle-controller-snapshots-on-demand-gui-and-metering:
   en: a91f719aaf1c6d05
   zh: c2132d4444a2b871
 /agent-environments/workbench-files-and-terminal-tabs:
-  en: 86ffc9077c8d6f09
-  zh: 370b2492c7137cd3
+  en: ffff197345661269
+  zh: cd4ec167a60cfc84
 /agent-environments/error-codes:
   en: 6ee0dd34ec115cea
   zh: 877f3564384f51c3

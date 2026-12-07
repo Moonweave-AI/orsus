@@ -1,6 +1,6 @@
 /** Structured result delivery after a parent correction reaches the child. */
 import type { Context } from '@moonweaveai/cordis'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 
 export const name = 'subagent-structured-parent'
 export const inject = ['subagents', 'tools']

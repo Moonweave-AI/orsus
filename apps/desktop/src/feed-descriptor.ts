@@ -1,9 +1,9 @@
 /** Static declarations of read-only OpenCLI feed sources. */
 import { createHash } from 'node:crypto'
 import type { IPage } from '@jackwener/opencli/types'
-import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
-import type { FeedFlow, FeedInputKind, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
-import type { DesktopFeedView } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import { feedCatalog } from '@moonweaveai/orsus-feed-collector/catalog'
+import type { FeedFlow, FeedInputKind, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
+import type { DesktopFeedView } from '@moonweaveai/orsus-feed-collector/desktop-types'
 
 /** Flat adapter output field names. */
 export interface FeedFields {

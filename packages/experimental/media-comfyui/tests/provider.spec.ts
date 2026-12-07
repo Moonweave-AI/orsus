@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { MediaError, validateProvider, type ProviderEditRequest, type ProviderGenerateRequest, type ProviderImageInput } from '@moonweaveai/cantilune-experimental-media'
+import { MediaError, validateProvider, type ProviderEditRequest, type ProviderGenerateRequest, type ProviderImageInput } from '@moonweaveai/orsus-experimental-media'
 import type { ChannelOpener, ComfyChannel } from '../src/channel.ts'
 import { createComfyProvider, type ComfyProvider, type ProviderOptions } from '../src/provider.ts'
 import { BUNDLED_TEMPLATE_DIRECTORY, loadTemplates, parseTemplate, type ComfyTemplate } from '../src/template.ts'
@@ -113,7 +113,7 @@ describe('editImage', () => {
     const { comfy } = rig(recording.transport)
     const result = await comfy.provider.editImage(edit(), signal())
     expect(result.outputs).toHaveLength(1)
-    expect(recording.requests.map(request => request.path)).toEqual(['/upload/image', '/prompt', `/history/${ID}`, '/view?filename=cantilune_00003_.png&subfolder=&type=output'])
+    expect(recording.requests.map(request => request.path)).toEqual(['/upload/image', '/prompt', `/history/${ID}`, '/view?filename=orsus_00003_.png&subfolder=&type=output'])
     expect(Buffer.from(recording.requests[0]?.body as Uint8Array).toString('latin1')).toContain('filename="id2-image.png"')
     const workflow = submitted(recording)
     expect(workflow['11']?.inputs.image).toBe('input-image.png')

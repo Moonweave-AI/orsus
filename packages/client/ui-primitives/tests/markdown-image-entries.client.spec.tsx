@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { fileMediaUrl } from '@moonweaveai/cantilune-util-workspace-path'
+import { fileMediaUrl } from '@moonweaveai/orsus-util-workspace-path'
 import { MarkdownDelegateProvider } from '../src/markdown/MarkdownDelegate.tsx'
 import { MarkdownText } from './markdown-test-components.tsx'
 import { parseGfm, parseGfmWithMath } from '../src/markdown/parse.ts'
@@ -20,8 +20,8 @@ function mount(text: string, streaming = false) {
 it('loads Desktop inline and hover previews through the file route after streaming settles', () => {
   vi.useFakeTimers()
   const path = '/work/测试 图片#100%.png'
-  const src = fileMediaUrl('cantilune-app://app/', path)!
-  const images = { resolve: (value: string) => fileMediaUrl('cantilune-app://app/', value), labels }
+  const src = fileMediaUrl('orsus-app://app/', path)!
+  const images = { resolve: (value: string) => fileMediaUrl('orsus-app://app/', value), labels }
   const text = `![图片](<${encodeURI(path).replace('#', '%23')}>)\n\n[打开图片](<${encodeURI(path).replace('#', '%23')}>)`
   const openFile = vi.fn()
   const content = (streaming: boolean) => <MarkdownDelegateProvider fileImages={images} openFile={openFile}>

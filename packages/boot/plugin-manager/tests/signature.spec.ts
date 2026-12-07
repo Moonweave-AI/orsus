@@ -1,7 +1,7 @@
 /** Publisher signature refusal for declared package permissions. */
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/cantilune-package-manifest'
+import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
 import { hasInvalidSignature, importPublisherKeys } from '../src/signature.ts'
 
 const PERMISSIONS: DshPermissionsManifest = { effect: 'write', domains: ['api.example'], dataDestinations: [], secrets: false }

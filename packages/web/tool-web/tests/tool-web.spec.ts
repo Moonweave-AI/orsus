@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
+import { createScope, type Scope } from '@moonweaveai/orsus-scope'
 import TurndownService from 'turndown'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import WebRuntime from '@moonweaveai/cantilune-web'
-import type { WebSearchProvider, WebSearchResult } from '@moonweaveai/cantilune-web'
-import * as ToolWeb from '@moonweaveai/cantilune-tool-web'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import WebRuntime from '@moonweaveai/orsus-web'
+import type { WebSearchProvider, WebSearchResult } from '@moonweaveai/orsus-web'
+import * as ToolWeb from '@moonweaveai/orsus-tool-web'
 import {
   formatSearchOutput,
   formatFetchOutput,
@@ -22,9 +22,9 @@ import {
   fetchMetaFromResult,
   WEB_SEARCH_MAX_QUERIES,
   WEB_SEARCH_MAX_RESULTS,
-} from '@moonweaveai/cantilune-tool-web'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { ToolResult } from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-tool-web'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { ToolResult } from '@moonweaveai/orsus-tools'
 import { parseSearchArgs } from '../src/search.ts'
 
 const testToolSignal = new AbortController().signal
@@ -40,7 +40,7 @@ async function mountTools(opts: {
   config?: ToolWeb.Config
   webConfig?: { searchProvider?: string; fetchProvider?: string }
   search?: WebSearchProvider
-  fetchProvider?: import('@moonweaveai/cantilune-web').WebFetchProvider
+  fetchProvider?: import('@moonweaveai/orsus-web').WebFetchProvider
 } = {}): Promise<{ ctx: Context; fiber: Awaited<ReturnType<Context['plugin']>>; call: (name: string, args: unknown) => Promise<ToolExecutionResult> }> {
   const ctx = new Context()
   await ctx.plugin(SystemPrompt)
@@ -983,5 +983,5 @@ describe('scope-aware web guidance', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by Cantilune.', ...sections].join('\n\n')
+  return ['You are an AI agent powered by Orsus.', ...sections].join('\n\n')
 }

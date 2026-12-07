@@ -1,13 +1,13 @@
 /**
  * The `ctx.connectors` service: account registry, duty delivery of inbound changes, the push listener, and the
  * event proposals that `connector_create_event` consumes.
- * @module @moonweaveai/cantilune-experimental-connectors/service
+ * @module @moonweaveai/orsus-experimental-connectors/service
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { createCloudEventParser, type CloudEventParser, type DutyService } from '@moonweaveai/cantilune-experimental-duty'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { createCloudEventParser, type CloudEventParser, type DutyService } from '@moonweaveai/orsus-experimental-duty'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { ConnectorsSpec } from './config.ts'
 import { ConnectorError, toError } from './errors.ts'
 import type {

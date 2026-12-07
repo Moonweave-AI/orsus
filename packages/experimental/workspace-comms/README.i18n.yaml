@@ -5,39 +5,39 @@
 /:
   en: c7404647b55e545c
   zh: c2e8b13ad93f49b4
-/moonweaveai-cantilune-experimental-workspace-comms:
-  en: 6575dfbfc10ab589
-  zh: 01ab4ebffccc046f
-/moonweaveai-cantilune-experimental-workspace-comms/summary:
+/moonweaveai-orsus-experimental-workspace-comms:
+  en: a1b823dc5b5f0d43
+  zh: b57f43fa77132fdb
+/moonweaveai-orsus-experimental-workspace-comms/summary:
   en: 123b66f5f9192d9d
   zh: 8ec3a388403cba51
-/moonweaveai-cantilune-experimental-workspace-comms/table-of-contents:
+/moonweaveai-orsus-experimental-workspace-comms/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
-/moonweaveai-cantilune-experimental-workspace-comms/use-this-package:
+/moonweaveai-orsus-experimental-workspace-comms/use-this-package:
   en: 52f7cbd68a3d799c
   zh: 42b12e653ac8f710
-/moonweaveai-cantilune-experimental-workspace-comms/use-this-package/kinds:
+/moonweaveai-orsus-experimental-workspace-comms/use-this-package/kinds:
   en: e157b133bd2adb6e
   zh: c5f29866e0c97a56
-/moonweaveai-cantilune-experimental-workspace-comms/use-this-package/actions:
+/moonweaveai-orsus-experimental-workspace-comms/use-this-package/actions:
   en: 2b43818ebc803174
   zh: 5b098a2f8baa09e4
-/moonweaveai-cantilune-experimental-workspace-comms/understand-the-implementation:
+/moonweaveai-orsus-experimental-workspace-comms/understand-the-implementation:
   en: 4dae85049ff05c94
   zh: 64716671f591e9dc
-/moonweaveai-cantilune-experimental-workspace-comms/further-exploration:
+/moonweaveai-orsus-experimental-workspace-comms/further-exploration:
   en: fba92ab369d65692
   zh: 4ecef6f2ab334a62
-/moonweaveai-cantilune-experimental-workspace-comms/model-experience:
+/moonweaveai-orsus-experimental-workspace-comms/model-experience:
   en: f0574453ca4d2f61
   zh: 884294c2687c30fc
-/moonweaveai-cantilune-experimental-workspace-comms/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-workspace-comms/model-experience/kv-cache-effect:
   en: ad64561d6a0a5ba1
   zh: dc2d768aee342475
-/moonweaveai-cantilune-experimental-workspace-comms/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-workspace-comms/known-limitations-and-deferred-work:
   en: 788e38cd8f88b25d
   zh: 8a5740a9ddf04c05
-/moonweaveai-cantilune-experimental-workspace-comms/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-workspace-comms/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

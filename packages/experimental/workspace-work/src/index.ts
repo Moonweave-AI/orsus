@@ -1,7 +1,7 @@
 /**
  * Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks, with the lab's
  * actions on them. The kinds register with `ctx.workspaceDomain`, so the `workspace` Remote serves them.
- * @module @moonweaveai/cantilune-experimental-workspace-work
+ * @module @moonweaveai/orsus-experimental-workspace-work
  */
 
 import { randomUUID } from 'node:crypto'
@@ -10,9 +10,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
-import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type {} from '@moonweaveai/cantilune-storage-domain'
+import { systemClock } from '@moonweaveai/orsus-util-time'
+import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type {} from '@moonweaveai/orsus-storage-domain'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
 import { registerProjects } from './projects.ts'
@@ -220,7 +220,7 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
   }
   const ensuredSync = spaceRoot?.resolveDirSync?.(spaceId, { createIfMissing: true })
   if (ensuredSync !== undefined) return { cwd: ensuredSync }
-  const dshHome = process.env['CANTILUNE_HOME']?.trim() || process.env['DSH_HOME']?.trim() || join(homedir(), '.cantilune')
+  const dshHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim() || join(homedir(), '.orsus')
   const dir = join(dshHome, 'workspaces', sanitizeSpaceSegment(spaceId))
   mkdirSync(dir, { recursive: true })
   return { cwd: dir }
@@ -228,7 +228,7 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
 
 /**
  * Resolve the host directory path for a Space's mounted or default Workspace, creating a fallback directory under
- * `DSH_HOME/workspaces` only when no Workspace is registered.
+ * `ORSUS_HOME/workspaces` only when no Workspace is registered.
  * @param ctx - Host context.
  * @param spaceId - Space identity.
  * @returns absolute directory path for the Space.

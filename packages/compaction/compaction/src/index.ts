@@ -4,12 +4,12 @@
  * {@link CompactionEngine}. This interface necessarily depends on session and LLM
  * vocabulary; the dependency rule is documented in the
  * [compaction reference](../README.md#understand-the-implementation).
- * @module @moonweaveai/cantilune-compaction
+ * @module @moonweaveai/orsus-compaction
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { Session, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
+import type { Session, SessionSeq } from '@moonweaveai/orsus-session'
+import type { CommandId } from '@moonweaveai/orsus-commands/brand'
 import type { CompactionResult } from './types.ts'
 import type { CompactionCheckpointSource } from './checkpoint.ts'
 
@@ -22,7 +22,7 @@ export { toolPairingBalancedAfter, toolPairingBalancedBefore } from './tool-pair
 export { compactCheckpointSource, isCompactCheckpointSource } from './checkpoint.ts'
 export type { CompactionCheckpointSource } from './checkpoint.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'compact-checkpoint': CompactionCheckpointSource
   }

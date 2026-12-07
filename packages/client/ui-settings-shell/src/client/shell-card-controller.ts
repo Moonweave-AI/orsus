@@ -1,10 +1,10 @@
 /** The shell page's staged form over the composed shell executor entry. */
 
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   SettingsFormModel, settingsNumberField,
   type SettingsFieldState, type SettingsFormActions, type SettingsFormScope, type SettingsFormShell,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Profile entry id of the POSIX shell executor; the base bundle composes it off Windows. */
 export const BASH_NS = 'bash-sandbox'

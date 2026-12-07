@@ -1,8 +1,8 @@
 /** Space work surface on the registry: task keys, label options, activity, outcome facts, attempt stop, bulk, and project role. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry from '../src/index.ts'
 import type { PageRecord } from '../src/spec.ts'
@@ -24,7 +24,7 @@ async function boot() {
   return ctx.spaceRegistry
 }
 
-async function fixture(title = 'Cantilune Core') {
+async function fixture(title = 'Orsus Core') {
   const registry = await boot()
   const space = await registry.createSpace(title)
   const owner = await registry.inviteMember(space.id, null, 'Ada', 'owner', 'password-ada')

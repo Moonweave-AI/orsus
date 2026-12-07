@@ -5,10 +5,10 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
-import { materializeProfilePatch } from '@moonweaveai/cantilune-session-snapshot'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { Config, createWatchdogPlugin } from '@moonweaveai/cantilune-experimental-watchdog'
+import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
+import { materializeProfilePatch } from '@moonweaveai/orsus-session-snapshot'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { Config, createWatchdogPlugin } from '@moonweaveai/orsus-experimental-watchdog'
 import { expect, it, vi } from 'vitest'
 import { mountWatchdogTransportHost, WATCHDOG_FIXTURE_TOKEN } from '../../watchdog/tests/transport-host.ts'
 
@@ -24,8 +24,8 @@ it('cancels a looping turn from a separate dsh process and reports loss of the H
     try {
       await ctx.plugin(createWatchdogPlugin({
         env: {
-          DSH_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN,
-          DSH_WATCHDOG_TOKEN_EXPIRES_AT: String(Date.now() + 120_000),
+          ORSUS_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN,
+          ORSUS_WATCHDOG_TOKEN_EXPIRES_AT: String(Date.now() + 120_000),
         },
       }), Config({}))
       const session = ctx.sessions.create()
@@ -57,10 +57,10 @@ it('cancels a looping turn from a separate dsh process and reports loss of the H
         sourceImport: 'tsx/esm',
         configArgs: ['--profile', 'sdk-minimal', '--patch', patch, '--patch', overlay],
         env: {
-          DSH_HOME: join(cwd, '.dsh'),
-          DSH_AGENTS_HOME: join(cwd, '.agents'),
-          DSH_TELEMETRY_DISABLED: '1',
-          DSH_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN,
+          ORSUS_HOME: join(cwd, '.dsh'),
+          ORSUS_AGENTS_HOME: join(cwd, '.agents'),
+          ORSUS_TELEMETRY_DISABLED: '1',
+          ORSUS_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN,
         },
       })
       const child = spawn(launch.command, launch.args, { cwd, env: { ...process.env, ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'] })

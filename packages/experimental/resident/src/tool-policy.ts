@@ -1,8 +1,8 @@
 /** Invocation policy registration owned by the opt-in Resident service. */
 
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import type { ResidentId } from './types.ts'
 

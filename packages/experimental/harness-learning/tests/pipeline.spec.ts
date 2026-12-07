@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { SkillRegistry } from '@moonweaveai/cantilune-skill'
+import { SkillRegistry } from '@moonweaveai/orsus-skill'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Config,
@@ -94,7 +94,7 @@ describe('harness-learning gated pipeline', () => {
 
     const result = await context.harnessLearning.runCycle({
       mine: { traces: [failingTrace], includeNegativeFeedback: false, includeWatchdogIncidents: false },
-      extract: { workspaceRef: 'cantilune', skillVersions: { 'triage-bugs': '1.0.0' } },
+      extract: { workspaceRef: 'orsus', skillVersions: { 'triage-bugs': '1.0.0' } },
       successfulTrajectories: [{
         sessionId: 'sess-good-1',
         outcome: 'success',

@@ -1,5 +1,5 @@
 /** Host registration of shared Web and desktop developer-tool preferences. */
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-settings'
 
 import type { Volatile, Context } from '@moonweaveai/cordis'
 

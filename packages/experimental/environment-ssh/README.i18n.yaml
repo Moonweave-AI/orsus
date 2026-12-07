@@ -5,51 +5,51 @@
 /:
   en: 68d988cff38ea8b2
   zh: 10ba2970ac9ebc47
-/moonweaveai-cantilune-experimental-environment-ssh:
-  en: 0b760cc4022b4c8b
-  zh: 434152ce2c2db772
-/moonweaveai-cantilune-experimental-environment-ssh/summary:
-  en: e8dcf7d212b7ff26
-  zh: 2c82fb1314aac1f0
-/moonweaveai-cantilune-experimental-environment-ssh/table-of-contents:
+/moonweaveai-orsus-experimental-environment-ssh:
+  en: 7715187593cc34cd
+  zh: b1eeddea2cea66d3
+/moonweaveai-orsus-experimental-environment-ssh/summary:
+  en: e7c5f7b420d324f5
+  zh: 1758cd9df51e8c90
+/moonweaveai-orsus-experimental-environment-ssh/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-environment-ssh/use-this-package:
+/moonweaveai-orsus-experimental-environment-ssh/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-environment-ssh/use-this-package/when-to-choose-it:
-  en: 4fd801f79b153b42
-  zh: ea285d7805272985
-/moonweaveai-cantilune-experimental-environment-ssh/use-this-package/minimal-configuration:
-  en: 6aa6d4d87669713d
-  zh: 3b5293597e4c8178
-/moonweaveai-cantilune-experimental-environment-ssh/use-this-package/binding-an-alias:
-  en: 9cd65dc9b4efd102
-  zh: 83ff5b5eecca40eb
-/moonweaveai-cantilune-experimental-environment-ssh/understand-the-implementation:
-  en: c235f22fb493dd2b
-  zh: 983c2caf2c504291
-/moonweaveai-cantilune-experimental-environment-ssh/further-exploration:
+/moonweaveai-orsus-experimental-environment-ssh/use-this-package/when-to-choose-it:
+  en: 15f8e06ebd593e52
+  zh: 286263f9b2a8dbc5
+/moonweaveai-orsus-experimental-environment-ssh/use-this-package/minimal-configuration:
+  en: ede163bccd2c2719
+  zh: b52ba20618adc322
+/moonweaveai-orsus-experimental-environment-ssh/use-this-package/binding-an-alias:
+  en: 98d78668b440709a
+  zh: bd4413771da8c02f
+/moonweaveai-orsus-experimental-environment-ssh/understand-the-implementation:
+  en: d1aa0a1a5ed5789d
+  zh: 54a3a8565d2a82d6
+/moonweaveai-orsus-experimental-environment-ssh/further-exploration:
   en: 94cb6152793dc524
   zh: f24c3c1fb18c64fe
-/moonweaveai-cantilune-experimental-environment-ssh/model-experience:
+/moonweaveai-orsus-experimental-environment-ssh/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-environment-ssh/model-experience/ssh-environment-provider:
+/moonweaveai-orsus-experimental-environment-ssh/model-experience/ssh-environment-provider:
   en: 3db65cf76fda2bcb
   zh: 5f36cad661b2b52f
-/moonweaveai-cantilune-experimental-environment-ssh/model-experience/ssh-environment-provider/what-the-model-sees:
+/moonweaveai-orsus-experimental-environment-ssh/model-experience/ssh-environment-provider/what-the-model-sees:
   en: a424b1b106e36b58
   zh: 46f6360ed652702f
-/moonweaveai-cantilune-experimental-environment-ssh/model-experience/ssh-environment-provider/token-effect:
+/moonweaveai-orsus-experimental-environment-ssh/model-experience/ssh-environment-provider/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-cantilune-experimental-environment-ssh/model-experience/ssh-environment-provider/kv-cache-effect:
+/moonweaveai-orsus-experimental-environment-ssh/model-experience/ssh-environment-provider/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: 5a3410c3307e5d9a
-/moonweaveai-cantilune-experimental-environment-ssh/known-limitations-and-deferred-work:
-  en: f4e5980eba50d58f
-  zh: 3712eb2ccac6945c
-/moonweaveai-cantilune-experimental-environment-ssh/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-environment-ssh/known-limitations-and-deferred-work:
+  en: b016fe6a7c43e4da
+  zh: 705375f01c36f5c9
+/moonweaveai-orsus-experimental-environment-ssh/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

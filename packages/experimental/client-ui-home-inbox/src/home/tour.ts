@@ -2,7 +2,7 @@
 import type { HomeFields } from './entity.ts'
 
 /** Storage key prefix recording that a Space's guided tour has already been shown or dismissed. */
-export const TOUR_SEEN_PREFIX = 'cantilune.guidedTour.seen.'
+export const TOUR_SEEN_PREFIX = 'orsus.guidedTour.seen.'
 
 /** Ordered step identifiers of the 5-step interactive guided tour. */
 export type TourStepId = 'home' | 'docs' | 'agents' | 'projects' | 'customize'

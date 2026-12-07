@@ -3,7 +3,7 @@ description: "供调用方常驻智能体发送、读取和列出 agent-bus 线�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-tool-agent-bus
+# @moonweaveai/orsus-experimental-tool-agent-bus
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-agent-bus
-  name: '@moonweaveai/cantilune-experimental-tool-agent-bus'
+  name: '@moonweaveai/orsus-experimental-tool-agent-bus'
 ```
 
 此包没有配置字段。
@@ -45,7 +45,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-本包以插件标识 `@moonweaveai/cantilune-experimental-tool-agent-bus` 声明各工具的作用：`bus_send` 为写入，另外两个工具为读取。常驻智能体插件目录会列出该标识，常驻智能体的插件权限约束这些调用。
+本包以插件标识 `@moonweaveai/orsus-experimental-tool-agent-bus` 声明各工具的作用：`bus_send` 为写入，另外两个工具为读取。常驻智能体插件目录会列出该标识，常驻智能体的插件权限约束这些调用。
 
 挂载了自治矩阵时，`bus_thread_read` 和 `bus_list_threads` 是 `read`。发给人的 `bus_send` 是 `message-human`。发给智能体或圈子的发送是 `message-agent`。插件停止时这些声明会被移除。挂载污点包时，`bus_send` 是 `external-send` 出口，`bus_thread_read` 与 `bus_list_threads` 为 `routine`，结果按其携带的内容打标签：`bus_list_threads` 为 `untrusted`，因为主题由发送方选择；`bus_thread_read` 只有在线程至少包含一封信封且每封信封都带有总线写入的 `internal` 标记时才是 `internal`。
 
@@ -62,7 +62,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-agent-bus)定义 `bus_send`。结果包含 `disposition`、`threadId`、`envelopeId`、`hop` 和 `act`。被升级的发送还会返回 `target`。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-tool-agent-bus)定义 `bus_send`。结果包含 `disposition`、`threadId`、`envelopeId`、`hop` 和 `act`。被升级的发送还会返回 `target`。
 
 #### Token 影响
 

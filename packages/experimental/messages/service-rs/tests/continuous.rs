@@ -1,5 +1,5 @@
 #![cfg(feature = "native-test-fixtures")]
-use cantilune_message_store::{
+use orsus_message_store::{
     capture::{CaptureManager, SourceSpec},
     wechat::ScanConfig,
     Message, Store,
@@ -91,14 +91,14 @@ fn framed_request(
     let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
     let mut input = Vec::new();
     let mut output = Vec::new();
-    cantilune_message_store::write_frame(
+    orsus_message_store::write_frame(
         &mut input,
         &serde_json::to_vec(&request).unwrap(),
         1048576,
     )
     .unwrap();
     serve(&mut input.as_slice(), &mut output);
-    let reply = cantilune_message_store::read_frame(&mut output.as_slice(), 1048576)
+    let reply = orsus_message_store::read_frame(&mut output.as_slice(), 1048576)
         .unwrap()
         .unwrap();
     serde_json::from_slice(&reply).unwrap()
@@ -106,7 +106,7 @@ fn framed_request(
 
 #[test]
 fn encrypted_wechat_shards_reach_native_rpc_and_resume_without_replaying_articles() {
-    use cantilune_message_store::{
+    use orsus_message_store::{
         management::Management,
         qq::Manager,
         rpc::{self, NativeOwners},
@@ -347,13 +347,13 @@ fn article_timeout_preserves_chat_completion_and_old_readers_leave_articles_unav
         let request = json!({"jsonrpc":"2.0","id":1,"method":"query","params":{"method":method,"account":account,"sourceId":source.id,"limit":10}});
         let mut bytes = Vec::new();
         let mut reply = Vec::new();
-        cantilune_message_store::write_frame(
+        orsus_message_store::write_frame(
             &mut bytes,
             &serde_json::to_vec(&request).unwrap(),
             1048576,
         )
         .unwrap();
-        cantilune_message_store::rpc::serve(
+        orsus_message_store::rpc::serve(
             &mut store.lock().unwrap(),
             HashSet::from(["a".into()]),
             vec![],
@@ -362,7 +362,7 @@ fn article_timeout_preserves_chat_completion_and_old_readers_leave_articles_unav
             1048576,
         )
         .unwrap();
-        let body = cantilune_message_store::read_frame(&mut reply.as_slice(), 1048576)
+        let body = orsus_message_store::read_frame(&mut reply.as_slice(), 1048576)
             .unwrap()
             .unwrap();
         serde_json::from_slice::<serde_json::Value>(&body).unwrap()
@@ -477,7 +477,7 @@ fn publishes_a_late_file_from_an_authorized_external_root_without_revising_the_m
     std::fs::write(root.join("behavior"), "media").unwrap();
     records(&root, 0);
     let mut source = spec(&root);
-    source.scan.media = Some(cantilune_message_store::wechat_attachments::MediaLimits {
+    source.scan.media = Some(orsus_message_store::wechat_attachments::MediaLimits {
         max_bytes: 1024,
         max_pixels: 1024,
         file_roots: vec![download.clone()],
@@ -493,7 +493,7 @@ fn publishes_a_late_file_from_an_authorized_external_root_without_revising_the_m
     };
     let bytes = [255, 216, 255, 1];
     let path = download.join("original.jpg");
-    let descriptor = cantilune_message_store::media::MediaDescriptor {
+    let descriptor = orsus_message_store::media::MediaDescriptor {
         source: None,
         message_id: format!(
             "{:x}",
@@ -509,7 +509,7 @@ fn publishes_a_late_file_from_an_authorized_external_root_without_revising_the_m
     };
     let publish = |descriptor, state| {
         let staged = root.join("media.staged");
-        let frame = cantilune_message_store::wechat::ScanFrame::Media {
+        let frame = orsus_message_store::wechat::ScanFrame::Media {
             message: Box::new(message.clone()),
             descriptor: Box::new(descriptor),
             state,
@@ -542,8 +542,8 @@ fn publishes_a_late_file_from_an_authorized_external_root_without_revising_the_m
         .to_owned();
     std::fs::write(&path, bytes).unwrap();
     publish(
-        cantilune_message_store::media::MediaDescriptor {
-            source: Some(cantilune_message_store::media::MediaSource {
+        orsus_message_store::media::MediaDescriptor {
+            source: Some(orsus_message_store::media::MediaSource {
                 path,
                 root: download,
                 encoding: "plain".into(),
@@ -576,7 +576,7 @@ fn seals_voice_bytes_from_the_reader_and_keeps_them_after_restart() {
     std::fs::write(root.join("behavior"), "media").unwrap();
     records(&root, 0);
     let mut source = spec(&root);
-    source.scan.media = Some(cantilune_message_store::wechat_attachments::MediaLimits {
+    source.scan.media = Some(orsus_message_store::wechat_attachments::MediaLimits {
         max_bytes: 1024,
         max_pixels: 1024,
         file_roots: Vec::new(),
@@ -591,7 +591,7 @@ fn seals_voice_bytes_from_the_reader_and_keeps_them_after_restart() {
         occurred_at: "2026-11-03T00:00:00Z".into(),
     };
     let bytes = b"\x02#!SILK_V3";
-    let descriptor = cantilune_message_store::media::MediaDescriptor {
+    let descriptor = orsus_message_store::media::MediaDescriptor {
         source: None,
         message_id: format!(
             "{:x}",
@@ -605,7 +605,7 @@ fn seals_voice_bytes_from_the_reader_and_keeps_them_after_restart() {
         sha256: Some(format!("{:x}", Sha256::digest(bytes))),
         mime: Some("audio/silk".into()),
     };
-    let frame = cantilune_message_store::wechat::ScanFrame::Media {
+    let frame = orsus_message_store::wechat::ScanFrame::Media {
         message: Box::new(message),
         descriptor: Box::new(descriptor),
         state: "pending".into(),

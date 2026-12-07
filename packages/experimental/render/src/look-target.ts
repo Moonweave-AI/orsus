@@ -1,6 +1,6 @@
 /**
  * `look` target grammar: classifies the target string into a closed set of kinds before any service is consulted.
- * @module @moonweaveai/cantilune-experimental-render/look-target
+ * @module @moonweaveai/orsus-experimental-render/look-target
  */
 
 import { RenderError } from './errors.ts'

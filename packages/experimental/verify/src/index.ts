@@ -2,14 +2,14 @@
  * Verifier registry (`ctx.verifiers`): registered verifiers check artifacts and record each verdict as an
  * evidence claim with `verifier` set. Built-ins are `executable`, `rubric`, `cross-model`, `formal`, `data`,
  * `latex-claim-consistency`, and `latex-compile-log`. External tools run through the Session's process seam.
- * @module @moonweaveai/cantilune-experimental-verify
+ * @module @moonweaveai/orsus-experimental-verify
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-fs'
-import type {} from '@moonweaveai/cantilune-subagent'
-import type {} from '@moonweaveai/cantilune-subprocess'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-fs'
+import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-subprocess'
 import z from '@moonweaveai/schemastery'
 import { crossModelVerifier } from './builtins/cross-model.ts'
 import { dataVerifier } from './builtins/data.ts'
@@ -47,7 +47,7 @@ export const name = 'verify'
 /** Services required before `ctx.verifiers` mounts. */
 export const inject = ['evidence']
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-verify`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-verify`. */
 export interface Config {
   /** Largest file read from the environment, in bytes. */
   maxFileBytes: number

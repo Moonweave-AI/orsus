@@ -2,12 +2,12 @@
  * Public session-reference request, candidate, and preparation records.
  * Imports stay on type-only subpaths so generated Remote clients can consume
  * this module without Host runtime code.
- * @module @moonweaveai/cantilune-session-reference/types
+ * @module @moonweaveai/orsus-session-reference/types
  */
 
-import type { UserMessage } from '@moonweaveai/cantilune-llm/message'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm/types'
-import type { OptionalSessionSeq, SessionId } from '@moonweaveai/cantilune-session/types'
+import type { UserMessage } from '@moonweaveai/orsus-llm/message'
+import type { ContentBlock } from '@moonweaveai/orsus-llm/types'
+import type { OptionalSessionSeq, SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Durable source session, cited event seqs, and snapshot facts for prepared cross-session context. */
 export interface SessionReferenceSource {
@@ -31,7 +31,7 @@ export interface SessionReferenceSource {
   }[]
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'session-reference': SessionReferenceSource
   }

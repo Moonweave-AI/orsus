@@ -3,7 +3,7 @@
   "images": [
     {
       "name": "env-core",
-      "ref": "cantilune/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
+      "ref": "orsus/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
@@ -20,7 +20,7 @@
     },
     {
       "name": "env-gui",
-      "ref": "cantilune/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
+      "ref": "orsus/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
@@ -81,7 +81,7 @@
     },
     {
       "name": "env-docparse-grobid",
-      "ref": "cantilune/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
+      "ref": "orsus/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {

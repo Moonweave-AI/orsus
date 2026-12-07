@@ -1,8 +1,8 @@
 import { Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { z } from 'zod'
 import {
   Config,
@@ -16,8 +16,8 @@ import {
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, expectEnvError } from './support.ts'
 
-const IMAGE = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
-const ENDPOINT = { path: '/run/cantilune-helper/ab/stdout', capability: 'c'.repeat(64) }
+const IMAGE = `orsus/env-gui@sha256:${'b'.repeat(64)}`
+const ENDPOINT = { path: '/run/orsus-helper/ab/stdout', capability: 'c'.repeat(64) }
 const SERVICES: readonly EnvironmentLazyService[] = [
   { name: 'display', argv: ['Xvfb', ':99'], settleMs: 500 },
   { name: 'browser', argv: ['chromium', 'about:blank'], settleMs: 1_000 },

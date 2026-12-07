@@ -2,7 +2,7 @@
 import { mkdir, rm, writeFile as writeDisk } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 /** Faults armed per file-system function: `skip` calls pass first, `match` limits the fault to paths containing it. */

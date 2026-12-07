@@ -1,6 +1,6 @@
 {
   "name": "@local/my-decoration",
-  "version": "1.0.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,13 +9,23 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
-  "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "orsus": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@moonweaveai/cantilune-client-ui-conversation"]
+      "inject": [
+        "@moonweaveai/orsus-client-ui-conversation"
+      ]
     }
   }
 }

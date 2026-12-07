@@ -1,7 +1,7 @@
 /**
  * Reading of an arXiv source archive: gzip and tar unpacking within configured bounds, `\input` inlining, and TeX
  * structure extraction (sections, display equations, figure and table captions).
- * @module @moonweaveai/cantilune-experimental-scholar/literature/tex
+ * @module @moonweaveai/orsus-experimental-scholar/literature/tex
  */
 
 import { createHash } from 'node:crypto'

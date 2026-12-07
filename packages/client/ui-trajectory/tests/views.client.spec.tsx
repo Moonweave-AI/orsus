@@ -7,42 +7,42 @@
  * event ledger with its timing overview, and fiber disposal removes the tab.
  * Timeline projection and inclusive focus edge cases ride along.
  */
-import type { GlobalStandardProps, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import type { GlobalStandardProps, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, type ComponentProps, type FC, type ReactNode } from 'react'
-import { allowAllAccess, bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import {
   EMPTY_CONVERSATION_SNAPSHOT, UiConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ConversationBinding, ConversationSnapshot, ConversationViewSnapshotMap, ConvViewProps,
   InputActions, InputState, RequestView, ViewTab,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/orsus-client-ui-chat/client'
 import type {
   ChatSnapshot, LegacyConversationSlice,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {
   SessionBinding, SessionListState, SessionProjectionMap, SessionSnapshot, UseProjection,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import {
   ConversationSession, ConversationSessionHeader,
   type ConversationSessionHeaderProps, type ConversationSessionProps,
-} from '@moonweaveai/cantilune-client-ui-conversation/src/client/skeleton/ConversationSession.tsx'
-import { createConversationStore } from '@moonweaveai/cantilune-client-ui-conversation/src/client/stores.ts'
-import { zh as conversationZh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import * as localePlugin from '@moonweaveai/cantilune-client-locale/client'
-import { apply, inject } from '@moonweaveai/cantilune-client-ui-trajectory/client'
-import { apply as nodeApply } from '@moonweaveai/cantilune-client-ui-trajectory'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-conversation/src/client/skeleton/ConversationSession.tsx'
+import { createConversationStore } from '@moonweaveai/orsus-client-ui-conversation/src/client/stores.ts'
+import { zh as conversationZh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import * as localePlugin from '@moonweaveai/orsus-client-locale/client'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-trajectory/client'
+import { apply as nodeApply } from '@moonweaveai/orsus-client-ui-trajectory'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type { TrajectoryTurnModel } from '../src/client/layout.ts'
 import { TrajectoryTimeline as LocalizedTrajectoryTimeline } from '../src/client/TrajectoryTimeline.tsx'
 import {
@@ -338,7 +338,7 @@ function mount(fixture: Awaited<ReturnType<typeof bench>>) {
   )
   const useWorkspaces = emptyWorkspaces()
   const conversation = createConversationStore().create()
-  const externalViewRequest = createSnapshotStore<import('@moonweaveai/cantilune-client-ui-conversation/client').ConversationViewRequest | null>(null)
+  const externalViewRequest = createSnapshotStore<import('@moonweaveai/orsus-client-ui-conversation/client').ConversationViewRequest | null>(null)
   const useConversationViews = bindSnapshotSelector(
     createSnapshotStore<readonly ViewTab[]>(tabsOf(slots)),
   )

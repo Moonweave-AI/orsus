@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Theme import dialog, color field, and preview: parsing, validation messages, unique naming, and save outcomes. */
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ColorField } from '../src/client/ColorField.tsx'

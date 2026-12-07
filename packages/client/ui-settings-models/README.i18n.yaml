@@ -3,59 +3,59 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-models/README.md
 /:
-  en: 574f9874478aa406
-  zh: ab1cd7d46e82c803
-/moonweaveai-cantilune-client-ui-settings-models:
-  en: 62d3d287b7e66a7a
-  zh: b786e97b3989ec35
-/moonweaveai-cantilune-client-ui-settings-models/summary:
-  en: 7cabe5907e0fa460
-  zh: a2d9f7d4cb6360c6
-/moonweaveai-cantilune-client-ui-settings-models/table-of-contents:
+  en: a701e303f43dae9c
+  zh: 3d30b308be72b0c4
+/moonweaveai-orsus-client-ui-settings-models:
+  en: 5b6ed4283c02830d
+  zh: 58a5a01784194623
+/moonweaveai-orsus-client-ui-settings-models/summary:
+  en: a01aa47368f5151b
+  zh: 223d55704da5f14c
+/moonweaveai-orsus-client-ui-settings-models/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package:
-  en: 041ca5aeac22ef11
-  zh: e65e8755b71dc4b1
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package/api-keys:
+/moonweaveai-orsus-client-ui-settings-models/use-this-package:
+  en: 4efb312206ef930f
+  zh: fc94a4a901d4c37d
+/moonweaveai-orsus-client-ui-settings-models/use-this-package/api-keys:
   en: 517bca55ecd18958
   zh: ad1fba00955b9762
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package/editing-a-provider:
-  en: 0feec5e3dbf67135
-  zh: f0634e8f52b8253e
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package/adding-and-deleting-providers:
+/moonweaveai-orsus-client-ui-settings-models/use-this-package/editing-a-provider:
+  en: af42cacd7c7c7f28
+  zh: b5a938d200a83466
+/moonweaveai-orsus-client-ui-settings-models/use-this-package/adding-and-deleting-providers:
   en: 8180a38703f8a479
   zh: 3b73c9a605a18fd9
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package/first-run-dialogs:
-  en: c7910a75e9db2647
-  zh: 5ba439764e4c7f5b
-/moonweaveai-cantilune-client-ui-settings-models/use-this-package/extension-slots:
-  en: a09678a51bae0fe4
-  zh: 67e0339fa900c96a
-/moonweaveai-cantilune-client-ui-settings-models/understand-the-implementation:
+/moonweaveai-orsus-client-ui-settings-models/use-this-package/first-run-dialogs:
+  en: 4eaa8b11efea31c2
+  zh: bb4aa5e9d10bde64
+/moonweaveai-orsus-client-ui-settings-models/use-this-package/extension-slots:
+  en: ad5eacee797caf51
+  zh: 69e36990b92da733
+/moonweaveai-orsus-client-ui-settings-models/understand-the-implementation:
   en: a87afbec5e339b36
   zh: 6348c81af7e650e1
-/moonweaveai-cantilune-client-ui-settings-models/understand-the-implementation/validation:
-  en: e1a35696ef051c0e
-  zh: aa24537f7e2576da
-/moonweaveai-cantilune-client-ui-settings-models/understand-the-implementation/concurrency-and-credentials:
+/moonweaveai-orsus-client-ui-settings-models/understand-the-implementation/validation:
+  en: 565d4c33dd7b2480
+  zh: 337b7089745300dc
+/moonweaveai-orsus-client-ui-settings-models/understand-the-implementation/concurrency-and-credentials:
   en: 6e04c00818f014cd
   zh: 2d57f8d8944e67ed
-/moonweaveai-cantilune-client-ui-settings-models/understand-the-implementation/onboarding-coordinator:
-  en: 4526a7eed9aeb2f8
-  zh: 0b4946c21abfa5b0
-/moonweaveai-cantilune-client-ui-settings-models/further-exploration:
+/moonweaveai-orsus-client-ui-settings-models/understand-the-implementation/onboarding-coordinator:
+  en: a0107fb81cd55192
+  zh: 71bb4c3eafab8a4f
+/moonweaveai-orsus-client-ui-settings-models/further-exploration:
   en: 20abd8b98b6c20e2
   zh: 6dfda7955ce5f33f
-/moonweaveai-cantilune-client-ui-settings-models/model-experience:
+/moonweaveai-orsus-client-ui-settings-models/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/moonweaveai-cantilune-client-ui-settings-models/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-settings-models/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 9779c98fff4c949a
-/moonweaveai-cantilune-client-ui-settings-models/known-limitations-and-deferred-work:
-  en: 595ad71d17706520
-  zh: 7651d94acc743b71
-/moonweaveai-cantilune-client-ui-settings-models/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-settings-models/known-limitations-and-deferred-work:
+  en: e94e43cefcef4ea6
+  zh: e0ea167b444e11b8
+/moonweaveai-orsus-client-ui-settings-models/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

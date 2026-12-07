@@ -1,11 +1,11 @@
 /**
  * Browser-safe logical project, structured plan, and task association records.
  * Project identities are page identities; resources never create filesystem mounts.
- * @module @moonweaveai/cantilune-space/src/workstreams
+ * @module @moonweaveai/orsus-space/src/workstreams
  */
 
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import type { ProjectDeliverySummary } from './delivery-baseline.ts'
 
 const id = z.string().min(1)

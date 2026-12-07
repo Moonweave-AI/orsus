@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { DOMParser } from '@xmldom/xmldom'
 import { Context } from '@moonweaveai/cordis'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import Space, { resolvePeerLogin } from '@moonweaveai/cantilune-space'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import Space, { resolvePeerLogin } from '@moonweaveai/orsus-space'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { expect, it, onTestFinished } from 'vitest'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -19,9 +19,9 @@ it('leaves SAML unconfigured by default and validates an explicit deployment URL
   expect(SpacePeerAuth.resolveConfig().saml).toBeUndefined()
   expect(SpacePeerAuth.resolveConfig({ localOwner: { enabled: false } }).saml).toBeUndefined()
   expect(SpacePeerAuth.resolveConfig({ saml: { publicBaseUrl: 'http://[::1]:3080/' } }).saml?.publicBaseUrl).toBe('http://[::1]:3080/')
-  expect(() => SpacePeerAuth.resolveConfig({ saml: { publicBaseUrl: 'http://cantilune.example.com/' } })).toThrow(/require HTTPS/)
-  expect(SpacePeerAuth.resolveConfig({ saml: { publicBaseUrl: 'https://cantilune.example.com/deploy/' } }).saml).toEqual({
-    publicBaseUrl: 'https://cantilune.example.com/deploy/',
+  expect(() => SpacePeerAuth.resolveConfig({ saml: { publicBaseUrl: 'http://orsus.example.com/' } })).toThrow(/require HTTPS/)
+  expect(SpacePeerAuth.resolveConfig({ saml: { publicBaseUrl: 'https://orsus.example.com/deploy/' } }).saml).toEqual({
+    publicBaseUrl: 'https://orsus.example.com/deploy/',
     attemptLifetimeMs: 300_000,
     maxPendingAttempts: 128,
     metadataTimeoutMs: 5_000,

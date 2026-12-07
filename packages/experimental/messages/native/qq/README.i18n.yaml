@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/messages/native/qq/README.md
 /qq-bridge-validation-entry:
-  en: b23835fd850fa324
-  zh: c843340ae306ece8
+  en: 2669d07aa85cd04b
+  zh: 0de1ec8fa98ad0f3

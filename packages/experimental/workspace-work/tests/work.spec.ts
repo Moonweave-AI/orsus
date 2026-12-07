@@ -1,10 +1,10 @@
 /** Behavior of the work kinds: every action path, cascade, undo, authority, and Space isolation. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { EntityId, WorkspaceActionInvalid } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import Storage from '@moonweaveai/cantilune-storage'
-import { defineDomain, DomainFacility, domainTable, scopedKey } from '@moonweaveai/cantilune-storage-domain'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { EntityId, WorkspaceActionInvalid } from '@moonweaveai/orsus-experimental-workspace-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import { defineDomain, DomainFacility, domainTable, scopedKey } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import {
@@ -556,12 +556,12 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
     const projId = ok(await act('createProject', { title: 'Apollo Mission', desc: 'Moonshot', health: 'risk', due: '2026-12-31' })).value as string
     const taskId = ok(await act('createTask', {
       name: 'Launch telemetry',
-      projectId: `cantilune://project/${projId}`,
+      projectId: `orsus://project/${projId}`,
       status: 'in_progress',
       priority: 'urgent',
       due: '2026-12-20',
       start: '2026-12-01',
-      description: `Tracks cantilune://project/${projId}`,
+      description: `Tracks orsus://project/${projId}`,
     })).value as string
     const doneTaskId = ok(await act('createTask', { title: 'Preflight', project: projId, status: 'completed', blocked: false })).value as string
     const blockedTaskId = ok(await act('createTask', { title: 'Blocked step', project: projId, status: 'open', blocked: true })).value as string
@@ -578,7 +578,7 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       badge: 'risk',
       icon: 'project',
       statusTone: 'warning',
-      href: `cantilune://project/${projId}`,
+      href: `orsus://project/${projId}`,
     })
     expect(host.domain.summarizeEntity('task', EntityId(taskId), actor)).toEqual({
       title: 'Launch telemetry',
@@ -586,7 +586,7 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       subtitle: 'progress',
       icon: 'task',
       statusTone: 'info',
-      href: `cantilune://task/${taskId}`,
+      href: `orsus://task/${taskId}`,
     })
     expect(host.domain.summarizeEntity('task', EntityId(doneTaskId), actor)?.statusTone).toBe('success')
     expect(host.domain.summarizeEntity('task', EntityId(blockedTaskId), actor)?.statusTone).toBe('warning')
@@ -594,13 +594,13 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
     expect(host.domain.summarizeEntity('milestone', EntityId(milestoneId), actor)).toEqual({
       title: 'Orbit Insertion',
       icon: 'milestone',
-      href: `cantilune://milestone/${milestoneId}`,
+      href: `orsus://milestone/${milestoneId}`,
     })
     expect(host.domain.summarizeEntity('view', EntityId(viewId), actor)).toEqual({
       title: 'Sprint Board',
       badge: 'board',
       icon: 'view',
-      href: `cantilune://view/${viewId}`,
+      href: `orsus://view/${viewId}`,
     })
     expect(host.domain.summarizeEntity('block', EntityId(blockId), actor)).toEqual({
       title: 'Deep review',
@@ -608,14 +608,14 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       badge: 'focus',
       icon: 'block',
       statusTone: 'info',
-      href: `cantilune://block/${blockId}`,
+      href: `orsus://block/${blockId}`,
     })
     expect(host.domain.summarizeEntity('run', EntityId(run.id), actor)).toEqual({
       title: 'Telemetry check',
       badge: 'running',
       icon: 'run',
       statusTone: 'info',
-      href: `cantilune://run/${run.id}`,
+      href: `orsus://run/${run.id}`,
     })
     expect(host.domain.summarizeEntity('schedule', EntityId(sched.id), actor)).toEqual({
       title: 'Daily standup',
@@ -623,7 +623,7 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       badge: 'active',
       icon: 'schedule',
       statusTone: 'success',
-      href: `cantilune://schedule/${sched.id}`,
+      href: `orsus://schedule/${sched.id}`,
     })
     expect(host.domain.summarizeEntity('automation', EntityId(auto.id), actor)).toEqual({
       title: 'PR triage',
@@ -631,13 +631,13 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       badge: 'on',
       icon: 'automation',
       statusTone: 'success',
-      href: `cantilune://automation/${auto.id}`,
+      href: `orsus://automation/${auto.id}`,
     })
 
     // resolveEntityRef for task (case-insensitive CAN-*, URI, title), project (ID, name), milestone (ID, title)
     expect(host.domain.resolveEntityRef('task', taskId.toLowerCase(), actor)).toMatchObject({ status: 'exact', id: taskId })
-    expect(host.domain.resolveEntityRef('task', `cantilune://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
-    expect(host.domain.resolveEntityRef('task', `dsh://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('task', `orsus://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('task', `orsus://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
     expect(host.domain.resolveEntityRef('task', 'Launch telemetry', actor)).toMatchObject({ status: 'exact', id: taskId })
     expect(host.domain.resolveEntityRef('project', 'Apollo Mission', actor)).toMatchObject({ status: 'exact', id: projId })
     expect(host.domain.resolveEntityRef('milestone', 'Orbit Insertion', actor)).toMatchObject({ status: 'exact', id: milestoneId })
@@ -660,14 +660,14 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
       projectId: projId,
       status: 'doing',
       priority: 'high',
-      body: `Linked to dsh://project/${projId}`,
+      body: `Linked to orsus://project/${projId}`,
       due: '2026-12-20',
     })).value as string
     expect(get('task', taskId)).toMatchObject({
       title: 'Wire backlinks',
       status: 'progress',
       prio: 3,
-      desc: `Linked to dsh://project/${projId}`,
+      desc: `Linked to orsus://project/${projId}`,
     })
     expect(host.domain.backlinksOf({ kind: 'project', id: EntityId(projId) }, actor)).toEqual([
       expect.objectContaining({ fromKind: 'task', fromId: taskId, fromTitle: 'Wire backlinks' }),

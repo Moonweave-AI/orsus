@@ -1,5 +1,5 @@
-import type { SessionEventLike } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { SessionEventLike } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type {
   ConversationGroupData, ConversationGroupedView, ConversationGroupInput,
 } from './groups.ts'

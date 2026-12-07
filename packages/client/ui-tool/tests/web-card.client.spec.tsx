@@ -1,25 +1,25 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { useDisclosure } from '@moonweaveai/orsus-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import type { StartedToolCall, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ToolCallOwnerProps } from '@moonweaveai/cantilune-client-ui-tool/client'
-import { IconGlobeOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { StartedToolCall, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ToolCallOwnerProps } from '@moonweaveai/orsus-client-ui-tool/client'
+import { IconGlobeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
 import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.tsx'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import { zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import { zh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 afterEach(cleanup)
 
 
 const t = makeTranslate(zh, commonZh)
 
-const SEARCH_ARGS = '{"queries":["cantilune harness"]}'
+const SEARCH_ARGS = '{"queries":["orsus harness"]}'
 const FETCH_ARGS = '{"url":"https://example.com/page"}'
 
 interface SearchMeta {
@@ -124,7 +124,7 @@ describe('webCardModel', () => {
 
   it('accepts open-root extensions while validating declared web arguments', () => {
     expect(webCardModel(settledSearch({
-      call: { name: 'web_search', argsRaw: '{"queries":["cantilune"],"extension":1}' },
+      call: { name: 'web_search', argsRaw: '{"queries":["orsus"],"extension":1}' },
     }))).not.toBeNull()
     expect(webCardModel(settledSearch({
       call: { name: 'web_search', argsRaw: '{"queries":[7]}' },

@@ -31,10 +31,10 @@ class RestartableServer {
       cwd: this.world,
       env: {
         ...process.env, NODE_OPTIONS: '',
-        DSH_HOME: join(this.world, 'home'), DSH_AGENTS_HOME: join(this.world, 'agents'),
-        DSH_TELEMETRY_DISABLED: '1', CANTILUNE_API_KEY: 'keyless-server-restart-fixture',
-        CANTILUNE_BASE_URL: this.modelUrl,
-        DSH_WEB_RESTART_HOLD_STARTUP: holdStartup ? '1' : '0',
+        ORSUS_HOME: join(this.world, 'home'), ORSUS_AGENTS_HOME: join(this.world, 'agents'),
+        ORSUS_TELEMETRY_DISABLED: '1', ORSUS_API_KEY: 'keyless-server-restart-fixture',
+        ORSUS_BASE_URL: this.modelUrl,
+        ORSUS_WEB_RESTART_HOLD_STARTUP: holdStartup ? '1' : '0',
       },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })

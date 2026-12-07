@@ -3,7 +3,7 @@
  * 0.5 against an accepted answer. Reads `locomo.jsonl` from the directory `datasets.locomo` names, one JSON
  * object per line (`id`, `turns`, `question`, `accept`). `turns` lists the conversation lines in order.
  * License: CC BY-NC 4.0 as stated by the maintainers (non-commercial use only). No data ships in this package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/locomo
+ * @module @moonweaveai/orsus-experimental-bench/suites/locomo
  */
 
 import { z } from 'zod'

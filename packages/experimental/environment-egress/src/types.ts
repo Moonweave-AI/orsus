@@ -2,13 +2,13 @@
  * Types shared across the environment egress subsystem: gateway services,
  * git credential entries, egress policy records, audit events, and the
  * `ctx.egress` service interface. Contains only types — no runtime code.
- * @module @moonweaveai/cantilune-experimental-environment-egress/types
+ * @module @moonweaveai/orsus-experimental-environment-egress/types
  */
 
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
-import type { EgressPolicyRef, EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { CredentialRef } from '@moonweaveai/orsus-credentials'
+import type { EgressPolicyRef, EgressPosture, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 
 /** How the credential gateway injects a resolved secret into an outbound upstream request. */
 export type CredentialInjectionRule =
@@ -123,7 +123,7 @@ export interface EgressHostFacts {
   readonly uid?: number | undefined
 }
 
-/** Validated deployment settings of `@moonweaveai/cantilune-experimental-environment-egress`. */
+/** Validated deployment settings of `@moonweaveai/orsus-experimental-environment-egress`. */
 export interface EgressSpec {
   /** Default egress posture applied by `resolve()` when a request omits `posture`. */
   readonly posture: EgressPosture
@@ -131,7 +131,7 @@ export interface EgressSpec {
   readonly socketRoot: string
   /** In-container directory where the per-environment socket directory is mounted. */
   readonly containerSocketDirectory: string
-  /** Hostname exposed inside environments for HTTP gateway access (default `'gateway.cantilune.internal'`). */
+  /** Hostname exposed inside environments for HTTP gateway access (default `'gateway.orsus.internal'`). */
   readonly gatewayHostname: string
   /** Loopback TCP port inside the environment where the relay serves the forward proxy. */
   readonly containerProxyPort: number
@@ -397,7 +397,7 @@ export interface EgressMount {
 
 /**
  * Inputs for attaching one environment's internal network to the egress gateway and proxy.
- * Structurally compatible with `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressRequest`.
+ * Structurally compatible with `@moonweaveai/orsus-experimental-environment-docker`'s `EgressRequest`.
  */
 export interface EgressAttachRequest {
   /** Environment the network belongs to. */
@@ -412,7 +412,7 @@ export interface EgressAttachRequest {
 
 /**
  * Container settings and teardown handle returned by {@link EgressService.attach}.
- * Structurally compatible with `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressAttachment`.
+ * Structurally compatible with `@moonweaveai/orsus-experimental-environment-docker`'s `EgressAttachment`.
  */
 export interface EgressAttachment {
   /**
@@ -420,7 +420,7 @@ export interface EgressAttachment {
    * rewrites; never credential values.
    */
   readonly env: Readonly<Record<string, string>>
-  /** `host:ip` entries added to the container hosts file (for example `gateway.cantilune.internal:127.0.0.1`). */
+  /** `host:ip` entries added to the container hosts file (for example `gateway.orsus.internal:127.0.0.1`). */
   readonly extraHosts: readonly string[]
   /** Bind mounts added to the container: the per-environment socket directory. */
   readonly mounts: readonly EgressMount[]
@@ -495,7 +495,7 @@ export type DnsResolver = (hostname: string, signal?: AbortSignal) => Promise<re
 
 /**
  * Service interface mounted on `ctx.egress`.
- * Satisfies `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressSeam` directly.
+ * Satisfies `@moonweaveai/orsus-experimental-environment-docker`'s `EgressSeam` directly.
  */
 export interface EgressService {
   /**

@@ -1,8 +1,8 @@
 /** Provider query transport, retained identity, and coverage of public catalog descriptions. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 import { nugetNativeDetail } from '../src/platform-batches/wave1/a14.ts'

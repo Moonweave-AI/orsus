@@ -5,11 +5,11 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type CredentialProvider from '@moonweaveai/cantilune-credentials'
-import { TriggerEventId, type AdmissionDecision, type DutyService, type TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
-import WebServer from '@moonweaveai/cantilune-host-webserver'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type CredentialProvider from '@moonweaveai/orsus-credentials'
+import { TriggerEventId, type AdmissionDecision, type DutyService, type TriggerEvent } from '@moonweaveai/orsus-experimental-duty'
+import WebServer from '@moonweaveai/orsus-host-webserver'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as ChannelsModule from '../src/index.ts'
 import {
@@ -93,11 +93,11 @@ async function boot(options: { email: boolean; telegram: boolean; defaultModule?
   const configPath = join(root, 'cordis.yml')
   api = await fakeTelegramApi()
   const lines = [
-    "- name: '@moonweaveai/cantilune-host-webserver'",
+    "- name: '@moonweaveai/orsus-host-webserver'",
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
-    "- name: '@moonweaveai/cantilune-experimental-channels'",
+    "- name: '@moonweaveai/orsus-experimental-channels'",
     '  config:',
     '    adapters:',
   ]
@@ -148,10 +148,10 @@ async function boot(options: { email: boolean; telegram: boolean; defaultModule?
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-host-webserver', WebServer],
-    ['@moonweaveai/cantilune-experimental-channels', options.defaultModule === true
+    ['@moonweaveai/orsus-host-webserver', WebServer],
+    ['@moonweaveai/orsus-experimental-channels', options.defaultModule === true
       ? ChannelsModule
-      : createChannelsPlugin({ clock: (await import('@moonweaveai/cantilune-util-time')).systemClock, httpClient: fetchHttpClient, mailTransport })],
+      : createChannelsPlugin({ clock: (await import('@moonweaveai/orsus-util-time')).systemClock, httpClient: fetchHttpClient, mailTransport })],
   ])
   const internal: Partial<ModuleLoaderV2> = {
     version: 'v2',
@@ -223,7 +223,7 @@ describe('real Loader composition', () => {
     expect(scenario.asked[0]).toMatchObject({ toolName: 'channel_send', capability: 'external-send' })
     expect(scenario.asked[0]?.reason).toContain('Exact text:\nmember reply')
 
-    const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === '@moonweaveai/cantilune-experimental-channels')
+    const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === '@moonweaveai/orsus-experimental-channels')
     await entry?.fiber?.dispose()
     expect(ctx.get('channels')).toBeUndefined()
     expect(await webhook(port, update(1001, 'after disposal'))).toBe(404)
@@ -244,7 +244,7 @@ describe('real Loader composition', () => {
     expect(transport.sends).toBe(1)
     expect(scenario.asked).toEqual([])
 
-    const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === '@moonweaveai/cantilune-experimental-channels')
+    const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === '@moonweaveai/orsus-experimental-channels')
     await entry?.fiber?.dispose()
     expect(ctx.get('channels')).toBeUndefined()
     expect(transport.fetches).toBe(1)

@@ -1,9 +1,9 @@
 /** Provider, language, and external-service disclosure on the Plugins page. */
-import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 import { useEffect, useId } from 'react'
-import type { TranslationProvider } from '@moonweaveai/cantilune-experimental-translator/types'
-import { Button, SettingsForm, SettingsValueField, Tag } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { TranslationProvider } from '@moonweaveai/orsus-experimental-translator/types'
+import { Button, SettingsForm, SettingsValueField, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { NS, formLabels } from './locales.ts'
 import type { TranslationFormInjected } from './preferences-form.ts'
 import css from './Translation.module.css'
@@ -21,8 +21,8 @@ function providerLabel(provider: string, t: TranslationSettingsProps['t']): stri
   switch (provider) {
     case 'bing': return t('bing')
     case 'google': return t('google')
-    case 'cantilune-account': return t('cantiluneAccount')
-    case 'cantilune-official': return t('cantiluneOfficial')
+    case 'orsus-account': return t('orsusAccount')
+    case 'orsus-official': return t('orsusOfficial')
     default: return provider
   }
 }
@@ -39,7 +39,7 @@ export function TranslationSettings(props: TranslationSettingsProps) {
   const availableProviders = props.useAvailableProviders(value => value)
   useEffect(() => { props.refreshProviders() }, [props.refreshProviders])
   const missingProvider = state.provider.text !== '' && !availableProviders.some(provider => provider === state.provider.text)
-  const paid = state.provider.text === 'cantilune-account' || state.provider.text === 'cantilune-official'
+  const paid = state.provider.text === 'orsus-account' || state.provider.text === 'orsus-official'
   const disabled = !state.writable || state.saving
   return <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
     <p className={css.notice}>{t('privacy')}</p>

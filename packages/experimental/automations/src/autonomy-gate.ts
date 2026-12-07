@@ -1,6 +1,6 @@
 /**
  * Asks `ctx.autonomy` whether an external action may run. A missing service denies the action.
- * @module @moonweaveai/cantilune-experimental-automations/autonomy-gate
+ * @module @moonweaveai/orsus-experimental-automations/autonomy-gate
  */
 
 import type { ExternalAction } from './types.ts'

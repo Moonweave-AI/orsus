@@ -1,7 +1,7 @@
 /** Cancellation and settlement of complete PTC calls, including nested tools. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
 
 interface Call {
   mode: SandboxMode

@@ -2,9 +2,9 @@
 /** Bottom following and virtual sticky ancestors use the table's committed geometry. */
 
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { InspectorTable, type InspectorTableProps } from '../src/client/views/InspectorTable.tsx'
 import type { InspectorRecord, InspectorRow } from '../src/client/views/table-model.ts'

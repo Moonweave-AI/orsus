@@ -1,13 +1,13 @@
 /**
  * Environment image catalog (`ctx.environmentImages`): recipes, digest-pinned catalog, SBOM
  * manifest, and the shared per-owner cache plan for `env-core`, `env-gui`, and `env-gpu`.
- * @module @moonweaveai/cantilune-experimental-environment-images
+ * @module @moonweaveai/orsus-experimental-environment-images
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-tools'
 import z from '@moonweaveai/schemastery'
 import { loadCatalog } from './catalog.ts'
 import { mountDocumentEvidence } from './document-evidence.ts'
@@ -36,11 +36,11 @@ export const name = 'environment-images'
 /** Services required before `ctx.environmentImages` starts; the catalog is read from a file. */
 export const inject: string[] = []
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-images`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-images`. */
 export interface Config {
   /** Absolute path of `images.json`; SBOM files are read from its directory. */
   catalogPath: string
-  /** Registry prefix joined to catalog references; empty keeps `cantilune/<name>@sha256:...`. */
+  /** Registry prefix joined to catalog references; empty keeps `orsus/<name>@sha256:...`. */
   registry: string
   /** Platforms every catalog image must provide; the first is the default for `resolve()`. */
   platforms: ImagePlatform[]

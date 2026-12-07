@@ -36,7 +36,7 @@ describe('imap start and idle', () => {
     await vi.waitFor(() => { expect(i.world.duties.delivered).toHaveLength(2) })
     expect(imap.fetchCalls[0]).toEqual({ mailbox: 'INBOX', uidValidity: 'v1', afterUid: 10, limit: 100 })
     expect(envelopeOf(i.world.duties.delivered[0]!)).toMatchObject({
-      type: 'ai.moonweave.cantilune.connector.mail.received',
+      type: 'ai.moonweave.orsus.connector.mail.received',
       data: { id: '11', from: 'ann@example.com', subject: 'Subject 11', messageId: '<11@example.com>' },
     })
     await vi.waitFor(() => { expect(cursor(i, 'mail')?.cursor).toBe('v1:12') })
@@ -72,7 +72,7 @@ describe('imap start and idle', () => {
     await vi.waitFor(() => { expect(imap.idleCalls).toBe(1) })
     imap.notify()
     await vi.waitFor(() => { expect(i.world.duties.delivered).toHaveLength(3) })
-    expect(i.world.duties.types().at(-1)).toBe('ai.moonweave.cantilune.connector.mail.resync')
+    expect(i.world.duties.types().at(-1)).toBe('ai.moonweave.orsus.connector.mail.resync')
     expect(envelopeOf(i.world.duties.delivered[2]!).data).toEqual({ reason: 'uidvalidity-changed', listed: 2 })
     await vi.waitFor(() => { expect(cursor(i, 'mail')).toMatchObject({ cursor: 'v2:39', resyncs: 1, lastResyncReason: 'uidvalidity-changed' }) })
   })
@@ -131,7 +131,7 @@ describe('caldav polling', () => {
     caldav.syncs.push({ status: 'ok', changes: [change('/cal/a.ics'), change('/cal/b.ics', true)], syncToken: 'tok-1' })
     await i.world.clock.advance(300_000)
     await vi.waitFor(() => { expect(i.world.duties.delivered).toHaveLength(2) })
-    expect(i.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.calendar.changed', 'ai.moonweave.cantilune.connector.calendar.cancelled'])
+    expect(i.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.calendar.changed', 'ai.moonweave.orsus.connector.calendar.cancelled'])
     expect(envelopeOf(i.world.duties.delivered[0]!).data).toMatchObject({ id: '/cal/a.ics', title: 'Planning' })
     expect(envelopeOf(i.world.duties.delivered[1]!).data).toMatchObject({ id: '/cal/b.ics', title: '' })
     await vi.waitFor(() => { expect(cursor(i, 'calendar')?.cursor).toBe('tok-1') })

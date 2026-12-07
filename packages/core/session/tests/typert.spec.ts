@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 
 describe('Session Typert provider', () => {
   it('contributes live Session lookup in either service load order', async () => {
@@ -16,8 +16,8 @@ describe('Session Typert provider', () => {
       parameter: 'session',
       wire: 'sessionId',
       resource: 'session',
-      hostTypeSymbol: '@moonweaveai/cantilune-session#Session',
-      wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
+      hostTypeSymbol: '@moonweaveai/orsus-session#Session',
+      wireTypeSymbol: '@moonweaveai/orsus-session/types#SessionId',
     })
     expect(lookup?.resolve(session.id)).toBe(session)
 

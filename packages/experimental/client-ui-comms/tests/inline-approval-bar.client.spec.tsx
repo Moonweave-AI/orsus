@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { InboxEntity } from '../src/kinds.ts'
 import { scopesOf } from '../src/inbox/model.ts'
 import { InlineApprovalBar, type InlineApprovalAct, type InlineApprovalLabels } from '../src/shared/InlineApprovalBar.tsx'
@@ -110,7 +110,7 @@ describe('InlineApprovalBar', () => {
 
   it('grants always via allowRequest without calling legacy setAccess', async () => {
     const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
-    renderBar(act, { current: entry({ plugin: '@moonweaveai/cantilune-tool-bash' }) })
+    renderBar(act, { current: entry({ plugin: '@moonweaveai/orsus-tool-bash' }) })
     fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
     await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith('allowRequest', { id: 'in-1', scope: 'always' }) })
     expect(screen.queryByRole('alert')).toBeNull()

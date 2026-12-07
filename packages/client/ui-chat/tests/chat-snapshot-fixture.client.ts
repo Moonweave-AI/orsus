@@ -3,12 +3,12 @@ import type {
   ChatLocationNodeIndex, ChatNodeProcessSource, ChatNodeSource, ChatNodeStore,
   ChatTurnProcessPresentation, CompactionSummaryNode, FinalAssistantChatData, LegacyConversationSlice,
   PartialAssistant, RunningToolCall, ToolCallBlock, TurnNavigationItem,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-chat/client'
 import type {
   ConversationLocationDataSource, ConversationLocationDataStore, ConversationTurnDataMap, TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { TurnEndReason } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { TurnEndReason } from '@moonweaveai/orsus-session/types'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
 import {
   sameTurnNavigationItem, turnNavigationItem,

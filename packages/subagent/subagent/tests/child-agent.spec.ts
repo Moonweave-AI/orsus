@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 import { resolveChildAgentOptions, resolveChildDepth } from '../src/child-agent.ts'
 
 function parentAgent(): Agent {

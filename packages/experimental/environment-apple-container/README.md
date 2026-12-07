@@ -3,13 +3,13 @@ description: "Apple container environment provider: runs one Linux VM per contai
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-environment-apple-container
+# @moonweaveai/orsus-experimental-environment-apple-container
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `apple-container` provider (`isolation: 'vm'`) with `ctx.environments`. Each container runs in its own Linux microVM on macOS 26 or later on Apple silicon through the `container` CLI, with explicit per-environment mounts that never include the Host home directory. Environments are offline-only: every VM is created with `--network none`, and a `balanced` or `strict` egress posture is refused. `connect()` returns a `remote-helper` connection over `vsock` when available and falls back to `exec-stdio` with data streams in a private per-instance `/run/cantilune-helper` socket directory.
+Registers the `apple-container` provider (`isolation: 'vm'`) with `ctx.environments`. Each container runs in its own Linux microVM on macOS 26 or later on Apple silicon through the `container` CLI, with explicit per-environment mounts that never include the Host home directory. Environments are offline-only: every VM is created with `--network none`, and a `balanced` or `strict` egress posture is refused. `connect()` returns a `remote-helper` connection over `vsock` when available and falls back to `exec-stdio` with data streams in a private per-instance `/run/orsus-helper` socket directory.
 
 ## Table of Contents
 
@@ -27,12 +27,12 @@ Registers the `apple-container` provider (`isolation: 'vm'`) with `ctx.environme
 
 ### When to choose it
 
-Choose this package on macOS 26 or later on Apple silicon when residents or isolated work Sessions need hardware-virtualized, one-VM-per-container isolation through `ctx.environments`. It requires the Apple `container` CLI installed and its system service running (`container system start`), and digest-pinned Linux `arm64` images carrying the remote helper at `/opt/cantilune/helper`.
+Choose this package on macOS 26 or later on Apple silicon when residents or isolated work Sessions need hardware-virtualized, one-VM-per-container isolation through `ctx.environments`. It requires the Apple `container` CLI installed and its system service running (`container system start`), and digest-pinned Linux `arm64` images carrying the remote helper at `/opt/orsus/helper`.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment-apple-container'
+- name: '@moonweaveai/orsus-experimental-environment-apple-container'
   config:
     binaryPath: container
     transport: auto
@@ -45,25 +45,25 @@ Choose this package on macOS 26 or later on Apple silicon when residents or isol
 | `transport` | `'auto'` | Connection transport: `'auto'` prefers `vsock` when available and falls back to `exec-stdio`; `'vsock'` or `'exec-stdio'` pins one carrier. |
 | `vsockAdminPort` | `5252` | Guest vsock port for the helper administrative RPC channel. |
 | `vsockHandshakeTimeoutMs` | `5000` | Deadline in milliseconds for the hybrid-vsock host socket handshake. |
-| `helperPath` | `'/opt/cantilune/helper'` | Absolute POSIX path of the remote helper entry inside container images. |
-| `helperIntegrityPath` | `'/opt/cantilune/helper.sha256'` | Absolute POSIX path of the helper SHA-256 digest file inside images when `helperHash` is omitted. |
+| `helperPath` | `'/opt/orsus/helper'` | Absolute POSIX path of the remote helper entry inside container images. |
+| `helperIntegrityPath` | `'/opt/orsus/helper.sha256'` | Absolute POSIX path of the helper SHA-256 digest file inside images when `helperHash` is omitted. |
 | `helperHash` | omitted | Optional host-pinned lowercase 64-character SHA-256 digest of the helper entry; overrides reading `helperIntegrityPath`. |
 | `helperLaunch` | `{ kind: 'executable' }` | `{ kind: 'executable' }` or `{ kind: 'node-script', node, bootstrapPath?, bootstrapHash? }`. |
 | `workspace` | `'/workspace'` | Absolute POSIX default workspace inside containers. |
 | `readOnlyRootfs` | `true` | Mounts the container root filesystem read-only with a writable `/tmp` tmpfs. |
 | `volumesDirectory` | `~/.dsh/environments/apple-container/volumes` | Host root directory storing per-environment persistent volume subdirectories; rejected if it equals or encloses the Host home directory. |
-| `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | Short host directory (at most 64 bytes) storing per-environment `/run/cantilune-helper` Unix socket mounts. |
+| `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | Short host directory (at most 64 bytes) storing per-environment `/run/orsus-helper` Unix socket mounts. |
 | `defaultCpus`, `defaultMemoryMiB` | `2`, `1024` | Validated resource defaults for the provider configuration. |
 | `commandTimeoutMs`, `stopTimeoutSeconds`, `killGraceMs`, `maxOutputBytes` | `30000`, `10`, `3000`, `1048576` | Control CLI timeout, graceful stop window, `SIGTERM`-to-`SIGKILL` escalation grace, and per-stream output cap. |
 | `requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `30000`, `67108864`, `128`, `30000` | Remote-helper RPC deadline, frame limit, concurrency limit, and heartbeat lease window. |
 
-Mount `@moonweaveai/cantilune-experimental-environment` before this plugin because it injects `environments`. Unknown keys, malformed paths or hashes, unpaired bootstrap fields, home-directory mounts, out-of-range timeouts, and `socketDirectory` paths longer than 64 bytes fail at load before registration.
+Mount `@moonweaveai/orsus-experimental-environment` before this plugin because it injects `environments`. Unknown keys, malformed paths or hashes, unpaired bootstrap fields, home-directory mounts, out-of-range timeouts, and `socketDirectory` paths longer than 64 bytes fail at load before registration.
 
 ### Provisioning and connecting
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner
@@ -73,7 +73,7 @@ declare const holder: EnvironmentLeaseHolder
 async function run(): Promise<void> {
   const spec = await ctx.environments.resolve({
     provider: 'apple-container',
-    image: 'cantilune/env-core@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+    image: 'orsus/env-core@sha256:0000000000000000000000000000000000000000000000000000000000000000',
     volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
   })
   const record = await ctx.environments.provision(spec, owner, actor)
@@ -90,7 +90,7 @@ async function run(): Promise<void> {
 
 **Control and isolation.** `create()` allocates a private (`0o700`) per-instance socket directory and explicit per-instance volume directories strictly under `volumesDirectory`, verifying no path is a symbolic link or the Host home directory, then invokes `container create` directly without a shell and with a credential-scrubbed environment (`*KEY*`, `*SECRET*`, `*TOKEN*`, `*PASSWORD*` stripped). Every spawned CLI child process is tracked and terminated (`SIGTERM`, then `SIGKILL` after `killGraceMs`) to quiescence on cancellation, timeout, or disposal. `remove()` deletes the container VM, removes its socket directory, and removes its volume directory only when `keepVolumes` is `false`.
 
-**Transport selection.** On `connect()`, concurrent callers coalesce onto one instance-owned helper handshake. Under `transport: 'auto'`, the provider queries an optional `vsockDialerFactory` or inspects `container inspect <id>` for a hybrid-vsock socket path and opens `VsockTransport`; when vsock is absent or fails before readiness, it disposes the failed attempt and connects through `ExecStdioTransport` over `container exec -i` and the bind-mounted `/run/cantilune-helper` directory. Helper artifact digest verification runs against `helperHash` when configured or the SHA-256 read from `helperIntegrityPath` before readiness.
+**Transport selection.** On `connect()`, concurrent callers coalesce onto one instance-owned helper handshake. Under `transport: 'auto'`, the provider queries an optional `vsockDialerFactory` or inspects `container inspect <id>` for a hybrid-vsock socket path and opens `VsockTransport`; when vsock is absent or fails before readiness, it disposes the failed attempt and connects through `ExecStdioTransport` over `container exec -i` and the bind-mounted `/run/orsus-helper` directory. Helper artifact digest verification runs against `helperHash` when configured or the SHA-256 read from `helperIntegrityPath` before readiness.
 
 **Accounting and restarts.** `stats()` reads machine-readable JSON from `container stats --no-stream --format json` and falls back to `container inspect` if stats JSON is unavailable. Persisted records hydrate on plugin reload; running containers reconnect on their next `connect()`.
 
@@ -98,7 +98,7 @@ async function run(): Promise<void> {
 ## Further Exploration
 
 - [Environment package](../environment/README.md): the `ctx.environments` service, leases, and host capacity limits.
-- [Environment images package](../environment-images/README.md): digest-pinned `env-core` and `env-gui` recipes with `/opt/cantilune/helper`.
+- [Environment images package](../environment-images/README.md): digest-pinned `env-core` and `env-gui` recipes with `/opt/orsus/helper`.
 - [Remote-helper package](../../ssh/remote-helper/README.md): `ExecStdioTransport`, `VsockTransport`, `hybridVsockDialer`, and TLS-PSK stream authentication.
 - [Environments subsystem](../../../docs/subsystems/environments.md): lifecycle state machine and the provider interface.
 

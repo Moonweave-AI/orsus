@@ -1,10 +1,10 @@
 /** Validated current-layout snapshots; undo history belongs to the live window. */
 import { z } from 'zod'
-import { EMPTY_HISTORY, type LayoutState } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { EMPTY_HISTORY, type LayoutState } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { SurfaceState } from './stores.ts'
 
 /** Persistence namespace shared by scoped stores and startup discovery. */
-export const sidebarPersistence = 'cantilune.sidebar-right.v1'
+export const sidebarPersistence = 'orsus.sidebar-right.v1'
 const legacySidebarPersistence = 'dsh.sidebar-right.v1'
 
 const paneId = z.string().regex(/^(?:pane|float)[1-9][0-9]*$/u)

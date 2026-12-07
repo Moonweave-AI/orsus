@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-host-directory-picker",
-  "description": "Abstract workspace-directory picking seam (ctx.directoryPicker) for the Cantilune web GUI host",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-host-directory-picker",
+  "description": "Abstract workspace-directory picking seam (ctx.directoryPicker) for the Orsus web GUI host",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/host/directory-picker"
   },
   "type": "module",

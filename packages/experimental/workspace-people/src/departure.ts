@@ -1,13 +1,13 @@
 /**
  * What a person who leaves (a retired agent or a removed member) still holds in the services this package reads, and
  * the hand-over of it. Work that other areas own, such as tasks and projects, is not read here.
- * @module @moonweaveai/cantilune-experimental-workspace-people/departure
+ * @module @moonweaveai/orsus-experimental-workspace-people/departure
  */
 
-import type {} from '@moonweaveai/cantilune-experimental-automations'
-import type { ObjectiveId } from '@moonweaveai/cantilune-experimental-objectives'
-import { type Circle, type MemberRef, type Role } from '@moonweaveai/cantilune-experimental-org'
-import { EntityId, type Binding, type EntityPatch, type I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/orsus-experimental-automations'
+import type { ObjectiveId } from '@moonweaveai/orsus-experimental-objectives'
+import { type Circle, type MemberRef, type Role } from '@moonweaveai/orsus-experimental-org'
+import { EntityId, type Binding, type EntityPatch, type I18nText } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { openHolder, personId, rolePatches, teamPatch } from './orgEntities.ts'
 import type { PeopleContext, PeopleEnv } from './support.ts'
 

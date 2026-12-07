@@ -8,10 +8,10 @@
  */
 import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
 import { FONT_SIZE_SPECS, type FontRole } from '../theme-settings.ts'
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 import type { createFontRowStore } from './settings-store.ts'
 import css from './FontSizeRow.module.css'
 

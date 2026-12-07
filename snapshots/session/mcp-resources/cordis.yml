@@ -1,11 +1,11 @@
 - insert:
     - id: mcp-resource-catalog
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         transport: stdio
         serverName: catalog
         command: !!js process.execPath
-        args: !!js '[process.env.DSH_MCP_RESOURCES_FIXTURE]'
+        args: !!js '[process.env.ORSUS_MCP_RESOURCES_FIXTURE]'
         failOnStartupError: true
         reconnect:
           enabled: false

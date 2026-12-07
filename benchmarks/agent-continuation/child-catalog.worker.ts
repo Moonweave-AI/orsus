@@ -2,13 +2,13 @@
 
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/orsus-subagent'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { PARENT_ID, syntheticHistory, TIME_ZERO, WORKLOAD } from './workload.ts'
 
@@ -101,8 +101,8 @@ async function run(root: string, mode: string): Promise<CatalogReport | { seeded
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@moonweaveai/cantilune-subagent', '@moonweaveai/cantilune-session-query',
-  '@moonweaveai/cantilune-session-persistence-jsonl',
+  '@moonweaveai/orsus-subagent', '@moonweaveai/orsus-session-query',
+  '@moonweaveai/orsus-session-persistence-jsonl',
 ].map(name => [name, import.meta.resolve(name)])))
 const [root, mode] = process.argv.slice(2)
 if (root === undefined || (mode !== 'seed' && mode !== 'catalog')) {

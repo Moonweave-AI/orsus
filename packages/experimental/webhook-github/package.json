@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-webhook-github",
-  "description": "Signed GitHub HTTP webhook adapter for the Cantilune webhook runtime",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-webhook-github",
+  "description": "Signed GitHub HTTP webhook adapter for the Orsus webhook runtime",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/webhook-github"
   },
   "type": "module",
@@ -36,13 +36,13 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-webhook": "workspace:*"
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-webhook": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@octokit/webhooks": "^14.2.0"
   },
@@ -50,9 +50,9 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-credentials": "workspace:*",
-    "@moonweaveai/cantilune-host-webserver": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-webhook": "workspace:*"
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-webhook": "workspace:*"
   }
 }

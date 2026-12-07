@@ -12,10 +12,10 @@
  * one listener on the owner's `signal` that forgets the bucket when the record
  * ends, and a tab that never read has no bucket to forget.
  */
-import type { RemoteFailure } from '@moonweaveai/cantilune-api-remotes/client'
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { WorkspaceFileText } from '@moonweaveai/cantilune-api-workspace-files/types'
+import type { RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
 import type { DocumentFileBytes } from './rpc.ts'
 import type { DocumentLoadMode } from './document/registry.ts'
 

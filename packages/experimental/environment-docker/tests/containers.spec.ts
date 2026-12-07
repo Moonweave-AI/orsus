@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { containerBody, effectiveVolumes, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 
-const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
+const docker = dockerSpec('/run/docker.sock', '/run/user/1/orsus-environments')
 
 interface BodyOptions {
   egress?: EgressAttachment
@@ -17,35 +17,35 @@ function bodyOf(options: BodyOptions = {}) {
     docker: options.docker ?? docker,
     spec: options.spec ?? specFor(),
     id: ENV_ID,
-    socketDirectory: 'socketDirectory' in options ? options.socketDirectory : '/run/user/1/cantilune-environments/env_1',
+    socketDirectory: 'socketDirectory' in options ? options.socketDirectory : '/run/user/1/orsus-environments/env_1',
     egress: options.egress,
   }) as { HostConfig: Record<string, unknown> } & Record<string, unknown>
 }
 
 describe('container names and labels', () => {
   it('derives deterministic names scoped by environment id', () => {
-    expect(namesOf('cantilune', ENV_ID)).toEqual({ container: 'cantilune-env_1', network: 'cantilune-net-env_1' })
-    expect(volumeNameOf('cantilune', ENV_ID, { name: 'workspace' })).toBe('cantilune-vol-env_1-workspace')
-    expect(labelsOf('cantilune', ENV_ID)).toEqual({ 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' })
+    expect(namesOf('orsus', ENV_ID)).toEqual({ container: 'orsus-env_1', network: 'orsus-net-env_1' })
+    expect(volumeNameOf('orsus', ENV_ID, { name: 'workspace' })).toBe('orsus-vol-env_1-workspace')
+    expect(labelsOf('orsus', ENV_ID)).toEqual({ 'orsus.prefix': 'orsus', 'orsus.environment': 'env_1' })
   })
 
   it('names an owner volume without the environment id, so environments of one owner mount one Engine volume', () => {
     const cache = { name: 'cache.o-resident-0123456789abcdef', scope: 'owner' } as const
-    expect(volumeNameOf('cantilune', ENV_ID, cache)).toBe('cantilune-ovol-cache.o-resident-0123456789abcdef')
-    expect(volumeNameOf('cantilune', EnvironmentId('env_2'), cache)).toBe(volumeNameOf('cantilune', ENV_ID, cache))
-    expect(volumeNameOf('cantilune', ENV_ID, { name: 'cache', scope: 'environment' })).toBe('cantilune-vol-env_1-cache')
+    expect(volumeNameOf('orsus', ENV_ID, cache)).toBe('orsus-ovol-cache.o-resident-0123456789abcdef')
+    expect(volumeNameOf('orsus', EnvironmentId('env_2'), cache)).toBe(volumeNameOf('orsus', ENV_ID, cache))
+    expect(volumeNameOf('orsus', ENV_ID, { name: 'cache', scope: 'environment' })).toBe('orsus-vol-env_1-cache')
   })
 
   it('labels an owner volume with the prefix only, so no environment removal matches it', () => {
-    expect(volumeLabelsOf('cantilune', ENV_ID, { scope: 'owner' })).toEqual({ 'cantilune.prefix': 'cantilune' })
-    expect(volumeLabelsOf('cantilune', ENV_ID, {})).toEqual(labelsOf('cantilune', ENV_ID))
+    expect(volumeLabelsOf('orsus', ENV_ID, { scope: 'owner' })).toEqual({ 'orsus.prefix': 'orsus' })
+    expect(volumeLabelsOf('orsus', ENV_ID, {})).toEqual(labelsOf('orsus', ENV_ID))
   })
 
   it('recovers the environment id only from names made under the prefix', () => {
-    expect(environmentIdOf('cantilune', 'cantilune-env_1')).toBe('env_1')
-    expect(environmentIdOf('cantilune', 'other-env_1')).toBeUndefined()
-    expect(environmentIdOf('cantilune', 'cantilune-')).toBeUndefined()
-    expect(namesOf('cantilune', EnvironmentId('env_2')).container).toBe('cantilune-env_2')
+    expect(environmentIdOf('orsus', 'orsus-env_1')).toBe('env_1')
+    expect(environmentIdOf('orsus', 'other-env_1')).toBeUndefined()
+    expect(environmentIdOf('orsus', 'orsus-')).toBeUndefined()
+    expect(namesOf('orsus', EnvironmentId('env_2')).container).toBe('orsus-env_2')
   })
 })
 
@@ -58,7 +58,7 @@ describe('default workspace volume', () => {
     expect(bodyOf({ spec: none }).HostConfig).toMatchObject({
       ReadonlyRootfs: true,
       Mounts: [
-        { Type: 'volume', Source: 'cantilune-vol-env_1-workspace-default', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
+        { Type: 'volume', Source: 'orsus-vol-env_1-workspace-default', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('orsus', ENV_ID) } },
         { Type: 'bind' },
       ],
     })
@@ -83,7 +83,7 @@ describe('container create document', () => {
     expect(body.WorkingDir).toBe('/workspace')
     expect(body.HostConfig).toMatchObject({
       Privileged: false,
-      NetworkMode: 'cantilune-net-env_1',
+      NetworkMode: 'orsus-net-env_1',
       ReadonlyRootfs: true,
       CapDrop: ['ALL'],
       SecurityOpt: ['no-new-privileges:true'],
@@ -112,9 +112,9 @@ describe('container create document', () => {
       { name: 'cache', mountPath: '/cache', readOnly: true },
     ] })
     expect(bodyOf({ spec }).HostConfig.Mounts).toEqual([
-      { Type: 'volume', Source: 'cantilune-vol-env_1-workspace', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
-      { Type: 'volume', Source: 'cantilune-vol-env_1-cache', Target: '/cache', ReadOnly: true, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
-      { Type: 'bind', Source: '/run/user/1/cantilune-environments/env_1', Target: '/run/cantilune-helper', ReadOnly: false },
+      { Type: 'volume', Source: 'orsus-vol-env_1-workspace', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('orsus', ENV_ID) } },
+      { Type: 'volume', Source: 'orsus-vol-env_1-cache', Target: '/cache', ReadOnly: true, VolumeOptions: { Labels: labelsOf('orsus', ENV_ID) } },
+      { Type: 'bind', Source: '/run/user/1/orsus-environments/env_1', Target: '/run/orsus-helper', ReadOnly: false },
     ])
   })
 
@@ -122,10 +122,10 @@ describe('container create document', () => {
     const spec = specFor({ volumes: [{ name: 'cache.o-resident-0123456789abcdef', mountPath: '/cache', readOnly: false, scope: 'owner' }] })
     expect(bodyOf({ spec }).HostConfig.Mounts).toContainEqual({
       Type: 'volume',
-      Source: 'cantilune-ovol-cache.o-resident-0123456789abcdef',
+      Source: 'orsus-ovol-cache.o-resident-0123456789abcdef',
       Target: '/cache',
       ReadOnly: false,
-      VolumeOptions: { Labels: { 'cantilune.prefix': 'cantilune' } },
+      VolumeOptions: { Labels: { 'orsus.prefix': 'orsus' } },
     })
   })
 
@@ -150,32 +150,32 @@ describe('container create document', () => {
   it('applies an egress attachment: variables, hosts, mounts, and the relay as the first process', () => {
     const egress: EgressAttachment = {
       env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
-      extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
-      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+      extraHosts: ['gateway.orsus.internal:127.0.0.1'],
+      mounts: [{ source: '/run/orsus/egress/abc', target: '/run/orsus-egress', readOnly: true }],
       relays: [
-        { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
-        { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+        { kind: 'tcp', port: 3128, socket: '/run/orsus-egress/p.sock' },
+        { kind: 'dns', port: 5353, socket: '/run/orsus-egress/d.sock' },
       ],
       connect: () => { throw new Error('unused') },
       release: () => Promise.resolve(),
     }
     const body = bodyOf({ egress })
     expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
-    expect(body.Cmd).toEqual(['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'])
-    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.cantilune.internal:127.0.0.1'] })
-    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true })
+    expect(body.Cmd).toEqual(['node', '/opt/orsus/egress-relay.mjs', 'tcp:3128=/run/orsus-egress/p.sock', 'dns:5353=/run/orsus-egress/d.sock'])
+    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.orsus.internal:127.0.0.1'] })
+    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/orsus/egress/abc', Target: '/run/orsus-egress', ReadOnly: true })
   })
 
   it('leaves the relay to the tunnel exec and mounts no Host path with `admin-only`', () => {
     const docker = dockerSpec('/run/docker.sock', '/srv/s', { dataStreams: 'admin-only', egressTunnelMaxStreams: 8, egressTunnelWindowBytes: 32_768 })
     const relays: EgressAttachment['relays'] = [
-      { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
-      { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+      { kind: 'tcp', port: 3128, socket: '/run/orsus-egress/p.sock' },
+      { kind: 'dns', port: 5353, socket: '/run/orsus-egress/d.sock' },
     ]
     const egress: EgressAttachment = {
       env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
-      extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
-      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+      extraHosts: ['gateway.orsus.internal:127.0.0.1'],
+      mounts: [{ source: '/run/orsus/egress/abc', target: '/run/orsus-egress', readOnly: true }],
       relays,
       connect: () => { throw new Error('unused') },
       release: () => Promise.resolve(),
@@ -183,11 +183,11 @@ describe('container create document', () => {
     const body = bodyOf({ egress, docker, socketDirectory: undefined })
     expect(body.Cmd).toBeUndefined()
     expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
-    expect(JSON.stringify(body)).not.toContain('/run/cantilune/egress/abc')
+    expect(JSON.stringify(body)).not.toContain('/run/orsus/egress/abc')
     expect((body.HostConfig.Mounts as { Type: string }[]).filter(mount => mount.Type === 'bind')).toEqual([])
     expect(tunnelRelayCommand(docker, relays)).toEqual([
-      'node', '/opt/cantilune/egress-relay.mjs', '--tunnel', '--max-streams=8', '--window=32768',
-      'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock',
+      'node', '/opt/orsus/egress-relay.mjs', '--tunnel', '--max-streams=8', '--window=32768',
+      'tcp:3128=/run/orsus-egress/p.sock', 'dns:5353=/run/orsus-egress/d.sock',
     ])
   })
 

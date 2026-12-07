@@ -224,7 +224,7 @@ Human inbox Service Definition. Providers store items and the audit log; consume
  * Repetition is harmless; settlement wakes approval waiters as rejected.
  * @param resident - author whose pending approval, draft, requisition and proposal to revoke.
  */
-revokeResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
+revokeResident(resident: import('@moonweaveai/orsus-experimental-resident/types').ResidentId): Promise<void>
 
 /**
  * Expire every open decision whose trigger belongs to a request process that no longer runs, and retain its audit.
@@ -461,13 +461,13 @@ Source: [`packages/experimental/human-inbox/src/types.ts`](../../packages/experi
 
 #### `approval/request` — waterfall
 
-Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
+Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.
 
 ```ts cordis-catalog
 /**
  * Ask composed answerers for one decision. Return an outcome to claim the
  * request or call `next()` to delegate. Scope-filtered dispatch
- * (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
+ * (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.
  * @param req - pending approval request.
  * @mode waterfall
  */

@@ -1,7 +1,7 @@
 /**
  * Antigravity-style `Start` Workbench Home replacing `sidebar.right.tab.guide`.
  * Provides the unified URL/file search bar, six-entry workbench launcher, and live Session context sections.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/StartGuide
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/StartGuide
  */
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
@@ -16,13 +16,13 @@ import {
   Cpu,
   Layers,
 } from 'lucide-react'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-browser/client'
-import type { SidebarRightOpenTab, TabId } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import type { JobsSnapshot } from '@moonweaveai/cantilune-api-job-controller/client'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
+import type { SidebarRightOpenTab, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
 import { fetchGitStatus, type WorkbenchFetch } from './api.ts'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'

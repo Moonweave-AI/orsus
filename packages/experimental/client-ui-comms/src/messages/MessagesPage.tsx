@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'

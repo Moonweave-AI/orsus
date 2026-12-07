@@ -3,23 +3,23 @@
  * a fake clock, a fake trigger source, and an in-memory storage domain for
  * agent-loop and resident-agent tests. Callers retain ownership of their
  * contexts, adapters, optional plugins, agents, and teardown.
- * @module @moonweaveai/cantilune-agent-loop-testkit
+ * @module @moonweaveai/orsus-agent-loop-testkit
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, AgentOptions, Inbox, InboxTarget } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import type { SessionHeader, SessionId, UserMessage } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import type { Config as SystemPromptConfig } from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import type { Config as ToolRuntimeConfig } from '@moonweaveai/cantilune-tools'
-import FsLocal from '@moonweaveai/cantilune-fs-local'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, AgentOptions, Inbox, InboxTarget } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import type { SessionHeader, SessionId, UserMessage } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import type { Config as SystemPromptConfig } from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import type { Config as ToolRuntimeConfig } from '@moonweaveai/orsus-tools'
+import FsLocal from '@moonweaveai/orsus-fs-local'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
 
 export { createInboxStub, unsupportedInbox } from './inbox.ts'
 export { provideWorkingDirectoryFixture } from './working-directory-fixture.ts'

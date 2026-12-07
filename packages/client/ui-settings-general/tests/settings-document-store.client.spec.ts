@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import { SettingsDescribeMirror } from '@moonweaveai/orsus-client-ui-settings/src/client/settings-mirror.ts'
 import { SettingsDocumentStore } from '../src/client/settings-document-store.ts'
 
 /** Store over a real mirror derived from the same scripted context. */

@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import SpaceRegistry from '../src/index.ts'
 import {
   UNASSIGNED_MEMBER_KEY, formatMemberValue, legacyAssigneeMembers, matchesMemberFilter, memberGroupKeys, memberRefKey,
@@ -69,11 +69,11 @@ afterEach(async () => {
 async function boot() {
   const directory = await mkdtemp(join(tmpdir(), 'space-member-'))
   cleanups.push(() => rm(directory, { recursive: true, force: true }))
-  const previousHome = process.env.DSH_HOME
-  process.env.DSH_HOME = directory
+  const previousHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = directory
   cleanups.push(async () => {
-    if (previousHome === undefined) delete process.env.DSH_HOME
-    else process.env.DSH_HOME = previousHome
+    if (previousHome === undefined) delete process.env.ORSUS_HOME
+    else process.env.ORSUS_HOME = previousHome
   })
   const backend = new JsonStorageBackend(directory)
   cleanups.push(() => backend.close())

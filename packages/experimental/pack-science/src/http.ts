@@ -1,10 +1,10 @@
 /**
  * Polite, rate-limited, read-only HTTP client shared by every science connector.
  * Enforces `GET`-only requests, per-connector spacing, response byte caps, timeouts, and 429/503 retries.
- * @module @moonweaveai/cantilune-experimental-pack-science/http
+ * @module @moonweaveai/orsus-experimental-pack-science/http
  */
 
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type { ScienceSpec } from './config.ts'
 import { PackScienceError } from './errors.ts'
 import type { ScienceConnectorId, ScienceHttpRequest, ScienceHttpResponse, ScienceTransport } from './types.ts'
@@ -90,8 +90,9 @@ async function readCappedBody(response: Response, maxBytes: number): Promise<Uin
 export function createFetchScienceTransport(fetchImpl: typeof fetch = globalThis.fetch): ScienceTransport {
   return {
     async send(request: ScienceHttpRequest): Promise<ScienceHttpResponse> {
-      if (request.method !== 'GET') {
-        throw new PackScienceError(`read-only transport refuses HTTP method "${String(request.method)}"`, 'PACK_SCIENCE_UNSUPPORTED_METHOD')
+      const method: string = request.method
+      if (method !== 'GET') {
+        throw new PackScienceError(`read-only transport refuses HTTP method "${method}"`, 'PACK_SCIENCE_UNSUPPORTED_METHOD')
       }
       let response: Response
       try {

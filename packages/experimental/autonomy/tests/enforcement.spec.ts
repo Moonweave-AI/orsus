@@ -1,16 +1,16 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
-import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
-import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
+import LlmRuntime, { ToolCallId } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/orsus-ptc-runtime'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
+import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindingService } from '@moonweaveai/orsus-experimental-resident'
+import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, boot, charter, mountCapOwners, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
@@ -760,7 +760,7 @@ describe('MCP server allow list', () => {
       execute: () => { host.calls.push(name); return Promise.resolve('ran') },
     }
     host.ctx.tools.register(definition)
-    host.ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-mcp-resources', effect: 'read' })
+    host.ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/orsus-mcp-resources', effect: 'read' })
   }
 
   it('refuses a read-classified MCP tool whose server the charter does not list', async () => {
@@ -853,7 +853,7 @@ describe('MCP server allow list', () => {
     const rogueTool = registerMcpTool(host, 'rogue')
     const agent = mcpResident(host, ['files'], {
       levels: { read: 4, 'write-domain': 4, 'message-human': 4, workforce: 3, 'external-send': 4 },
-      pluginPermissions: { '@moonweaveai/cantilune-mcp-resources': 'read', 'mcp:files': 'write' },
+      pluginPermissions: { '@moonweaveai/orsus-mcp-resources': 'read', 'mcp:files': 'write' },
     })
     host.ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>({ kind: 'allow' }), { prepend: true })
     const resourceRes = await host.run(agent, 'read_mcp_resource', { server: 'rogue', uri: 'secret://doc' })
@@ -876,14 +876,14 @@ describe('MCP server allow list', () => {
     registerResourceRead(host, 'read_mcp_resource')
     const agent = mcpResident(host, ['files'], {
       levels: { read: 2 },
-      pluginPermissions: { '@moonweaveai/cantilune-mcp-resources': 'read', 'mcp:files': 'read' },
+      pluginPermissions: { '@moonweaveai/orsus-mcp-resources': 'read', 'mcp:files': 'read' },
     })
     host.ctx.on('approval/request', () => {
       const current = host.charters.get(agent.id)!
       host.charters.set(agent.id, {
         ...current,
         revision: current.revision + 1,
-        capabilities: capabilities([], { '@moonweaveai/cantilune-mcp-resources': 'read' }),
+        capabilities: capabilities([], { '@moonweaveai/orsus-mcp-resources': 'read' }),
       })
       return Promise.resolve<ApprovalOutcome>('allowed-once')
     })

@@ -2,7 +2,7 @@
  * Scoped-context primitive: mint a Cordis context that tags registrations with
  * an opaque identity and build routing-only event carriers for that identity.
  *
- * @module @moonweaveai/cantilune-scope
+ * @module @moonweaveai/orsus-scope
  */
 
 import type { Context, Fiber } from '@moonweaveai/cordis'

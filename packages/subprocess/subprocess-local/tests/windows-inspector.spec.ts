@@ -5,13 +5,13 @@ import {
   isInvalidHandle,
   windowsProcessTree,
   WindowsProcessInspector,
-} from '@moonweaveai/cantilune-subprocess-local/src/windows-inspector.ts'
+} from '@moonweaveai/orsus-subprocess-local/src/windows-inspector.ts'
 import type {
   NativePtr,
   ProcessEntry,
   WindowsProcessInspectorInternals,
   WindowsProcessState,
-} from '@moonweaveai/cantilune-subprocess-local/src/windows-inspector.ts'
+} from '@moonweaveai/orsus-subprocess-local/src/windows-inspector.ts'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()

@@ -1,11 +1,11 @@
 /**
  * Branded identifiers, connector records, transport port, and service contracts of the science pack.
- * @module @moonweaveai/cantilune-experimental-pack-science/types
+ * @module @moonweaveai/orsus-experimental-pack-science/types
  */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import type { ContentHash, SourceInput } from '@moonweaveai/cantilune-experimental-evidence'
-import type { DutySpec, RoleRef, SkillRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import type { ContentHash, SourceInput } from '@moonweaveai/orsus-experimental-evidence'
+import type { DutySpec, RoleRef, SkillRef } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Identifiers of the read-only scientific connectors served by this pack. */
 export const SCIENCE_CONNECTORS = [

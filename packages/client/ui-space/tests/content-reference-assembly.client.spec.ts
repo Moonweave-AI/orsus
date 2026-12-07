@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Authored content links and reference-picker requests through the assembled Client. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SpaceReferenceCandidatesValue, SpaceResolveContentReferenceRequest,
-  SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
-import { usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+  SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
+import { usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
@@ -19,7 +19,7 @@ import { getHookSnapshot, injectedActions, injectedFunction } from './space-inje
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/orsus-client-ui-space']) })
 
 function ok<T>(value: T) { return { ok: true as const, value } }
 

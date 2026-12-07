@@ -5,60 +5,60 @@
 /:
   en: f172767891b86bf4
   zh: e66e1cc8c96cc259
-/moonweaveai-cantilune-sandbox-local:
-  en: 208a08d6d552fd90
-  zh: 6cab8d61219d443a
-/moonweaveai-cantilune-sandbox-local/summary:
+/moonweaveai-orsus-sandbox-local:
+  en: 2d1bf9a1ee940ea8
+  zh: 6c05af65ea1191c3
+/moonweaveai-orsus-sandbox-local/summary:
   en: e8341fe6e38c08f6
   zh: e38d6ff18fd2b701
-/moonweaveai-cantilune-sandbox-local/table-of-contents:
+/moonweaveai-orsus-sandbox-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sandbox-local/use-this-package:
+/moonweaveai-orsus-sandbox-local/use-this-package:
   en: 3759ad594d0a27fb
   zh: 722010d952b9f87f
-/moonweaveai-cantilune-sandbox-local/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-sandbox-local/use-this-package/when-to-choose-it:
   en: 722ad601000b13c7
   zh: d2723f3743fe160b
-/moonweaveai-cantilune-sandbox-local/use-this-package/minimal-configuration:
-  en: e06eea58484a56f9
-  zh: 489df927621174d5
-/moonweaveai-cantilune-sandbox-local/use-this-package/confined-execution-and-enforcement:
+/moonweaveai-orsus-sandbox-local/use-this-package/minimal-configuration:
+  en: d609b707f10a37f2
+  zh: a4e76b5fddb73353
+/moonweaveai-orsus-sandbox-local/use-this-package/confined-execution-and-enforcement:
   en: 871ce1e621979748
   zh: 707e4b78d7e8a3c1
-/moonweaveai-cantilune-sandbox-local/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-sandbox-local/use-this-package/failures-and-recovery:
   en: 3808edb37dde5761
   zh: a8fef8a4fd33e364
-/moonweaveai-cantilune-sandbox-local/understand-the-implementation:
+/moonweaveai-orsus-sandbox-local/understand-the-implementation:
   en: 15db6ec303151ccc
   zh: 91f62c1f64192f92
-/moonweaveai-cantilune-sandbox-local/understand-the-implementation/runner-selection:
+/moonweaveai-orsus-sandbox-local/understand-the-implementation/runner-selection:
   en: f0c44248c2ca6acc
   zh: 554e9f706671d222
-/moonweaveai-cantilune-sandbox-local/understand-the-implementation/platform-profiles:
+/moonweaveai-orsus-sandbox-local/understand-the-implementation/platform-profiles:
   en: 777139ada114c2ed
   zh: e8d206c419ccba7e
-/moonweaveai-cantilune-sandbox-local/understand-the-implementation/denial-and-runner-failure-dialects:
+/moonweaveai-orsus-sandbox-local/understand-the-implementation/denial-and-runner-failure-dialects:
   en: 62adfc9229c656cc
   zh: 11b1534b6d61e5de
-/moonweaveai-cantilune-sandbox-local/understand-the-implementation/source-map:
+/moonweaveai-orsus-sandbox-local/understand-the-implementation/source-map:
   en: 215bb6bac514b8b4
   zh: 41e7777eea10a480
-/moonweaveai-cantilune-sandbox-local/further-exploration:
+/moonweaveai-orsus-sandbox-local/further-exploration:
   en: 4f8490b57aa528bc
   zh: 4b3930cbb4f00303
-/moonweaveai-cantilune-sandbox-local/model-experience:
+/moonweaveai-orsus-sandbox-local/model-experience:
   en: 40d918676086c7fe
   zh: d36023a60b28fd58
-/moonweaveai-cantilune-sandbox-local/model-experience/kv-cache-effect:
+/moonweaveai-orsus-sandbox-local/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: 469589ac12cdadab
-/moonweaveai-cantilune-sandbox-local/known-limitations-and-deferred-work:
+/moonweaveai-orsus-sandbox-local/known-limitations-and-deferred-work:
   en: b2a6a72e340bc620
   zh: 9d9b2894850a131d
-/moonweaveai-cantilune-sandbox-local/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sandbox-local/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651
-/moonweaveai-cantilune-sandbox-local/known-limitations-and-deferred-work/dev-note/future-environment-coherent-groups:
+/moonweaveai-orsus-sandbox-local/known-limitations-and-deferred-work/dev-note/future-environment-coherent-groups:
   en: 30806aba33067e06
   zh: 5c417e89d32a8eac

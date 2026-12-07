@@ -5,33 +5,33 @@
 /:
   en: df19231121354192
   zh: 924298dde943b25e
-/moonweaveai-cantilune-subprocess-remote-helper:
-  en: 507c994cc82a7a96
-  zh: 03b966768adc0477
-/moonweaveai-cantilune-subprocess-remote-helper/summary:
+/moonweaveai-orsus-subprocess-remote-helper:
+  en: 6601a1699e1ab45b
+  zh: d1e6ff84c5351295
+/moonweaveai-orsus-subprocess-remote-helper/summary:
   en: faaba95126052d7b
   zh: e2f71eb8e15c7c1a
-/moonweaveai-cantilune-subprocess-remote-helper/table-of-contents:
+/moonweaveai-orsus-subprocess-remote-helper/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-cantilune-subprocess-remote-helper/use-this-package:
+/moonweaveai-orsus-subprocess-remote-helper/use-this-package:
   en: 9d8da91e170e9272
   zh: 8a13ffc22d3e453f
-/moonweaveai-cantilune-subprocess-remote-helper/understand-the-implementation:
+/moonweaveai-orsus-subprocess-remote-helper/understand-the-implementation:
   en: 2403aaafde22b671
   zh: c04f142f7742c392
-/moonweaveai-cantilune-subprocess-remote-helper/further-exploration:
+/moonweaveai-orsus-subprocess-remote-helper/further-exploration:
   en: d428de3cee217830
   zh: 7a17bc17b40bc503
-/moonweaveai-cantilune-subprocess-remote-helper/model-experience:
+/moonweaveai-orsus-subprocess-remote-helper/model-experience:
   en: 02267d26e71b847c
   zh: 749305233e7f63e4
-/moonweaveai-cantilune-subprocess-remote-helper/model-experience/kv-cache-effect:
+/moonweaveai-orsus-subprocess-remote-helper/model-experience/kv-cache-effect:
   en: 21f304c66e5ba98b
   zh: 18185d5b164f8216
-/moonweaveai-cantilune-subprocess-remote-helper/known-limitations-and-deferred-work:
+/moonweaveai-orsus-subprocess-remote-helper/known-limitations-and-deferred-work:
   en: 0aa40f28ee1eb6e1
   zh: da785a9b66cdbed9
-/moonweaveai-cantilune-subprocess-remote-helper/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-subprocess-remote-helper/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

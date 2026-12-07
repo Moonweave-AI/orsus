@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
+import { feedCatalog } from '@moonweaveai/orsus-feed-collector/catalog'
 
 const require = createRequire(import.meta.url)
 const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
@@ -20,7 +20,7 @@ const cases = [
   { name: 'VentureBeat', flow: 'F5', input: 'https://venturebeat.com/author/shubham-sharma' },
 ] as const
 
-it.skipIf(process.env.DSH_TEST_PUBLIC_FEEDS !== '1' || !hasDisplay)
+it.skipIf(process.env.ORSUS_TEST_PUBLIC_FEEDS !== '1' || !hasDisplay)
   .each(cases)('reads, searches, and opens public $name items in isolated Desktop guests', async (selection) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-feed-public-'))
     try {

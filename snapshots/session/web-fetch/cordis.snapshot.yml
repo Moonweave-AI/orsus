@@ -1,18 +1,18 @@
 # Keyless replay counterpart: deterministic HTTP remains real; only the model
 # adapter is replaced by replay.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -24,13 +24,13 @@
       name: './web-fetch-fixture-server.mjs'
 
 - id: web
-  name: '@moonweaveai/cantilune-web'
+  name: '@moonweaveai/orsus-web'
 
 - id: web-fetch-http
-  name: '@moonweaveai/cantilune-web-fetch-http'
+  name: '@moonweaveai/orsus-web-fetch-http'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/cantilune-tool-web'
+  name: '@moonweaveai/orsus-tool-web'
   config:
     search: false

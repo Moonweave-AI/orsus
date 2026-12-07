@@ -5,10 +5,10 @@
  * host consumers and `./client` for client aggregates — with zero content
  * duplication.
  *
- * @module @moonweaveai/cantilune-plan-mode/types
+ * @module @moonweaveai/orsus-plan-mode/types
  */
 
-import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
+import type { CommandId } from '@moonweaveai/orsus-commands/brand'
 
 /**
  * The plan projection's wire value. `active` is the logged state in force
@@ -35,7 +35,7 @@ export interface PlanUnitState {
   activeAtLastHeader: boolean | null
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Host plan-mode fold state. */
     plan: PlanUnitState

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-docparse-docling: env-gui plus Docling 2.156.0 on CPU PyTorch from a hash-pinned lock, its layout, table,
+# orsus/env-docparse-docling: env-gui plus Docling 2.156.0 on CPU PyTorch from a hash-pinned lock, its layout, table,
 # formula, and RapidOCR models downloaded at build time, and the docparse MCP server. The image sets HF_HUB_OFFLINE=1, so a
 # parse never reaches the network.
 ARG PARENT_IMAGE
@@ -20,6 +20,6 @@ RUN set -eu; \
     chmod -R a+rX /opt/docparse
 ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 
-COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs docling-adapter.py /opt/cantilune/docparse/
-COPY --chmod=0444 docparse.json /opt/cantilune/docparse/docparse.json
+COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs docling-adapter.py /opt/orsus/docparse/
+COPY --chmod=0444 docparse.json /opt/orsus/docparse/docparse.json
 USER agent

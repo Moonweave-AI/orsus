@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-skill-filesystem",
-  "description": "Local filesystem skill provider for the Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-skill-filesystem",
+  "description": "Local filesystem skill provider for the Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/skill/skill-filesystem"
   },
   "type": "module",
@@ -29,11 +29,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-commands": "workspace:*"
+    "@moonweaveai/orsus-commands": "workspace:*"
   },
   "dependencies": {
     "chokidar": "5.0.0",
@@ -41,12 +41,12 @@
     "yaml": "^2.4.2"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-home-paths": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-home-paths": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-commands": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-agent": "workspace:*"
+    "@moonweaveai/orsus-commands": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*"
   }
 }

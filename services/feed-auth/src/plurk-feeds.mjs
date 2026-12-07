@@ -110,7 +110,7 @@ export async function startPlurkConsent(state, callback, env, upstream) {
   const authorize = new URL(ORIGIN + '/OAuth/authorize')
   authorize.searchParams.set('oauth_token', temporary.key)
   authorize.searchParams.set('deviceid', crypto.randomUUID().replaceAll('-', ''))
-  authorize.searchParams.set('model', 'Cantilune Feeds')
+  authorize.searchParams.set('model', 'Orsus Feeds')
   return { url: authorize.href, record: { kind: 'pending', temporary } }
 }
 

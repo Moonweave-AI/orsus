@@ -4,7 +4,7 @@
  * validation; tool calls whose server returns a task handle become `ctx.jobs`
  * jobs when the job registry is mounted, or poll in the foreground otherwise.
  *
- * @module @moonweaveai/cantilune-mcp-client/tasks
+ * @module @moonweaveai/orsus-mcp-client/tasks
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -18,18 +18,18 @@ import {
   type Transport,
 } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/cantilune-jobs'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import type { ToolExecution } from '@moonweaveai/cantilune-tools'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/orsus-jobs'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import type { ToolExecution } from '@moonweaveai/orsus-tools'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { McpTaskError } from './task-error.ts'
 import { resolveTaskElicitation } from './task-input.ts'
-import type {} from '@moonweaveai/cantilune-jobs'
+import type {} from '@moonweaveai/orsus-jobs'
 
-declare module '@moonweaveai/cantilune-jobs' {
+declare module '@moonweaveai/orsus-jobs' {
   interface JobKindMap {
     mcp: 'mcp'
   }

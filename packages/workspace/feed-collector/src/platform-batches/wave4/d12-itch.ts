@@ -1,4 +1,4 @@
-/** Itch.io developer logs for projects selected in Cantilune. */
+/** Itch.io developer logs for projects selected in Orsus. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'
 import type { InstanceFeedDetailRoute } from '../../public-api.ts'

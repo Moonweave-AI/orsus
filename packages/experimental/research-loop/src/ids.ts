@@ -1,10 +1,10 @@
 /**
  * Branded identifiers, canonical path fingerprinting, and closed enum sets for the `campaign` storage domain
  * and `ctx.researchLoop` operators.
- * @module @moonweaveai/cantilune-experimental-research-loop/ids
+ * @module @moonweaveai/orsus-experimental-research-loop/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Branded identifier of one research campaign. */
 export type CampaignId = Branded<'CampaignId'>

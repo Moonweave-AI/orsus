@@ -1,13 +1,13 @@
 /**
  * Working directory of an Agent bound to an isolated environment, in the environment's path semantics.
- * @module @moonweaveai/cantilune-experimental-environment/directory-world
+ * @module @moonweaveai/orsus-experimental-environment/directory-world
  */
 
 import { posix } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { Session } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Session } from '@moonweaveai/orsus-session'
 
 /** Settings of one environment's working directory. */
 export interface Config {

@@ -1,7 +1,7 @@
 /**
  * IEEE 1364 Value Change Dump (VCD) parser supporting hierarchical scopes, aliased identifiers,
  * scalar/vector/real values, and resource-bounded parsing normalized to picoseconds.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/vcd
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/vcd
  */
 
 import { PackHardwareError } from '../errors.ts'

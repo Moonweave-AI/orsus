@@ -2,14 +2,14 @@
  * Authenticated GET/HEAD /api/file reads bounded file responses through
  * the composed filesystem provider. Paths and MIME types do not restrict access;
  * the connection service authenticates requests before this handler.
- * @module @moonweaveai/cantilune-api-session-controller/media-references
+ * @module @moonweaveai/orsus-api-session-controller/media-references
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-connection'
-import type {} from '@moonweaveai/cantilune-attachment'
-import { FsError, type FileSystem } from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/orsus-client-connection'
+import type {} from '@moonweaveai/orsus-attachment'
+import { FsError, type FileSystem } from '@moonweaveai/orsus-fs'
 import mime from 'mime-types'
 
 const BASE_HEADERS = {

@@ -4,9 +4,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { lastAssistantStreamChunk, type RetryPolicyConfig, type TokenUsage } from '@moonweaveai/cantilune-llm'
-import { CantiluneHarness } from '@moonweaveai/cantilune-sdk-client'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { lastAssistantStreamChunk, type RetryPolicyConfig, type TokenUsage } from '@moonweaveai/orsus-llm'
+import { OrsusHarness } from '@moonweaveai/orsus-sdk-client'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { describe, expect, it, onTestFinished } from 'vitest'
 
 const fixturePath = fileURLToPath(new URL('./fixtures/dynamic-tool-cache.mjs', import.meta.url))
@@ -71,7 +71,7 @@ function registryChanges(previous: ObservedRequest, request: ObservedRequest): {
   ]
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('SDK native tool updates with real Cantilune', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('SDK native tool updates with real Orsus', () => {
   it.each([false, true])('keeps the preceding conversation cached after a tool addition (prompt update: %s)', async (updatePrompt) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-tool-cache-'))
     onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
@@ -80,20 +80,20 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('SDK native tool updates with re
     const callsPath = join(root, 'calls.txt')
     const patch = join(root, 'dynamic-tool-cache.patch.yml')
     await writeFile(patch, JSON.stringify([
-      { id: 'llm-cantilune', config: {
-        apiKeyEnv: 'CANTILUNE_API_KEY', thinking: 'disabled', maxTokens: 1024,
+      { id: 'llm-orsus', config: {
+        apiKeyEnv: 'ORSUS_API_KEY', thinking: 'disabled', maxTokens: 1024,
         retryPolicy: { mode: 'normal', maxRetries: 0 } satisfies RetryPolicyConfig,
         models: [{ id: 'deepseek-flash', systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }],
       } },
       { id: 'tools', config: { mode: 'native' } },
-      { id: 'session-log-cantilune', disabled: true },
-      { id: 'plugin-package-inventory-cantilune', disabled: true },
+      { id: 'session-log-orsus', disabled: true },
+      { id: 'plugin-package-inventory-orsus', disabled: true },
       { insert: [{ id: 'sdk-dynamic-tool-cache-fixture', name: fixturePath, config: { evidencePath, callsPath, sampleLabel, updatePrompt } }] },
     ]))
-    const harness = new CantiluneHarness({
+    const harness = new OrsusHarness({
       dshBin, profile: 'sdk', patches: [patch], dshHome: join(root, 'home'),
-      cwd: root, processCwd: root, provider: 'cantilune-official', model: 'deepseek-flash',
-      env: { ...process.env, DSH_TELEMETRY_DISABLED: '1', DSH_PERMISSION_MODE: 'danger-full-access' },
+      cwd: root, processCwd: root, provider: 'orsus-official', model: 'deepseek-flash',
+      env: { ...process.env, ORSUS_TELEMETRY_DISABLED: '1', ORSUS_PERMISSION_MODE: 'danger-full-access' },
       initializeTimeoutMs: 30_000,
     })
     onTestFinished(async () => { await harness.close() })

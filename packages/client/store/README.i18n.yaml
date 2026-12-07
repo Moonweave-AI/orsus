@@ -5,24 +5,24 @@
 /:
   en: f9e6c1b15e80658f
   zh: 9127e32b7e5351d0
-/moonweaveai-cantilune-client-store:
-  en: 4dee8b8e9f33ee5f
-  zh: 9d2648434b4f6247
-/moonweaveai-cantilune-client-store/summary:
-  en: a477bcb86e7f00ef
-  zh: 882a4f98f7d5d8a6
-/moonweaveai-cantilune-client-store/table-of-contents:
+/moonweaveai-orsus-client-store:
+  en: ef90567acd75fe43
+  zh: ade248a10a924ad0
+/moonweaveai-orsus-client-store/summary:
+  en: 5e098d1b4e242415
+  zh: 680c845bc6ff20e6
+/moonweaveai-orsus-client-store/table-of-contents:
   en: b4683d2a53256fda
   zh: 4e65ff63dc8c48fe
-/moonweaveai-cantilune-client-store/model-experience:
+/moonweaveai-orsus-client-store/model-experience:
   en: 444c8fcde6e159d8
   zh: dc855e149c636bb4
-/moonweaveai-cantilune-client-store/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-store/model-experience/kv-cache-effect:
   en: ed7581186c5b5a33
   zh: a0efffb2631c1eec
-/moonweaveai-cantilune-client-store/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-store/known-limitations-and-deferred-work:
   en: 3190cd5b744025fe
   zh: f559c3316b6a7da4
-/moonweaveai-cantilune-client-store/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-store/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

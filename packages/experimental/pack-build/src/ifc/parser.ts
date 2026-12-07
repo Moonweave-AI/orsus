@@ -1,9 +1,9 @@
 /**
  * ISO 10303-21 (STEP / IFC-SPF) tokenizer, recursive-descent parser, serializer, and property-graph extractor.
- * @module @moonweaveai/cantilune-experimental-pack-build/ifc/parser
+ * @module @moonweaveai/orsus-experimental-pack-build/ifc/parser
  */
 
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PackBuildError } from '../errors.ts'
 import type {
   IfcDocument,

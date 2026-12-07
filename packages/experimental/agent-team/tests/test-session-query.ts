@@ -1,9 +1,9 @@
 /** Minimal concrete Session query for Agent Team continuation tests. */
 
-import { SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
-import type { SessionObservation, SessionObservationOptions } from '@moonweaveai/cantilune-session-query'
+import { SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import SessionQueryEngine from '@moonweaveai/orsus-session-query'
+import type { SessionObservation, SessionObservationOptions } from '@moonweaveai/orsus-session-query'
 
 /** Undisposable immutable cut over one session's header and events. */
 function cut(

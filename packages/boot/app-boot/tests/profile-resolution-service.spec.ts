@@ -54,10 +54,10 @@ function resolution(
 
 describe('profile package metadata service', () => {
   it('refreshes the installed resolution from its own profile and installation', async () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-package-service-refresh-')))
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-package-service-refresh-')))
     roots.push(root)
     const installAnchor = join(root, 'install', 'package.json')
-    file(installAnchor, JSON.stringify({ name: '@moonweaveai/cantilune', version: '0.0.0' }))
+    file(installAnchor, JSON.stringify({ name: '@moonweaveai/orsus', version: '0.0.0' }))
     const profileDir = join(root, 'profiles', 'test')
     initProfile(profileDir, ['extra'])
     const bundleDir = join(profileDir, 'node_modules', 'extra')
@@ -84,7 +84,7 @@ describe('profile package metadata service', () => {
   })
 
   it('refreshes a computed resolution without a profile', async () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-package-service-installation-')))
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-package-service-installation-')))
     roots.push(root)
     const installAnchor = join(root, 'install', 'package.json')
     file(installAnchor, JSON.stringify({ name: 'installation', version: '1.0.0', dependencies: { 'metadata-lib': '*' } }))
@@ -103,7 +103,7 @@ describe('profile package metadata service', () => {
   })
 
   it('rejects refreshing a plain-data or absent resolution, and exposes the installed one', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-package-service-plain-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-package-service-plain-'))
     roots.push(root)
     const packageDir = join(root, 'lib')
     const ctx = new Context()
@@ -256,7 +256,7 @@ describe('profile package metadata service', () => {
     }
     const removed: RuntimeResolution = { ...initial, linkedRoots: [] }
     const relinked: RuntimeResolution = { ...initial, linkedRoots: [{ ...linked, realPath: linkedB }] }
-    const key = '@moonweaveai/cantilune-app-boot/profile-resolution'
+    const key = '@moonweaveai/orsus-app-boot/profile-resolution'
     const previous = getEnvironmentData(key)
     const ctx = new Context()
     contexts.push(ctx)
@@ -295,14 +295,14 @@ describe('profile package metadata service', () => {
   })
 
   it('publishes additive generations to the process and future Workers', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-package-service-resolution-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-package-service-resolution-'))
     roots.push(root)
     const profilesDir = join(root, 'profiles')
     const profileDir = join(profilesDir, 'test')
     const first = join(root, 'first')
     const firstAnchor = pkg(first, '1.0.0')
     const initial = resolution(profilesDir, profileDir, first, firstAnchor, '1.0.0')
-    const key = '@moonweaveai/cantilune-app-boot/profile-resolution'
+    const key = '@moonweaveai/orsus-app-boot/profile-resolution'
     const previous = getEnvironmentData(key)
     const ctx = new Context()
     contexts.push(ctx)

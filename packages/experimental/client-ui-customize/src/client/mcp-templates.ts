@@ -1,9 +1,9 @@
 /**
  * Curated ready-to-connect MCP connector templates for Marketplace, Connectors, and AddConnectorDialog.
- * @module @moonweaveai/cantilune-experimental-client-ui-customize/mcp-templates
+ * @module @moonweaveai/orsus-experimental-client-ui-customize/mcp-templates
  */
 
-import type { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { PluginEntity } from './types.ts'
 

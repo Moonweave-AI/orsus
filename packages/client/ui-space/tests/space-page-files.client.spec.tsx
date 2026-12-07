@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest'
 import { en } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
-import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { disposeFixtures, fixture, patched, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })

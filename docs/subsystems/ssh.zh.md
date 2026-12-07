@@ -12,7 +12,7 @@
 
 ## 传输与信任
 
-三种 `HelperTransport` 传输载体共享相同的辅助程序协议与逐流 TLS-PSK 认证。`ssh`（`dsh-ssh`）通过 OpenSSH exec 流承载管理 RPC，并通过各自拥有独立 SSH 通道窗口的转发 Unix 套接字承载普通 stdin、stdout、stderr、终端输出及可选 fd 7 控制流。`exec-stdio`（`dsh-remote-helper`）通过提供方打开的 exec 会话 stdio 承载管理 RPC，并通过挂载进环境的宿主目录（默认环境内路径 `/run/cantilune-helper`）中的 Unix 套接字承载数据流，在 `hello` 握手时协商 `socketRoot`，使辅助进程在挂载目录内分配私有会话套接字。`vsock`（`dsh-remote-helper`）通过客户机 virtio-vsock 端口承载管理 RPC 与逐流数据连接（Firecracker 与 Cloud Hypervisor 宿主套接字使用 `hybridVsockDialer`，Apple Virtualization 由提供方自带 `VsockDialer`）。同一连接上的所有通道仍共享传输失败。
+三种 `HelperTransport` 传输载体共享相同的辅助程序协议与逐流 TLS-PSK 认证。`ssh`（`dsh-ssh`）通过 OpenSSH exec 流承载管理 RPC，并通过各自拥有独立 SSH 通道窗口的转发 Unix 套接字承载普通 stdin、stdout、stderr、终端输出及可选 fd 7 控制流。`exec-stdio`（`dsh-remote-helper`）通过提供方打开的 exec 会话 stdio 承载管理 RPC，并通过挂载进环境的宿主目录（默认环境内路径 `/run/orsus-helper`）中的 Unix 套接字承载数据流，在 `hello` 握手时协商 `socketRoot`，使辅助进程在挂载目录内分配私有会话套接字。`vsock`（`dsh-remote-helper`）通过客户机 virtio-vsock 端口承载管理 RPC 与逐流数据连接（Firecracker 与 Cloud Hypervisor 宿主套接字使用 `hybridVsockDialer`，Apple Virtualization 由提供方自带 `VsockDialer`）。同一连接上的所有通道仍共享传输失败。
 
 [`dsh-remote-helper`](../../packages/ssh/remote-helper/README.zh.md) 拥有辅助程序线路协议、Zod 校验模式、逐流 TLS-PSK 认证、产物摘要校验、租期到期、`HelperTransport` seam（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）、内置 `exec-stdio` 与 `vsock` 传输以及 `ctx.remoteHelper` 传输与连接注册表。[`dsh-ssh`](../../packages/ssh/ssh/README.zh.md) 在 OpenSSH 上实现 `HelperTransport`，保留原有部署认证与连接语义。[`dsh-fs-remote-helper`](../../packages/ssh/fs-remote-helper/README.zh.md)、[`dsh-subprocess-remote-helper`](../../packages/ssh/subprocess-remote-helper/README.zh.md) 和 [`dsh-sandbox-remote-helper`](../../packages/ssh/sandbox-remote-helper/README.zh.md) 通过 `connection` 名称（默认 `'ssh'`）选择底层连接。辅助进程使用远端机器上的可信本地提供方执行文件系统与进程请求；文件效果限制由所选远端沙箱提供方执行。
 

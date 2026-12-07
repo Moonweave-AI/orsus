@@ -2,11 +2,11 @@
  * The commerce guard: refuses a click on a control that completes a purchase or a binding confirmation, and keeps an
  * agent on the cart side of merchants that buy with one click on a stored method. It runs in the tool pipeline, so the
  * refusal does not depend on the model's instructions.
- * @module @moonweaveai/cantilune-experimental-pack-life/commerce/guard
+ * @module @moonweaveai/orsus-experimental-pack-life/commerce/guard
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
 import type { ResolvedConfig } from '../config.ts'
 import { PackLifeError } from '../errors.ts'
 import { classifyControl, PURCHASE_CONFIRM_CLASSES, strongerControl, type ControlClass, type ControlFacts } from './controls.ts'

@@ -39,7 +39,7 @@ describe('ripgrep resolution', () => {
     process.execPath = '/runtime/dsh'
     existsSync.mockReturnValue(true)
     const sidecar = '/runtime/dsh-rg'
-    const { resolveRgPath } = await import('@moonweaveai/cantilune-tool-fs-search')
+    const { resolveRgPath } = await import('@moonweaveai/orsus-tool-fs-search')
 
     await expect(resolveRgPath()).resolves.toBe(sidecar)
     expect(existsSync).toHaveBeenCalledWith(sidecar)
@@ -48,10 +48,10 @@ describe('ripgrep resolution', () => {
   it('uses a conventional executable name for the Windows ripgrep sidecar', async () => {
     Reflect.defineProperty(process, 'pkg', { configurable: true, value: {} })
     Reflect.defineProperty(process, 'platform', { configurable: true, enumerable: true, value: 'win32' })
-    process.execPath = 'C:\\runtime\\cantilune-sdk-runtime-win-x64.exe'
+    process.execPath = 'C:\\runtime\\orsus-sdk-runtime-win-x64.exe'
     existsSync.mockReturnValue(true)
-    const sidecar = 'C:\\runtime\\cantilune-sdk-runtime-win-x64-rg.exe'
-    const { resolveRgPath } = await import('@moonweaveai/cantilune-tool-fs-search')
+    const sidecar = 'C:\\runtime\\orsus-sdk-runtime-win-x64-rg.exe'
+    const { resolveRgPath } = await import('@moonweaveai/orsus-tool-fs-search')
 
     await expect(resolveRgPath()).resolves.toBe(sidecar)
     expect(existsSync).toHaveBeenCalledWith(sidecar)
@@ -59,7 +59,7 @@ describe('ripgrep resolution', () => {
 
   it('uses the dependency binary in an ordinary Node process', async () => {
     existsSync.mockReturnValue(true)
-    const { resolveRgPath } = await import('@moonweaveai/cantilune-tool-fs-search')
+    const { resolveRgPath } = await import('@moonweaveai/orsus-tool-fs-search')
 
     await expect(resolveRgPath()).resolves.toBe(dependency.rgPath)
     expect(existsSync).not.toHaveBeenCalled()
@@ -68,7 +68,7 @@ describe('ripgrep resolution', () => {
   it('uses the dependency binary when a packaged runtime has no sidecar', async () => {
     Reflect.defineProperty(process, 'pkg', { configurable: true, value: {} })
     existsSync.mockReturnValue(false)
-    const { resolveRgPath } = await import('@moonweaveai/cantilune-tool-fs-search')
+    const { resolveRgPath } = await import('@moonweaveai/orsus-tool-fs-search')
 
     await expect(resolveRgPath()).resolves.toBe(dependency.rgPath)
     const executable = parse(process.execPath)
@@ -80,11 +80,11 @@ describe('ripgrep resolution', () => {
 
   it('uses the unpacked executable path for an Electron ASAR dependency', async () => {
     Reflect.defineProperty(process.versions, 'electron', { configurable: true, value: '44.0.0' })
-    dependency.rgPath = '/Applications/Cantilune.app/Contents/Resources/app.asar/dsh/node_modules/@vscode/ripgrep/bin/rg'
-    const { resolveRgPath } = await import('@moonweaveai/cantilune-tool-fs-search')
+    dependency.rgPath = '/Applications/Orsus.app/Contents/Resources/app.asar/dsh/node_modules/@vscode/ripgrep/bin/rg'
+    const { resolveRgPath } = await import('@moonweaveai/orsus-tool-fs-search')
 
     await expect(resolveRgPath()).resolves.toBe(
-      '/Applications/Cantilune.app/Contents/Resources/app.asar.unpacked/dsh/node_modules/@vscode/ripgrep/bin/rg',
+      '/Applications/Orsus.app/Contents/Resources/app.asar.unpacked/dsh/node_modules/@vscode/ripgrep/bin/rg',
     )
   })
 })

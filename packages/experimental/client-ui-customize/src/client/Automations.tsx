@@ -4,9 +4,9 @@ import { useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronLeft, Clock, Copy, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import {
   Dialog, IconCloseOutlineRegular, IconSearchOutlineRegular, Toast, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { AutomationDraft, AutomationHistoryEntry, AutomationItem, CustomizeController, CustomizeModel, Outcome } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import { useOutcomeNotice } from './outcome-notice.ts'

@@ -3,10 +3,10 @@ import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation,
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition,
   RequestView,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import { assistantStreamFirstTokenTime } from '@moonweaveai/cantilune-llm/assistant-stream'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { assistantStreamFirstTokenTime } from '@moonweaveai/orsus-llm/assistant-stream'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { trajectoryNode } from './trajectory-definition-common.ts'
 import type { TrajectoryPartialAssistant } from './trajectory-contract.ts'
 import {

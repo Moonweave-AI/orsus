@@ -1,28 +1,28 @@
 # Keyless replay counterpart to fs-diff-bound.cordis.yml. The ACP and
 # persistence rows keep the recorded flash model and raw JSONL harvest.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: agent-default-model
-  name: '@moonweaveai/cantilune-agent-default-model'
+  name: '@moonweaveai/orsus-agent-default-model'
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: orsus-official
+    model: orsus-v4-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -30,22 +30,22 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: fs-sandbox
-  name: '@moonweaveai/cantilune-fs-sandbox'
+  name: '@moonweaveai/orsus-fs-sandbox'
   config:
     cwd: !!js process.cwd()
     diffBasisMaxBytes: 64
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
               # Capability parity with the live adapter so replay
               # reconstructs the freshly recorded request header.
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 contextWindow: 1000000
                 defaultMaxTokens: 256000
                 reasoningEfforts: ['off', 'low', 'high', 'max']

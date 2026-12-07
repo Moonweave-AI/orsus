@@ -3,19 +3,19 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { scanLog } from '@moonweaveai/cantilune-session-persistence-jsonl/src/format.ts'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { scanLog } from '@moonweaveai/orsus-session-persistence-jsonl/src/format.ts'
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type {} from '../src/client/index.ts'
-import { SessionInputShell } from '@moonweaveai/cantilune-client-ui-conversation/src/client/input/facade.ts'
-import { InputTriggerController } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { UserTextRegistry } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/user-text-registry.ts'
-import { MarkdownDelegateProvider, MarkdownText } from '@moonweaveai/cantilune-client-ui-primitives'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { SessionInputShell } from '@moonweaveai/orsus-client-ui-conversation/src/client/input/facade.ts'
+import { InputTriggerController } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { UserTextRegistry } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/user-text-registry.ts'
+import { MarkdownDelegateProvider, MarkdownText } from '@moonweaveai/orsus-client-ui-primitives'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { createSpaceReferenceSource, contentReferenceMention, parseWorkspaceReferences, workspaceReferenceRule } from '../src/client/conversation-references.ts'
 import { SpaceConversationReference } from '../src/client/SpaceConversationReference.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
@@ -207,7 +207,7 @@ it('keeps exact drill destinations outside the draft and clears them on cancel o
 
 it('pages earlier recorded messages on the same visible token without dismissing the menu', async () => {
   const host = await api({ referenceListLimit: 6 })
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-reference-messages-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-reference-messages-'))
   let input: SessionInputShell | undefined
   let controller: InputTriggerController | undefined
   try {

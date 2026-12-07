@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/orsus-agent'
 import UserQuestionService, {
   TIMED_WAIT_PARAMETER,
   UserQuestionError,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '@moonweaveai/cantilune-user-questions'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '@moonweaveai/cantilune-llm'
-import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+} from '@moonweaveai/orsus-user-questions'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '@moonweaveai/orsus-llm'
+import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 
 interface QuestionAnswerer {
   ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
@@ -644,7 +644,7 @@ describe('late replies', () => {
     agent.session.append('turn/start', { turn: 1 })
     agent.session.append('step/start', { turn: 1, step: 1 })
     agent.session.append('request/header', {
-      header: { config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' }, tools },
+      header: { config: { provider: 'orsus-official', model: 'orsus-v4-flash' }, tools },
       reason: 'initial',
     })
     agent.session.append('tool/call', {

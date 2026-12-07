@@ -3,7 +3,7 @@ description: "Polite-pool scholarly metadata client for ten sources with per-sou
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-scholar
+# @moonweaveai/orsus-experimental-scholar
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Searches scholarly records in ten sources through one normalized record, with pe
 
 ### When to choose it
 
-Choose this package when work needs bibliographic records, open-access links, or arXiv source files from public APIs. Mount `@moonweaveai/cantilune-storage-domain` before loading the plugin. The required `contact` email goes into each request's `User-Agent` so polite pools can reach you; it has no default.
+Choose this package when work needs bibliographic records, open-access links, or arXiv source files from public APIs. Mount `@moonweaveai/orsus-storage-domain` before loading the plugin. The required `contact` email goes into each request's `User-Agent` so polite pools can reach you; it has no default.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar'
+- name: '@moonweaveai/orsus-experimental-scholar'
   config:
     contact: researcher@example.org
     enabledSources: [openalex, crossref, arxiv]
@@ -50,13 +50,13 @@ Choose this package when work needs bibliographic records, open-access links, or
 | `cacheTtlMs`, `cacheMaxEntries` | 24 h, `5000` | Cache lifetime (at most 100 years) and size; a zero TTL disables caching. |
 | `defaultLimit`, `maxLimit` | `10`, `50` | Result counts per search. |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-scholar) lists every accepted field. A missing or malformed `contact`, an unknown key or source, and inconsistent limits fail at load.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-scholar) lists every accepted field. A missing or malformed `contact`, an unknown key or source, and inconsistent limits fail at load.
 
 ### Calling the service
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-scholar'
+import type {} from '@moonweaveai/orsus-experimental-scholar'
 
 declare const ctx: Context
 
@@ -72,25 +72,25 @@ const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', directi
 ### Launching the MCP server in an environment
 
 ```yaml
-- name: '@moonweaveai/cantilune-mcp-client'
+- name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: scholar
     transport: stdio
     command: node
     args: ['/workspace/scholar-mcp-server.mjs']
     env:
-      DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
+      ORSUS_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
     placement: environment
 ```
 
-Mount `@moonweaveai/cantilune-experimental-mcp-environment` so the entry can run inside the environment bound to an Agent. The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets. The bundle is `lib/mcp-server.js`, built by `pnpm run build:artifacts`; once the repinned `env-core` image ships it, it is at `/opt/cantilune/scholar-mcp-server.mjs`, so point `args` there; for an older image, copy that file into the workspace volume as `scholar-mcp-server.mjs` at the path in `args`.
+Mount `@moonweaveai/orsus-experimental-mcp-environment` so the entry can run inside the environment bound to an Agent. The server reads its configuration from `ORSUS_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets. The bundle is `lib/mcp-server.js`, built by `pnpm run build:artifacts`; once the repinned `env-core` image ships it, it is at `/opt/orsus/scholar-mcp-server.mjs`, so point `args` there; for an older image, copy that file into the workspace volume as `scholar-mcp-server.mjs` at the path in `args`.
 
 ### Connecting a Zotero library
 
 Load the second plugin to read and change one Zotero library through the Zotero Web API v3. It needs `credentials` and `tools`, and declares its tools to `autonomy` when that is mounted. The API key stays in the credential store under the reference named by `apiKeyRef`; the plugin resolves it on every request and sends it only in the `Zotero-API-Key` header.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar/zotero'
+- name: '@moonweaveai/orsus-experimental-scholar/zotero'
   config:
     libraryType: user
     libraryId: 123456
@@ -117,7 +117,7 @@ Every write is a `publish`-class action. `zotero_write` asks a person to approve
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-scholar/zotero'
+import type {} from '@moonweaveai/orsus-experimental-scholar/zotero'
 
 declare const ctx: Context
 
@@ -127,10 +127,10 @@ const next = changes.truncated ? 42 : changes.version // a truncated result cont
 
 ### Watching the literature
 
-Load the third plugin, `@moonweaveai/cantilune-experimental-scholar/literature`, to give residents a ranked reading list. It needs `storageDomain`, `scholar`, `evidence`, `intervention`, `userModel`, `workspaceDomain`, `heartbeat`, `web`, and `residents`; `spaceId` and `owner` have no default. A resident's watches come from the `watches` list or from `ctx.literature.addWatch`.
+Load the third plugin, `@moonweaveai/orsus-experimental-scholar/literature`, to give residents a ranked reading list. It needs `storageDomain`, `scholar`, `evidence`, `intervention`, `userModel`, `workspaceDomain`, `heartbeat`, `web`, and `residents`; `spaceId` and `owner` have no default. A resident's watches come from the `watches` list or from `ctx.literature.addWatch`.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-scholar/literature'
+- name: '@moonweaveai/orsus-experimental-scholar/literature'
   config:
     spaceId: research
     owner: owner-1

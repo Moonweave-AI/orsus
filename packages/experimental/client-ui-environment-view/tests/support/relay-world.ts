@@ -1,7 +1,7 @@
 /** A world whose relay processes are real local `node` processes, so the Host reaches a TCP server on this machine's loopback. */
 import { spawn } from 'node:child_process'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
-import type { BrowserWorld } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import type { BrowserWorld } from '@moonweaveai/orsus-experimental-browser-use-env'
 import { fakeOf } from './helpers.ts'
 
 /** The world and what tests observe of it. */

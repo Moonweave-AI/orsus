@@ -17,7 +17,7 @@ it.each(['managed', 'direct'] as const)('handles %s launch, snapshots media, sco
   const helper = await readFile(source, 'utf8')
   expect(helper).not.toContain("require('./application.asar/app_launcher/index.js')")
   await writeFile(filename, helper + "require('./application.asar/app_launcher/index.js');\n")
-  await writeFile(join(home, 'cantilune-bridge.json'), JSON.stringify({ stateDirectory: home, account: '123' }), { mode: 0o600 })
+  await writeFile(join(home, 'orsus-bridge.json'), JSON.stringify({ stateDirectory: home, account: '123' }), { mode: 0o600 })
   const app = Object.assign(new EventEmitter(), { setPath: () => {} })
   let listener: Record<string, (messages: unknown) => void> | undefined
   let server: Server | undefined
@@ -46,7 +46,7 @@ it.each(['managed', 'direct'] as const)('handles %s launch, snapshots media, sco
     downloadRichMedia: (args: Record<string, unknown>) => { downloads.push(args); return { result: downloadResult } },
     addKernelMsgListener: (value: Record<string, (messages: unknown) => void>) => { listener = value },
   }) }
-  const processStub = { env: mode === 'managed' ? { CANTILUNE_QQ_PROBE: home, CANTILUNE_QQ_ACCOUNT: '123' } : {}, getuid: process.getuid,
+  const processStub = { env: mode === 'managed' ? { ORSUS_QQ_PROBE: home, ORSUS_QQ_ACCOUNT: '123' } : {}, getuid: process.getuid,
     dlopen: (module: { exports: object }) => {
       module.exports = { NodeIKernelLoginService: { get: () => ({ quickLoginWithUin: () => { loginCalls++; return Promise.reject(new Error('fixture login rejected')) } }) }, NodeIQQNTWrapperSession: { getNTWrapperSession: () => native } }
     },

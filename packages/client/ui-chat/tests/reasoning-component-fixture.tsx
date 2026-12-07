@@ -1,8 +1,8 @@
 /** Child-renderer stubs for component units; registry behavior uses the real runtime fixture. */
 import { createElement, type ComponentProps } from 'react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import type { PropsRenderFactories } from '@moonweaveai/cantilune-client-ui-slots'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import type { PropsRenderFactories } from '@moonweaveai/orsus-client-ui-slots'
 import type { ReasoningContentInput } from '../src/client/contract/slots.ts'
 import type { AssistantNodeView } from '../src/client/chat/AssistantNodeView.tsx'
 import type { AssistantMarkdownProps } from '../src/client/chat/AssistantMarkdown.tsx'

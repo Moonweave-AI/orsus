@@ -3,19 +3,19 @@
  * owning Agent. The server's stdio process and port-forward relays then run inside that environment, so they are
  * visible only there.
  *
- * @module @moonweaveai/cantilune-experimental-mcp-environment
+ * @module @moonweaveai/orsus-experimental-mcp-environment
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { McpPlacementProvider, McpPlacementRequest, McpPlacementTarget } from '@moonweaveai/cantilune-mcp-client'
-import type { EnvironmentLease } from '@moonweaveai/cantilune-experimental-environment'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { McpPlacementProvider, McpPlacementRequest, McpPlacementTarget } from '@moonweaveai/orsus-mcp-client'
+import type { EnvironmentLease } from '@moonweaveai/orsus-experimental-environment'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/orsus-subprocess-remote-helper'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { McpPlacementError } from './errors.ts'
-import type {} from '@moonweaveai/cantilune-remote-helper'
+import type {} from '@moonweaveai/orsus-remote-helper'
 
 export { McpPlacementError } from './errors.ts'
 export type { McpPlacementErrorCode } from './errors.ts'

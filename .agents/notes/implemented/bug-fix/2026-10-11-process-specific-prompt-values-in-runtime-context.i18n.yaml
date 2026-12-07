@@ -6,26 +6,26 @@
   en: 711ce3e3afb1f905
   zh: 2d4e4aea44043c4a
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/problem:
-  en: f4e050c7dbf645da
-  zh: 722bcdc409d09bec
+  en: 8e12f9b9e2d984ab
+  zh: 3bad3699e70ed9af
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/decision:
   en: 5222f00fd05d3801
   zh: fcfa430a0fa5588c
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/decision/ownership:
-  en: e6b0a19dd0d5ca7b
-  zh: de340ab621cc7c23
+  en: 3a60ceb4b303fa6e
+  zh: f9f8c949b868dbbe
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/decision/new-sessions:
-  en: 031ab51a2175620c
-  zh: 33247aed6396c5f7
+  en: e02ea58268a7da12
+  zh: 1ff8b75334b54c19
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/decision/earlier-format-sessions:
-  en: c6e51a665bb9b5fc
-  zh: b8f3d94e3169718e
+  en: ea464126ba7806f4
+  zh: 8f17d4b000b8c41f
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/alternatives-considered:
-  en: c324412be4034c40
-  zh: 923ad612fc884be1
+  en: f46a0268b33bdfab
+  zh: 7ebf6d4e04c1bde0
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/consequences:
-  en: 8aa41ff08b848916
-  zh: bc1c1647ca0eb86a
+  en: dd19df77e90d297f
+  zh: d0f8f2ec7db12a74
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/testing:
   en: 9667d1749bdf1547
   zh: 598dc39120c91228

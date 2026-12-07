@@ -1,20 +1,20 @@
 /**
  * Binds mention replies to the host session, agent, and preset services.
- * @module @moonweaveai/cantilune-api-space-controller/src/session-reply
+ * @module @moonweaveai/orsus-api-space-controller/src/session-reply
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionHeader, SessionId as SessionIdType } from '@moonweaveai/cantilune-session'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import type { SessionCreateRequest, SessionPromptRequest, SessionRequestId, SessionSelectModelRequest } from '@moonweaveai/cantilune-api-session-controller'
-import type { WorkspaceId as WorkspaceIdType } from '@moonweaveai/cantilune-workspace/types'
-import { realpathNormalize, WorkspaceId } from '@moonweaveai/cantilune-workspace'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-permission-presets'
+import { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionHeader, SessionId as SessionIdType } from '@moonweaveai/orsus-session'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { SessionCreateRequest, SessionPromptRequest, SessionRequestId, SessionSelectModelRequest } from '@moonweaveai/orsus-api-session-controller'
+import type { WorkspaceId as WorkspaceIdType } from '@moonweaveai/orsus-workspace/types'
+import { realpathNormalize, WorkspaceId } from '@moonweaveai/orsus-workspace'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-permission-presets'
 import { assistantReplyText, type ReplyMessage } from './prompt.ts'
 import type { ReplyRuntime } from './reply.ts'
 

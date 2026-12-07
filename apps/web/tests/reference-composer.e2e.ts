@@ -8,18 +8,18 @@ import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { abbreviateHomePath } from '@moonweaveai/cantilune-util-workspace-path'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { abbreviateHomePath } from '@moonweaveai/orsus-util-workspace-path'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionSeq,
-} from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-session-reference/types'
-import type {} from '@moonweaveai/cantilune-session-title'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
-import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
+} from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-session-reference/types'
+import type {} from '@moonweaveai/orsus-session-title'
+import type {} from '@moonweaveai/orsus-api-space-controller'
+import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
 import {
   assertFixtureInventory,
   captureStableAria,
@@ -428,7 +428,7 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
 
 it('boots the shipped chat services and submits pasted workspace links with their authorized contents', async () => {
   const scaffold = await launchWebScaffold({
-    replayFixture: fileURLToPath(new URL('../../../snapshots/web/cantilune-messages-chat/session.v4.jsonl', import.meta.url)),
+    replayFixture: fileURLToPath(new URL('../../../snapshots/web/orsus-messages-chat/session.v4.jsonl', import.meta.url)),
     compareReplaySession: false,
   })
   const browser = await chromium.launch()

@@ -4,12 +4,12 @@ import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/cantilune-experimental-resident/src/schema.ts'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { materializeProfilePatch } from '@moonweaveai/cantilune-session-snapshot'
-import { descriptorOf } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/orsus-experimental-resident/src/schema.ts'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { materializeProfilePatch } from '@moonweaveai/orsus-session-snapshot'
+import { descriptorOf } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import { expect, it } from 'vitest'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
@@ -63,17 +63,17 @@ it('reads the charter and persists both approval outcomes', async () => {
       cwd, binScript, configPath: patches[0]!, tsconfigPath, sourceImport: 'tsx/esm',
       binArgs: ['--profile', 'headless', ...patches.flatMap(patch => ['--patch', patch]), 'Say hello.'],
       env: {
-        CANTILUNE_API_KEY: undefined, CANTILUNE_BASE_URL: undefined,
-        DSH_PERMISSION_MODE: 'workspace-write', DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_API_KEY: undefined, ORSUS_BASE_URL: undefined,
+        ORSUS_PERMISSION_MODE: 'workspace-write', ORSUS_TELEMETRY_DISABLED: '1',
       },
     })
     expect(stdout).toContain('ORG_PROFILE_OK')
     // Headless has no Space or Connection, so only the Web-facing rows report pending services.
     expect(stderr.trim().split('\n')).toEqual([
       'dsh: warning: 3 entries did not activate',
-      'space-peer-auth (@moonweaveai/cantilune-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
-      'resident-profile-controller (@moonweaveai/cantilune-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
-      'client-ui-knowledge (@moonweaveai/cantilune-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
+      'space-peer-auth (@moonweaveai/orsus-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
+      'resident-profile-controller (@moonweaveai/orsus-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
+      'client-ui-knowledge (@moonweaveai/orsus-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
     ])
     const created = JSON.parse(await readFile(join(cwd, 'resident-agent.json'), 'utf8')) as {
       resident: string

@@ -1,6 +1,6 @@
 /**
  * Crossref adapter: REST `works` search and DOI lookup in the polite pool (`mailto`).
- * @module @moonweaveai/cantilune-experimental-scholar/sources/crossref
+ * @module @moonweaveai/orsus-experimental-scholar/sources/crossref
  */
 
 import { z } from 'zod'

@@ -6,17 +6,17 @@ import { join } from 'node:path'
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { scheduler, setTimeout as delay } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
-import SessionController from '@moonweaveai/cantilune-api-session-controller'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, type SessionHeader } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SessionProjectionCache, { projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
-import SqliteSessionQueryEngine from '@moonweaveai/cantilune-session-query-sqlite'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
-import * as StorageJson from '@moonweaveai/cantilune-storage-json'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import RemoteAccessService from '@moonweaveai/orsus-api-remote-access'
+import SessionController from '@moonweaveai/orsus-api-session-controller'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, type SessionHeader } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SessionProjectionCache, { projectionCacheDomainSpec } from '@moonweaveai/orsus-session-projection-cache'
+import SqliteSessionQueryEngine from '@moonweaveai/orsus-session-query-sqlite'
+import Storage from '@moonweaveai/orsus-storage'
+import * as StorageDomain from '@moonweaveai/orsus-storage-domain'
+import * as StorageJson from '@moonweaveai/orsus-storage-json'
 import { z } from 'zod'
 import { generationLogPath, sessionDir, toHeaderLine } from '../../packages/session/session-persistence-jsonl/src/format.ts'
 import { compressZstdFrame } from '../../packages/session/session-persistence-jsonl/src/zstd.ts'
@@ -52,7 +52,7 @@ const stateSchema = z.object({
 const viewSchema = z.object({ sessionOrdinal: z.number().int(), rows: z.number().int(), requests: z.number().int(), tokens: z.number().int() })
 type ProjectionState = z.infer<typeof stateSchema>
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap { syntheticProjectionList: ProjectionState }
   interface SessionProjectionMap { syntheticProjectionList: z.infer<typeof viewSchema> }
 }
@@ -289,10 +289,10 @@ async function measure(controller: SessionController, observation: ViewObservati
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  controller: import.meta.resolve('@moonweaveai/cantilune-api-session-controller'),
-  registry: import.meta.resolve('@moonweaveai/cantilune-session-projection'),
-  cache: import.meta.resolve('@moonweaveai/cantilune-session-projection-cache'),
-  persistence: import.meta.resolve('@moonweaveai/cantilune-session-persistence-jsonl'),
+  controller: import.meta.resolve('@moonweaveai/orsus-api-session-controller'),
+  registry: import.meta.resolve('@moonweaveai/orsus-session-projection'),
+  cache: import.meta.resolve('@moonweaveai/orsus-session-projection-cache'),
+  persistence: import.meta.resolve('@moonweaveai/orsus-session-persistence-jsonl'),
 })
 const [root, workload, sliceArgument] = process.argv.slice(2)
 if (root === undefined || (workload !== 'modest' && workload !== 'tail' && workload !== 'cheap')) throw new Error('usage: projection-list.worker.js <private-root> <modest|tail|cheap> [work-slice-ms]')

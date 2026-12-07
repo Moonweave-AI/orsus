@@ -2,11 +2,11 @@
  * Production client composition without the page: mount the Loader over a
  * module system, create every manifest row, wait for quiescence, and audit
  * activation. `AppWebEntry` and the whole-client test carrier both call it.
- * @module @moonweaveai/cantilune-client-web/src/boot-client
+ * @module @moonweaveai/orsus-client-web/src/boot-client
  */
 import type { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import type { BootManifest, ClientModuleLoader } from '@moonweaveai/cantilune-client-modules/client'
+import type { BootManifest, ClientModuleLoader } from '@moonweaveai/orsus-client-modules/client'
 import { STATE_LABELS } from './loader-status.ts'
 
 /** Entry state label as the boot page renders it. */

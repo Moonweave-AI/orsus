@@ -1,6 +1,6 @@
 /**
- * Typed error class and error codes for `@moonweaveai/cantilune-experimental-pack-ai-research`.
- * @module @moonweaveai/cantilune-experimental-pack-ai-research/errors
+ * Typed error class and error codes for `@moonweaveai/orsus-experimental-pack-ai-research`.
+ * @module @moonweaveai/orsus-experimental-pack-ai-research/errors
  */
 
 /** Structured error codes thrown by the AI research pack. */
@@ -11,7 +11,7 @@ export type PackAiResearchErrorCode =
   | 'REPORT_VALIDATION_FAILED'
   | 'MANUSCRIPT_VERIFICATION_FAILED'
 
-/** Error raised by `@moonweaveai/cantilune-experimental-pack-ai-research` with a stable machine-readable code. */
+/** Error raised by `@moonweaveai/orsus-experimental-pack-ai-research` with a stable machine-readable code. */
 export class PackAiResearchError extends Error {
   /** Machine-readable failure code. */
   readonly code: PackAiResearchErrorCode

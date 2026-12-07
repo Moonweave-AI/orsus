@@ -14,8 +14,8 @@ import CredentialProvider, {
   type CredentialRecordInfo,
   type CredentialRef,
   type ResolvedCredential,
-} from '@moonweaveai/cantilune-credentials'
-import { Config, createEnvironmentEgressPlugin } from '@moonweaveai/cantilune-experimental-environment-egress'
+} from '@moonweaveai/orsus-credentials'
+import { Config, createEnvironmentEgressPlugin } from '@moonweaveai/orsus-experimental-environment-egress'
 
 /** Sentinel credential the cases must never find inside an environment. */
 export const E2E_SECRET = 'sk-e2e-s8-3-sentinel-7c2d94b1f3a8'

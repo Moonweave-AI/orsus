@@ -12,7 +12,7 @@ export async function fingerprintFeedStorage(window: BrowserWindow, origin: stri
   signal: AbortSignal): Promise<string | null> {
   const contents = window.webContents
   const debugger_ = contents.debugger
-  const url = `${origin}/.well-known/cantilune-feed-storage-probe`
+  const url = `${origin}/.well-known/orsus-feed-storage-probe`
   const cancel = () => { if (!window.isDestroyed()) window.destroy() }
   signal.addEventListener('abort', cancel, { once: true })
   try {

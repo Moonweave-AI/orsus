@@ -1,9 +1,9 @@
 version: 1
-scenario: cantilune-messages-replay
+scenario: orsus-messages-replay
 profile: headless
 composition: default
 recording: authored
 header:
-  class: cantilune-messages
+  class: orsus-messages
   pin: true
   toolSchemasSource: text-turn

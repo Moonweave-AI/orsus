@@ -3,23 +3,23 @@
  * with logged model context without vetoing or rewriting calls. Configuration
  * and chain semantics live in the package README; rationale lives in the
  * repeat-tool-reminder Agent Note.
- * @module @moonweaveai/cantilune-repeat-tool-reminder
+ * @module @moonweaveai/orsus-repeat-tool-reminder
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'repeat-tool-reminder': { kind: 'repeat-tool-reminder' } & ContextFormed
   }
 }
 
-import type { MessageSource } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-session'
-import type { PostToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { MessageSource } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-session'
+import type { PostToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
 
 export const name = 'repeat-tool-reminder'
 

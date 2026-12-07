@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-host-product-telemetry-otel",
+  "name": "@moonweaveai/orsus-host-product-telemetry-otel",
   "description": "Explicit product usage events exported through OpenTelemetry HTTP logs",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/host/product-telemetry-otel"
   },
   "type": "module",
@@ -36,14 +36,14 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-otel": "workspace:*"
+    "@moonweaveai/orsus-otel": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
-    "@moonweaveai/cantilune-otel": "workspace:*",
-    "@moonweaveai/cantilune-settings": "workspace:*"
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-loader-smoke": "workspace:*",
+    "@moonweaveai/orsus-otel": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*"
   }
 }

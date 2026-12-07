@@ -9,10 +9,10 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type { SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import * as Render from '../src/index.ts'
 import { bootComposition } from './composition.ts'
 import type { Composition } from './composition.ts'
@@ -93,10 +93,10 @@ describe('render through the real Loader', () => {
     if (image?.type !== 'image') throw new Error('missing image block')
     expect((await environment.context.attachments.readImage(image.attachment)).ref.mediaType).toBe('image/png')
     const text = good.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
-    expect(text).toContain('graphviz -> .cantilune/render/flow.png (png, 1x1 px')
-    expect(text).toContain('Source: .cantilune/render/flow.dot')
-    expect(await readFile(join(environment.workspace, '.cantilune/render/flow.dot'), 'utf8')).toBe('digraph { a -> b }')
-    expect((await readFile(join(environment.workspace, '.cantilune/render/flow.png'))).byteLength).toBe(PNG_1X1.byteLength)
+    expect(text).toContain('graphviz -> .orsus/render/flow.png (png, 1x1 px')
+    expect(text).toContain('Source: .orsus/render/flow.dot')
+    expect(await readFile(join(environment.workspace, '.orsus/render/flow.dot'), 'utf8')).toBe('digraph { a -> b }')
+    expect((await readFile(join(environment.workspace, '.orsus/render/flow.png'))).byteLength).toBe(PNG_1X1.byteLength)
 
     const bad = events.find(event => event.type === 'tool/result' && event.data.message.source.callId === 'render-2')
     if (bad?.type !== 'tool/result') throw new Error('missing failed render result')
@@ -132,7 +132,7 @@ describe('render through the real Loader', () => {
       options: { format: 'png', width: 640, height: 480, scale: 2, background: 'transparent', name: 'm' },
     })
     expect(text(mermaid.content)).not.toContain('RENDER_')
-    expect(text(mermaid.content)).toContain('mermaid -> .cantilune/render/m.png')
+    expect(text(mermaid.content)).toContain('mermaid -> .orsus/render/m.png')
 
     const svg = await call('svg', { kind: 'graphviz', source: 'digraph {}', options: { format: 'svg', name: 's' } })
     expect(text(svg.content)).toContain('Sanitized: removed 1 elements')
@@ -147,7 +147,7 @@ describe('render through the real Loader', () => {
 
     await writeFile(join(environment.workspace, 'paper.pdf'), '%PDF-1.7')
     const pdf = await call('pdf', { kind: 'pdf-page', source: 'paper.pdf', options: { pages: [2, 3], dpi: 100, name: 'p' } })
-    expect(text(pdf.content)).toContain('pdf-page page 2 -> .cantilune/render/p-p2.png')
+    expect(text(pdf.content)).toContain('pdf-page page 2 -> .orsus/render/p-p2.png')
     expect(text(pdf.content)).toContain('page 3')
   })
 
@@ -156,8 +156,8 @@ describe('render through the real Loader', () => {
     const agent = await context.agentLoop.create(SessionId('render-first-pdf'), {}, { cwd: workspace })
     await writeFile(join(workspace, 'paper.pdf'), '%PDF-1.7')
     const rendered = await context.render.render({ kind: 'pdf-page', source: 'paper.pdf', options: { name: 'paper' } }, { agent, signal: new AbortController().signal })
-    expect(rendered.outputs[0]?.path).toBe('.cantilune/render/paper-p1.png')
-    expect(await readFile(join(workspace, '.cantilune/render/paper-p1.png'))).toEqual(PNG_1X1)
+    expect(rendered.outputs[0]?.path).toBe('.orsus/render/paper-p1.png')
+    expect(await readFile(join(workspace, '.orsus/render/paper-p1.png'))).toEqual(PNG_1X1)
   })
 
   it('refuses a PDF outside the workspace, a symlinked output directory, and a symlinked output file', async () => {
@@ -179,7 +179,7 @@ describe('render through the real Loader', () => {
     } finally {
       await renderer.dispose()
     }
-    const outputDir = join(workspace, '.cantilune/render')
+    const outputDir = join(workspace, '.orsus/render')
     await mkdir(outputDir, { recursive: true })
     await writeFile(join(outside, 'existing.png'), 'unchanged')
     await symlink(join(outside, 'existing.png'), join(outputDir, 'escape.png'), 'file')
@@ -191,7 +191,7 @@ describe('render through the real Loader', () => {
     const { context, workspace } = await boot(['  config:', '    world: realm'])
     const agent = await context.agentLoop.create(SessionId('render-dangling-output'), {}, { cwd: workspace })
     const outside = join(workspace, '..', 'missing.png')
-    const outputDir = join(workspace, '.cantilune/render')
+    const outputDir = join(workspace, '.orsus/render')
     await mkdir(outputDir, { recursive: true })
     await symlink(outside, join(outputDir, 'escape.png'), 'file')
 
@@ -235,7 +235,7 @@ describe('render through the real Loader', () => {
     const environment = await boot(['  config:', '    world: realm'])
     expect(environment.context.get('render')).toBeDefined()
     expect(environment.context.tools.get('render')).toBeDefined()
-    const entry = [...environment.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/cantilune-experimental-render')
+    const entry = [...environment.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/orsus-experimental-render')
     await entry?.fiber?.dispose()
     expect(environment.context.get('render')).toBeUndefined()
     expect(environment.context.tools.schemas().some(tool => tool.name === 'render')).toBe(false)

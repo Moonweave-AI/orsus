@@ -4,18 +4,18 @@
  * `ctx.subagents.interrupt()`. They perform no lifecycle routing of their own —
  * residency, cold resume, and interrupt authorization belong to the subagent
  * service — and they live apart from the provider-bound
- * `@moonweaveai/cantilune-tool-subagent` instances so multiple delegation tools share
+ * `@moonweaveai/orsus-tool-subagent` instances so multiple delegation tools share
  * one control API.
- * @module @moonweaveai/cantilune-tool-subagent-control
+ * @module @moonweaveai/orsus-tool-subagent-control
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-subagent'
-import { markAdjacentAgentSendMessageTool } from '@moonweaveai/cantilune-subagent/internal'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-subagent'
+import { markAdjacentAgentSendMessageTool } from '@moonweaveai/orsus-subagent/internal'
 
 export const name = 'tool-subagent-control'
 export const inject = ['tools', 'subagents']
@@ -71,7 +71,7 @@ export function apply(ctx: Context): void {
     },
   }))
   ctx.tools.register(sendMessageTool)
-  ctx.tools.attestEffect(sendMessageTool, { plugin: '@moonweaveai/cantilune-tool-subagent-control', effect: 'write' })
+  ctx.tools.attestEffect(sendMessageTool, { plugin: '@moonweaveai/orsus-tool-subagent-control', effect: 'write' })
 
   const interruptAgentTool = defineTool({
     name: 'interrupt_agent',
@@ -112,5 +112,5 @@ export function apply(ctx: Context): void {
     },
   })
   ctx.tools.register(interruptAgentTool)
-  ctx.tools.attestEffect(interruptAgentTool, { plugin: '@moonweaveai/cantilune-tool-subagent-control', effect: 'write' })
+  ctx.tools.attestEffect(interruptAgentTool, { plugin: '@moonweaveai/orsus-tool-subagent-control', effect: 'write' })
 }

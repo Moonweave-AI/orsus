@@ -1,11 +1,11 @@
 /**
  * Durable Zod schemas and storage domain specification for the `egress_policy` domain
  * (table `egress_policies`, version 1).
- * @module @moonweaveai/cantilune-experimental-environment-egress/schema
+ * @module @moonweaveai/orsus-experimental-environment-egress/schema
  */
 
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 import type { EgressPolicyRecord } from './types.ts'
 

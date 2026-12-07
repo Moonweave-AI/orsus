@@ -1,13 +1,13 @@
 # Keyless replay keeps the LSP composition intact and replaces only the model adapter.
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - insert:
     - id: lsp
-      name: '@moonweaveai/cantilune-lsp'
+      name: '@moonweaveai/orsus-lsp'
     - id: lsp-stdio
-      name: '@moonweaveai/cantilune-lsp-stdio'
+      name: '@moonweaveai/orsus-lsp-stdio'
       config:
         servers:
           fixture:
@@ -16,17 +16,17 @@
             extensionToLanguage:
               '.ts': typescript
     - id: tool-lsp
-      name: '@moonweaveai/cantilune-tool-lsp'
+      name: '@moonweaveai/orsus-tool-lsp'
       config:
         maxLocations: 1
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
               - id: deepseek-v4-pro
           - id: deepseek-official
             name: DeepSeek
@@ -35,7 +35,7 @@
               - id: deepseek-v4-pro
 
 - id: timeout-policy
-  name: '@moonweaveai/cantilune-tool-call-timeout-policy'
+  name: '@moonweaveai/orsus-tool-call-timeout-policy'
 
-- id: plugin-package-inventory-cantilune
+- id: plugin-package-inventory-orsus
   disabled: true

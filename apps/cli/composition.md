@@ -8,301 +8,301 @@ The dsh-base bundle patch shared by the web, headless, sdk, and acp profiles; th
 ```mermaid
 flowchart LR
   cfg["packages/bundle/base/cordis.patch.yml<br/>cordis.yml"]
-  plugin_dsh_base_tool_plugin_manager["tool-plugin-manager<br/>@moonweaveai/cantilune-plugin-manager/tools"]
+  plugin_dsh_base_tool_plugin_manager["tool-plugin-manager<br/>@moonweaveai/orsus-plugin-manager/tools"]
   cfg --> plugin_dsh_base_tool_plugin_manager
-  plugin_dsh_base_plugin_manager["plugin-manager<br/>@moonweaveai/cantilune-plugin-manager"]
+  plugin_dsh_base_plugin_manager["plugin-manager<br/>@moonweaveai/orsus-plugin-manager"]
   cfg --> plugin_dsh_base_plugin_manager
   plugin_dsh_base_timer["timer<br/>@moonweaveai/cordis-plugin-timer"]
   cfg --> plugin_dsh_base_timer
-  plugin_dsh_base_hmr["hmr<br/>@moonweaveai/cantilune-hmr"]
+  plugin_dsh_base_hmr["hmr<br/>@moonweaveai/orsus-hmr"]
   cfg --> plugin_dsh_base_hmr
-  plugin_dsh_base_llm["llm<br/>@moonweaveai/cantilune-llm"]
+  plugin_dsh_base_llm["llm<br/>@moonweaveai/orsus-llm"]
   cfg --> plugin_dsh_base_llm
-  plugin_dsh_base_cantilune_llm_api_extensions["cantilune-llm-api-extensions<br/>@moonweaveai/cantilune-cantilune-llm-api-extensions"]
-  cfg --> plugin_dsh_base_cantilune_llm_api_extensions
-  plugin_dsh_base_session["session<br/>@moonweaveai/cantilune-session"]
+  plugin_dsh_base_orsus_llm_api_extensions["orsus-llm-api-extensions<br/>@moonweaveai/orsus-llm-api-extensions"]
+  cfg --> plugin_dsh_base_orsus_llm_api_extensions
+  plugin_dsh_base_session["session<br/>@moonweaveai/orsus-session"]
   cfg --> plugin_dsh_base_session
-  plugin_dsh_base_session_log_cantilune["session-log-cantilune<br/>@moonweaveai/cantilune-session-log-cantilune"]
-  cfg --> plugin_dsh_base_session_log_cantilune
-  plugin_dsh_base_typert["typert<br/>@moonweaveai/cantilune-typert-registry"]
+  plugin_dsh_base_session_log_orsus["session-log-orsus<br/>@moonweaveai/orsus-session-log-orsus"]
+  cfg --> plugin_dsh_base_session_log_orsus
+  plugin_dsh_base_typert["typert<br/>@moonweaveai/orsus-typert-registry"]
   cfg --> plugin_dsh_base_typert
-  plugin_dsh_base_typert_loader["typert-loader<br/>@moonweaveai/cantilune-typert-loader"]
+  plugin_dsh_base_typert_loader["typert-loader<br/>@moonweaveai/orsus-typert-loader"]
   cfg --> plugin_dsh_base_typert_loader
-  plugin_dsh_base_typert_gateway["typert-gateway<br/>@moonweaveai/cantilune-api-gateway"]
+  plugin_dsh_base_typert_gateway["typert-gateway<br/>@moonweaveai/orsus-api-gateway"]
   cfg --> plugin_dsh_base_typert_gateway
-  plugin_dsh_base_remote_access["remote-access<br/>@moonweaveai/cantilune-api-remote-access"]
+  plugin_dsh_base_remote_access["remote-access<br/>@moonweaveai/orsus-api-remote-access"]
   cfg --> plugin_dsh_base_remote_access
-  plugin_dsh_base_session_title["session-title<br/>@moonweaveai/cantilune-session-title"]
+  plugin_dsh_base_session_title["session-title<br/>@moonweaveai/orsus-session-title"]
   cfg --> plugin_dsh_base_session_title
-  plugin_dsh_base_session_title_llm["session-title-llm<br/>@moonweaveai/cantilune-session-title-first-prompt-llm"]
+  plugin_dsh_base_session_title_llm["session-title-llm<br/>@moonweaveai/orsus-session-title-first-prompt-llm"]
   cfg --> plugin_dsh_base_session_title_llm
-  plugin_dsh_base_user_questions["user-questions<br/>@moonweaveai/cantilune-user-questions"]
+  plugin_dsh_base_user_questions["user-questions<br/>@moonweaveai/orsus-user-questions"]
   cfg --> plugin_dsh_base_user_questions
-  plugin_dsh_base_agent["agent<br/>@moonweaveai/cantilune-agent"]
+  plugin_dsh_base_agent["agent<br/>@moonweaveai/orsus-agent"]
   cfg --> plugin_dsh_base_agent
-  plugin_dsh_base_plugin_package_inventory_cantilune["plugin-package-inventory-cantilune<br/>@moonweaveai/cantilune-plugin-package-inventory-cantilune"]
-  cfg --> plugin_dsh_base_plugin_package_inventory_cantilune
-  plugin_dsh_base_agent_default_model["agent-default-model<br/>@moonweaveai/cantilune-agent-default-model"]
+  plugin_dsh_base_plugin_package_inventory_orsus["plugin-package-inventory-orsus<br/>@moonweaveai/orsus-plugin-package-inventory-orsus"]
+  cfg --> plugin_dsh_base_plugin_package_inventory_orsus
+  plugin_dsh_base_agent_default_model["agent-default-model<br/>@moonweaveai/orsus-agent-default-model"]
   cfg --> plugin_dsh_base_agent_default_model
-  plugin_dsh_base_jobs["jobs<br/>@moonweaveai/cantilune-jobs-local"]
+  plugin_dsh_base_jobs["jobs<br/>@moonweaveai/orsus-jobs-local"]
   cfg --> plugin_dsh_base_jobs
-  plugin_dsh_base_llm_retry["llm-retry<br/>@moonweaveai/cantilune-llm-retry"]
+  plugin_dsh_base_llm_retry["llm-retry<br/>@moonweaveai/orsus-llm-retry"]
   cfg --> plugin_dsh_base_llm_retry
-  plugin_dsh_base_config_editor["config-editor<br/>@moonweaveai/cantilune-config-editor"]
+  plugin_dsh_base_config_editor["config-editor<br/>@moonweaveai/orsus-config-editor"]
   cfg --> plugin_dsh_base_config_editor
-  plugin_dsh_base_settings["settings<br/>@moonweaveai/cantilune-settings"]
+  plugin_dsh_base_settings["settings<br/>@moonweaveai/orsus-settings"]
   cfg --> plugin_dsh_base_settings
-  plugin_dsh_base_authorization["authorization<br/>@moonweaveai/cantilune-authorization"]
+  plugin_dsh_base_authorization["authorization<br/>@moonweaveai/orsus-authorization"]
   cfg --> plugin_dsh_base_authorization
-  plugin_dsh_base_cantilune_account["cantilune-account<br/>@moonweaveai/cantilune-cantilune-account-platform"]
-  cfg --> plugin_dsh_base_cantilune_account
-  plugin_dsh_base_credentials["credentials<br/>@moonweaveai/cantilune-credentials-local"]
+  plugin_dsh_base_orsus_account["orsus-account<br/>@moonweaveai/orsus-account-platform"]
+  cfg --> plugin_dsh_base_orsus_account
+  plugin_dsh_base_credentials["credentials<br/>@moonweaveai/orsus-credentials-local"]
   cfg --> plugin_dsh_base_credentials
-  plugin_dsh_base_llm_pi_ai["llm-pi-ai<br/>@moonweaveai/cantilune-llm-pi-ai"]
+  plugin_dsh_base_llm_pi_ai["llm-pi-ai<br/>@moonweaveai/orsus-llm-pi-ai"]
   cfg --> plugin_dsh_base_llm_pi_ai
-  plugin_dsh_base_session_persistence_jsonl["session-persistence-jsonl<br/>@moonweaveai/cantilune-session-persistence-jsonl"]
+  plugin_dsh_base_session_persistence_jsonl["session-persistence-jsonl<br/>@moonweaveai/orsus-session-persistence-jsonl"]
   cfg --> plugin_dsh_base_session_persistence_jsonl
-  plugin_dsh_base_attachment_local["attachment-local<br/>@moonweaveai/cantilune-attachment-local"]
+  plugin_dsh_base_attachment_local["attachment-local<br/>@moonweaveai/orsus-attachment-local"]
   cfg --> plugin_dsh_base_attachment_local
-  plugin_dsh_base_session_query_sqlite["session-query-sqlite<br/>@moonweaveai/cantilune-session-query-sqlite"]
+  plugin_dsh_base_session_query_sqlite["session-query-sqlite<br/>@moonweaveai/orsus-session-query-sqlite"]
   cfg --> plugin_dsh_base_session_query_sqlite
-  plugin_dsh_base_working_directory["working-directory<br/>@moonweaveai/cantilune-working-directory"]
+  plugin_dsh_base_working_directory["working-directory<br/>@moonweaveai/orsus-working-directory"]
   cfg --> plugin_dsh_base_working_directory
-  plugin_dsh_base_tool_working_directory["tool-working-directory<br/>@moonweaveai/cantilune-tool-working-directory"]
+  plugin_dsh_base_tool_working_directory["tool-working-directory<br/>@moonweaveai/orsus-tool-working-directory"]
   cfg --> plugin_dsh_base_tool_working_directory
-  plugin_dsh_base_session_projection["session-projection<br/>@moonweaveai/cantilune-session-projection"]
+  plugin_dsh_base_session_projection["session-projection<br/>@moonweaveai/orsus-session-projection"]
   cfg --> plugin_dsh_base_session_projection
-  plugin_dsh_base_storage["storage<br/>@moonweaveai/cantilune-storage"]
+  plugin_dsh_base_storage["storage<br/>@moonweaveai/orsus-storage"]
   cfg --> plugin_dsh_base_storage
-  plugin_dsh_base_storage_json["storage-json<br/>@moonweaveai/cantilune-storage-json"]
+  plugin_dsh_base_storage_json["storage-json<br/>@moonweaveai/orsus-storage-json"]
   cfg --> plugin_dsh_base_storage_json
-  plugin_dsh_base_storage_domain["storage-domain<br/>@moonweaveai/cantilune-storage-domain"]
+  plugin_dsh_base_storage_domain["storage-domain<br/>@moonweaveai/orsus-storage-domain"]
   cfg --> plugin_dsh_base_storage_domain
-  plugin_dsh_base_session_projection_cache["session-projection-cache<br/>@moonweaveai/cantilune-session-projection-cache"]
+  plugin_dsh_base_session_projection_cache["session-projection-cache<br/>@moonweaveai/orsus-session-projection-cache"]
   cfg --> plugin_dsh_base_session_projection_cache
-  plugin_dsh_base_otel["otel<br/>@moonweaveai/cantilune-otel"]
+  plugin_dsh_base_otel["otel<br/>@moonweaveai/orsus-otel"]
   cfg --> plugin_dsh_base_otel
-  plugin_dsh_base_session_telemetry_otel["session-telemetry-otel<br/>@moonweaveai/cantilune-session-telemetry-otel"]
+  plugin_dsh_base_session_telemetry_otel["session-telemetry-otel<br/>@moonweaveai/orsus-session-telemetry-otel"]
   cfg --> plugin_dsh_base_session_telemetry_otel
-  plugin_dsh_base_subprocess["subprocess<br/>@moonweaveai/cantilune-subprocess-local"]
+  plugin_dsh_base_subprocess["subprocess<br/>@moonweaveai/orsus-subprocess-local"]
   cfg --> plugin_dsh_base_subprocess
-  plugin_dsh_base_sandbox["sandbox<br/>@moonweaveai/cantilune-sandbox-local"]
+  plugin_dsh_base_sandbox["sandbox<br/>@moonweaveai/orsus-sandbox-local"]
   cfg --> plugin_dsh_base_sandbox
-  plugin_dsh_base_sandbox_policy["sandbox-policy<br/>@moonweaveai/cantilune-sandbox-policy"]
+  plugin_dsh_base_sandbox_policy["sandbox-policy<br/>@moonweaveai/orsus-sandbox-policy"]
   cfg --> plugin_dsh_base_sandbox_policy
-  plugin_dsh_base_bash_sandbox["bash-sandbox<br/>@moonweaveai/cantilune-bash-sandbox"]
+  plugin_dsh_base_bash_sandbox["bash-sandbox<br/>@moonweaveai/orsus-bash-sandbox"]
   cfg --> plugin_dsh_base_bash_sandbox
-  plugin_dsh_base_pwsh_sandbox["pwsh-sandbox<br/>@moonweaveai/cantilune-pwsh-sandbox"]
+  plugin_dsh_base_pwsh_sandbox["pwsh-sandbox<br/>@moonweaveai/orsus-pwsh-sandbox"]
   cfg --> plugin_dsh_base_pwsh_sandbox
-  plugin_dsh_base_approval["approval<br/>@moonweaveai/cantilune-user-approval"]
+  plugin_dsh_base_approval["approval<br/>@moonweaveai/orsus-user-approval"]
   cfg --> plugin_dsh_base_approval
-  plugin_dsh_base_permission["permission<br/>@moonweaveai/cantilune-permission-presets"]
+  plugin_dsh_base_permission["permission<br/>@moonweaveai/orsus-permission-presets"]
   cfg --> plugin_dsh_base_permission
-  plugin_dsh_base_shell_env["shell-env<br/>@moonweaveai/cantilune-shell-env"]
+  plugin_dsh_base_shell_env["shell-env<br/>@moonweaveai/orsus-shell-env"]
   cfg --> plugin_dsh_base_shell_env
-  plugin_dsh_base_tool_bash["tool-bash<br/>@moonweaveai/cantilune-tool-bash"]
+  plugin_dsh_base_tool_bash["tool-bash<br/>@moonweaveai/orsus-tool-bash"]
   cfg --> plugin_dsh_base_tool_bash
-  plugin_dsh_base_tool_pwsh["tool-pwsh<br/>@moonweaveai/cantilune-tool-pwsh"]
+  plugin_dsh_base_tool_pwsh["tool-pwsh<br/>@moonweaveai/orsus-tool-pwsh"]
   cfg --> plugin_dsh_base_tool_pwsh
-  plugin_dsh_base_tool_jobs["tool-jobs<br/>@moonweaveai/cantilune-tool-jobs"]
+  plugin_dsh_base_tool_jobs["tool-jobs<br/>@moonweaveai/orsus-tool-jobs"]
   cfg --> plugin_dsh_base_tool_jobs
-  plugin_dsh_base_fs_observation_policy["fs-observation-policy<br/>@moonweaveai/cantilune-fs-observation-policy"]
+  plugin_dsh_base_fs_observation_policy["fs-observation-policy<br/>@moonweaveai/orsus-fs-observation-policy"]
   cfg --> plugin_dsh_base_fs_observation_policy
-  plugin_dsh_base_tool_fs["tool-fs<br/>@moonweaveai/cantilune-tool-fs"]
+  plugin_dsh_base_tool_fs["tool-fs<br/>@moonweaveai/orsus-tool-fs"]
   cfg --> plugin_dsh_base_tool_fs
-  plugin_dsh_base_tool_fs_search["tool-fs-search<br/>@moonweaveai/cantilune-tool-fs-search"]
+  plugin_dsh_base_tool_fs_search["tool-fs-search<br/>@moonweaveai/orsus-tool-fs-search"]
   cfg --> plugin_dsh_base_tool_fs_search
-  plugin_dsh_base_agent_instructions["agent-instructions<br/>@moonweaveai/cantilune-agent-instructions"]
+  plugin_dsh_base_agent_instructions["agent-instructions<br/>@moonweaveai/orsus-agent-instructions"]
   cfg --> plugin_dsh_base_agent_instructions
-  plugin_dsh_base_skill["skill<br/>@moonweaveai/cantilune-skill"]
+  plugin_dsh_base_skill["skill<br/>@moonweaveai/orsus-skill"]
   cfg --> plugin_dsh_base_skill
-  plugin_dsh_base_skill_filesystem["skill-filesystem<br/>@moonweaveai/cantilune-skill-filesystem"]
+  plugin_dsh_base_skill_filesystem["skill-filesystem<br/>@moonweaveai/orsus-skill-filesystem"]
   cfg --> plugin_dsh_base_skill_filesystem
-  plugin_dsh_base_tool_skill["tool-skill<br/>@moonweaveai/cantilune-tool-skill"]
+  plugin_dsh_base_tool_skill["tool-skill<br/>@moonweaveai/orsus-tool-skill"]
   cfg --> plugin_dsh_base_tool_skill
-  plugin_dsh_base_commands["commands<br/>@moonweaveai/cantilune-commands"]
+  plugin_dsh_base_commands["commands<br/>@moonweaveai/orsus-commands"]
   cfg --> plugin_dsh_base_commands
-  plugin_dsh_base_command_feedback["command-feedback<br/>@moonweaveai/cantilune-command-feedback"]
+  plugin_dsh_base_command_feedback["command-feedback<br/>@moonweaveai/orsus-command-feedback"]
   cfg --> plugin_dsh_base_command_feedback
-  plugin_dsh_base_goal["goal<br/>@moonweaveai/cantilune-goal"]
+  plugin_dsh_base_goal["goal<br/>@moonweaveai/orsus-goal"]
   cfg --> plugin_dsh_base_goal
-  plugin_dsh_base_goal_round_driver["goal-round-driver<br/>@moonweaveai/cantilune-goal-round-driver"]
+  plugin_dsh_base_goal_round_driver["goal-round-driver<br/>@moonweaveai/orsus-goal-round-driver"]
   cfg --> plugin_dsh_base_goal_round_driver
-  plugin_dsh_base_command_goal["command-goal<br/>@moonweaveai/cantilune-command-goal"]
+  plugin_dsh_base_command_goal["command-goal<br/>@moonweaveai/orsus-command-goal"]
   cfg --> plugin_dsh_base_command_goal
-  plugin_dsh_base_plan_mode["plan-mode<br/>@moonweaveai/cantilune-plan-mode"]
+  plugin_dsh_base_plan_mode["plan-mode<br/>@moonweaveai/orsus-plan-mode"]
   cfg --> plugin_dsh_base_plan_mode
-  plugin_dsh_base_token_meter["token-meter<br/>@moonweaveai/cantilune-token-meter"]
+  plugin_dsh_base_token_meter["token-meter<br/>@moonweaveai/orsus-token-meter"]
   cfg --> plugin_dsh_base_token_meter
-  plugin_dsh_base_compaction_basic["compaction-basic<br/>@moonweaveai/cantilune-compaction-basic"]
+  plugin_dsh_base_compaction_basic["compaction-basic<br/>@moonweaveai/orsus-compaction-basic"]
   cfg --> plugin_dsh_base_compaction_basic
-  plugin_dsh_base_command_compact["command-compact<br/>@moonweaveai/cantilune-command-compact"]
+  plugin_dsh_base_command_compact["command-compact<br/>@moonweaveai/orsus-command-compact"]
   cfg --> plugin_dsh_base_command_compact
-  plugin_dsh_base_subagent["subagent<br/>@moonweaveai/cantilune-subagent"]
+  plugin_dsh_base_subagent["subagent<br/>@moonweaveai/orsus-subagent"]
   cfg --> plugin_dsh_base_subagent
-  plugin_dsh_base_subagent_spawn_in_process["subagent-spawn-in-process<br/>@moonweaveai/cantilune-subagent-spawn-in-process"]
+  plugin_dsh_base_subagent_spawn_in_process["subagent-spawn-in-process<br/>@moonweaveai/orsus-subagent-spawn-in-process"]
   cfg --> plugin_dsh_base_subagent_spawn_in_process
-  plugin_dsh_base_subagent_fork_in_process["subagent-fork-in-process<br/>@moonweaveai/cantilune-subagent-fork-in-process"]
+  plugin_dsh_base_subagent_fork_in_process["subagent-fork-in-process<br/>@moonweaveai/orsus-subagent-fork-in-process"]
   cfg --> plugin_dsh_base_subagent_fork_in_process
-  plugin_dsh_base_tool_subagent_control["tool-subagent-control<br/>@moonweaveai/cantilune-tool-subagent-control"]
+  plugin_dsh_base_tool_subagent_control["tool-subagent-control<br/>@moonweaveai/orsus-tool-subagent-control"]
   cfg --> plugin_dsh_base_tool_subagent_control
-  plugin_dsh_base_tool_subagent_list_agents["tool-subagent-list-agents<br/>@moonweaveai/cantilune-tool-subagent-control/list-agents"]
+  plugin_dsh_base_tool_subagent_list_agents["tool-subagent-list-agents<br/>@moonweaveai/orsus-tool-subagent-control/list-agents"]
   cfg --> plugin_dsh_base_tool_subagent_list_agents
-  plugin_dsh_base_tool_subagent["tool-subagent<br/>@moonweaveai/cantilune-tool-subagent"]
+  plugin_dsh_base_tool_subagent["tool-subagent<br/>@moonweaveai/orsus-tool-subagent"]
   cfg --> plugin_dsh_base_tool_subagent
-  plugin_dsh_base_tool_subagent_fork["tool-subagent-fork<br/>@moonweaveai/cantilune-tool-subagent"]
+  plugin_dsh_base_tool_subagent_fork["tool-subagent-fork<br/>@moonweaveai/orsus-tool-subagent"]
   cfg --> plugin_dsh_base_tool_subagent_fork
-  plugin_dsh_base_ptc_runtime["ptc-runtime<br/>@moonweaveai/cantilune-ptc-runtime-node"]
+  plugin_dsh_base_ptc_runtime["ptc-runtime<br/>@moonweaveai/orsus-ptc-runtime-node"]
   cfg --> plugin_dsh_base_ptc_runtime
-  plugin_dsh_base_workflow_ptc["workflow-ptc<br/>@moonweaveai/cantilune-workflow-ptc"]
+  plugin_dsh_base_workflow_ptc["workflow-ptc<br/>@moonweaveai/orsus-workflow-ptc"]
   cfg --> plugin_dsh_base_workflow_ptc
-  plugin_dsh_base_tool_workflow["tool-workflow<br/>@moonweaveai/cantilune-tool-workflow"]
+  plugin_dsh_base_tool_workflow["tool-workflow<br/>@moonweaveai/orsus-tool-workflow"]
   cfg --> plugin_dsh_base_tool_workflow
-  plugin_dsh_base_timeout_policy["timeout-policy<br/>@moonweaveai/cantilune-tool-call-timeout-policy"]
+  plugin_dsh_base_timeout_policy["timeout-policy<br/>@moonweaveai/orsus-tool-call-timeout-policy"]
   cfg --> plugin_dsh_base_timeout_policy
-  plugin_dsh_base_spill_local["spill-local<br/>@moonweaveai/cantilune-spill-local"]
+  plugin_dsh_base_spill_local["spill-local<br/>@moonweaveai/orsus-spill-local"]
   cfg --> plugin_dsh_base_spill_local
-  plugin_dsh_base_spill_policy["spill-policy<br/>@moonweaveai/cantilune-spill-policy"]
+  plugin_dsh_base_spill_policy["spill-policy<br/>@moonweaveai/orsus-spill-policy"]
   cfg --> plugin_dsh_base_spill_policy
-  plugin_dsh_base_session_checkpoint_policy["session-checkpoint-policy<br/>@moonweaveai/cantilune-session-checkpoint-policy"]
+  plugin_dsh_base_session_checkpoint_policy["session-checkpoint-policy<br/>@moonweaveai/orsus-session-checkpoint-policy"]
   cfg --> plugin_dsh_base_session_checkpoint_policy
-  plugin_dsh_base_tool_result_pruner["tool-result-pruner<br/>@moonweaveai/cantilune-compaction-tool-result-pruner"]
+  plugin_dsh_base_tool_result_pruner["tool-result-pruner<br/>@moonweaveai/orsus-compaction-tool-result-pruner"]
   cfg --> plugin_dsh_base_tool_result_pruner
-  plugin_dsh_base_image_offload["image-offload<br/>@moonweaveai/cantilune-compaction-image-offload"]
+  plugin_dsh_base_image_offload["image-offload<br/>@moonweaveai/orsus-compaction-image-offload"]
   cfg --> plugin_dsh_base_image_offload
-  plugin_dsh_base_tool_todo["tool-todo<br/>@moonweaveai/cantilune-tool-todo"]
+  plugin_dsh_base_tool_todo["tool-todo<br/>@moonweaveai/orsus-tool-todo"]
   cfg --> plugin_dsh_base_tool_todo
-  plugin_dsh_base_tool_goal["tool-goal<br/>@moonweaveai/cantilune-tool-goal"]
+  plugin_dsh_base_tool_goal["tool-goal<br/>@moonweaveai/orsus-tool-goal"]
   cfg --> plugin_dsh_base_tool_goal
-  plugin_dsh_base_repeat_tool_reminder["repeat-tool-reminder<br/>@moonweaveai/cantilune-repeat-tool-reminder"]
+  plugin_dsh_base_repeat_tool_reminder["repeat-tool-reminder<br/>@moonweaveai/orsus-repeat-tool-reminder"]
   cfg --> plugin_dsh_base_repeat_tool_reminder
-  plugin_dsh_base_web["web<br/>@moonweaveai/cantilune-web"]
+  plugin_dsh_base_web["web<br/>@moonweaveai/orsus-web"]
   cfg --> plugin_dsh_base_web
-  plugin_dsh_base_web_search_searxng["web-search-searxng<br/>@moonweaveai/cantilune-web-search-searxng"]
+  plugin_dsh_base_web_search_searxng["web-search-searxng<br/>@moonweaveai/orsus-web-search-searxng"]
   cfg --> plugin_dsh_base_web_search_searxng
-  plugin_dsh_base_web_cantilune_api["web-cantilune-api<br/>@moonweaveai/cantilune-web-cantilune-api"]
-  cfg --> plugin_dsh_base_web_cantilune_api
-  plugin_dsh_base_web_fetch_http["web-fetch-http<br/>@moonweaveai/cantilune-web-fetch-http"]
+  plugin_dsh_base_web_orsus_api["web-orsus-api<br/>@moonweaveai/orsus-web-orsus-api"]
+  cfg --> plugin_dsh_base_web_orsus_api
+  plugin_dsh_base_web_fetch_http["web-fetch-http<br/>@moonweaveai/orsus-web-fetch-http"]
   cfg --> plugin_dsh_base_web_fetch_http
-  plugin_dsh_base_tool_web["tool-web<br/>@moonweaveai/cantilune-tool-web"]
+  plugin_dsh_base_tool_web["tool-web<br/>@moonweaveai/orsus-tool-web"]
   cfg --> plugin_dsh_base_tool_web
-  plugin_dsh_base_mcp_resources["mcp-resources<br/>@moonweaveai/cantilune-mcp-resources"]
+  plugin_dsh_base_mcp_resources["mcp-resources<br/>@moonweaveai/orsus-mcp-resources"]
   cfg --> plugin_dsh_base_mcp_resources
-  plugin_dsh_base_mcp_prober["mcp-prober<br/>@moonweaveai/cantilune-mcp-client/prober"]
+  plugin_dsh_base_mcp_prober["mcp-prober<br/>@moonweaveai/orsus-mcp-client/prober"]
   cfg --> plugin_dsh_base_mcp_prober
-  plugin_dsh_base_tools["tools<br/>@moonweaveai/cantilune-tools"]
+  plugin_dsh_base_tools["tools<br/>@moonweaveai/orsus-tools"]
   cfg --> plugin_dsh_base_tools
-  plugin_dsh_base_system_prompt["system-prompt<br/>@moonweaveai/cantilune-system-prompt"]
+  plugin_dsh_base_system_prompt["system-prompt<br/>@moonweaveai/orsus-system-prompt"]
   cfg --> plugin_dsh_base_system_prompt
-  plugin_dsh_base_agent_loop["agent-loop<br/>@moonweaveai/cantilune-agent-loop"]
+  plugin_dsh_base_agent_loop["agent-loop<br/>@moonweaveai/orsus-agent-loop"]
   cfg --> plugin_dsh_base_agent_loop
-  plugin_dsh_base_fs_sandbox["fs-sandbox<br/>@moonweaveai/cantilune-fs-sandbox"]
+  plugin_dsh_base_fs_sandbox["fs-sandbox<br/>@moonweaveai/orsus-fs-sandbox"]
   cfg --> plugin_dsh_base_fs_sandbox
-  plugin_dsh_base_llm_cantilune["llm-cantilune<br/>@moonweaveai/cantilune-llm-cantilune-api-key"]
-  cfg --> plugin_dsh_base_llm_cantilune
-  plugin_dsh_base_llm_cantilune_account["llm-cantilune-account<br/>@moonweaveai/cantilune-llm-cantilune-account"]
-  cfg --> plugin_dsh_base_llm_cantilune_account
+  plugin_dsh_base_llm_orsus["llm-orsus<br/>@moonweaveai/orsus-llm-orsus-api-key"]
+  cfg --> plugin_dsh_base_llm_orsus
+  plugin_dsh_base_llm_orsus_account["llm-orsus-account<br/>@moonweaveai/orsus-llm-orsus-account"]
+  cfg --> plugin_dsh_base_llm_orsus_account
 ```
 
 | Plugin id | Package / module |
 | --- | --- |
-| `tool-plugin-manager` | `@moonweaveai/cantilune-plugin-manager/tools` |
-| `plugin-manager` | `@moonweaveai/cantilune-plugin-manager` |
+| `tool-plugin-manager` | `@moonweaveai/orsus-plugin-manager/tools` |
+| `plugin-manager` | `@moonweaveai/orsus-plugin-manager` |
 | `timer` | `@moonweaveai/cordis-plugin-timer` |
-| `hmr` | `@moonweaveai/cantilune-hmr` |
-| `llm` | `@moonweaveai/cantilune-llm` |
-| `cantilune-llm-api-extensions` | `@moonweaveai/cantilune-cantilune-llm-api-extensions` |
-| `session` | `@moonweaveai/cantilune-session` |
-| `session-log-cantilune` | `@moonweaveai/cantilune-session-log-cantilune` |
-| `typert` | `@moonweaveai/cantilune-typert-registry` |
-| `typert-loader` | `@moonweaveai/cantilune-typert-loader` |
-| `typert-gateway` | `@moonweaveai/cantilune-api-gateway` |
-| `remote-access` | `@moonweaveai/cantilune-api-remote-access` |
-| `session-title` | `@moonweaveai/cantilune-session-title` |
-| `session-title-llm` | `@moonweaveai/cantilune-session-title-first-prompt-llm` |
-| `user-questions` | `@moonweaveai/cantilune-user-questions` |
-| `agent` | `@moonweaveai/cantilune-agent` |
-| `plugin-package-inventory-cantilune` | `@moonweaveai/cantilune-plugin-package-inventory-cantilune` |
-| `agent-default-model` | `@moonweaveai/cantilune-agent-default-model` |
-| `jobs` | `@moonweaveai/cantilune-jobs-local` |
-| `llm-retry` | `@moonweaveai/cantilune-llm-retry` |
-| `config-editor` | `@moonweaveai/cantilune-config-editor` |
-| `settings` | `@moonweaveai/cantilune-settings` |
-| `authorization` | `@moonweaveai/cantilune-authorization` |
-| `cantilune-account` | `@moonweaveai/cantilune-cantilune-account-platform` |
-| `credentials` | `@moonweaveai/cantilune-credentials-local` |
-| `llm-pi-ai` | `@moonweaveai/cantilune-llm-pi-ai` |
-| `session-persistence-jsonl` | `@moonweaveai/cantilune-session-persistence-jsonl` |
-| `attachment-local` | `@moonweaveai/cantilune-attachment-local` |
-| `session-query-sqlite` | `@moonweaveai/cantilune-session-query-sqlite` |
-| `working-directory` | `@moonweaveai/cantilune-working-directory` |
-| `tool-working-directory` | `@moonweaveai/cantilune-tool-working-directory` |
-| `session-projection` | `@moonweaveai/cantilune-session-projection` |
-| `storage` | `@moonweaveai/cantilune-storage` |
-| `storage-json` | `@moonweaveai/cantilune-storage-json` |
-| `storage-domain` | `@moonweaveai/cantilune-storage-domain` |
-| `session-projection-cache` | `@moonweaveai/cantilune-session-projection-cache` |
-| `otel` | `@moonweaveai/cantilune-otel` |
-| `session-telemetry-otel` | `@moonweaveai/cantilune-session-telemetry-otel` |
-| `subprocess` | `@moonweaveai/cantilune-subprocess-local` |
-| `sandbox` | `@moonweaveai/cantilune-sandbox-local` |
-| `sandbox-policy` | `@moonweaveai/cantilune-sandbox-policy` |
-| `bash-sandbox` | `@moonweaveai/cantilune-bash-sandbox` |
-| `pwsh-sandbox` | `@moonweaveai/cantilune-pwsh-sandbox` |
-| `approval` | `@moonweaveai/cantilune-user-approval` |
-| `permission` | `@moonweaveai/cantilune-permission-presets` |
-| `shell-env` | `@moonweaveai/cantilune-shell-env` |
-| `tool-bash` | `@moonweaveai/cantilune-tool-bash` |
-| `tool-pwsh` | `@moonweaveai/cantilune-tool-pwsh` |
-| `tool-jobs` | `@moonweaveai/cantilune-tool-jobs` |
-| `fs-observation-policy` | `@moonweaveai/cantilune-fs-observation-policy` |
-| `tool-fs` | `@moonweaveai/cantilune-tool-fs` |
-| `tool-fs-search` | `@moonweaveai/cantilune-tool-fs-search` |
-| `agent-instructions` | `@moonweaveai/cantilune-agent-instructions` |
-| `skill` | `@moonweaveai/cantilune-skill` |
-| `skill-filesystem` | `@moonweaveai/cantilune-skill-filesystem` |
-| `tool-skill` | `@moonweaveai/cantilune-tool-skill` |
-| `commands` | `@moonweaveai/cantilune-commands` |
-| `command-feedback` | `@moonweaveai/cantilune-command-feedback` |
-| `goal` | `@moonweaveai/cantilune-goal` |
-| `goal-round-driver` | `@moonweaveai/cantilune-goal-round-driver` |
-| `command-goal` | `@moonweaveai/cantilune-command-goal` |
-| `plan-mode` | `@moonweaveai/cantilune-plan-mode` |
-| `token-meter` | `@moonweaveai/cantilune-token-meter` |
-| `compaction-basic` | `@moonweaveai/cantilune-compaction-basic` |
-| `command-compact` | `@moonweaveai/cantilune-command-compact` |
-| `subagent` | `@moonweaveai/cantilune-subagent` |
-| `subagent-spawn-in-process` | `@moonweaveai/cantilune-subagent-spawn-in-process` |
-| `subagent-fork-in-process` | `@moonweaveai/cantilune-subagent-fork-in-process` |
-| `tool-subagent-control` | `@moonweaveai/cantilune-tool-subagent-control` |
-| `tool-subagent-list-agents` | `@moonweaveai/cantilune-tool-subagent-control/list-agents` |
-| `tool-subagent` | `@moonweaveai/cantilune-tool-subagent` |
-| `tool-subagent-fork` | `@moonweaveai/cantilune-tool-subagent` |
-| `ptc-runtime` | `@moonweaveai/cantilune-ptc-runtime-node` |
-| `workflow-ptc` | `@moonweaveai/cantilune-workflow-ptc` |
-| `tool-workflow` | `@moonweaveai/cantilune-tool-workflow` |
-| `timeout-policy` | `@moonweaveai/cantilune-tool-call-timeout-policy` |
-| `spill-local` | `@moonweaveai/cantilune-spill-local` |
-| `spill-policy` | `@moonweaveai/cantilune-spill-policy` |
-| `session-checkpoint-policy` | `@moonweaveai/cantilune-session-checkpoint-policy` |
-| `tool-result-pruner` | `@moonweaveai/cantilune-compaction-tool-result-pruner` |
-| `image-offload` | `@moonweaveai/cantilune-compaction-image-offload` |
-| `tool-todo` | `@moonweaveai/cantilune-tool-todo` |
-| `tool-goal` | `@moonweaveai/cantilune-tool-goal` |
-| `repeat-tool-reminder` | `@moonweaveai/cantilune-repeat-tool-reminder` |
-| `web` | `@moonweaveai/cantilune-web` |
-| `web-search-searxng` | `@moonweaveai/cantilune-web-search-searxng` |
-| `web-cantilune-api` | `@moonweaveai/cantilune-web-cantilune-api` |
-| `web-fetch-http` | `@moonweaveai/cantilune-web-fetch-http` |
-| `tool-web` | `@moonweaveai/cantilune-tool-web` |
-| `mcp-resources` | `@moonweaveai/cantilune-mcp-resources` |
-| `mcp-prober` | `@moonweaveai/cantilune-mcp-client/prober` |
-| `tools` | `@moonweaveai/cantilune-tools` |
-| `system-prompt` | `@moonweaveai/cantilune-system-prompt` |
-| `agent-loop` | `@moonweaveai/cantilune-agent-loop` |
-| `fs-sandbox` | `@moonweaveai/cantilune-fs-sandbox` |
-| `llm-cantilune` | `@moonweaveai/cantilune-llm-cantilune-api-key` |
-| `llm-cantilune-account` | `@moonweaveai/cantilune-llm-cantilune-account` |
+| `hmr` | `@moonweaveai/orsus-hmr` |
+| `llm` | `@moonweaveai/orsus-llm` |
+| `orsus-llm-api-extensions` | `@moonweaveai/orsus-llm-api-extensions` |
+| `session` | `@moonweaveai/orsus-session` |
+| `session-log-orsus` | `@moonweaveai/orsus-session-log-orsus` |
+| `typert` | `@moonweaveai/orsus-typert-registry` |
+| `typert-loader` | `@moonweaveai/orsus-typert-loader` |
+| `typert-gateway` | `@moonweaveai/orsus-api-gateway` |
+| `remote-access` | `@moonweaveai/orsus-api-remote-access` |
+| `session-title` | `@moonweaveai/orsus-session-title` |
+| `session-title-llm` | `@moonweaveai/orsus-session-title-first-prompt-llm` |
+| `user-questions` | `@moonweaveai/orsus-user-questions` |
+| `agent` | `@moonweaveai/orsus-agent` |
+| `plugin-package-inventory-orsus` | `@moonweaveai/orsus-plugin-package-inventory-orsus` |
+| `agent-default-model` | `@moonweaveai/orsus-agent-default-model` |
+| `jobs` | `@moonweaveai/orsus-jobs-local` |
+| `llm-retry` | `@moonweaveai/orsus-llm-retry` |
+| `config-editor` | `@moonweaveai/orsus-config-editor` |
+| `settings` | `@moonweaveai/orsus-settings` |
+| `authorization` | `@moonweaveai/orsus-authorization` |
+| `orsus-account` | `@moonweaveai/orsus-account-platform` |
+| `credentials` | `@moonweaveai/orsus-credentials-local` |
+| `llm-pi-ai` | `@moonweaveai/orsus-llm-pi-ai` |
+| `session-persistence-jsonl` | `@moonweaveai/orsus-session-persistence-jsonl` |
+| `attachment-local` | `@moonweaveai/orsus-attachment-local` |
+| `session-query-sqlite` | `@moonweaveai/orsus-session-query-sqlite` |
+| `working-directory` | `@moonweaveai/orsus-working-directory` |
+| `tool-working-directory` | `@moonweaveai/orsus-tool-working-directory` |
+| `session-projection` | `@moonweaveai/orsus-session-projection` |
+| `storage` | `@moonweaveai/orsus-storage` |
+| `storage-json` | `@moonweaveai/orsus-storage-json` |
+| `storage-domain` | `@moonweaveai/orsus-storage-domain` |
+| `session-projection-cache` | `@moonweaveai/orsus-session-projection-cache` |
+| `otel` | `@moonweaveai/orsus-otel` |
+| `session-telemetry-otel` | `@moonweaveai/orsus-session-telemetry-otel` |
+| `subprocess` | `@moonweaveai/orsus-subprocess-local` |
+| `sandbox` | `@moonweaveai/orsus-sandbox-local` |
+| `sandbox-policy` | `@moonweaveai/orsus-sandbox-policy` |
+| `bash-sandbox` | `@moonweaveai/orsus-bash-sandbox` |
+| `pwsh-sandbox` | `@moonweaveai/orsus-pwsh-sandbox` |
+| `approval` | `@moonweaveai/orsus-user-approval` |
+| `permission` | `@moonweaveai/orsus-permission-presets` |
+| `shell-env` | `@moonweaveai/orsus-shell-env` |
+| `tool-bash` | `@moonweaveai/orsus-tool-bash` |
+| `tool-pwsh` | `@moonweaveai/orsus-tool-pwsh` |
+| `tool-jobs` | `@moonweaveai/orsus-tool-jobs` |
+| `fs-observation-policy` | `@moonweaveai/orsus-fs-observation-policy` |
+| `tool-fs` | `@moonweaveai/orsus-tool-fs` |
+| `tool-fs-search` | `@moonweaveai/orsus-tool-fs-search` |
+| `agent-instructions` | `@moonweaveai/orsus-agent-instructions` |
+| `skill` | `@moonweaveai/orsus-skill` |
+| `skill-filesystem` | `@moonweaveai/orsus-skill-filesystem` |
+| `tool-skill` | `@moonweaveai/orsus-tool-skill` |
+| `commands` | `@moonweaveai/orsus-commands` |
+| `command-feedback` | `@moonweaveai/orsus-command-feedback` |
+| `goal` | `@moonweaveai/orsus-goal` |
+| `goal-round-driver` | `@moonweaveai/orsus-goal-round-driver` |
+| `command-goal` | `@moonweaveai/orsus-command-goal` |
+| `plan-mode` | `@moonweaveai/orsus-plan-mode` |
+| `token-meter` | `@moonweaveai/orsus-token-meter` |
+| `compaction-basic` | `@moonweaveai/orsus-compaction-basic` |
+| `command-compact` | `@moonweaveai/orsus-command-compact` |
+| `subagent` | `@moonweaveai/orsus-subagent` |
+| `subagent-spawn-in-process` | `@moonweaveai/orsus-subagent-spawn-in-process` |
+| `subagent-fork-in-process` | `@moonweaveai/orsus-subagent-fork-in-process` |
+| `tool-subagent-control` | `@moonweaveai/orsus-tool-subagent-control` |
+| `tool-subagent-list-agents` | `@moonweaveai/orsus-tool-subagent-control/list-agents` |
+| `tool-subagent` | `@moonweaveai/orsus-tool-subagent` |
+| `tool-subagent-fork` | `@moonweaveai/orsus-tool-subagent` |
+| `ptc-runtime` | `@moonweaveai/orsus-ptc-runtime-node` |
+| `workflow-ptc` | `@moonweaveai/orsus-workflow-ptc` |
+| `tool-workflow` | `@moonweaveai/orsus-tool-workflow` |
+| `timeout-policy` | `@moonweaveai/orsus-tool-call-timeout-policy` |
+| `spill-local` | `@moonweaveai/orsus-spill-local` |
+| `spill-policy` | `@moonweaveai/orsus-spill-policy` |
+| `session-checkpoint-policy` | `@moonweaveai/orsus-session-checkpoint-policy` |
+| `tool-result-pruner` | `@moonweaveai/orsus-compaction-tool-result-pruner` |
+| `image-offload` | `@moonweaveai/orsus-compaction-image-offload` |
+| `tool-todo` | `@moonweaveai/orsus-tool-todo` |
+| `tool-goal` | `@moonweaveai/orsus-tool-goal` |
+| `repeat-tool-reminder` | `@moonweaveai/orsus-repeat-tool-reminder` |
+| `web` | `@moonweaveai/orsus-web` |
+| `web-search-searxng` | `@moonweaveai/orsus-web-search-searxng` |
+| `web-orsus-api` | `@moonweaveai/orsus-web-orsus-api` |
+| `web-fetch-http` | `@moonweaveai/orsus-web-fetch-http` |
+| `tool-web` | `@moonweaveai/orsus-tool-web` |
+| `mcp-resources` | `@moonweaveai/orsus-mcp-resources` |
+| `mcp-prober` | `@moonweaveai/orsus-mcp-client/prober` |
+| `tools` | `@moonweaveai/orsus-tools` |
+| `system-prompt` | `@moonweaveai/orsus-system-prompt` |
+| `agent-loop` | `@moonweaveai/orsus-agent-loop` |
+| `fs-sandbox` | `@moonweaveai/orsus-fs-sandbox` |
+| `llm-orsus` | `@moonweaveai/orsus-llm-orsus-api-key` |
+| `llm-orsus-account` | `@moonweaveai/orsus-llm-orsus-account` |
 
 Source config: [`packages/bundle/base/cordis.patch.yml`](../../packages/bundle/base/cordis.patch.yml).
 

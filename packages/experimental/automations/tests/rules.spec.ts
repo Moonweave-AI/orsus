@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   actionSchema, adaptLegacyTrigger, agentPayload, approvalRequest, AutomationId, AutomationInvalid, AutomationRunId, conditionSchema,
   describeExternal, evaluateCondition, externalDigest, isExternal, isLegacyId, outcomeOf, pendingSchema, ruleSchema, runSchema,

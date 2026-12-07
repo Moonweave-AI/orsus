@@ -1,4 +1,4 @@
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { appLocale } from './format-locale.ts'
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
@@ -42,16 +42,16 @@ import {
   IconChevronDownOutlineRegular,
   IconCheckOutlineRegular,
   IconPlusOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import type { AgentRecord, PageRecord, TaskStatus } from '@moonweaveai/cantilune-api-space-controller/types'
-import { TASK_STATUSES, teamMembers, transitionTask } from '@moonweaveai/cantilune-space/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type { AgentRecord, PageRecord, TaskStatus } from '@moonweaveai/orsus-api-space-controller/types'
+import { TASK_STATUSES, teamMembers, transitionTask } from '@moonweaveai/orsus-space/types'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceActions, SpaceDocumentDraft, SpaceScreen } from './store.ts'
 import { diffLines } from 'diff'
 import Papa from 'papaparse'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-documentpreview/client'
 import type { SpaceInjected } from './index.ts'
 import { SpaceCreationWizard } from './SpaceCreationWizard.tsx'
 import { SpaceCardPeek } from './SpaceCardPeek.tsx'

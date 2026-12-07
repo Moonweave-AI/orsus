@@ -3,7 +3,7 @@ description: "常驻智能体、圈子和人之间的信封、线程与投递限
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-agent-bus
+# @moonweaveai/orsus-experimental-agent-bus
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 将此包与 `ctx.residents`、`ctx.humanInbox` 和 `ctx.storageDomain` 一起挂载。圈子成员和协调人查询来自已注册的目录。挂载 `ctx.org` 时，插件会注册一个按圈子角色和未结束任命展开成员的目录；它不指定协调人或所有者。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-agent-bus'
+- name: '@moonweaveai/orsus-experimental-agent-bus'
   config:
     maxHop: 6
     perThreadTokenBudget: 200000
@@ -41,7 +41,7 @@ kind: "package-reference"
 | `perThreadTokenBudget` | `200000` | 由该线程中信封引起的回合所消耗的提供方 token。超过后冻结线程。 |
 | `perPairMessagesPerHour` | `30` | 一个发送者在最近一小时内可以发给同一接收者的消息数。 |
 
-非整数或非正数会在加载器校验配置时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-agent-bus)列出这些字段。
+非整数或非正数会在加载器校验配置时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-agent-bus)列出这些字段。
 
 ### 服务
 

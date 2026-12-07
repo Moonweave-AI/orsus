@@ -1,6 +1,6 @@
 /** Mounted project adapter: source bytes remain on disk; identities, observations,
  * retained versions, and mutation intents belong to the data-files domain.
- * @module @moonweaveai/cantilune-data-files/adapter
+ * @module @moonweaveai/orsus-data-files/adapter
  */
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
@@ -8,11 +8,11 @@ import { opendir, rename, writeFile, mkdir, mkdtemp, rm, chmod, link } from 'nod
 import { hostname } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/cantilune-workspace'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import type { DataAccess, DataAdapter, DataCapabilities, DataContent, DataFailure, DataListOptions, DataObject, DataOperation,
-  DataOperationReceipt, DataPage, DataReadOptions, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/cantilune-data-tree'
+  DataOperationReceipt, DataPage, DataReadOptions, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/orsus-data-tree'
 import type { Config } from './index.ts'
 import { fileDomainSpec, type FileIdentity, type FileIntent, type FileState, type FileVersion } from './spec.ts'
 import { digest, FileSourceError, hasCode, inspect, readExact, relativeName, tokenOf, verifyParents } from './disk.ts'
@@ -63,7 +63,7 @@ export class FilesAdapter implements DataAdapter {
       const names: string[] = []
       const directory = await opendir(entry.absolute)
       for await (const child of directory) {
-        if (!child.name.startsWith('.cantilune-data-trash-')) names.push(child.name)
+        if (!child.name.startsWith('.orsus-data-trash-')) names.push(child.name)
         if (names.length > this.config.maxDirectoryEntries) throw new FileSourceError('unsupported', 'The directory exceeds the configured scan budget; narrow the project scope.')
       }
       names.sort()
@@ -215,7 +215,7 @@ export class FilesAdapter implements DataAdapter {
           if (absent.info !== undefined) throw new FileSourceError('conflict', 'The destination already exists.')
           kind = 'move'; next = { ...current, path: destination, confidence: 'confirmed' }
         } else if (operation.type === 'delete') {
-          destination = `.cantilune-data-trash-${randomUUID()}`
+          destination = `.orsus-data-trash-${randomUUID()}`
           kind = 'trash'; next = { ...current, deleted: true, trashPath: destination, confidence: 'confirmed' }
         } else if (operation.type === 'restore' && current.deleted && current.trashPath !== undefined) {
           const absent = await inspect(root, current.path, true)
@@ -246,7 +246,7 @@ export class FilesAdapter implements DataAdapter {
         await verifyParents(from); await verifyParents(to)
         if (!creating && kind !== 'restore' && from.info !== undefined && tokenOf(from.info) !== current.token) throw new FileSourceError('conflict', 'The file changed before publication.')
         if (bytes !== undefined) {
-          const staging = await mkdtemp(join(dirname(to.absolute), '.cantilune-data-stage-'))
+          const staging = await mkdtemp(join(dirname(to.absolute), '.orsus-data-stage-'))
           const temp = join(staging, 'content')
           try {
             await writeFile(temp, bytes, { flag: 'wx', mode: 0o600 })

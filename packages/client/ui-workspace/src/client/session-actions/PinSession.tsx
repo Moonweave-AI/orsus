@@ -8,7 +8,7 @@
  */
 import {
   IconPinFillRegular, IconPinOutlineRegular, MenuItemButton, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { PinSessionInjected, SessionMenuItemProps, SessionRowActionProps } from '../contract/slots.ts'
 import css from '../rows/Rows.module.css'
 

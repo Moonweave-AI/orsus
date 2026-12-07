@@ -1,8 +1,8 @@
 /** Portable source links and exact, read-only reference destinations in the main workspace. */
 import { useState } from 'react'
-import { Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
-import type { SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
+import { Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
+import type { SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceContentReference.module.css'
 

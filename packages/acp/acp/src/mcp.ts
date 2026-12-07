@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { isAbsolute } from 'node:path'
 import type { McpServer } from '@agentclientprotocol/sdk'
-import * as McpClient from '@moonweaveai/cantilune-mcp-client'
+import * as McpClient from '@moonweaveai/orsus-mcp-client'
 
 const VALID_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/
 

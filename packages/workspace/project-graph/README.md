@@ -3,7 +3,7 @@ description: "Navigate current project facts through bounded relationships, exac
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-project-graph
+# @moonweaveai/orsus-project-graph
 
 English | [中文](README.zh.md)
 
@@ -59,7 +59,7 @@ The [projection](src/projection.ts) derives relations, the [service](src/index.t
 
 - [Space facts and acceptance](../space/README.md)
 - [Data Tree source references](../data-tree/README.md)
-- [Workspace tools](../cantilune-tools/README.md)
+- [Workspace tools](../workspace-tools/README.md)
 - [Linear milestones](https://linear.app/docs/project-milestones): task aggregation around project outcomes.
 - [W3C PROV data model](https://www.w3.org/TR/prov-dm/): separate entities, activities and agents.
 - [GraphRAG research](https://arxiv.org/abs/2404.16130): progressively scoped queries; this service generates no embeddings or global summaries.
@@ -72,7 +72,7 @@ The [projection](src/projection.ts) derives relations, the [service](src/index.t
 
 #### What the model sees
 
-Nothing directly. `@moonweaveai/cantilune-cantilune-tools` exposes bounded authorized graph results in the Session tool log.
+Nothing directly. `@moonweaveai/orsus-workspace-tools` exposes bounded authorized graph results in the Session tool log.
 
 #### Token effect
 

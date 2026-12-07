@@ -1,20 +1,20 @@
 /**
  * Service Definition for the user-questions capability seam (`ctx.userQuestions`): a UI-backed service for
  * pausing an agent tool call until the human answers a question. The model-
- * facing tool lives in `@moonweaveai/cantilune-tool-ask-user`; UI packages compose
+ * facing tool lives in `@moonweaveai/orsus-tool-ask-user`; UI packages compose
  * answerers on the Agent-scoped Cordis waterfall.
  *
- * @module @moonweaveai/cantilune-user-questions
+ * @module @moonweaveai/orsus-user-questions
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import { createUserMessage, HarnessError, type MessageId, type ToolCallId, type UserMessage } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import { scopeTarget } from '@moonweaveai/cantilune-scope'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/orsus-agent'
+import { createUserMessage, HarnessError, type MessageId, type ToolCallId, type UserMessage } from '@moonweaveai/orsus-llm'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { scopeTarget } from '@moonweaveai/orsus-scope'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-session-projection'
 import z from '@moonweaveai/schemastery'
 import { userQuestionProjectionDefinition } from './projection.ts'
 import { TimedQuestionWait } from './timed-wait.ts'

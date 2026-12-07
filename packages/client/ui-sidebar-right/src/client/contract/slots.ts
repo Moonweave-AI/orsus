@@ -23,19 +23,19 @@
  * registering into one already depends on it for the declaration. The types
  * therefore live with their declarer.
  */
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
-import type { RightbarOwnerProps } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
+import type { RightbarOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 // The locale plugin's own merge carries the shared `common` vocabulary that the
 // lookup chain consults after this namespace misses.
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type { PaneId, TabId, TabRecord } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SlotHookFactory } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type { PaneId, TabId, TabRecord } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SlotHookFactory } from '@moonweaveai/orsus-client-ui-slots'
 import type { TabHookContext } from '../tab-info.ts'
 import type { SidebarRightKey } from '../locales.ts'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './params.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Right-Sidebar chrome, docking-kit vocabulary, and guide copy. */
     sidebarRight: SidebarRightKey

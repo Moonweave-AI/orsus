@@ -1,7 +1,7 @@
 /**
  * Text admitted with an @-mention.
  * The page title, highlight, and comment are data. The closing sentence is fixed.
- * @module @moonweaveai/cantilune-api-space-controller/src/prompt
+ * @module @moonweaveai/orsus-api-space-controller/src/prompt
  */
 
 /** Fixed closing sentence of a mention prompt. */

@@ -1,11 +1,11 @@
 /** Session-scoped Sidebar tab backed by the existing Chat and Session-log models. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { ChatNodeModel } from './chat-node/model.ts'
 import { SessionLogModel } from './session-log/model.ts'
 import { sessionLogChatTarget } from './session-log/chat-target.ts'
@@ -24,7 +24,7 @@ export function registerInspectorTab(ctx: Context): void {
   let disposed = false
   ctx.effect(() => () => { disposed = true; activePicker?.dispose() }, 'session-inspector: chat picker')
   const t = ctx.locale.bind(NS)
-  const id = '@moonweaveai/cantilune-experimental-session-inspector'
+  const id = '@moonweaveai/orsus-experimental-session-inspector'
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id, kind: 'session-inspector-log', title: () => t('tab.title'),
     guide: [{ id: 'open', order: 60, title: () => t('tab.title'), description: () => t('tab.description') }],

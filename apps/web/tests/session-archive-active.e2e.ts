@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import { ToolCallId, type StreamChunk } from '@moonweaveai/orsus-llm'
+import type { ReplayEntry } from '@moonweaveai/orsus-llm-replay'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold, readPersistedEvents,
   watchConsole, webSnapshotMode, type WebScaffold,

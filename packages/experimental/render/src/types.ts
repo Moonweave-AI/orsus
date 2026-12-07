@@ -1,10 +1,10 @@
 /**
  * Render vocabulary: kinds, requests, resolved specifications, and results.
  * Contains only types so Client programs can import it; the service contract lives in `./service-types.ts`.
- * @module @moonweaveai/cantilune-experimental-render/types
+ * @module @moonweaveai/orsus-experimental-render/types
  */
 
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 
 /** Source languages `render` accepts; `pdf-page` takes a PDF path instead of source text. */
 export type RenderKind =

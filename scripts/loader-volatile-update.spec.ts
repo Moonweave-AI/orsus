@@ -10,8 +10,8 @@ import Include from '@moonweaveai/cordis-plugin-include'
 import Timer from '@moonweaveai/cordis-plugin-timer'
 import z from '@moonweaveai/schemastery'
 import { Config } from './volatile-config.fixture.ts'
-import Hmr from '@moonweaveai/cantilune-hmr'
-import { boot, reconcileProfilePatches } from '@moonweaveai/cantilune-app-boot'
+import Hmr from '@moonweaveai/orsus-hmr'
+import { boot, reconcileProfilePatches } from '@moonweaveai/orsus-app-boot'
 
 function context() {
   const ctx = new Context()
@@ -205,7 +205,7 @@ describe('volatile Loader updates', () => {
 })
 
 it('reloads real YAML and persists plain values independently of custom update hooks', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-volatile-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-volatile-'))
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   ctx.baseUrl = pathToFileURL(root).href + '/'
@@ -268,7 +268,7 @@ it('reloads real YAML and persists plain values independently of custom update h
 })
 
 it('updates volatile children through Group and Include custom updates and saves ordinary config', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-volatile-tree-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-volatile-tree-'))
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   ctx.baseUrl = pathToFileURL(root).href + '/'
@@ -418,7 +418,7 @@ it.each([true, false])('keeps old references untouched when isolation replaces a
 })
 
 it.each(['group', 'include'] as const)('applies profile patches to a %s subtree without HMR and keeps mixed updates on the normal lifecycle', async (kind) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-volatile-profile-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-volatile-profile-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const configs: ReturnType<typeof Config>[] = []
   const events = vi.fn()

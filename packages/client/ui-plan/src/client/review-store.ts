@@ -1,5 +1,5 @@
 /** Session-owned memory of pending plans already opened automatically. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
 
 interface PlanReviewState {
   opened: Partial<Record<string, true>>

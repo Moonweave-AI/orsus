@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
-import type {} from '@moonweaveai/cantilune-cantilune-account'
+import type { AccountView } from '@moonweaveai/orsus-account/types'
+import type {} from '@moonweaveai/orsus-account'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode,
 } from './scaffold.ts'
@@ -30,7 +30,7 @@ it('shares settings card materials and control sizes in both palettes', async ()
     { op: 'set', path: ['step'], value: 'done' },
     { op: 'set', path: ['completion'], value: 'completed' },
   ])
-  const account = scaffold.ctx.cantiluneAccount
+  const account = scaffold.ctx.orsusAccount
   const state: AccountView = {
     status: 'credential-stored', attempt: null,
     links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' },
@@ -55,7 +55,7 @@ it('shares settings card materials and control sizes in both palettes', async ()
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: ZH_BROWSER_LOCALE })
-  await page.addInitScript(() => { Object.defineProperty(globalThis, 'dshDesktop', { value: { protocolVersion: 1 } }) })
+  await page.addInitScript(() => { Object.defineProperty(globalThis, 'orsusDesktop', { value: { protocolVersion: 1 } }) })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await openSettings(page, 'zh')
   const dialog = page.getByRole('dialog', { name: '设置', exact: true })

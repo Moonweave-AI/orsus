@@ -1,6 +1,6 @@
 /**
  * Parsing and normalization of Zotero Web API v3 responses.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/parse
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/parse
  */
 
 import { z } from 'zod'

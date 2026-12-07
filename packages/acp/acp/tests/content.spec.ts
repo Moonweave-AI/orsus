@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { AttachmentError, AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { ImageAttachmentRef, SaveImageAttachment } from '@moonweaveai/cantilune-attachment'
-import type { ModelSelection } from '@moonweaveai/cantilune-agent'
+import { AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { ImageAttachmentRef, SaveImageAttachment } from '@moonweaveai/orsus-attachment'
+import type { ModelSelection } from '@moonweaveai/orsus-agent'
 import {
   AcpContentError,
   admitAcpPrompt,

@@ -1,9 +1,9 @@
 ---
 description: "Domain pack design: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-design
+# @moonweaveai/orsus-experimental-pack-design
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack design. The package bundles a profile overlay (`cordis.patch.yml`), 
 
 ### When to choose it
 
-Choose this pack for agents that create brand visuals, W3C DTCG design token systems, accessible color palettes, HTML prototypes verified through `render` and `look`, SVG icon sets, or styled slide decks and documents. Apply `cordis.patch.yml` to an agent profile to wire `@moonweaveai/cantilune-experimental-pack-design`, `@moonweaveai/cantilune-experimental-media`, `@moonweaveai/cantilune-experimental-render`, and the self-hostable Penpot MCP client; Figma MCP remains `disabled: true` by default until the owner confirms Dev seats (D10). List `@moonweaveai/cantilune-experimental-pack-design/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to measure the pack.
+Choose this pack for agents that create brand visuals, W3C DTCG design token systems, accessible color palettes, HTML prototypes verified through `render` and `look`, SVG icon sets, or styled slide decks and documents. Apply `cordis.patch.yml` to an agent profile to wire `@moonweaveai/orsus-experimental-pack-design`, `@moonweaveai/orsus-experimental-media`, `@moonweaveai/orsus-experimental-render`, and the self-hostable Penpot MCP client; Figma MCP remains `disabled: true` by default until the owner confirms Dev seats (D10). List `@moonweaveai/orsus-experimental-pack-design/suite` in the `suites` of `@moonweaveai/orsus-experimental-bench` to measure the pack.
 
 ### Capability table
 
@@ -106,7 +106,7 @@ Catalog entries register once at mount and loaded skills append to Session histo
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The image pin is a placeholder.** `eval/manifest.json` names `cantilune/pack-design` with an all-zero digest until the container image is built and its digest recorded.
+- **The image pin is a placeholder.** `eval/manifest.json` names `orsus/pack-design` with an all-zero digest until the container image is built and its digest recorded.
 - **No `pixi.lock`.** Run `pixi lock` against conda-forge when publishing the pack environment image.
 - **Figma MCP is disabled by default.** Enabling Figma requires explicit owner Dev-seat confirmation (D10) and a configured credential; Penpot is the default self-hostable MCP target.
 - **Contrast calculation supports sRGB inputs.** Non-sRGB DTCG color spaces (`oklch`, `display-p3`) pass structural token validation and require an sRGB or `hex` fallback for WCAG 2.1 / APCA contrast evaluation.

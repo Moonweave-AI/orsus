@@ -2,9 +2,9 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { PassThrough } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
-import type { IndexInjection, WebServer, WebUpgradeRoute } from '@moonweaveai/cantilune-host-webserver'
-import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
-import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
+import type { IndexInjection, WebServer, WebUpgradeRoute } from '@moonweaveai/orsus-host-webserver'
+import { HostConnectionService } from '@moonweaveai/orsus-client-connection'
+import type { BrowserAuth } from '@moonweaveai/orsus-client-connection/src/browser-auth.ts'
 import open from 'open'
 import WebSocket, { type RawData } from 'ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -52,8 +52,8 @@ describe('experimental Inspector Host plugin', () => {
 
     const rows: IndexInjection[] = []
     context.emit('webserver/index-inject', rows)
-    const bootstrap = rows.find(row => row.kind === 'global' && row.name === '__DSH_INSPECTOR__')
-    expect(bootstrap).toMatchObject({ kind: 'global', name: '__DSH_INSPECTOR__' })
+    const bootstrap = rows.find(row => row.kind === 'global' && row.name === '__ORSUS_INSPECTOR__')
+    expect(bootstrap).toMatchObject({ kind: 'global', name: '__ORSUS_INSPECTOR__' })
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^dsh inspector: devtools:\/\//u))
     expect(context.inspector).toBeDefined()
     expect(registerRoute).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prefix', path: '/inspector/devtools' }))

@@ -1,8 +1,8 @@
 /**
  * Whole-client tier entry (deep import only:
- * `@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts`). Kept out of
+ * `@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts`). Kept out of
  * the package root so slot-tier specs do not load the assembly machinery.
- * @module @moonweaveai/cantilune-client-test-runtime/src/assembly
+ * @module @moonweaveai/orsus-client-test-runtime/src/assembly
  */
 export { ClientRoster } from './roster.ts'
 export type { AssemblyPlan, ClientPluginModule, ClientRosterRow } from './roster.ts'

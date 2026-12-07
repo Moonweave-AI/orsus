@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react'
-import { IconCheckOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { ToolRowState, ToolTiming } from '../models/tool-call-model.ts'
 import css from './ToolStatus.module.css'
 

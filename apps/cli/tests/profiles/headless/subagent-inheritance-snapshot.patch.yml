@@ -6,7 +6,7 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: sandbox-policy
@@ -27,7 +27,7 @@
 
 - insert:
     - id: replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
 
     - id: await-subagents
       name: '../../../../../packages/test-support/session-snapshot/tests/fixtures/subagent-settlement-barrier.ts'
@@ -36,6 +36,6 @@
     - id: resumed-agent
       name: './tests/fixtures/subagent-inheritance-agent.ts'
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

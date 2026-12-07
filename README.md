@@ -1,16 +1,16 @@
-# Cantilune
+# Orsus
 
 English | [中文](README.zh.md)
 
-Cantilune (`dsh`) is an open-source agent harness developed by [MoonweaveAI](https://github.com/Moonweave-AI/cantilune).
+Orsus (`dsh`) is an open-source agent harness developed by [MoonweaveAI](https://github.com/Moonweave-AI/orsus).
 
 It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
 
-Documentation: [https://github.com/Moonweave-AI/cantilune](https://github.com/Moonweave-AI/cantilune)
+Documentation: [https://github.com/Moonweave-AI/orsus](https://github.com/Moonweave-AI/orsus)
 
 ## Developer preview
 
-Cantilune is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
+Orsus is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
 
 Review the [safety notice](SAFETY.md) before running the project.
 
@@ -21,7 +21,7 @@ Review the [safety notice](SAFETY.md) before running the project.
 Install `Node.js`, then run:
 
 ```sh
-npx @moonweaveai/cantilune web
+npx @moonweaveai/orsus web
 ```
 
 The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
@@ -31,8 +31,8 @@ The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it
 To run from a repository checkout:
 
 ```sh
-git clone https://github.com/Moonweave-AI/cantilune.git
-cd cantilune
+git clone https://github.com/Moonweave-AI/orsus.git
+cd orsus
 pnpm install
 pnpm run build
 pnpm dsh web
@@ -42,7 +42,7 @@ pnpm dsh web
 
 ## Community and support
 
-- Submit feedback or bug reports through [GitHub Discussions](https://github.com/Moonweave-AI/cantilune/discussions).
+- Submit feedback or bug reports through [GitHub Discussions](https://github.com/Moonweave-AI/orsus/discussions).
 - Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
 - Join the upstream <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
 - For the upstream DeepSeek Harness WeCom group, scan the survey QR code below; the assistant periodically sends group invitations.
@@ -77,12 +77,12 @@ For agents, follow [AGENTS.md](AGENTS.md).
 ## Citation
 
 ```bibtex
-@misc{cantilune2026,
-  title={Cantilune: Everything is a Plugin},
-  author={Cantilune-AI},
+@misc{orsus2026,
+  title={Orsus: Everything is a Plugin},
+  author={Orsus-AI},
   year={2026},
   publisher={GitHub},
-  howpublished={\url{https://github.com/Moonweave-AI/cantilune}},
+  howpublished={\url{https://github.com/Moonweave-AI/orsus}},
 }
 ```
 

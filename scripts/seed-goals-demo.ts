@@ -2,20 +2,20 @@
  * Fill an isolated harness home with goals that resemble the design lab's seed: one Space, three members, linked
  * projects, key results with progress, and check-ins. Run it before starting the Web Host on the same home:
  *
- *     DSH_HOME=/tmp/goals-demo-home pnpm exec tsx scripts/seed-goals-demo.ts
+ *     ORSUS_HOME=/tmp/goals-demo-home pnpm exec tsx scripts/seed-goals-demo.ts
  *
- * The script refuses to run without an explicit `DSH_HOME` or against the default home `~/.dsh`.
+ * The script refuses to run without an explicit `ORSUS_HOME` or against the default home `~/.dsh`.
  * @module scripts/seed-goals-demo
  */
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as StorageJson from '@moonweaveai/cantilune-storage-json'
-import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as objectives from '@moonweaveai/cantilune-experimental-objectives'
-import * as humanInbox from '@moonweaveai/cantilune-experimental-human-inbox'
+import Storage from '@moonweaveai/orsus-storage'
+import * as StorageJson from '@moonweaveai/orsus-storage-json'
+import * as StorageDomain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as objectives from '@moonweaveai/orsus-experimental-objectives'
+import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
 
 const DAY = 86_400_000
 /** Demo-only password of the seeded members; the home is isolated and throwaway. */
@@ -25,13 +25,13 @@ const DEMO_PASSWORD = 'demo-password-1'
  * Resolve the home to seed.
  * @param env - process environment.
  * @returns the absolute home path.
- * Throws when `DSH_HOME` is unset or names the default home.
+ * Throws when `ORSUS_HOME` is unset or names the default home.
  */
 export function seedHome(env: NodeJS.ProcessEnv): string {
-  const raw = env['CANTILUNE_HOME']?.trim() || env['DSH_HOME']?.trim()
-  if (raw === undefined || raw === '') throw new Error('Set CANTILUNE_HOME or DSH_HOME to an isolated directory; the seed never touches the default home.')
+  const raw = env['ORSUS_HOME']?.trim() || env['DSH_HOME']?.trim()
+  if (raw === undefined || raw === '') throw new Error('Set ORSUS_HOME or DSH_HOME to an isolated directory; the seed never touches the default home.')
   const home = resolve(raw)
-  if (home === resolve(homedir(), '.cantilune') || home === resolve(homedir(), '.dsh') || home === resolve(homedir())) {
+  if (home === resolve(homedir(), '.orsus') || home === resolve(homedir(), '.dsh') || home === resolve(homedir())) {
     throw new Error(`Refusing to seed the default home ${home}.`)
   }
   return home
@@ -97,7 +97,7 @@ async function seedWorkday(
   }
   const project = (await registry.applyProject({ spaceId, actorId: members.ada, action: 'create', requestId: 'seed-launch', project: { title: 'Launch' } })).projectId
   const agent = async (name: string, duty: string) => (await registry.upsertAgent({
-    spaceId, name, duty, instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
+    spaceId, name, duty, instructions: '', modelId: 'orsus/default', toolPreset: 'read', mayOwnTasks: true,
     avatar: { kind: 'monogram' }, shareLevel: 'interact',
   })).id
   const scout = await agent('Scout', 'Research')

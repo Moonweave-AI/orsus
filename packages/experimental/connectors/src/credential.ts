@@ -1,9 +1,9 @@
 /**
  * Credential access for provider modules.
- * @module @moonweaveai/cantilune-experimental-connectors/credential
+ * @module @moonweaveai/orsus-experimental-connectors/credential
  */
 
-import type { CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
 import { ConnectorError } from './errors.ts'
 import type { SecretReader } from './types.ts'
 

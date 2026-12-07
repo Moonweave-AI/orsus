@@ -3,7 +3,7 @@ description: "面向后端实现者与部署方的共享压缩约定：会话压
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-compaction
+# @moonweaveai/orsus-compaction
 
 [English](README.md) | 中文
 
@@ -40,8 +40,8 @@ kind: "package-reference"
 挂载随附后端以注册压缩服务，并添加 `dsh-command-compact` 获得按需命令：
 
 ```yaml
-- name: '@moonweaveai/cantilune-compaction-basic'
-- name: '@moonweaveai/cantilune-command-compact'
+- name: '@moonweaveai/orsus-compaction-basic'
+- name: '@moonweaveai/orsus-command-compact'
 ```
 
 有了这两行配置，功能即已开启：会话增长时自动压缩，`/compact` 收到请求后立即压缩并报告替换了多少历史项。如果未挂载后端，什么都不会压缩，`/compact` 也会失败；随附后端的完整依赖链见其自身 README。

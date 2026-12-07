@@ -1,6 +1,6 @@
 {
   "name": "env-docparse-docling",
-  "repository": "cantilune/env-docparse-docling",
+  "repository": "orsus/env-docparse-docling",
   "version": "0.1.0",
   "dockerfile": "Dockerfile",
   "platforms": ["linux/amd64", "linux/arm64"],
@@ -9,10 +9,10 @@
     { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-gui" } }
   ],
   "contextFiles": ["../docparse/docparse-mcp-server.mjs", "../docparse/docling-adapter.py", "../docparse/docling.requirements.lock", "docparse.json"],
-  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "helper": { "path": "/opt/orsus/helper", "integrityPath": "/opt/orsus/helper.sha256" },
   "tools": [
-    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
-    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
+    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/orsus/docparse/docparse-mcp-server.mjs"] },
+    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/orsus/docparse/docparse-mcp-server.mjs --config /opt/orsus/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
     { "name": "docling-import", "argv": ["/opt/docparse/venv/bin/python", "-c", "import docling, docling.document_converter"] },
     { "name": "docling-models", "argv": ["sh", "-c", "test -n \"$(ls -A /opt/docparse/models)\""] },
     { "name": "docling-offline", "argv": ["sh", "-c", "test \"$HF_HUB_OFFLINE\" = 1"] }

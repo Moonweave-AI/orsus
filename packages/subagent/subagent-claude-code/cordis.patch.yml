@@ -1,8 +1,8 @@
 - insert:
     - id: subagent-claude-code
-      name: '@moonweaveai/cantilune-subagent-claude-code'
+      name: '@moonweaveai/orsus-subagent-claude-code'
     - id: tool-subagent-claude-code
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: claude-code
         toolName: subagent_claude_code

@@ -6,13 +6,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-const credentials = process.env['CANTILUNE_SPACE_TEST_CREDENTIALS']
-const available = Boolean(credentials || process.env['CANTILUNE_API_KEY'])
+const credentials = process.env['ORSUS_SPACE_TEST_CREDENTIALS']
+const available = Boolean(credentials || process.env['ORSUS_API_KEY'])
 
 it.skipIf(!available)('uses native reads for an ambiguous workspace request and completes independently reviewed native project delivery', {
   timeout: 660_000, retry: 0,
 }, async () => {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-native-language-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-native-language-'))
   const workspace = join(home, 'workspace')
   const hostWorkspace = join(home, 'host-workspace')
   let closed: Promise<void> | undefined
@@ -26,7 +26,7 @@ it.skipIf(!available)('uses native reads for an ambiguous workspace request and 
       fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url)), '--profile', 'web', '--patch',
       fileURLToPath(new URL('./fixtures/native-language.patch.yml', import.meta.url)), '--no-open', '--port', '0'], {
       cwd: hostWorkspace,
-      env: { ...process.env, DSH_HOME: home, CANTILUNE_NATIVE_LANGUAGE_WORKSPACE: workspace,
+      env: { ...process.env, ORSUS_HOME: home, ORSUS_NATIVE_LANGUAGE_WORKSPACE: workspace,
         TSX_TSCONFIG_PATH: fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url)) }, stdio: ['ignore', 'pipe', 'pipe'],
     })
     closed = new Promise(resolve => child!.once('close', () => { resolve() }))
@@ -63,7 +63,7 @@ it.skipIf(!available)('uses native reads for an ambiguous workspace request and 
         await closed
         clearTimeout(force)
       }
-      const recording = process.env['CANTILUNE_NATIVE_LANGUAGE_RECORDING']
+      const recording = process.env['ORSUS_NATIVE_LANGUAGE_RECORDING']
       if (recording !== undefined) {
         await mkdir(recording, { recursive: true })
         for (const entry of ['sessions', 'native-language-observations.json', 'native-language-state.json']) {

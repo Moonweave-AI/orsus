@@ -3,7 +3,7 @@ description: "Session-telemetry capture seam for deployments and backend authors
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-session-telemetry
+# @moonweaveai/orsus-session-telemetry
 
 English | [中文](README.zh.md)
 

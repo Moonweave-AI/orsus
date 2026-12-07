@@ -3,7 +3,7 @@ description: "基于工作区存储的 Web 自定义和设置页：插件、发�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-customize
+# @moonweaveai/orsus-experimental-client-ui-customize
 
 [English](README.md) | 中文
 

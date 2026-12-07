@@ -1,15 +1,15 @@
 /** Browser entry point for the command palette plugin. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import type {} from '@moonweaveai/cantilune-client-ui-commands/client'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
-import type {} from '@moonweaveai/cantilune-client-ui-theme/client'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import type {} from '@moonweaveai/orsus-client-ui-commands/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import type {} from '@moonweaveai/orsus-client-ui-theme/client'
 import { SidebarCommand } from './SidebarCommand.tsx'
 import { CommandPalette } from './CommandPalette.tsx'
 import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
@@ -28,7 +28,7 @@ export type {
   PaletteSection,
 } from './types.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Command palette dialog copy. */
     'command-palette': CommandPaletteKey

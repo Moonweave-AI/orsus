@@ -21,7 +21,7 @@ Add capabilities as small units, chosen in this order: an Agent Skill when exist
 ### Protocols
 
 - **MCP 2026-07-28.** The client moves to the stateless core with Client ID Metadata Documents for remote servers. A long-running call under the Tasks extension becomes a `ctx.jobs` job that the agent collects later with `job_*` tools.
-- **MCP Apps.** `mcp-apps-host` renders an MCP App UI resource as a sandboxed conversation node (no same origin, strict CSP, no top navigation). Domain visualizations (a backtest chart, a molecule, a CAD view, a waveform) come from the domain's MCP server, so Cantilune ships no domain pages. Calls from an app pass the normal tool pipeline with the Session's approvals.
+- **MCP Apps.** `mcp-apps-host` renders an MCP App UI resource as a sandboxed conversation node (no same origin, strict CSP, no top navigation). Domain visualizations (a backtest chart, a molecule, a CAD view, a waveform) come from the domain's MCP server, so Orsus ships no domain pages. Calls from an app pass the normal tool pipeline with the Session's approvals.
 - **Agent Skills.** The skill loader conforms to the Agent Skills specification. Skill scripts run inside the bound environment. Third-party skills carry publisher, version and digest and need review before enablement.
 - **CloudEvents.** Webhooks, channel messages, connector pushes and feeds normalize into CloudEvents 1.0 envelopes with source, type, subject, trust label, dedup key and a cross-source cluster key before duty admission.
 - **A2A v1.0** is deferred until the domain packs land. When scheduled, it is a new `a2a` package; the Stage 1 package stays removed.

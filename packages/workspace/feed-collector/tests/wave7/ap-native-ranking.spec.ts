@@ -1,6 +1,6 @@
 /** Native AP delivery metadata, exact chart selection and normal Host retention. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { Peer } from '@moonweaveai/orsus-client-connection'
 import { afterEach, expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import {

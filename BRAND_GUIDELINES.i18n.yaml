@@ -2,6 +2,6 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write BRAND_GUIDELINES.md
-/cantilune-brand-asset-usage-guidelines:
-  en: 8fa082ecabb7c157
-  zh: 3b57f64638503e9a
+/orsus-brand-asset-usage-guidelines:
+  en: 465a607b62857851
+  zh: f5f42975db5932a0

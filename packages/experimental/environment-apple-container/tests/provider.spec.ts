@@ -1,4 +1,4 @@
-/** Unit tests for `@moonweaveai/cantilune-experimental-environment-apple-container` over a fake CLI runner. */
+/** Unit tests for `@moonweaveai/orsus-experimental-environment-apple-container` over a fake CLI runner. */
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import {
   MemoryStorageMedia,
   mountMemoryStorageDomain,
   type FakeClock,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -22,8 +22,8 @@ import {
   type EnvironmentOwner,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
-import { streamEndpointSchema } from '@moonweaveai/cantilune-remote-helper'
+} from '@moonweaveai/orsus-experimental-environment'
+import { streamEndpointSchema } from '@moonweaveai/orsus-remote-helper'
 import {
   AppleContainerEnvironmentProvider,
   apply,
@@ -99,11 +99,11 @@ describe('configuration validation and explicit resolution', () => {
     expect(resolved.minDarwinMajor).toBe(25)
     expect(resolved.transport).toBe('auto')
     expect(resolved.vsockAdminPort).toBe(5252)
-    expect(resolved.helperPath).toBe('/opt/cantilune/helper')
-    expect(resolved.helperIntegrityPath).toBe('/opt/cantilune/helper.sha256')
+    expect(resolved.helperPath).toBe('/opt/orsus/helper')
+    expect(resolved.helperIntegrityPath).toBe('/opt/orsus/helper.sha256')
     expect(resolved.workspace).toBe('/workspace')
     expect(resolved.readOnlyRootfs).toBe(true)
-    expect(resolved.volumesDirectory).toBe('/Users/owner/.cantilune/environments/apple-container/volumes')
+    expect(resolved.volumesDirectory).toBe('/Users/owner/.orsus/environments/apple-container/volumes')
     expect(resolved.socketDirectory).toBe('/tmp/dsh-ac-501')
 
     const noUid = resolveAppleContainerConfig(Config({}), { ...MACOS26_HOST, uid: undefined })
@@ -124,14 +124,14 @@ describe('configuration validation and explicit resolution', () => {
         helperLaunch: {
           kind: 'node-script',
           node: '/usr/local/bin/node',
-          bootstrapPath: '/opt/cantilune/bootstrap.js',
+          bootstrapPath: '/opt/orsus/bootstrap.js',
           bootstrapHash,
         },
       }),
       MACOS26_HOST,
     )
-    expect(buildHelperExecArgv(resolved)).toEqual(['/usr/local/bin/node', '--disable-sigusr1', '/opt/cantilune/helper'])
-    expect(buildHelperExecEnv(resolved)).toEqual({ CANTILUNE_HELPER_SOCKET_DIR: '/run/cantilune-helper' })
+    expect(buildHelperExecArgv(resolved)).toEqual(['/usr/local/bin/node', '--disable-sigusr1', '/opt/orsus/helper'])
+    expect(buildHelperExecEnv(resolved)).toEqual({ ORSUS_HELPER_SOCKET_DIR: '/run/orsus-helper' })
   })
 
   it('fails loudly at load on misconfiguration, unknown keys, home directory mounts, or long socketDirectory', () => {
@@ -162,7 +162,7 @@ describe('CLI parsers and env scrubbing', () => {
   it('scrubs credentials from host env and parses version, darwin major, inspect, stats, and digests', () => {
     const scrubbed = scrubHostEnv({
       PATH: '/usr/bin',
-      CANTILUNE_API_KEY: 'secret-1',
+      ORSUS_API_KEY: 'secret-1',
       MY_SECRET_VALUE: 'secret-2',
       GITHUB_TOKEN: 'secret-3',
       DB_PASSWORD: 'secret-4',
@@ -174,7 +174,7 @@ describe('CLI parsers and env scrubbing', () => {
     expect(parseDarwinMajor('invalid')).toBeUndefined()
     expect(parseVersionOutput('\ncontainer CLI version 0.2.0\n')).toBe('apple-container (container CLI version 0.2.0)')
     expect(parseVersionOutput('   \n')).toBeUndefined()
-    expect(parseHelperDigest(`${FAKE_HELPER_HASH}  /opt/cantilune/helper\n`)).toBe(FAKE_HELPER_HASH)
+    expect(parseHelperDigest(`${FAKE_HELPER_HASH}  /opt/orsus/helper\n`)).toBe(FAKE_HELPER_HASH)
     expect(() => parseHelperDigest('bad-digest')).toThrow(/SHA-256/)
 
     const nestedInspect = JSON.stringify({
@@ -192,7 +192,7 @@ describe('CLI parsers and env scrubbing', () => {
       .toEqual({ memoryMiB: 128, cpuSeconds: 2, running: false })
     expect(parseStatsOutput(JSON.stringify({})))
       .toEqual({ memoryMiB: 0, cpuSeconds: 0, running: true })
-    expect(containerNameOf(EnvironmentId('___'))).toMatch(/^cantilune-env-[0-9a-f]{12}$/)
+    expect(containerNameOf(EnvironmentId('___'))).toMatch(/^orsus-env-[0-9a-f]{12}$/)
   })
 })
 
@@ -345,7 +345,7 @@ describe('apple-container provider through ctx.environments', () => {
     const echoed = await conn1.connection.request('echo', { ok: true }, z.object({ ok: z.boolean() }))
     expect(echoed).toEqual({ ok: true })
 
-    // Verify authenticated TLS-PSK data stream over the bind-mounted /run/cantilune-helper directory.
+    // Verify authenticated TLS-PSK data stream over the bind-mounted /run/orsus-helper directory.
     const endpoint = await conn1.connection.request('stream.open', {}, streamEndpointSchema)
     const socket = await conn1.connection.connectStream(endpoint)
     socket.resume()
@@ -449,7 +449,7 @@ describe('apple-container provider through ctx.environments', () => {
     // Injected vsockDialerFactory returning a custom dialer connects via vsock.
     const vsockServer = await startFakeHybridVsock(tempDir, 5252)
     extraCleanups.push(() => vsockServer.close())
-    const { hybridVsockDialer } = await import('@moonweaveai/cantilune-remote-helper')
+    const { hybridVsockDialer } = await import('@moonweaveai/orsus-remote-helper')
     const withFactory = new AppleContainerEnvironmentProvider({
       spec: baseSpec,
       cli: fakeCli.runner,
@@ -543,7 +543,7 @@ describe('apple-container provider through ctx.environments', () => {
     }
     expect(fakeCli.calls.some(call => call[0] === 'create')).toBe(false)
     await expectCode(
-      provider.create(makeSpec({ image: ImageRef('cantilune/env-core:latest') }), EnvironmentId('env_unpinned')),
+      provider.create(makeSpec({ image: ImageRef('orsus/env-core:latest') }), EnvironmentId('env_unpinned')),
       'IMAGE_NOT_PINNED',
     )
 
@@ -652,7 +652,7 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
 
     // Env scrubbing + bounded stdout capture.
     const envCheck = await runner.run(
-      ['-e', 'process.stdout.write(JSON.stringify({ hasSecret: "CANTILUNE_API_KEY" in process.env, hasPath: "PATH" in process.env }))'],
+      ['-e', 'process.stdout.write(JSON.stringify({ hasSecret: "ORSUS_API_KEY" in process.env, hasPath: "PATH" in process.env }))'],
       { timeoutMs: 10_000 },
     )
     expect(envCheck.exitCode).toBe(0)
@@ -713,7 +713,7 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
 
     // Missing binary reports spawnError orthogonally.
     const missing = new NodeAppleContainerCliRunner({
-      binaryPath: '/nonexistent/cantilune-apple-container-bin',
+      binaryPath: '/nonexistent/orsus-apple-container-bin',
       killGraceMs: 100,
       maxOutputBytes: 1024,
     })
@@ -724,11 +724,11 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
 
     // openExec with invalid binary fails during spawn cleanly.
     const execMissing = new NodeAppleContainerCliRunner({
-      binaryPath: '/nonexistent/cantilune-apple-container-bin',
+      binaryPath: '/nonexistent/orsus-apple-container-bin',
       killGraceMs: 100,
       maxOutputBytes: 1024,
     })
-    await expect(execMissing.openExec('c1', ['/opt/cantilune/helper'], {}, new AbortController().signal)).rejects.toThrow()
+    await expect(execMissing.openExec('c1', ['/opt/orsus/helper'], {}, new AbortController().signal)).rejects.toThrow()
     await execMissing.dispose()
 
     // openExec pipes stdio and terminates cleanly to quiescence.
@@ -741,7 +741,7 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
     const session = await echoRunner.openExec(
       'c1',
       [],
-      { CANTILUNE_HELPER_SOCKET_DIR: '/run/cantilune-helper' },
+      { ORSUS_HELPER_SOCKET_DIR: '/run/orsus-helper' },
       new AbortController().signal,
     )
     await session.terminate()

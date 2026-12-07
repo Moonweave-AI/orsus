@@ -1,21 +1,21 @@
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { createAssistantMessage, LlmAttemptId } from '@moonweaveai/cantilune-llm'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { createAssistantMessage, LlmAttemptId } from '@moonweaveai/orsus-llm'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   createScope, MutableSessionEventSource,
-} from '@moonweaveai/cantilune-api-session-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   ISessions, SessionBinding, SessionEventLike, SessionFace, SessionListState, SessionSnapshot,
-} from '@moonweaveai/cantilune-api-session-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
 import {
   ConversationEventRegistry, ConversationNodeAssembler, ConversationViewRegistry, UiConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ConversationNodeDefinition, ConversationViewDefinition, ConversationViewNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 const SESSION_ID = 'resident' as SessionId
 

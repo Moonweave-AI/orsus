@@ -1,12 +1,12 @@
-/** Browser saves control the session-log field on real Cantilune HTTP requests. */
+/** Browser saves control the session-log field on real Orsus HTTP requests. */
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import yaml from 'js-yaml'
 import { expect, it, onTestFinished } from 'vitest'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import { startMockLlmServer } from '@moonweaveai/orsus-llm-mock-server'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, openSettings } from './support.ts'
 
@@ -15,14 +15,14 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const server = await startMockLlmServer({ sequence: ['success', 'success', 'success'], successText: 'UPLOAD_SETTING_DONE' })
   onTestFinished(() => server.close())
-  const key = credentialRef('DSH_UPLOAD_BROWSER_KEY')
+  const key = credentialRef('ORSUS_UPLOAD_BROWSER_KEY')
   const overlay = join(root, 'upload.yml')
   await writeFile(overlay, JSON.stringify([
-    { id: 'llm-cantilune', config: { baseURL: server.baseURL, apiKeyEnv: key } },
-    { id: 'session-log-cantilune', config: { enabled: true } },
-    { id: 'agent-default-model', config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' } },
+    { id: 'llm-orsus', config: { baseURL: server.baseURL, apiKeyEnv: key } },
+    { id: 'session-log-orsus', config: { enabled: true } },
+    { id: 'agent-default-model', config: { provider: 'orsus-official', model: 'orsus-v4-flash' } },
   ]))
-  const scaffold = await launchWebScaffold({ cantiluneMissingCredential: true, extraOverlayPath: overlay })
+  const scaffold = await launchWebScaffold({ orsusMissingCredential: true, extraOverlayPath: overlay })
   onTestFinished(() => scaffold.close())
   await scaffold.ctx.credentials.set(key, 'upload-browser-test-key')
   const browser = await chromium.launch()
@@ -45,7 +45,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(enabled))
     await expect.poll(async () => {
       const patches = yaml.load(await readFile(join(scaffold.harnessHome, 'profiles/scaffold/cordis.patch.yml'), 'utf8')) as { id: string; config?: { enabled?: boolean } }[]
-      return patches.find(patch => patch.id === 'session-log-cantilune')?.config?.enabled ?? true
+      return patches.find(patch => patch.id === 'session-log-orsus')?.config?.enabled ?? true
     }).toBe(enabled)
     await page.keyboard.press('Escape')
   }

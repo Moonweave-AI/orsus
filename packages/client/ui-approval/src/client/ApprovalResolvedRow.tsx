@@ -1,8 +1,8 @@
 /** One-line record of the Session's latest answered approval, above the composer until dismissed. */
-import { IconCheckOutlineRegular, IconCloseOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconCheckOutlineRegular, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ResolvedApprovals, ResolvedApprovalSnapshot } from './resolved-approvals.ts'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import css from './ApprovalResolvedRow.module.css'
 
 /** Hook and dismiss command supplied by the registration. */

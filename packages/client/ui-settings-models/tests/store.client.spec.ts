@@ -1,8 +1,8 @@
 /** Page-store join: directory × namespaces × credentials, with last-good rows on failure. */
 import { describe, expect, it } from 'vitest'
-import type { RpcResponse } from '@moonweaveai/cantilune-api-remotes/client'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
+import type { RpcResponse } from '@moonweaveai/orsus-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import { SettingsDescribeMirror } from '@moonweaveai/orsus-client-ui-settings/src/client/settings-mirror.ts'
 import { settingsSchema } from './settings-schema.client.ts'
 import { deriveKeyRef, joinProviderDirectory, ModelsSettingsStore, providerUsable } from '../src/client/store.ts'
 
@@ -38,12 +38,12 @@ it.each([false, true])('retains configuration diagnostics when the route is acti
 })
 
 it('places the account provider before the other providers', () => {
-  const providers = ['custom', 'cantilune-official', 'cantilune-account', 'openai']
+  const providers = ['custom', 'orsus-official', 'orsus-account', 'openai']
   const directory = providers.map(provider => ({
     provider, displayName: provider, settingsNs: 'fixture', settingsPath: [],
   }))
   expect(joinProviderDirectory([], directory).map(row => row.provider))
-    .toEqual(['cantilune-account', 'custom', 'cantilune-official', 'openai'])
+    .toEqual(['orsus-account', 'custom', 'orsus-official', 'openai'])
   expect(directory.map(row => row.provider)).toEqual(providers)
 })
 
@@ -67,7 +67,7 @@ function remoteFail<T>(message: string): RemoteAnswer<T> {
 }
 
 const DIRECTORY = [
-  { provider: 'cantilune-official', displayName: 'Cantilune', settingsNs: 'llm-cantilune', settingsPath: [], active: true },
+  { provider: 'orsus-official', displayName: 'Orsus', settingsNs: 'llm-orsus', settingsPath: [], active: true },
   { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'], active: true },
   { provider: 'anthropic', displayName: 'anthropic', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'anthropic'], active: false },
   { provider: 'ghost', displayName: 'Ghost', settingsNs: '', settingsPath: [], active: true },
@@ -75,16 +75,16 @@ const DIRECTORY = [
 
 const NAMESPACES = [
   {
-    ns: 'llm-cantilune',
+    ns: 'llm-orsus',
     schema: {},
-    value: { apiKeyEnv: 'CANTILUNE_API_KEY', baseURL: 'https://base' },
+    value: { apiKeyEnv: 'ORSUS_API_KEY', baseURL: 'https://base' },
     base: { baseURL: 'https://base' },
     autoGenerate: true, applies: 'live' as const,
     secrets: [],
     revision: 0,
   },
   {
-    ns: 'llm-cantilune-account',
+    ns: 'llm-orsus-account',
     schema: {},
     value: { baseURL: 'https://base' },
     base: { baseURL: 'https://base' },
@@ -130,7 +130,7 @@ function api(overrides: {
   }
   const face = {
     session: { modelCatalog: async () => remoteOk({ groups: overrides.accountAvailable
-      ? [{ id: 'cantilune-account', models: [{ id: 'deepseek-flash' }] }] : [] }) },
+      ? [{ id: 'orsus-account', models: [{ id: 'deepseek-flash' }] }] : [] }) },
     llm: {
       listProviders: () => mapProviderBatch(rows => rows
         .filter(row => row.active)
@@ -186,12 +186,12 @@ describe('ModelsSettingsStore', () => {
     expect(state.credentialError).toBeNull()
     // Named references first (rows order), then the derived <ROUTE>_API_KEY
     // of every row whose profile names none — one batched describe.
-    expect(seenRefs).toEqual([['CANTILUNE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GHOST_API_KEY']])
+    expect(seenRefs).toEqual([['ORSUS_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GHOST_API_KEY']])
     const byProvider = new Map(state.rows.map(row => [row.entry.provider, row]))
-    expect(byProvider.get('cantilune-official')).toMatchObject({
+    expect(byProvider.get('orsus-official')).toMatchObject({
       configured: true,
       removable: false,
-      apiKeyEnv: 'CANTILUNE_API_KEY',
+      apiKeyEnv: 'ORSUS_API_KEY',
       credential: { configured: false, writable: true },
     })
     expect(byProvider.get('openai')).toMatchObject({
@@ -541,7 +541,7 @@ describe('edge joins', () => {
 
 it.each([false, true])('uses account availability without asking for an API key: %s', async (accountAvailable) => {
   const { ctx, mirror, seenRefs } = api({ accountAvailable, providers: async () => ok({ providers: [{
-    provider: 'cantilune-account', displayName: 'Cantilune Account', settingsNs: 'llm-cantilune-account', settingsPath: [], active: true,
+    provider: 'orsus-account', displayName: 'Orsus Account', settingsNs: 'llm-orsus-account', settingsPath: [], active: true,
   }] }) })
   const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
   await store.load()
@@ -551,23 +551,23 @@ it.each([false, true])('uses account availability without asking for an API key:
     expect(rows[0]).toMatchObject({ accountAvailable: true, apiKeyEnv: undefined, credential: undefined })
     expect(providerUsable(rows[0]!)).toBe(true)
   }
-  expect(store.store.getSnapshot().namespaces.get('llm-cantilune-account')?.ns).toBe('llm-cantilune-account')
+  expect(store.store.getSnapshot().namespaces.get('llm-orsus-account')?.ns).toBe('llm-orsus-account')
   expect(seenRefs).toEqual([])
 })
 
 it('removes the account row after sign-out and restores it after sign-in', async () => {
   const overrides = { accountAvailable: true, providers: async () => ok({ providers: [{
-    provider: 'cantilune-account', displayName: 'Cantilune Account', settingsNs: 'llm-cantilune-account', settingsPath: [], active: true,
+    provider: 'orsus-account', displayName: 'Orsus Account', settingsNs: 'llm-orsus-account', settingsPath: [], active: true,
   }, ...DIRECTORY] }) }
   const { ctx, mirror } = api(overrides)
   const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
   await store.load()
-  expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('cantilune-account')
+  expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('orsus-account')
   overrides.accountAvailable = false
   await store.load()
-  expect(store.store.getSnapshot().rows.map(row => row.entry.provider)).not.toContain('cantilune-account')
+  expect(store.store.getSnapshot().rows.map(row => row.entry.provider)).not.toContain('orsus-account')
   expect(store.store.getSnapshot().rows).toHaveLength(DIRECTORY.length)
   overrides.accountAvailable = true
   await store.load()
-  expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('cantilune-account')
+  expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('orsus-account')
 })

@@ -1,6 +1,6 @@
 /** Read Telegram's native Recommended Channels board through the owner's Web K session. */
 import { defineFeedSource, FeedAuthRequiredError, type FeedPageActor } from '../../feed-descriptor.ts'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 
 const ORIGIN = 'https://web.telegram.org'
 const APP = `${ORIGIN}/k/`

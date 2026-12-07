@@ -5,33 +5,33 @@
 /:
   en: f6377310e46f34e5
   zh: 55f00c64a61fb235
-/moonweaveai-cantilune-client-ui-settings-shell:
-  en: 82821e70c86bb821
-  zh: 613ab3db9fd9a20e
-/moonweaveai-cantilune-client-ui-settings-shell/summary:
+/moonweaveai-orsus-client-ui-settings-shell:
+  en: 8c0f5adcfc6eb1c4
+  zh: bac3c01d28f54268
+/moonweaveai-orsus-client-ui-settings-shell/summary:
   en: 4a6764083793412e
   zh: f177136090ceee7e
-/moonweaveai-cantilune-client-ui-settings-shell/table-of-contents:
+/moonweaveai-orsus-client-ui-settings-shell/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-settings-shell/use-this-package:
+/moonweaveai-orsus-client-ui-settings-shell/use-this-package:
   en: 64be4b4f4f245d4d
   zh: d27c196db86217df
-/moonweaveai-cantilune-client-ui-settings-shell/understand-the-implementation:
+/moonweaveai-orsus-client-ui-settings-shell/understand-the-implementation:
   en: 2c58855d6b1dfaa6
   zh: 6e5546f2edb07687
-/moonweaveai-cantilune-client-ui-settings-shell/further-exploration:
+/moonweaveai-orsus-client-ui-settings-shell/further-exploration:
   en: 89337b623b8bf2f5
   zh: c73362e199061864
-/moonweaveai-cantilune-client-ui-settings-shell/model-experience:
+/moonweaveai-orsus-client-ui-settings-shell/model-experience:
   en: 6b7c6f82ab6c8435
   zh: 4517689c899abcbe
-/moonweaveai-cantilune-client-ui-settings-shell/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-settings-shell/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 6e1c9a8fdde89577
-/moonweaveai-cantilune-client-ui-settings-shell/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-settings-shell/known-limitations-and-deferred-work:
   en: 410d2fb3320329b5
   zh: 0ba9eebfdc6c9b10
-/moonweaveai-cantilune-client-ui-settings-shell/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-settings-shell/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

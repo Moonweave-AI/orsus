@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { feeds } from '../../src/feed-sources/wave2/b05.ts'
-import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/orsus-feed-collector/types'
 
 function local(sourceName: string, flow: FeedFlow) {
   const command = feeds.find(source => source.sourceName === sourceName)?.commands[flow]

@@ -1,9 +1,9 @@
 /**
  * In-process model tools backed by {@link ScholarService}: `scholar_search` and `scholar_lookup`.
- * @module @moonweaveai/cantilune-experimental-scholar/tools
+ * @module @moonweaveai/orsus-experimental-scholar/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { ScholarService } from './types.ts'
 
 /** Registered tool name for searching scholarly literature across polite-pool sources. */

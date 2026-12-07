@@ -9,7 +9,7 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
   LlmDiscoveredModel, LlmModelDiscoveryRequest, LlmProbeResult, LlmRemovalImpact,
   SettingsNamespaceView, SettingsPathOpView,
-} from '@moonweaveai/cantilune-api-remotes/client'
+} from '@moonweaveai/orsus-api-remotes/client'
 
 /** What one namespace write answered. */
 export type SettingsWriteOutcome =

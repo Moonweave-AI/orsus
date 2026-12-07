@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { jsonSchemaToTs, renderToolsSdk } from '@moonweaveai/cantilune-tools/src/ts-types.ts'
-import type { ToolSdkSchema } from '@moonweaveai/cantilune-tools/src/ts-types.ts'
-import type { JsonSchemaNode } from '@moonweaveai/cantilune-tools/src/json-schema.ts'
-import { parameterSchemaSpecToJsonSchema } from '@moonweaveai/cantilune-tools'
+import { jsonSchemaToTs, renderToolsSdk } from '@moonweaveai/orsus-tools/src/ts-types.ts'
+import type { ToolSdkSchema } from '@moonweaveai/orsus-tools/src/ts-types.ts'
+import type { JsonSchemaNode } from '@moonweaveai/orsus-tools/src/json-schema.ts'
+import { parameterSchemaSpecToJsonSchema } from '@moonweaveai/orsus-tools'
 
 describe('jsonSchemaToTs', () => {
   it('maps every unified schema construct', () => {

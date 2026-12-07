@@ -3,25 +3,25 @@ import { render, cleanup } from '@testing-library/react'
 import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
 import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
 import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { CommandContribution, CommandUiContract } from '@moonweaveai/cantilune-client-ui-commands/client'
-import type { ISession, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { CommandContribution, CommandUiContract } from '@moonweaveai/orsus-client-ui-commands/client'
+import type { ISession, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionBehaviorOverrides } from '@moonweaveai/cantilune-client-test-runtime'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionBehaviorOverrides } from '@moonweaveai/orsus-client-test-runtime'
 import {
   apply, inject, type ComposerBarInjected, type ConversationInjected,
   type ConversationSessionHeaderInjected, type ConversationSessionInjected, type ViewTab,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { createConversationStore } from '../src/client/stores.ts'
 import type { SessionInputShell } from '../src/client/input/facade.ts'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -310,7 +310,7 @@ describe('Conversation inject API', () => {
     let removeCustom: (() => void) | undefined
     try {
       await b.runtime.flush()
-      localStorage.setItem(`cantilune.conversation.${ROOT}`, JSON.stringify({
+      localStorage.setItem(`orsus.conversation.${ROOT}`, JSON.stringify({
         draft: '', view: 'custom', viewRequest: null,
       }))
 
@@ -415,7 +415,7 @@ describe('Conversation inject API', () => {
     await browser.runtime.dispose()
 
     const paths = new Map([['project', '/Users/me/my project'], ['notes.md', '/Users/me/notes.md'], ['shot.png', '/Users/me/shot.png']])
-    vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: (file: File) => paths.get(file.name) ?? '' })
+    vi.stubGlobal('__ORSUS_HOST_PATHS__', { pathFor: (file: File) => paths.get(file.name) ?? '' })
     try {
       const desktop = await bench()
       const composer = desktop.composerApi(ROOT)
@@ -440,7 +440,7 @@ describe('Conversation inject API', () => {
   })
 
   it('preserves selected text and file order and restores pasted directory chips from the draft', async () => {
-    vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: (file: File) => `/proj/${file.name}` })
+    vi.stubGlobal('__ORSUS_HOST_PATHS__', { pathFor: (file: File) => `/proj/${file.name}` })
     onTestFinished(() => { vi.unstubAllGlobals(); cleanup() })
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
@@ -476,7 +476,7 @@ describe('Conversation inject API', () => {
   })
 
   it('rejects the whole file batch before changing the draft when a later path is unrepresentable', async () => {
-    vi.stubGlobal('__DSH_HOST_PATHS__', { pathFor: (file: File) => `/proj/${file.name}` })
+    vi.stubGlobal('__ORSUS_HOST_PATHS__', { pathFor: (file: File) => `/proj/${file.name}` })
     onTestFinished(() => { vi.unstubAllGlobals() })
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())

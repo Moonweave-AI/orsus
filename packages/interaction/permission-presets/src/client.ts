@@ -2,7 +2,7 @@
  * Browser-safe permission catalog types and shared preset label formatting.
  * This entry has no host runtime dependencies.
  *
- * @module @moonweaveai/cantilune-permission-presets/client
+ * @module @moonweaveai/orsus-permission-presets/client
  */
 
 export type * from './types.ts'

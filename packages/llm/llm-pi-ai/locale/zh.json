@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "pi-ai 模型适配",
-    "description": "通过 pi-ai 为 Cantilune 提供 Cantilune 模型适配，作为 dsh-llm-cantilune 的设计验证实现。"
+    "description": "通过 pi-ai 为 Orsus 提供 Orsus 模型适配，作为 dsh-llm-orsus 的设计验证实现。"
   }
 }

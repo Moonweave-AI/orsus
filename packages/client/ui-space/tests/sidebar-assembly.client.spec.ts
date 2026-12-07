@@ -5,23 +5,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, within, type BoundFunctions, type queries } from '@testing-library/react'
-import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
-import { assertSessionWireEvent } from '@moonweaveai/cantilune-api-session-controller/src/client/session-wire-event.ts'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import * as DataFiles from '@moonweaveai/cantilune-data-files'
-import type { SessionCreateRequest, SessionFollowFrame, SessionFollowRequest, SessionPromptRequest } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { WorkspaceFollowFrame } from '@moonweaveai/cantilune-api-workspace-controller/types'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
-import { Session } from '@moonweaveai/cantilune-session'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { spaceDomainSpec } from '@moonweaveai/cantilune-space'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/cantilune-workspace'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
+import { assertSessionWireEvent } from '@moonweaveai/orsus-api-session-controller/src/client/session-wire-event.ts'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import * as DataFiles from '@moonweaveai/orsus-data-files'
+import type { SessionCreateRequest, SessionFollowFrame, SessionFollowRequest, SessionPromptRequest } from '@moonweaveai/orsus-api-session-controller/types'
+import type { WorkspaceFollowFrame } from '@moonweaveai/orsus-api-workspace-controller/types'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import { Session } from '@moonweaveai/orsus-session'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { spaceDomainSpec } from '@moonweaveai/orsus-space'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
@@ -630,7 +630,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
 }, 60_000)
 
 test('previews a mounted image and saves an annotation on its retained revision', async ({ mock, start }) => {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-mounted-preview-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-mounted-preview-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const host = await guardedHost()
   const { whileOpen } = host
@@ -704,7 +704,7 @@ test('previews a mounted image and saves an annotation on its retained revision'
 }, 60_000)
 
 test('retries the folder catalog, mounts a saved workspace, and detaches its source', async ({ mock, start }) => {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-mount-dialog-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-mount-dialog-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const host = await guardedHost()
   const { whileOpen } = host

@@ -2,22 +2,22 @@
  * Host owner of the `home` workspace kind. It composes one read-only aggregate per member from the services that own the
  * data and registers the few actions Home performs. Inbox decisions, Space tasks, calendar blocks, and runs are read
  * through thin adapters until the areas that own those kinds serve them from the workspace domain.
- * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox/home/domain
+ * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/domain
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import type { MemberPreferences } from '@moonweaveai/cantilune-member-preferences'
-import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/cantilune-space'
+import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
+import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/orsus-space'
 import {
   EntityId, WorkspaceActionInvalid, type ActionDefinition, type ActionPlan, type ApplyOutcome, type EntityFilter, type EntityPage,
   type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type {} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { HomeChecklistDomain } from './storage.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
@@ -158,7 +158,7 @@ function summarizeHome(entity: WorkspaceEntity): EntitySummary {
     ...(subtitle === undefined ? {} : { subtitle }),
     icon: 'home',
     statusTone: needsCount > 0 ? 'warning' : running > 0 ? 'info' : 'neutral',
-    href: `cantilune://${HOME_KIND}/${encodeURIComponent(String(entity.id))}`,
+    href: `orsus://${HOME_KIND}/${encodeURIComponent(String(entity.id))}`,
   }
 }
 
@@ -382,10 +382,10 @@ export class HomeDomain {
     const sessionId = item.toolCall?.sessionId
     const targetHref = item.targetHref ?? (
       channelId !== undefined
-        ? `cantilune://group/${channelId}#approval=${item.id}`
+        ? `orsus://group/${channelId}#approval=${item.id}`
         : sessionId !== undefined
-          ? `cantilune://session/${sessionId}#approval=${item.id}`
-          : `cantilune://inbox/${item.id}`
+          ? `orsus://session/${sessionId}#approval=${item.id}`
+          : `orsus://inbox/${item.id}`
     )
     return {
       id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent, people), at: item.at,

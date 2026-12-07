@@ -3,20 +3,20 @@
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import semver from 'semver'
-import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@moonweaveai/cantilune-app-boot'
-import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVersion } from '@moonweaveai/cantilune-plugin-market-index'
-import type { BundleInfo } from '@moonweaveai/cantilune-plugin-manager/types'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@moonweaveai/orsus-app-boot'
+import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVersion } from '@moonweaveai/orsus-plugin-market-index'
+import type { BundleInfo } from '@moonweaveai/orsus-plugin-manager/types'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import { normalizeIndexUrl } from './index-url.ts'
 import { parseIndexInWorker } from './parse-thread.ts'
 import { MarketSearch } from './search.ts'
 import { rankPlugins } from './rank.ts'
-import { importPublisherKeys, type PublisherKeys } from '@moonweaveai/cantilune-plugin-manager/signature'
+import { importPublisherKeys, type PublisherKeys } from '@moonweaveai/orsus-plugin-manager/signature'
 import { riskTagsOf, trustOf } from './trust.ts'
 // Type-only: the `pluginManager` service, `settings.update`, and the Loader's `loader/volatile-update` event.
-import type {} from '@moonweaveai/cantilune-plugin-manager'
-import type {} from '@moonweaveai/cantilune-settings'
+import type {} from '@moonweaveai/orsus-plugin-manager'
+import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {
   MarketCharter, MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketListingEntry, MarketListingVersion,
@@ -396,8 +396,8 @@ function compatibilityOf(
   const manifest = {
     name,
     version: version.version,
-    ...version.engines.cantilune !== undefined
-      ? { engines: { cantilune: version.engines.cantilune } }
+    ...version.engines.orsus !== undefined
+      ? { engines: { orsus: version.engines.orsus } }
       : version.engines.dsh !== undefined
         ? { engines: { dsh: version.engines.dsh } }
         : {},

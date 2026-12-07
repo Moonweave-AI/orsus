@@ -106,14 +106,14 @@ teardown 独立报告顶层进程退出与存活进程清理。PTY 会话不会�
 
 ```yaml
 plugins:
-  '@moonweaveai/cantilune-sandbox-local':
-  '@moonweaveai/cantilune-sandbox-policy':
+  '@moonweaveai/orsus-sandbox-local':
+  '@moonweaveai/orsus-sandbox-policy':
     config:
       mode: workspace-write
       workspaceRoot: .
-  '@moonweaveai/cantilune-terminal':
-  '@moonweaveai/cantilune-subprocess-local':
-  '@moonweaveai/cantilune-terminal-bash':
+  '@moonweaveai/orsus-terminal':
+  '@moonweaveai/orsus-subprocess-local':
+  '@moonweaveai/orsus-terminal-bash':
     config:
       scrollbackLines: 10000
       scrollbackMaxBytes: 4194304
@@ -124,7 +124,7 @@ plugins:
       handoffGraceMs: 500
       timeoutMs: 30000
       disposeGraceMs: 3000
-  '@moonweaveai/cantilune-tool-terminal':
+  '@moonweaveai/orsus-tool-terminal':
     config:
       enableRunInBackground: true
       maxResultBytes: 262144

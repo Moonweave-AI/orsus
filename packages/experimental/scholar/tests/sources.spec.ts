@@ -26,7 +26,7 @@ describe('OpenAlex', () => {
     const { url, request } = seen[0]!
     expect(url.origin + url.pathname).toBe('https://api.openalex.org/works')
     expect(Object.fromEntries(url.searchParams)).toEqual({ search: 'attention transformer', 'per-page': '2', mailto: CONTACT })
-    expect(request.headers['user-agent']).toBe(`cantilune-scholar/1 (mailto:${CONTACT})`)
+    expect(request.headers['user-agent']).toBe(`orsus-scholar/1 (mailto:${CONTACT})`)
     expect(request.allowedHosts).toEqual(['api.openalex.org'])
     expect(result.papers[0]).toEqual({
       source: 'openalex',
@@ -257,7 +257,7 @@ describe('PubMed', () => {
     const result = await scholar.search({ source: 'pubmed', query: 'crispr', limit: 2 })
 
     expect(seen.map(entry => entry.url.pathname)).toEqual(['/entrez/eutils/esearch.fcgi', '/entrez/eutils/esummary.fcgi'])
-    expect(Object.fromEntries(seen[0]!.url.searchParams)).toEqual({ db: 'pubmed', term: 'crispr', retmax: '2', retmode: 'json', tool: 'cantilune-scholar', email: CONTACT })
+    expect(Object.fromEntries(seen[0]!.url.searchParams)).toEqual({ db: 'pubmed', term: 'crispr', retmax: '2', retmode: 'json', tool: 'orsus-scholar', email: CONTACT })
     expect(seen[1]!.url.searchParams.get('id')).toBe('31452104,29301901')
     expect(result.papers).toHaveLength(2)
     expect(result.papers[0]).toEqual({

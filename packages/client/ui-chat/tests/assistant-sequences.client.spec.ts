@@ -1,6 +1,6 @@
 /** Assistant predecessor projection through replay, streaming, and loaded-window replacement. */
 import { expect, it, vi } from 'vitest'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type { ChatNode } from '../src/client/contract/chat-nodes.ts'
 import { ChatSnapshotBuilder } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 

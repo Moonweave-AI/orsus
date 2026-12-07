@@ -3,10 +3,10 @@
  * @module dsh-api-space-controller/project-run-notify
  */
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ProjectRunRecord } from '@moonweaveai/orsus-workspace-tools'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import type {} from './native-conversation-context.ts'
 
 /**
@@ -36,7 +36,7 @@ export function notifyProjectRun(ctx: Context, record: ProjectRunRecord): void {
     })}. Inspect current project execution and retained delivery evidence before reporting the outcome. This notice grants no permissions, changes no selection, and authorizes no new work.`
     const message = createUserMessage({ content: [{ type: 'text', text }], source: {
       kind: 'native-context', form: 'snapshot', spaceId: state.spaceId, projectId: state.projectId, pageId: state.pageId,
-      sections: [{ name: 'cantilune:project-execution', text }],
+      sections: [{ name: 'orsus:project-execution', text }],
     } })
     if (ctx.get('sandboxPolicy')?.resolve({ session: agent.session }).mode === 'read-only') agent.inject(message)
     else agent.followup(message)

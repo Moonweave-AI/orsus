@@ -9,7 +9,7 @@
  * This package owns no concrete domain value and keeps no runtime identity or mutable
  * state, so independently installed copies produce interchangeable values.
  *
- * @module @moonweaveai/cantilune-brand
+ * @module @moonweaveai/orsus-brand
  */
 
 declare const BRAND: unique symbol

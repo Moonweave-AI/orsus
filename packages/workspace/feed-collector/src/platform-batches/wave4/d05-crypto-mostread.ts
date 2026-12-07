@@ -1,6 +1,6 @@
 /** Publisher-ranked articles from crypto news homepages. */
 import { parse } from 'parse5'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements, text } from './d11-html.ts'

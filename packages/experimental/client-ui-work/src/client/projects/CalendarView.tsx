@@ -3,7 +3,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, ListTodo, Repeat } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { BlockDialog } from './BlockDialog.tsx'
 import type { Ops } from './ListView.tsx'
 import { StatusIcon, Who } from './parts.tsx'

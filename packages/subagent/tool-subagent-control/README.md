@@ -3,7 +3,7 @@ description: "Global send_message, interrupt_agent, and list_agents tools for us
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-subagent-control
+# @moonweaveai/orsus-tool-subagent-control
 
 English | [中文](README.zh.md)
 
@@ -32,13 +32,13 @@ Mount this package in any composition with continuable children the model should
 Load the subagent service, a backend, the delegation tool, and this package. Adding the separate list plugin exposes all three tools:
 
 ```yaml
-- name: '@moonweaveai/cantilune-subagent'
-- name: '@moonweaveai/cantilune-subagent-spawn-in-process'
-- name: '@moonweaveai/cantilune-tool-subagent'
+- name: '@moonweaveai/orsus-subagent'
+- name: '@moonweaveai/orsus-subagent-spawn-in-process'
+- name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: spawn
-- name: '@moonweaveai/cantilune-tool-subagent-control'
-- name: '@moonweaveai/cantilune-tool-subagent-control/list-agents'
+- name: '@moonweaveai/orsus-tool-subagent-control'
+- name: '@moonweaveai/orsus-tool-subagent-control/list-agents'
 ```
 
 This package takes no configuration: the root plugin provides `send_message` and `interrupt_agent`, and the list plugin provides `list_agents`.
@@ -95,7 +95,7 @@ Read these pages when the package-level contract is not enough; they move from t
 
 - [Subagent subsystem](../../../docs/subsystems/subagent.md) — continuable children, activations, inbox, interrupt, and follow-up authority.
 - [dsh-tool-subagent](../tool-subagent/README.md) — the delegation tool that starts continuable children.
-- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-tool-subagent-control) — the three tool schemas.
+- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-subagent-control) — the three tool schemas.
 
 -----
 
@@ -106,7 +106,7 @@ Read these pages when the package-level contract is not enough; they move from t
 
 #### What the model sees
 
-The generated [schemas](../../../docs/tool-catalog.md#moonweaveaidsh-tool-subagent-control): `send_message` takes `agent_id` and `message`; `interrupt_agent` takes `agent_id`; `list_agents` takes no parameters.
+The generated [schemas](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-subagent-control): `send_message` takes `agent_id` and `message`; `interrupt_agent` takes `agent_id`; `list_agents` takes no parameters.
 
 #### Token effect
 

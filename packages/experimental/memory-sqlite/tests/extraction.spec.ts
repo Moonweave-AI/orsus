@@ -2,8 +2,8 @@
 
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { ExtractionId, FactId } from '@moonweaveai/cantilune-experimental-memory'
-import type { MemoryExtraction } from '@moonweaveai/cantilune-experimental-memory'
+import { ExtractionId, FactId } from '@moonweaveai/orsus-experimental-memory'
+import type { MemoryExtraction } from '@moonweaveai/orsus-experimental-memory'
 import { expect, it } from 'vitest'
 import { alice, bob, day, inspect, mount, source, tempHome, write } from './support.ts'
 

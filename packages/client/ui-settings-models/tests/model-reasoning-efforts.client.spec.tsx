@@ -4,8 +4,8 @@ import { chooseOption, optionNames, selectTrigger, selectTriggers } from './sele
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CantiluneModelDraft } from '../src/client/CantiluneModelsEditor.tsx'
-import { validateCantiluneModels } from '../src/client/CantiluneModelsEditor.tsx'
+import type { OrsusModelDraft } from '../src/client/OrsusModelsEditor.tsx'
+import { validateOrsusModels } from '../src/client/OrsusModelsEditor.tsx'
 import { ModelListEditor } from '../src/client/ModelListEditor.tsx'
 import { ModelReasoningEfforts, validateReasoningEfforts } from '../src/client/ModelReasoningEfforts.tsx'
 import type { ModelsOperations } from '../src/client/operations.ts'
@@ -19,8 +19,8 @@ const DEFAULTS = { off: null, low: 'low', medium: 'medium', high: 'high' }
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** Render the controlled group over local state, reporting every write. */
-function renderGroup(initial: CantiluneModelDraft, options: { disabled?: boolean; levels?: readonly string[] } = {}) {
-  const writes: CantiluneModelDraft[] = []
+function renderGroup(initial: OrsusModelDraft, options: { disabled?: boolean; levels?: readonly string[] } = {}) {
+  const writes: OrsusModelDraft[] = []
   function Harness() {
     const [model, setModel] = useState(initial)
     return (
@@ -237,8 +237,8 @@ describe('reasoning-level validation', () => {
     expect(validateReasoningEfforts(undefined)).toBeUndefined()
   })
 
-  it('stays out of the shared model checker that Cantilune and catalog rows use', () => {
-    expect(validateCantiluneModels([{ id: 'chat', reasoningEfforts: { off: null } }])).toBeUndefined()
+  it('stays out of the shared model checker that Orsus and catalog rows use', () => {
+    expect(validateOrsusModels([{ id: 'chat', reasoningEfforts: { off: null } }])).toBeUndefined()
   })
 })
 
@@ -254,8 +254,8 @@ describe('reasoning levels in the model list', () => {
   }
 
   /** Render the list over local state, reporting every write. */
-  function renderList(initial: CantiluneModelDraft[]) {
-    const writes: CantiluneModelDraft[][] = []
+  function renderList(initial: OrsusModelDraft[]) {
+    const writes: OrsusModelDraft[][] = []
     function Harness() {
       const [models, setModels] = useState(initial)
       return (

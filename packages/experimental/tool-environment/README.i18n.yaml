@@ -5,42 +5,42 @@
 /:
   en: 1279baa9943b05b4
   zh: 91d3e3e1ad98649f
-/moonweaveai-cantilune-experimental-tool-environment:
-  en: a6afdf951ed002b1
-  zh: bdd90f8a88abf428
-/moonweaveai-cantilune-experimental-tool-environment/summary:
+/moonweaveai-orsus-experimental-tool-environment:
+  en: 3f816bd4d9ecc3f4
+  zh: bfdee09c356a8bbd
+/moonweaveai-orsus-experimental-tool-environment/summary:
   en: 78f8b458c21e8132
   zh: c7ce636c699d291e
-/moonweaveai-cantilune-experimental-tool-environment/table-of-contents:
+/moonweaveai-orsus-experimental-tool-environment/table-of-contents:
   en: 23386452a66b2fbd
   zh: 92534c47b3905125
-/moonweaveai-cantilune-experimental-tool-environment/use-this-package:
+/moonweaveai-orsus-experimental-tool-environment/use-this-package:
   en: d7a35ed5eaac254a
   zh: a8a91eaa71d7a2d3
-/moonweaveai-cantilune-experimental-tool-environment/understand-the-implementation:
+/moonweaveai-orsus-experimental-tool-environment/understand-the-implementation:
   en: d812ef24f781fcd4
   zh: 0c0c39e0e0fbd260
-/moonweaveai-cantilune-experimental-tool-environment/further-exploration:
+/moonweaveai-orsus-experimental-tool-environment/further-exploration:
   en: e4b5d4d4e0fa7aac
   zh: a254d7dab369d6a0
-/moonweaveai-cantilune-experimental-tool-environment/model-experience:
+/moonweaveai-orsus-experimental-tool-environment/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-tool-environment/model-experience/environment:
+/moonweaveai-orsus-experimental-tool-environment/model-experience/environment:
   en: e39e333bc198db0d
   zh: e39e333bc198db0d
-/moonweaveai-cantilune-experimental-tool-environment/model-experience/environment/what-the-model-sees:
+/moonweaveai-orsus-experimental-tool-environment/model-experience/environment/what-the-model-sees:
   en: 7d75b0860a1cd65b
   zh: c608a78016024ff8
-/moonweaveai-cantilune-experimental-tool-environment/model-experience/environment/token-effect:
+/moonweaveai-orsus-experimental-tool-environment/model-experience/environment/token-effect:
   en: b81161a381c35229
   zh: 7ad658019ddb1c98
-/moonweaveai-cantilune-experimental-tool-environment/model-experience/environment/kv-cache-effect:
+/moonweaveai-orsus-experimental-tool-environment/model-experience/environment/kv-cache-effect:
   en: 8f4c8423b38a3bf2
   zh: da3e10cda5b7248e
-/moonweaveai-cantilune-experimental-tool-environment/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-tool-environment/known-limitations-and-deferred-work:
   en: 43a61c699e6988a6
   zh: ba297993d3bdf707
-/moonweaveai-cantilune-experimental-tool-environment/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-tool-environment/known-limitations-and-deferred-work/dev-note:
   en: 9e5f1cb569279a0c
   zh: 21b5fabfba7864da

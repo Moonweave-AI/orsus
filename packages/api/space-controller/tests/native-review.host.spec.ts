@@ -6,32 +6,32 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import { SqliteKvUnit } from '@moonweaveai/cantilune-storage-sqlite/src/unit.ts'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry, { spaceDomainSpec, TaskEvidenceCandidateId } from '@moonweaveai/cantilune-space'
-import { structuredPlan, teamTasks } from '@moonweaveai/cantilune-space/types'
-import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import { SqliteKvUnit } from '@moonweaveai/orsus-storage-sqlite/src/unit.ts'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry, { spaceDomainSpec, TaskEvidenceCandidateId } from '@moonweaveai/orsus-space'
+import { structuredPlan, teamTasks } from '@moonweaveai/orsus-space/types'
+import AgentRegistry, { agentEvents } from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { ToolCallId, createAssistantMessage, createToolResultMessage } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
 import { nativeReviewObservation } from '../src/native-review-observation.ts'
-import SessionStore, { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
-import SessionProjections from '@moonweaveai/cantilune-session-projection'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
-import { nativeTaskRevision } from '@moonweaveai/cantilune-cantilune-tools'
+import SessionStore, { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/orsus-session'
+import SessionProjections from '@moonweaveai/orsus-session-projection'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import { nativeTaskRevision } from '@moonweaveai/orsus-workspace-tools'
 import { NativeReviewId } from '../src/native-review.ts'
 import NativeReviewController from './fixtures/review-runtime.ts'
 import type { NativeReviewRecord } from '../src/native-review.ts'
 import type { ReplyRuntime } from '../src/reply.ts'
 import { NativeProjectRuns } from '../src/project-run.ts'
 import SpaceController from '../src/index.ts'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree, { dataReference } from '@moonweaveai/cantilune-data-tree'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree, { dataReference } from '@moonweaveai/orsus-data-tree'
 import { registerNativeGraphSources } from '../src/native-graph-sources.ts'
 import { nativeSessionCapabilities } from '../src/native.ts'
 import { nativeDataAccess, nativeDataCapabilities } from '../src/native-data.ts'
@@ -53,7 +53,7 @@ function passedCriteria(review: NativeReviewRecord) {
 async function fixture(withArtifact = true, maxReviewsPerTask = 4,
   autoReview = false, maxReviewDecisionContinuations = 0, includeProjectInput = false,
   recoveryDelay = { initial: 0, maximum: 30_000 }) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-independent-review-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-independent-review-'))
   const ctx = new Context(); resources.push({ ctx, root })
   await ctx.plugin(Storage)
   await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
@@ -2375,7 +2375,7 @@ it('resumes a rejected revalidation verdict once in its original Session without
   expect(agent.id).toBe(review.reviewerSessionId)
   expect(agent.inbox.nextTurn).toEqual([continuation])
   expect(continuation.source).toMatchObject({ kind: 'native-context', spaceId: test.space.id, projectId: test.project.projectId,
-    pageId: test.task.page.id, sections: [{ name: `cantilune:review-recovery:${review.id}:2` }] })
+    pageId: test.task.page.id, sections: [{ name: `orsus:review-recovery:${review.id}:2` }] })
   agent.inbox.remove(continuation.id)
   agent.session.append('user/message', continuation, { surfaceOp: 'append' })
   await expect.poll(() => test.ctx.nativeReviews.get(review.id)?.pendingRecovery).toBeNull()
@@ -2387,7 +2387,7 @@ it('resumes a rejected revalidation verdict once in its original Session without
     return part.text
   }).join('\n')
   if (logged.data.source.kind !== 'native-context') throw new Error('Recovery input must retain its native context source')
-  expect(logged.data.source.sections).toEqual([{ name: `cantilune:review-recovery:${review.id}:2`, text }])
+  expect(logged.data.source.sections).toEqual([{ name: `orsus:review-recovery:${review.id}:2`, text }])
   await expect(`${text.replaceAll(review.id, '<review-id>')}\n`)
     .toMatchFileSnapshot('./fixtures/native-rejected-decision-recovery.expected.md')
   expect(review.reviewerSessionId).not.toBeNull()
@@ -3136,7 +3136,7 @@ it('restores one bounded interrupted graph read in the same reviewer Session wit
     return part.text
   }).join('\n')
   expect(continuation.source).toMatchObject({ kind: 'native-context', sections: [
-    { name: `cantilune:review-recovery:${review.id}:1`, text },
+    { name: `orsus:review-recovery:${review.id}:1`, text },
   ] })
   await expect(`${text.replaceAll(review.id, '<review-id>')}\n`)
     .toMatchFileSnapshot('./fixtures/native-interrupted-read-recovery.expected.md')

@@ -1,8 +1,8 @@
 /** Header paths of this package's pages and side peeks, and the identifiers of the peek kinds it owns. */
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
 
 /** Peek kind that shows one task from the Planner's read. */
 export const PLANNER_TASK_PEEK = brandString<PeekKind>('planner-task')

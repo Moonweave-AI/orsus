@@ -16,11 +16,11 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { LlmDiscoveredModel } from '@moonweaveai/cantilune-api-remotes/client'
-import { Button, IconPlusOutlineRegular, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
-import { formatCapacity, parseCapacity } from './CantiluneModelsEditor.tsx'
+import type { LlmDiscoveredModel } from '@moonweaveai/orsus-api-remotes/client'
+import { Button, IconPlusOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { formatCapacity, parseCapacity } from './OrsusModelsEditor.tsx'
 import type { ModelsOperations } from './operations.ts'
-import type { CantiluneModelDraft } from './CantiluneModelsEditor.tsx'
+import type { OrsusModelDraft } from './OrsusModelsEditor.tsx'
 import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
 import styles from './ModelsSection.module.css'
@@ -29,7 +29,7 @@ import styles from './ModelsSection.module.css'
  * One configured model row. Fields this card does not edit must survive an
  * edit rather than being dropped by a rebuild.
  */
-export type ModelDraft = CantiluneModelDraft
+export type ModelDraft = OrsusModelDraft
 
 /** A row's text field, or the empty string when unset or not a string. */
 function textOf(model: ModelDraft, key: string): string {
@@ -128,7 +128,7 @@ const CAPACITY_HINT: Readonly<Record<CapacityField, string>> = {
 
 /**
  * Spell a stored count for a field that may be unset. The spelling itself is
- * {@link formatCapacity}, shared with the Cantilune catalog editor so both
+ * {@link formatCapacity}, shared with the Orsus catalog editor so both
  * surfaces read and write one K/M vocabulary.
  * @param value - stored capacity, or `undefined` for an unset field.
  * @returns the field text, empty when unset.

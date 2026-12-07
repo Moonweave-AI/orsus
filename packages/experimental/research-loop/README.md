@@ -3,7 +3,7 @@ description: "Research loop state graph, transition operators, manuscript polish
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-research-loop
+# @moonweaveai/orsus-experimental-research-loop
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Models long-running scientific investigations as a durable state graph in the `c
 
 ### When to choose it
 
-Choose this package when a research workflow must pivot its framing without re-proposing falsified paths, suspend a manuscript section until verified baseline and ablation experiments land, attach targeted literature probes to any node, retract superseded runs with automatic downstream staleness cascades, enforce a strict point-in-time `frame.asOf` cutoff on tools, run a claim-verified LaTeX manuscript polish loop with bundled venue style skills, or assemble and upload hygiene-scanned arXiv, reproduction repository, and RO-Crate 1.2 release packages under strict human publish approval and owner-granted credentials. Mount `@moonweaveai/cantilune-storage-domain` before loading this plugin; `@moonweaveai/cantilune-experimental-evidence`, `@moonweaveai/cantilune-experimental-verify`, `@moonweaveai/cantilune-experimental-render`, `@moonweaveai/cantilune-skill`, `@moonweaveai/cantilune-experimental-deep-research`, `@moonweaveai/cantilune-experimental-scholar`, `@moonweaveai/cantilune-experimental-human-inbox`, `@moonweaveai/cantilune-experimental-autonomy`, `@moonweaveai/cantilune-experimental-workspace-domain`, `@moonweaveai/cantilune-credentials`, `@moonweaveai/cantilune-fs`, `@moonweaveai/cantilune-subprocess`, `@moonweaveai/cantilune-subagent`, `@moonweaveai/cantilune-jobs`, and `@moonweaveai/cantilune-tools` integrate automatically whenever mounted.
+Choose this package when a research workflow must pivot its framing without re-proposing falsified paths, suspend a manuscript section until verified baseline and ablation experiments land, attach targeted literature probes to any node, retract superseded runs with automatic downstream staleness cascades, enforce a strict point-in-time `frame.asOf` cutoff on tools, run a claim-verified LaTeX manuscript polish loop with bundled venue style skills, or assemble and upload hygiene-scanned arXiv, reproduction repository, and RO-Crate 1.2 release packages under strict human publish approval and owner-granted credentials. Mount `@moonweaveai/orsus-storage-domain` before loading this plugin; `@moonweaveai/orsus-experimental-evidence`, `@moonweaveai/orsus-experimental-verify`, `@moonweaveai/orsus-experimental-render`, `@moonweaveai/orsus-skill`, `@moonweaveai/orsus-experimental-deep-research`, `@moonweaveai/orsus-experimental-scholar`, `@moonweaveai/orsus-experimental-human-inbox`, `@moonweaveai/orsus-experimental-autonomy`, `@moonweaveai/orsus-experimental-workspace-domain`, `@moonweaveai/orsus-credentials`, `@moonweaveai/orsus-fs`, `@moonweaveai/orsus-subprocess`, `@moonweaveai/orsus-subagent`, `@moonweaveai/orsus-jobs`, and `@moonweaveai/orsus-tools` integrate automatically whenever mounted.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-research-loop'
+- name: '@moonweaveai/orsus-experimental-research-loop'
   config:
     maxNodesPerCampaign: 500
     maxEdgesPerCampaign: 2000
@@ -90,9 +90,9 @@ An unknown config key, non-positive integer limit, out-of-range score or overful
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-experimental-research-loop'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-experimental-research-loop'
 
 declare const ctx: Context
 

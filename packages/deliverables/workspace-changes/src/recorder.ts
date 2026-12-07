@@ -2,8 +2,8 @@
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
-import type {} from '@moonweaveai/cantilune-user-approval/types'
-import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-user-approval/types'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
 import { captureFile, sameCapture, type Capture } from './capture.ts'
 import { compareText } from './compare.ts'
 import {

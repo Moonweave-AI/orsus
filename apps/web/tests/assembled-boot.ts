@@ -13,10 +13,10 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
-import { bootInjections, orderByModuleGraph } from '@moonweaveai/cantilune-client-modules'
-import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
-import type { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
-import { AppWebEntry } from '@moonweaveai/cantilune-client-web'
+import { bootInjections, orderByModuleGraph } from '@moonweaveai/orsus-client-modules'
+import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@moonweaveai/orsus-client-modules/client'
+import type { RemoteMock } from '@moonweaveai/orsus-remote-mock'
+import { AppWebEntry } from '@moonweaveai/orsus-client-web'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
@@ -61,8 +61,8 @@ const workspacePackageManifests = new Map(globSync('packages/*/*/package.json', 
   return [pkg.name, path]
 }))
 const appBoot = await import(
-  pathToFileURL(webBundleResolver.resolve('@moonweaveai/cantilune-app-boot')).href,
-) as typeof import('@moonweaveai/cantilune-app-boot')
+  pathToFileURL(webBundleResolver.resolve('@moonweaveai/orsus-app-boot')).href,
+) as typeof import('@moonweaveai/orsus-app-boot')
 
 function resolvePackageManifest(specifier: string): string | undefined {
   return workspacePackageManifests.get(specifier)
@@ -85,10 +85,10 @@ const comboReference = (ids: readonly string[], rev: string): string =>
 function loadAssembledPlugins(): readonly AssembledPlugin[] {
   const entries = appBoot.composeEntries(BUNDLE_LAYERS.map((layer) => {
     const manifest = JSON.parse(readFileSync(layer.manifest, 'utf8')) as {
-      cantilune?: { bundle: { patch: string | string[] } }
+      orsus?: { bundle: { patch: string | string[] } }
       dsh?: { bundle: { patch: string | string[] } }
     }
-    const declared = (manifest.cantilune ?? manifest.dsh)!.bundle
+    const declared = (manifest.orsus ?? manifest.dsh)!.bundle
     return appBoot.bundlePatchPaths(layer.dir, declared).flatMap(patch => appBoot.loadOverlayPatches('assembled boot', patch))
   }))
   const plugins = new Map<string, AssembledPlugin>()
@@ -122,7 +122,7 @@ function loadAssembledPlugins(): readonly AssembledPlugin[] {
 
 const PLUGINS = loadAssembledPlugins()
 
-const BOOTSTRAP_IDS = ['@moonweaveai/cantilune-client-modules'] as const
+const BOOTSTRAP_IDS = ['@moonweaveai/orsus-client-modules'] as const
 
 /** Build the fixture graph after applying per-scenario package exclusions. */
 function bootGraph(plugins: readonly AssembledPlugin[]): WebBootGraph {
@@ -171,9 +171,9 @@ function bundleTable(graph: WebBootGraph, plugins: readonly AssembledPlugin[]): 
 }
 
 interface FixtureWindow extends Window {
-  __DSH_BOOT__?: WebBootGraph
+  __ORSUS_BOOT__?: WebBootGraph
   __ModuleLoader__?: ClientModuleLoaderTarget
-  __DSH_TRANSPORT__?: { readonly rpc: RemoteMock['rpc'] }
+  __ORSUS_TRANSPORT__?: { readonly rpc: RemoteMock['rpc'] }
 }
 
 class ResizeObserverStub {
@@ -222,7 +222,7 @@ export function installAssembledBootEnv(): void {
     // locale setting, so pinning the navigator selects English.
     Object.defineProperty(navigator, 'languages', { value: ['en-US'], configurable: true })
     Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true })
-    document.title = 'Cantilune'
+    document.title = 'Orsus'
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     vi.stubGlobal('EventSource', EventSourceStub)
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
@@ -245,9 +245,9 @@ export function installAssembledBootEnv(): void {
     unmount = undefined
     mountedRemote = undefined
     cleanup()
-    delete win.__DSH_BOOT__
+    delete win.__ORSUS_BOOT__
     delete win.__ModuleLoader__
-    delete win.__DSH_TRANSPORT__
+    delete win.__ORSUS_TRANSPORT__
     document.body.innerHTML = ''
     document.head.querySelectorAll('style[data-plugin]').forEach((style) => { style.remove() })
     document.title = ''
@@ -275,15 +275,15 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
   const plugins = PLUGINS.filter(plugin => !excluded.has(plugin.id))
   const remote = createAssembledRemote(options.remote)
   mountedRemote = remote.mock
-  win.__DSH_TRANSPORT__ = { rpc: remote.mock.rpc }
+  win.__ORSUS_TRANSPORT__ = { rpc: remote.mock.rpc }
   history.replaceState(null, '', '/')
   const root = document.createElement('div')
   root.id = 'root'
   document.body.appendChild(root)
   const graph = bootGraph(plugins)
   const bundles = bundleTable(graph, plugins)
-  win.__DSH_BOOT__ = graph
-  const [facadeRow] = bootInjections(win.__DSH_BOOT__)
+  win.__ORSUS_BOOT__ = graph
+  const [facadeRow] = bootInjections(win.__ORSUS_BOOT__)
   if (facadeRow?.kind !== 'script') throw new Error('missing injected ModuleLoader facade row')
   ;(0, eval)(facadeRow.text)
   // Mirror the blocking Host-injected bootstrap batch before the Vite entry calls create().
@@ -344,7 +344,7 @@ export function hasClass(el: Element, name: string): boolean {
 
 /**
  * Whether this run rewrites its golden instead of comparing against it, set by
- * the snapshot gate's `DSH_SNAPSHOT` mode (`record` re-runs the scenarios from
+ * the snapshot gate's `ORSUS_SNAPSHOT` mode (`record` re-runs the scenarios from
  * scratch, `refresh` re-derives the expected text from the existing ones).
  */
-export const REFRESHING_GOLDEN = process.env.DSH_SNAPSHOT === 'record' || process.env.DSH_SNAPSHOT === 'refresh'
+export const REFRESHING_GOLDEN = process.env.ORSUS_SNAPSHOT === 'record' || process.env.ORSUS_SNAPSHOT === 'refresh'

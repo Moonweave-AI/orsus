@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { StreamChunk, TokenUsage } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { StreamChunk, TokenUsage } from '@moonweaveai/orsus-llm'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { deriveTurnTokenUsage } from '../src/turn-usage.ts'
 
 function event(seq: number, type: string, data: unknown): SessionEvent {
@@ -23,7 +23,7 @@ function usage(overrides: UsageOverrides = {}): TokenUsage {
 function message(
   seq: number,
   tokenUsage?: TokenUsage,
-  provider = 'cantilune',
+  provider = 'orsus',
   model = 'deepseek-chat',
   step = 1,
   streamTokenUsage = tokenUsage,
@@ -77,7 +77,7 @@ describe('deriveTurnTokenUsage', () => {
       cacheReadTokens: 50,
       cacheWriteTokens: 0,
       reasoningTokens: 8,
-      routes: [{ provider: 'cantilune', model: 'deepseek-chat' }],
+      routes: [{ provider: 'orsus', model: 'deepseek-chat' }],
     })
   })
 
@@ -101,7 +101,7 @@ describe('deriveTurnTokenUsage', () => {
       message(
         4,
         usage({ inputTokens: 30, outputTokens: 5, totalTokens: 45, cacheReadTokens: 10 }),
-        'cantilune',
+        'orsus',
         'deepseek-chat',
         1,
         usage(),
@@ -112,7 +112,7 @@ describe('deriveTurnTokenUsage', () => {
 
   it('keeps the latest streaming sample when the final message omits usage', () => {
     const result = deriveTurnTokenUsage(completeAttempt(
-      message(4, undefined, 'cantilune', 'deepseek-chat', 1, usage()),
+      message(4, undefined, 'orsus', 'deepseek-chat', 1, usage()),
     ))
     expect(result).toMatchObject({ uncachedInputTokens: 100, outputTokens: 20, totalTokens: 170 })
   })
@@ -221,7 +221,7 @@ describe('deriveTurnTokenUsage', () => {
       totalTokens: 340,
       cacheReadTokens: 100,
       routes: [
-        { provider: 'cantilune', model: 'deepseek-chat' },
+        { provider: 'orsus', model: 'deepseek-chat' },
         { provider: 'openai', model: 'gpt-5' },
       ],
     })
@@ -241,7 +241,7 @@ describe('deriveTurnTokenUsage', () => {
         step: 2,
         message: {
           id: 'message-6', role: 'assistant', content: [],
-          source: { kind: 'model', provider: 'cantilune', model: 'deepseek-chat' },
+          source: { kind: 'model', provider: 'orsus', model: 'deepseek-chat' },
         },
         usage: attempt,
       }),

@@ -2,16 +2,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { app } = require('electron');
-const bootstrap = process.env.CANTILUNE_QQ_PROBE && process.env.CANTILUNE_QQ_ACCOUNT ? undefined
-  : JSON.parse(fs.readFileSync(path.join(__dirname, 'cantilune-bridge.json'), 'utf8'));
-const state = process.env.CANTILUNE_QQ_PROBE || bootstrap?.stateDirectory;
-const expectedAccount = process.env.CANTILUNE_QQ_ACCOUNT || bootstrap?.account;
+const bootstrap = process.env.ORSUS_QQ_PROBE && process.env.ORSUS_QQ_ACCOUNT ? undefined
+  : JSON.parse(fs.readFileSync(path.join(__dirname, 'orsus-bridge.json'), 'utf8'));
+const state = process.env.ORSUS_QQ_PROBE || bootstrap?.stateDirectory;
+const expectedAccount = process.env.ORSUS_QQ_ACCOUNT || bootstrap?.account;
 if (typeof state !== 'string' || !path.isAbsolute(state) || typeof expectedAccount !== 'string' || !/^[0-9]+$/.test(expectedAccount)) {
-  throw new Error('Invalid Cantilune bridge installation configuration');
+  throw new Error('Invalid Orsus bridge installation configuration');
 }
 const stateInfo = fs.lstatSync(state);
 if (!stateInfo.isDirectory() || stateInfo.isSymbolicLink() || (stateInfo.mode & 0o077) !== 0
-  || stateInfo.uid !== process.getuid()) throw new Error('Cantilune bridge requires its private state directory');
+  || stateInfo.uid !== process.getuid()) throw new Error('Orsus bridge requires its private state directory');
 app.setPath('userData', state);
 const mark = event => fs.appendFileSync(path.join(state, 'startup.log'), event + '\n', {mode: 0o600});
 function facade(value, read) {
@@ -106,7 +106,7 @@ async function fetchNativeVideo(session, peer, request, media, size, current, me
     const bytes = Buffer.concat(parts, length);
     const crypto = require('node:crypto');
     if (length !== size || crypto.createHash('md5').update(bytes).digest('hex') !== media.md5.toLowerCase() || !current()) continue;
-    const temporary = path.join(directory, '.cantilune-' + crypto.randomUUID());
+    const temporary = path.join(directory, '.orsus-' + crypto.randomUUID());
     try {
       await fs.promises.writeFile(temporary, bytes, {flag: 'wx', mode: 0o600});
       if (!current()) return undefined;

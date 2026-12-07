@@ -1,12 +1,12 @@
 /**
  * The `heartbeat_state` storage domain: stored ticks and per-resident memory between ticks.
- * @module @moonweaveai/cantilune-experimental-heartbeat/schema
+ * @module @moonweaveai/orsus-experimental-heartbeat/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import { HeartbeatTickId } from './ids.ts'
 import type { AgendaCounts, HeartbeatResidentState, HeartbeatTickRecord } from './types.ts'
 

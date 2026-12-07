@@ -2,16 +2,16 @@ import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createHostUnaryClient } from '@moonweaveai/cantilune-sdk-client'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
-import { ResidentMemoryProvider } from '@moonweaveai/cantilune-experimental-resident/src/memory-link.ts'
-import { residentDomainSpec } from '@moonweaveai/cantilune-experimental-resident/src/schema.ts'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { DutyServiceImpl, TriggerEventId, dutyDomainSpec } from '@moonweaveai/cantilune-experimental-duty'
-import type { DutyLedgerRecord } from '@moonweaveai/cantilune-experimental-duty'
-import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createHostUnaryClient } from '@moonweaveai/orsus-sdk-client'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
+import { ResidentMemoryProvider } from '@moonweaveai/orsus-experimental-resident/src/memory-link.ts'
+import { residentDomainSpec } from '@moonweaveai/orsus-experimental-resident/src/schema.ts'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { DutyServiceImpl, TriggerEventId, dutyDomainSpec } from '@moonweaveai/orsus-experimental-duty'
+import type { DutyLedgerRecord } from '@moonweaveai/orsus-experimental-duty'
+import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { Config, apply, createWatchdogPlugin, inject, name } from '../src/index.ts'
 import { createWatchdogHostClient } from '../src/host-client.ts'
 import { START, hostHarness } from './harness.ts'
@@ -37,7 +37,7 @@ async function mount() {
 function watchdogPlugin(clock: ReturnType<typeof createFakeClock>, expiry = EXPIRY) {
   return createWatchdogPlugin({
     clock,
-    env: { DSH_WATCHDOG_TOKEN: TOKEN, DSH_WATCHDOG_TOKEN_EXPIRES_AT: String(expiry) },
+    env: { ORSUS_WATCHDOG_TOKEN: TOKEN, ORSUS_WATCHDOG_TOKEN_EXPIRES_AT: String(expiry) },
   })
 }
 
@@ -65,8 +65,8 @@ describe('watchdog Host plugin', () => {
     expect(inject).toEqual(['typert', 'storageDomain', 'connection', 'sessionQuery', 'sessions'])
     expect(Config({})).toEqual({
       externalSendTools: [],
-      tokenEnv: 'DSH_WATCHDOG_TOKEN',
-      tokenExpiresAtEnv: 'DSH_WATCHDOG_TOKEN_EXPIRES_AT',
+      tokenEnv: 'ORSUS_WATCHDOG_TOKEN',
+      tokenExpiresAtEnv: 'ORSUS_WATCHDOG_TOKEN_EXPIRES_AT',
       holdReasonMaxChars: 500,
       auditEgressAllows: true,
     })
@@ -427,18 +427,18 @@ describe('watchdog Host plugin', () => {
 
   it('rejects a credential name that ordinary subprocesses could inherit', async () => {
     const tokenEnv = 'WATCHDOG_FIXTURE_CREDENTIAL'
-    expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+    expect(() => Config({ tokenEnv })).toThrow(/ORSUS_WATCHDOG_/)
     const { ctx, clock } = await mount()
     const plugin = createWatchdogPlugin({ clock, env: { [tokenEnv]: TOKEN } })
-    await expect(plugin.apply(ctx, Object.assign(Config({}), { tokenEnv }))).rejects.toThrow(/DSH_WATCHDOG_/)
+    await expect(plugin.apply(ctx, Object.assign(Config({}), { tokenEnv }))).rejects.toThrow(/ORSUS_WATCHDOG_/)
   })
 
   it('loads through its normal Host entry using the configured environment', async () => {
     const { ctx, url } = await mount()
-    vi.stubEnv('DSH_WATCHDOG_FIXTURE_CREDENTIAL', TOKEN)
+    vi.stubEnv('ORSUS_WATCHDOG_FIXTURE_CREDENTIAL', TOKEN)
     vi.stubEnv('WATCHDOG_FIXTURE_EXPIRY', String(Date.now() + 60_000))
     await ctx.plugin({ inject, apply }, Config({
-      tokenEnv: 'DSH_WATCHDOG_FIXTURE_CREDENTIAL', tokenExpiresAtEnv: 'WATCHDOG_FIXTURE_EXPIRY',
+      tokenEnv: 'ORSUS_WATCHDOG_FIXTURE_CREDENTIAL', tokenExpiresAtEnv: 'WATCHDOG_FIXTURE_EXPIRY',
     }))
     const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
     await expect(client.heartbeat()).resolves.toMatchObject({ alive: true })

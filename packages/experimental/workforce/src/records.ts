@@ -1,10 +1,10 @@
 /**
  * Read-only provider of `ctx.workforce` over stored lifecycle records and unfinished assemblies.
- * @module @moonweaveai/cantilune-experimental-workforce/records
+ * @module @moonweaveai/orsus-experimental-workforce/records
  */
 
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { roleTemplateDomainSpec } from './assembly-progress.ts'
 import type { workforceRecordDomainSpec } from './schema.ts'
 import type { ResidentId, WorkforceRecord, WorkforceService } from './types.ts'

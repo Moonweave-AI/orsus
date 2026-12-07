@@ -1,19 +1,19 @@
 /**
  * Registers the evidence tools once `ctx.tools` is mounted and wires their retrieval, comparison,
  * and branch-environment rerun services.
- * @module @moonweaveai/cantilune-experimental-evidence/tool-plugin
+ * @module @moonweaveai/orsus-experimental-evidence/tool-plugin
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-experimental-environment'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-fs'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { renderWebBody } from '@moonweaveai/cantilune-tool-web'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-web'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-fs'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { renderWebBody } from '@moonweaveai/orsus-tool-web'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-web'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { CallSeqs } from './call-seqs.ts'
 import { EvidenceActorId } from './ids.ts'
 import { createEnvironmentRerunner } from './rerunner.ts'
@@ -99,7 +99,7 @@ function readersOfAgent(ctx: Context, limits: EvidenceRetrievalLimits): (agent: 
  * @param limits - validated tool, retrieval, and rerun bounds.
  */
 export function mountEvidenceTools(ctx: Context, evidence: EvidenceService, limits: EvidenceToolLimits & EvidenceRetrievalLimits): void {
-  const plugin = '@moonweaveai/cantilune-experimental-evidence'
+  const plugin = '@moonweaveai/orsus-experimental-evidence'
   const calls = new CallSeqs()
   void ctx.inject(['tools'], (scope) => {
     scope.effect(() => scope.on('session/event', (session, event) => { calls.observe(session, event) }), 'evidence.call-seqs')

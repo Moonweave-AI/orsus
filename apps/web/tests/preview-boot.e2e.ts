@@ -32,14 +32,14 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { OPTIONAL_BUNDLES } from '@moonweaveai/cantilune-app-boot'
+import { OPTIONAL_BUNDLES } from '@moonweaveai/orsus-app-boot'
 import {
   packPreviewFixture, packRepositoryImage, previewFixtures, WRAPPER_CONTRACT,
-} from '@moonweaveai/cantilune-experimental-webworker-packer'
+} from '@moonweaveai/orsus-experimental-webworker-packer'
 import {
   IMAGE_FILE_NAME, IMAGE_MANIFEST_PATH, parseImageManifest, parseTar, PREVIEW_FIXTURE_MANIFEST_FILE,
   PREVIEW_FIXTURE_MANIFEST_VERSION, type ImageManifest, type PreviewFixtureManifest,
-} from '@moonweaveai/cantilune-experimental-webworker-runtime'
+} from '@moonweaveai/orsus-experimental-webworker-runtime'
 import {
   VFS_EXAMPLE_SESSION_IDS,
   VFS_EXAMPLE_REASONING,
@@ -63,15 +63,15 @@ const SNAPSHOT_MODE = webSnapshotMode()
 const PROFILE = 'web'
 
 /** Optional bundle whose patch layer disables a base row and inserts its replacement. */
-const SESSION_TITLES_BUNDLE = '@moonweaveai/cantilune-experimental-session-titles-bundle'
-const BASE_TITLE_MODULE = '@moonweaveai/cantilune-session-title-first-prompt-llm'
-const BUNDLE_TITLE_MODULE = '@moonweaveai/cantilune-session-title-all-prompts-llm'
-const INSPECTOR_BUNDLE = '@moonweaveai/cantilune-experimental-inspector-profile'
-const INSPECTOR_MODULE = '@moonweaveai/cantilune-experimental-inspector'
-const SESSION_INSPECTOR_MODULE = '@moonweaveai/cantilune-experimental-session-inspector'
+const SESSION_TITLES_BUNDLE = '@moonweaveai/orsus-experimental-session-titles-bundle'
+const BASE_TITLE_MODULE = '@moonweaveai/orsus-session-title-first-prompt-llm'
+const BUNDLE_TITLE_MODULE = '@moonweaveai/orsus-session-title-all-prompts-llm'
+const INSPECTOR_BUNDLE = '@moonweaveai/orsus-experimental-inspector-profile'
+const INSPECTOR_MODULE = '@moonweaveai/orsus-experimental-inspector'
+const SESSION_INSPECTOR_MODULE = '@moonweaveai/orsus-experimental-session-inspector'
 
 /** Package whose terminal chunk the page requests through `require.async`. */
-const TERMINAL_PACKAGE = '@moonweaveai/cantilune-client-ui-sidebar-terminal'
+const TERMINAL_PACKAGE = '@moonweaveai/orsus-client-ui-sidebar-terminal'
 const TERMINAL_CHUNK = `node_modules/${TERMINAL_PACKAGE}/lib/client.terminal.js`
 
 /** Stable labels authored by the deterministic VFS example fixture. */
@@ -352,7 +352,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const configureLater = page.getByRole('button', { name: 'Configure later' })
     await configureLater.waitFor({ timeout: 30_000 })
     await configureLater.click()
-    await page.locator('[data-composer-input][data-placeholder="Message Cantilune, / for commands, @ for files or sessions"]')
+    await page.locator('[data-composer-input][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
       .waitFor({ timeout: 30_000 })
 
     const exercised = await page.evaluate(async ({ seededSessionId, seededSessionTitle }) => {
@@ -360,7 +360,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       interface PreviewTransport {
         fetch(input: string, init: RequestInit): Promise<Response>
       }
-      const transport = (globalThis as typeof globalThis & { __DSH_TRANSPORT__?: PreviewTransport }).__DSH_TRANSPORT__
+      const transport = (globalThis as typeof globalThis & { __ORSUS_TRANSPORT__?: PreviewTransport }).__ORSUS_TRANSPORT__
       if (transport === undefined) throw new Error('preview transport is absent after boot')
       const response = await transport.fetch('/api/session/list', {
         method: 'POST',
@@ -579,14 +579,14 @@ async function requestLazyChunk(page: Page, site: Site, manifest: ImageManifest)
   expect(fetched()).toBe(0)
   const chunk = await page.evaluate(async ({ id }) => {
     const transport = (globalThis as typeof globalThis & {
-      __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
-      __DSH_BOOT__?: { entries: Array<{ id: string; rev: string }> }
+      __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+      __ORSUS_BOOT__?: { entries: Array<{ id: string; rev: string }> }
     })
-    const row = transport.__DSH_BOOT__?.entries.find(entry => entry.id === id)
-    if (transport.__DSH_TRANSPORT__ === undefined || row === undefined) throw new Error(`no boot graph row for ${id}`)
+    const row = transport.__ORSUS_BOOT__?.entries.find(entry => entry.id === id)
+    if (transport.__ORSUS_TRANSPORT__ === undefined || row === undefined) throw new Error(`no boot graph row for ${id}`)
     const results: Array<{ status: number; size: number }> = []
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await transport.__DSH_TRANSPORT__.fetch(`/plugins/${id}/client.terminal.js?rev=${row.rev}`, { method: 'GET' })
+      const response = await transport.__ORSUS_TRANSPORT__.fetch(`/plugins/${id}/client.terminal.js?rev=${row.rev}`, { method: 'GET' })
       results.push({ status: response.status, size: (await response.text()).length })
     }
     return results
@@ -614,8 +614,8 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
   const result = await page.evaluate(async () => {
     type Result<T> = { result: { ok: true; value: T } | { ok: false; error: { message: string } } }
     const transport = (globalThis as typeof globalThis & {
-      __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
-    }).__DSH_TRANSPORT__
+      __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+    }).__ORSUS_TRANSPORT__
     if (transport === undefined) throw new Error('preview transport is absent after boot')
     const remote = async <T>(endpoint: string, args: object): Promise<T> => {
       const answered = await transport.fetch(`/api/${endpoint}`, {
@@ -719,8 +719,8 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
 async function setBundle(page: Page, bundle: string, enabled: boolean): Promise<string> {
   return await page.evaluate(async ({ name, enabled }) => {
     const transport = (globalThis as typeof globalThis & {
-      __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
-    }).__DSH_TRANSPORT__
+      __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+    }).__ORSUS_TRANSPORT__
     if (transport === undefined) throw new Error('preview transport is absent after boot')
     const answered = await transport.fetch('/api/pluginManager/setBundleEnabled', {
       method: 'POST',
@@ -782,8 +782,8 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
     await page.getByRole('textbox', { name: 'Choose workspace' }).waitFor({ timeout: HERO_TIMEOUT_MS })
     const sessionCount = await page.evaluate(async () => {
       const transport = (globalThis as typeof globalThis & {
-        __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
-      }).__DSH_TRANSPORT__
+        __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
+      }).__ORSUS_TRANSPORT__
       if (transport === undefined) throw new Error('empty preview transport is absent after boot')
       const response = await transport.fetch('/api/session/list', {
         method: 'POST',

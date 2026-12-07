@@ -3,8 +3,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode } from 'lexical'
-import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
-import { proseBlock } from '@moonweaveai/cantilune-space/types'
+import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
+import { proseBlock } from '@moonweaveai/orsus-space/types'
 import { SpaceDocumentEditor, type SpaceDocumentEditorProps } from '../src/client/SpaceDocumentEditor.tsx'
 import { projectLink, projectTabKey } from '../src/client/project.ts'
 import { en } from '../src/client/locales.ts'
@@ -40,7 +40,7 @@ describe('existing standalone internal links', () => {
     projectLink('space', 'project', 'src/main.ts', 'file'),
   ]
   it.each(urls)('renders a stored reference with its existing block id and saves its chosen display: %s', async (url) => {
-    const target = url.startsWith('#cantilune-project=') ? contentReferenceLink({ type: 'project', spaceId: 'space', mountId: 'project', path: 'src/main.ts', kind: 'file' }) : url
+    const target = url.startsWith('#orsus-project=') ? contentReferenceLink({ type: 'project', spaceId: 'space', mountId: 'project', path: 'src/main.ts', kind: 'file' }) : url
     const changes: Change[] = []
     const mounted = render(<SpaceDocumentEditor {...props([{ id: 'existing', type: 'paragraph', text: `[@Source](${url})` }], changes)} />)
     expect(changes).toEqual([])

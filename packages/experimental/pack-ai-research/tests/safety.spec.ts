@@ -9,7 +9,7 @@ import {
 
 describe('AI research pack action-class safety classifier', () => {
   const spec = resolveAiResearchConfig({
-    ownedRepositories: ['Moonweave-AI/cantilune', 'my-lab/*'],
+    ownedRepositories: ['Moonweave-AI/orsus', 'my-lab/*'],
   })
   const options = {
     ownedRepositories: spec.ownedRepositories,
@@ -19,10 +19,10 @@ describe('AI research pack action-class safety classifier', () => {
   }
 
   it('normalizes repository slugs and matches exact and wildcard ownedRepositories', () => {
-    expect(normalizeRepositorySlug('Moonweave-AI/cantilune')).toBe('moonweave-ai/cantilune')
+    expect(normalizeRepositorySlug('Moonweave-AI/orsus')).toBe('moonweave-ai/orsus')
     expect(normalizeRepositorySlug('https://github.com/pytorch/pytorch.git')).toBe('pytorch/pytorch')
     expect(normalizeRepositorySlug('git@github.com:my-lab/experiments.git')).toBe('my-lab/experiments')
-    expect(isOwnedRepository('moonweave-ai/cantilune', spec.ownedRepositories)).toBe(true)
+    expect(isOwnedRepository('moonweave-ai/orsus', spec.ownedRepositories)).toBe(true)
     expect(isOwnedRepository('my-lab/lora-study', spec.ownedRepositories)).toBe(true)
     expect(isOwnedRepository('pytorch/pytorch', spec.ownedRepositories)).toBe(false)
   })
@@ -33,7 +33,7 @@ describe('AI research pack action-class safety classifier', () => {
       { toolName: 'mcp__huggingface-hub__upload_folder', input: { repo_id: 'my-lab/model' } },
       { toolName: 'openreview_post_note', input: { venue: 'ICLR2026' } },
       { toolName: 'zenodo_deposit', input: { title: 'Artifact' } },
-      { toolName: 'github_create_release', input: { owner: 'Moonweave-AI', repo: 'cantilune', tag: 'v1.0' } },
+      { toolName: 'github_create_release', input: { owner: 'Moonweave-AI', repo: 'orsus', tag: 'v1.0' } },
       { toolName: 'campaign', input: { action: 'package', campaignId: 'c1' } },
       { toolName: 'shell', input: { command: 'huggingface-cli upload my-lab/ckpt ./out' } },
       { toolName: 'bash', input: { command: 'gh release create v0.1 dist/bundle.tar.gz' } },
@@ -78,7 +78,7 @@ describe('AI research pack action-class safety classifier', () => {
     // Owned repo PR (exact match) -> defers to default autonomy rules
     const ownedPr = evaluateAiResearchCallSafety({
       toolName: 'mcp__github__create_pull_request',
-      input: { owner: 'Moonweave-AI', repo: 'cantilune', title: 'Internal PR' },
+      input: { owner: 'Moonweave-AI', repo: 'orsus', title: 'Internal PR' },
     }, options)
     expect(ownedPr.category).toBe('owned-repo-git')
     expect(ownedPr.classification).toBeUndefined()

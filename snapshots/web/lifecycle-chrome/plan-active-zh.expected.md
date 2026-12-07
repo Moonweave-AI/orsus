@@ -22,5 +22,5 @@
 - button "添加文件或调用指令"
 - button "访问模式，当前：自动接受编辑": 自动接受编辑
 - button "计划模式已开启，按下关闭": 计划
-- button "选择模型，当前 Cantilune-V4-Flash": Cantilune-V4-Flash
+- button "选择模型，当前 Orsus-V4-Flash": Orsus-V4-Flash
 - button "发送消息" [disabled]

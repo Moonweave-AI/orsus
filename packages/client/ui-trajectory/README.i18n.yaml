@@ -5,45 +5,45 @@
 /:
   en: b9065ee3da8927c2
   zh: 36a38fa86d552b46
-/moonweaveai-cantilune-client-ui-trajectory:
-  en: 43dd2ea78ead20d7
-  zh: 9a65aa710a1213a1
-/moonweaveai-cantilune-client-ui-trajectory/summary:
+/moonweaveai-orsus-client-ui-trajectory:
+  en: c768af505b193615
+  zh: 9d19d3d50fb93af7
+/moonweaveai-orsus-client-ui-trajectory/summary:
   en: dc75677138d05dc6
   zh: 6e11553a5caf4716
-/moonweaveai-cantilune-client-ui-trajectory/table-of-contents:
+/moonweaveai-orsus-client-ui-trajectory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-trajectory/use-this-package:
+/moonweaveai-orsus-client-ui-trajectory/use-this-package:
   en: 4bd17d05b8385675
   zh: 5174e27f754f2a03
-/moonweaveai-cantilune-client-ui-trajectory/use-this-package/inspecting-records:
+/moonweaveai-orsus-client-ui-trajectory/use-this-package/inspecting-records:
   en: 6bb143d8abcbe405
   zh: c7edcbc37c764c4e
-/moonweaveai-cantilune-client-ui-trajectory/use-this-package/the-timing-overview:
+/moonweaveai-orsus-client-ui-trajectory/use-this-package/the-timing-overview:
   en: e85006ad10c43d42
   zh: b3578fc1a92ca482
-/moonweaveai-cantilune-client-ui-trajectory/understand-the-implementation:
+/moonweaveai-orsus-client-ui-trajectory/understand-the-implementation:
   en: 74cc8fc87241da34
   zh: cd72ff9c0fdd2575
-/moonweaveai-cantilune-client-ui-trajectory/understand-the-implementation/virtual-rows:
+/moonweaveai-orsus-client-ui-trajectory/understand-the-implementation/virtual-rows:
   en: c85e342bc7eee4e6
   zh: 9feab66ef1755b94
-/moonweaveai-cantilune-client-ui-trajectory/understand-the-implementation/layout:
+/moonweaveai-orsus-client-ui-trajectory/understand-the-implementation/layout:
   en: 1a2927db8d95cb27
   zh: 286ed20beb224d9e
-/moonweaveai-cantilune-client-ui-trajectory/further-exploration:
+/moonweaveai-orsus-client-ui-trajectory/further-exploration:
   en: a324740cfbe62c1e
   zh: 53077c3ffc69b510
-/moonweaveai-cantilune-client-ui-trajectory/model-experience:
+/moonweaveai-orsus-client-ui-trajectory/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/moonweaveai-cantilune-client-ui-trajectory/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-trajectory/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-cantilune-client-ui-trajectory/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-trajectory/known-limitations-and-deferred-work:
   en: d7da620f56eb3c65
   zh: fb030b68322b94cd
-/moonweaveai-cantilune-client-ui-trajectory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-trajectory/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

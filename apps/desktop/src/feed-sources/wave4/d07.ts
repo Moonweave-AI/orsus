@@ -1,5 +1,5 @@
 /** Native read-only music, podcast, and Bangumi adapters. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { IPage } from '@jackwener/opencli/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { ximalayaColumnFeed } from './d03.ts'

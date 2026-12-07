@@ -1,21 +1,21 @@
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { toolSessionEvents } from './tool-fixtures.client.ts'
 // @vitest-environment jsdom
 /** Tool assembly acceptance through the real ui-conversation host. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { ISession } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
-import type { TodoItem } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { ISession } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { TodoItem } from '@moonweaveai/orsus-client-ui-conversation/client'
 import {
   apply as applyChat, inject as injectChat, type ToolResultNode,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotTestRuntime, usePinnedBrowserLanguages, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import { apply as applyConversation, inject as injectConversation } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import { SlotTestRuntime, usePinnedBrowserLanguages, stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import { apply as applyConversation, inject as injectConversation } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import { apply as applyTool, inject as injectTool } from '../src/client/apply.ts'
 
 // The service reads its initial locale from the browser; these specs assert

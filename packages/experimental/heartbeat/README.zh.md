@@ -3,7 +3,7 @@ description: "面向常驻智能体的心跳 v2：章程 heartbeat 小节、轻�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-heartbeat
+# @moonweaveai/orsus-experimental-heartbeat
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当常驻智能体需要一套无事发生时成本很低的例行检查时选择本包。在 `@moonweaveai/cantilune-experimental-duty`、`@moonweaveai/cantilune-experimental-resident` 与 `@moonweaveai/cantilune-storage-domain` 之后加载。挂载 `@moonweaveai/cantilune-experimental-memory` 时，本包会读取记忆。常驻智能体只有在章程含 `heartbeat` 小节，且含一个带 `heartbeat` 触发器、话题键模板为 `{topicHint}` 的职责时才运行 tick。
+当常驻智能体需要一套无事发生时成本很低的例行检查时选择本包。在 `@moonweaveai/orsus-experimental-duty`、`@moonweaveai/orsus-experimental-resident` 与 `@moonweaveai/orsus-storage-domain` 之后加载。挂载 `@moonweaveai/orsus-experimental-memory` 时，本包会读取记忆。常驻智能体只有在章程含 `heartbeat` 小节，且含一个带 `heartbeat` 触发器、话题键模板为 `{topicHint}` 的职责时才运行 tick。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-heartbeat'
+- name: '@moonweaveai/orsus-experimental-heartbeat'
   config:
     intervalMinutes: 30
     jitterMinutes: 5
@@ -40,7 +40,7 @@ kind: "package-reference"
     dailyIdleCapUsd: 1
 ```
 
-前四个字段为常驻智能体省略的章程字段补默认值；其余字段适用于所有常驻智能体。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-heartbeat)列出全部可接受字段，未知键在加载时失败。
+前四个字段为常驻智能体省略的章程字段补默认值；其余字段适用于所有常驻智能体。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-heartbeat)列出全部可接受字段，未知键在加载时失败。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -80,7 +80,7 @@ heartbeat:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/cantilune-experimental-heartbeat'
+import '@moonweaveai/orsus-experimental-heartbeat'
 
 declare const ctx: Context
 

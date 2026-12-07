@@ -2,7 +2,7 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LlmAdapter, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter, ToolCallId } from '@moonweaveai/orsus-llm'
 
 /** Cordis plugin name. */
 export const name = 'org-profile-fixture'
@@ -41,7 +41,7 @@ async function persistedApprovals(ctx, session) {
 
 /** Register the adapter on the shipped default provider route. */
 export function apply(ctx) {
-  ctx.llm.registerAdapter(['cantilune-official'], new class extends LlmAdapter {
+  ctx.llm.registerAdapter(['orsus-official'], new class extends LlmAdapter {
     async * stream(options) {
       const [resident] = ctx.residents.list()
       const agent = await ctx.residents.openThread(resident.id, 'main')

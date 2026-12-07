@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { EnvironmentLease, EnvironmentRecord } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentLease, EnvironmentRecord } from '@moonweaveai/orsus-experimental-environment'
 import {
   BenchError,
   headlessRunner,

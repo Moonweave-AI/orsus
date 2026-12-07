@@ -5,69 +5,69 @@
 /:
   en: d42333572a114759
   zh: 7de2bc8a30baf573
-/moonweaveai-cantilune-pwsh-sandbox:
-  en: bac2d9e989b2595d
-  zh: 3c228871182c852e
-/moonweaveai-cantilune-pwsh-sandbox/summary:
+/moonweaveai-orsus-pwsh-sandbox:
+  en: 20dd43c847f41c48
+  zh: 822b807bb4c817ed
+/moonweaveai-orsus-pwsh-sandbox/summary:
   en: b628a56aa2afe34b
   zh: a6759e4d067f2e22
-/moonweaveai-cantilune-pwsh-sandbox/table-of-contents:
+/moonweaveai-orsus-pwsh-sandbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package:
+/moonweaveai-orsus-pwsh-sandbox/use-this-package:
   en: 665eb9d5f77bcfe5
   zh: 0fc5adf8b49167e2
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-pwsh-sandbox/use-this-package/when-to-choose-it:
   en: 8a43fa466bcf6fc7
   zh: 28d2381299d1e592
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package/modes-and-file-effects:
+/moonweaveai-orsus-pwsh-sandbox/use-this-package/modes-and-file-effects:
   en: a097100674539423
   zh: 6c25043f90650113
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package/minimal-configuration:
-  en: 46bb33e6d69ff5d2
-  zh: b08d2ac9f11546cc
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package/denials-and-escalation:
+/moonweaveai-orsus-pwsh-sandbox/use-this-package/minimal-configuration:
+  en: bb2c6102e46b7ca7
+  zh: 56751ed2e0a27317
+/moonweaveai-orsus-pwsh-sandbox/use-this-package/denials-and-escalation:
   en: b3deb62991a7388a
   zh: 2b500e1912f95f28
-/moonweaveai-cantilune-pwsh-sandbox/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-pwsh-sandbox/use-this-package/failures-and-recovery:
   en: 0d5b6818c3dad919
   zh: e1d21581d66efb78
-/moonweaveai-cantilune-pwsh-sandbox/understand-the-implementation:
+/moonweaveai-orsus-pwsh-sandbox/understand-the-implementation:
   en: 05e2abe4a25886fd
   zh: 3f7f1326dc3c1d3f
-/moonweaveai-cantilune-pwsh-sandbox/understand-the-implementation/design-concept:
+/moonweaveai-orsus-pwsh-sandbox/understand-the-implementation/design-concept:
   en: 0209cfdeae41c9b5
   zh: f968694c21c96ec2
-/moonweaveai-cantilune-pwsh-sandbox/understand-the-implementation/source-map:
+/moonweaveai-orsus-pwsh-sandbox/understand-the-implementation/source-map:
   en: e7af8c5552806441
   zh: 2ad6a90d828bbd73
-/moonweaveai-cantilune-pwsh-sandbox/understand-the-implementation/main-flow:
+/moonweaveai-orsus-pwsh-sandbox/understand-the-implementation/main-flow:
   en: 93f0842800cb0e52
   zh: cfde2946230560ee
-/moonweaveai-cantilune-pwsh-sandbox/understand-the-implementation/invariants:
+/moonweaveai-orsus-pwsh-sandbox/understand-the-implementation/invariants:
   en: 56b6b8d45b5fc463
   zh: fe1a53e4ad514bc6
-/moonweaveai-cantilune-pwsh-sandbox/further-exploration:
+/moonweaveai-orsus-pwsh-sandbox/further-exploration:
   en: ff69a14d11ec46e4
   zh: fd4994f0796fb9d2
-/moonweaveai-cantilune-pwsh-sandbox/model-experience:
+/moonweaveai-orsus-pwsh-sandbox/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure:
+/moonweaveai-orsus-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure:
   en: 2348d676f74cc6fc
   zh: 845691fedce1e35c
-/moonweaveai-cantilune-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/what-the-model-sees:
+/moonweaveai-orsus-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/what-the-model-sees:
   en: 0faadadd5c52f3d2
   zh: 28eec841864921d2
-/moonweaveai-cantilune-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/token-effect:
+/moonweaveai-orsus-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/token-effect:
   en: 7a9e4f861d7ede15
   zh: da79315a26df214b
-/moonweaveai-cantilune-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/kv-cache-effect:
+/moonweaveai-orsus-pwsh-sandbox/model-experience/confinement-works-denial-surfaces-as-command-failure/kv-cache-effect:
   en: 796af37d6f6add68
   zh: 7975ff2a21c1b4f3
-/moonweaveai-cantilune-pwsh-sandbox/known-limitations-and-deferred-work:
-  en: dfc7cc786300a9c6
-  zh: 45831b48b8e806d4
-/moonweaveai-cantilune-pwsh-sandbox/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-pwsh-sandbox/known-limitations-and-deferred-work:
+  en: 64680cfc653d1c4a
+  zh: 8f64cadd7e026298
+/moonweaveai-orsus-pwsh-sandbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,10 +1,10 @@
 /**
  * The JSON record a user model item stores as its memory statement, and the checks that guard what may be stored.
- * @module @moonweaveai/cantilune-experimental-user-model/record
+ * @module @moonweaveai/orsus-experimental-user-model/record
  */
 
-import type { MemoryFact } from '@moonweaveai/cantilune-experimental-memory'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { MemoryFact } from '@moonweaveai/orsus-experimental-memory'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { assertRule } from './boundary.ts'
 import { UserModelError } from './errors.ts'

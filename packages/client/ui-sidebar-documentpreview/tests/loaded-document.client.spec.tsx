@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { allowAllAccess, makeTranslate, workspaceSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
-import type { FactoryComponentPropsOf, GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import { allowAllAccess, makeTranslate, workspaceSnapshot } from '@moonweaveai/orsus-client-test-runtime'
+import type { FactoryComponentPropsOf, GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { LoadedDocument } from '../src/client/LoadedDocument.tsx'
 import { en as code } from '../src/client/code/locales.ts'
 import { en as html } from '../src/client/html/locales.ts'

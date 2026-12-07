@@ -1,7 +1,7 @@
 /** Strictly hierarchical breadcrumbs for the selected panel. */
 import { useState, type ReactNode } from 'react'
-import { IconChevronRightOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { Crumb } from './breadcrumbs.ts'
 import css from './AppFrame.module.css'
 

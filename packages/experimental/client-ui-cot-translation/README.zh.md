@@ -3,7 +3,7 @@ description: "对展开的思考内容进行机器翻译，同时保留原文和
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-cot-translation
+# @moonweaveai/orsus-experimental-client-ui-cot-translation
 
 [English](README.md) | 中文
 

@@ -8,7 +8,7 @@ import { evaluatePluginCompatibility, getDshRuntimeVersion, pluginCompatibilityW
 
 const runtime = '0.1.7-alpha.1'
 const identity = { name: '@example/plugin', version: '2.0.0' }
-const incompatible = { ...identity, peerDependencies: { '@moonweaveai/cantilune': '^0.2.0' } }
+const incompatible = { ...identity, peerDependencies: { '@moonweaveai/orsus': '^0.2.0' } }
 
 function check(peerDependencies: object) {
   return evaluatePluginCompatibility({ ...identity, peerDependencies }, {}, runtime)
@@ -48,25 +48,25 @@ describe('dsh runtime version', () => {
 describe('plugin compatibility', () => {
   it('defaults to the installed runtime and needs no identity without mismatches', () => {
     expect(evaluatePluginCompatibility({})).toBeUndefined()
-    expect(evaluatePluginCompatibility({ peerDependencies: { '@moonweaveai/cantilune': getDshRuntimeVersion() } })).toBeUndefined()
+    expect(evaluatePluginCompatibility({ peerDependencies: { '@moonweaveai/orsus': getDshRuntimeVersion() } })).toBeUndefined()
     expect(check({})).toBeUndefined()
   })
 
   it.each(['*', '^0.1.0', '~0.1.0', '>=0.1.0 <0.2.0', '0.1.x', '0.1.0 - 0.1.9', '^0.2.0 || ^0.1.0', runtime])(
     'includes prereleases in supported semver range %s', (range) => {
-      expect(check({ '@moonweaveai/cantilune': range, '@moonweaveai/cantilune-session': range })).toBeUndefined()
+      expect(check({ '@moonweaveai/orsus': range, '@moonweaveai/orsus-session': range })).toBeUndefined()
     },
   )
 
   it.each(['workspace:^', 'workspace:~', 'workspace:*'])('uses the source runtime for %s', (range) => {
-    expect(check({ '@moonweaveai/cantilune-session': range })).toBeUndefined()
+    expect(check({ '@moonweaveai/orsus-session': range })).toBeUndefined()
   })
 
-  it('checks the intersection of cantilune and legacy dsh requirements and returns only mismatches', () => {
+  it('checks the intersection of orsus and legacy dsh requirements and returns only mismatches', () => {
     expect(check({
-      '@moonweaveai/cantilune': '^0.1.0',
-      '@moonweaveai/cantilune-session': '>=0.2.0',
-      '@moonweaveai/cantilune-tools': '<0.1.0',
+      '@moonweaveai/orsus': '^0.1.0',
+      '@moonweaveai/orsus-session': '>=0.2.0',
+      '@moonweaveai/orsus-tools': '<0.1.0',
       '@moonweaveai/dsh': '^0.1.0',
       '@moonweaveai/dsh-legacy': '>=0.2.0',
       '@moonweaveai/cordis': '^99.0.0',
@@ -74,8 +74,8 @@ describe('plugin compatibility', () => {
       ...identity,
       runtimeVersion: runtime,
       requirements: {
-        '@moonweaveai/cantilune-session': '>=0.2.0',
-        '@moonweaveai/cantilune-tools': '<0.1.0',
+        '@moonweaveai/orsus-session': '>=0.2.0',
+        '@moonweaveai/orsus-tools': '<0.1.0',
         '@moonweaveai/dsh-legacy': '>=0.2.0',
       },
       exempted: false,
@@ -84,7 +84,7 @@ describe('plugin compatibility', () => {
 
   it.each(['^0.2.0', '>=0.1.7', 'broken', '', ' ', 'workspace:>=0.2.0', 'file:../dsh', 'npm:dsh@*'])(
     'fails closed for an incompatible or malformed range %j', (range) => {
-      expect(check({ '@moonweaveai/cantilune': range })?.requirements).toEqual({ '@moonweaveai/cantilune': range })
+      expect(check({ '@moonweaveai/orsus': range })?.requirements).toEqual({ '@moonweaveai/orsus': range })
     },
   )
 
@@ -94,7 +94,7 @@ describe('plugin compatibility', () => {
       '@other/dsh': '^99', '@moonweaveai/dshx': '^99', dsh: '^99',
       constructor: '^99', hasOwnProperty: '^99', ['__proto__']: '^99',
     })).toBeUndefined()
-    expect(evaluatePluginCompatibility({ dependencies: { '@moonweaveai/cantilune': '^99' } }, {}, runtime)).toBeUndefined()
+    expect(evaluatePluginCompatibility({ dependencies: { '@moonweaveai/orsus': '^99' } }, {}, runtime)).toBeUndefined()
   })
 
   it.each([null, [], 'bad', 1, false, undefined])('rejects malformed peerDependencies: %j', (peerDependencies) => {
@@ -102,7 +102,7 @@ describe('plugin compatibility', () => {
   })
 
   it.each([null, [], {}, 1, false, undefined])('rejects non-string peer ranges: %j', (range) => {
-    for (const name of ['@moonweaveai/cantilune', '@moonweaveai/cordis']) {
+    for (const name of ['@moonweaveai/orsus', '@moonweaveai/cordis']) {
       expect(() => check({ [name]: range })).toThrow(`peerDependencies[${JSON.stringify(name)}] must be a string`)
     }
   })
@@ -122,7 +122,7 @@ describe('plugin compatibility', () => {
   it('ignores inherited peer declarations and inherited peer entries', () => {
     expect(evaluatePluginCompatibility(Object.create(incompatible) as object, {}, runtime)).toBeUndefined()
     expect(check(Object.create(incompatible.peerDependencies) as object)).toBeUndefined()
-    expect(check(Object.assign(Object.create({ '@moonweaveai/cantilune': '^99' }) as object, { '@moonweaveai/cantilune-session': '*' }))).toBeUndefined()
+    expect(check(Object.assign(Object.create({ '@moonweaveai/orsus': '^99' }) as object, { '@moonweaveai/orsus-session': '*' }))).toBeUndefined()
   })
 
   it('rejects an invalid explicit runtime even when no peers are declared', () => {
@@ -135,8 +135,8 @@ describe('plugin compatibility', () => {
 })
 
 describe('engines.dsh', () => {
-  const failingPeers = { '@moonweaveai/cantilune': '^0.2.0' }
-  const passingPeers = { '@moonweaveai/cantilune': '*' }
+  const failingPeers = { '@moonweaveai/orsus': '^0.2.0' }
+  const passingPeers = { '@moonweaveai/orsus': '*' }
   function engines(dsh: unknown, peerDependencies: object = {}) {
     return evaluatePluginCompatibility({ ...identity, engines: { dsh }, peerDependencies }, {}, runtime)
   }
@@ -180,13 +180,13 @@ describe('engines.dsh', () => {
     })
   })
 
-  it('prefers engines.cantilune over engines.dsh and peers', () => {
-    expect(evaluatePluginCompatibility({ ...identity, engines: { cantilune: '^0.1.0', dsh: '^0.2.0' }, peerDependencies: failingPeers }, {}, runtime))
+  it('prefers engines.orsus over engines.dsh and peers', () => {
+    expect(evaluatePluginCompatibility({ ...identity, engines: { orsus: '^0.1.0', dsh: '^0.2.0' }, peerDependencies: failingPeers }, {}, runtime))
       .toBeUndefined()
-    expect(evaluatePluginCompatibility({ ...identity, engines: { cantilune: '^0.2.0', dsh: '*' }, peerDependencies: passingPeers }, {}, runtime))
-      .toEqual({ ...identity, runtimeVersion: runtime, requirements: { 'engines.cantilune': '^0.2.0' }, exempted: false })
-    expect(() => evaluatePluginCompatibility({ ...identity, engines: { cantilune: 1 } }, {}, runtime))
-      .toThrow('Plugin manifest engines.cantilune must be a string')
+    expect(evaluatePluginCompatibility({ ...identity, engines: { orsus: '^0.2.0', dsh: '*' }, peerDependencies: passingPeers }, {}, runtime))
+      .toEqual({ ...identity, runtimeVersion: runtime, requirements: { 'engines.orsus': '^0.2.0' }, exempted: false })
+    expect(() => evaluatePluginCompatibility({ ...identity, engines: { orsus: 1 } }, {}, runtime))
+      .toThrow('Plugin manifest engines.orsus must be a string')
   })
 })
 
@@ -218,7 +218,7 @@ describe('exact-version exemptions', () => {
   })
 
   it('does not produce issues for compatible exempted plugins', () => {
-    expect(evaluatePluginCompatibility({ ...identity, peerDependencies: { '@moonweaveai/cantilune': '*' } }, exemptions, runtime)).toBeUndefined()
+    expect(evaluatePluginCompatibility({ ...identity, peerDependencies: { '@moonweaveai/orsus': '*' } }, exemptions, runtime)).toBeUndefined()
   })
 })
 
@@ -226,14 +226,14 @@ describe('compatibility warning', () => {
   it.each([false, true])('retains mismatch details and risk when exemption status is %s', (exempted) => {
     expect(pluginCompatibilityWarning({
       ...identity, runtimeVersion: runtime,
-      requirements: { '@moonweaveai/cantilune': '^0.2.0', '@moonweaveai/cantilune-session': 'broken' }, exempted,
+      requirements: { '@moonweaveai/orsus': '^0.2.0', '@moonweaveai/orsus-session': 'broken' }, exempted,
     })).toBe(
-      'Plugin @example/plugin@2.0.0 is incompatible with cantilune 0.1.7-alpha.1: '
-      + 'requirements {"@moonweaveai/cantilune":"^0.2.0","@moonweaveai/cantilune-session":"broken"}. '
+      'Plugin @example/plugin@2.0.0 is incompatible with orsus 0.1.7-alpha.1: '
+      + 'requirements {"@moonweaveai/orsus":"^0.2.0","@moonweaveai/orsus-session":"broken"}. '
       + 'Running it may cause crashes or data loss. '
-      + 'Update the plugin or install a plugin version compatible with this cantilune runtime. '
-      + 'To accept this risk explicitly, grant the exact-version exemption for @example/plugin@2.0.0 on cantilune 0.1.7-alpha.1 '
-      + 'with `cantilune plugin allow-version` or the plugin manager, then retry the installation or restart cantilune. '
+      + 'Update the plugin or install a plugin version compatible with this orsus runtime. '
+      + 'To accept this risk explicitly, grant the exact-version exemption for @example/plugin@2.0.0 on orsus 0.1.7-alpha.1 '
+      + 'with `orsus plugin allow-version` or the plugin manager, then retry the installation or restart orsus. '
       + `Exact-version exemption: ${exempted ? 'active' : 'not active'}.`,
     )
   })

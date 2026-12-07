@@ -2,11 +2,11 @@
 
 import { delimiter, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { runCli } from '@moonweaveai/cantilune/lib/bin.js'
+import { runCli } from '@moonweaveai/orsus/lib/bin.js'
 import { runDesktopCli } from '../../desktop-host/src/cli.ts'
 import { installOfficeEngineResolution } from '../../desktop-host/src/office-engine.ts'
 
-vi.mock('@moonweaveai/cantilune/lib/bin.js', () => ({ runCli: vi.fn() }))
+vi.mock('@moonweaveai/orsus/lib/bin.js', () => ({ runCli: vi.fn() }))
 vi.mock('../../desktop-host/src/office-engine.ts', () => ({ installOfficeEngineResolution: vi.fn() }))
 
 afterEach(() => {
@@ -29,7 +29,7 @@ it.each(['system-bin', undefined])('dispatches with bundled pnpm when PATH is %s
       args: ['--expose-internals', join(support, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')],
       env: {
         ELECTRON_RUN_AS_NODE: '1',
-        DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
+        ORSUS_DESKTOP_NODE_EXECUTABLE: process.execPath,
         PATH: `${join(support, 'bin')}${delimiter}${path ?? ''}`,
       },
     },

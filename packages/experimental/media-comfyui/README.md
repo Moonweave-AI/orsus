@@ -3,7 +3,7 @@ description: "Media provider that runs ComfyUI workflow templates on a server in
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-media-comfyui
+# @moonweaveai/orsus-experimental-media-comfyui
 
 English | [中文](README.zh.md)
 
@@ -27,15 +27,15 @@ Registers the `comfyui` provider with `ctx.media`. It turns text-to-image, image
 
 ### When to choose it
 
-Choose this package when image generation should run on a GPU that the deployment owns, in a container (`environment-docker`) or on a machine reached through `environment-ssh`, and cost is the compute rather than a per-image fee. Mount it with `@moonweaveai/cantilune-experimental-media`; the environment must already run a ComfyUI server, the package does not install or start one.
+Choose this package when image generation should run on a GPU that the deployment owns, in a container (`environment-docker`) or on a machine reached through `environment-ssh`, and cost is the compute rather than a per-image fee. Mount it with `@moonweaveai/orsus-experimental-media`; the environment must already run a ComfyUI server, the package does not install or start one.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-media'
+- name: '@moonweaveai/orsus-experimental-media'
   config:
     provider: comfyui
-- name: '@moonweaveai/cantilune-experimental-media-comfyui'
+- name: '@moonweaveai/orsus-experimental-media-comfyui'
   config:
     environment: env_0f6c2a1e
     port: 8188
@@ -104,7 +104,7 @@ On abort, timeout, or plugin unload, the provider checks the queue, requests del
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Reaching the server.** Each job leases the configured environment with a `system` holder, mounts a subprocess runtime over the lease's remote-helper connection (or uses the mounted runtime of the Host environment), and sends every HTTP request over its own relay process, which copies its standard streams to the server's TCP port from inside the environment. The relay connects only to numeric loopback in the leased environment. The provider bundles the relay implementation from `@moonweaveai/cantilune-mcp-client`. Closing a job ends every relay process, stops the runtime, drops the connection name and releases the lease, in that order. The relay process runs in the helper's workspace directory, or in the Host process directory for the Host environment.
+**Reaching the server.** Each job leases the configured environment with a `system` holder, mounts a subprocess runtime over the lease's remote-helper connection (or uses the mounted runtime of the Host environment), and sends every HTTP request over its own relay process, which copies its standard streams to the server's TCP port from inside the environment. The relay connects only to numeric loopback in the leased environment. The provider bundles the relay implementation from `@moonweaveai/orsus-mcp-client`. Closing a job ends every relay process, stops the runtime, drops the connection name and releases the lease, in that order. The relay process runs in the helper's workspace directory, or in the Host process directory for the Host environment.
 
 **Job.** The provider uploads each input image with `POST /upload/image` under a generated name, fills the template, submits it with `POST /prompt`, checks `GET /history/<id>` every `pollIntervalMs`, and downloads each image of the output node with `GET /view`. A history entry marks the job finished. The provider checks its status and output count before downloading images. A job is bound to the call's signal and to the provider's own shutdown signal. Uploaded input files stay in the server's input directory, because ComfyUI has no delete call for them.
 
@@ -148,7 +148,7 @@ Nothing is added to the prompt prefix. Results are appended like any tool result
 - **Uploads accumulate.** Input images of edit jobs remain in the server's input directory.
 - **Only PNG output and no references.** Templates must end in a PNG-writing node, and the models declare no reference images, upscaling or speech.
 - **Templates are validated, not executed.** The package checks the graph structure and parameters; whether a node class or model file exists is known only when the server runs the workflow.
-- **The GPU test is owner-local.** `tests/gpu.expected.e2e.ts` needs an NVIDIA Docker Engine, an image with ComfyUI, and `CANTILUNE_EXPECTED_COMFYUI_GPU=1`. It waits for the read-only system stats endpoint before submitting a workflow. The exchanges in `tests/fixtures` are authored API fixtures. Live recordings for all three workflows are still pending.
+- **The GPU test is owner-local.** `tests/gpu.expected.e2e.ts` needs an NVIDIA Docker Engine, an image with ComfyUI, and `ORSUS_EXPECTED_COMFYUI_GPU=1`. It waits for the read-only system stats endpoint before submitting a workflow. The exchanges in `tests/fixtures` are authored API fixtures. Live recordings for all three workflows are still pending.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -2,13 +2,13 @@
  * Browser-safe resident vocabulary: branded ids, the charter, and the read
  * view served to clients. Values here are plain JSON data; nothing imports
  * the Host runtime.
- * @module @moonweaveai/cantilune-experimental-resident/types
+ * @module @moonweaveai/orsus-experimental-resident/types
  */
 
 export type { ResidentThreadRecord } from './threads-types.ts'
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Identifies one resident across Sessions, restarts, and model changes. */
 export type ResidentId = Branded<'ResidentId'>
@@ -194,7 +194,7 @@ export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number]
 export const MCP_PLUGIN_PREFIX = 'mcp:'
 
 /** Preset module that gives an agent the skill capability. */
-export const SKILL_PLUGIN_ID = '@moonweaveai/cantilune-tool-skill'
+export const SKILL_PLUGIN_ID = '@moonweaveai/orsus-tool-skill'
 
 /** Model, instructions and capability selections approved for a resident. */
 export interface AgentCapabilityConfig {

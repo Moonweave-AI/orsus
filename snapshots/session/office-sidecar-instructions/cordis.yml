@@ -1,6 +1,6 @@
 - insert:
     - id: skill-office
-      name: '@moonweaveai/cantilune-skill-office'
+      name: '@moonweaveai/orsus-skill-office'
       disabled: false
       config:
         assetRoot: !!js process.cwd() + '/office-skills'

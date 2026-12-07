@@ -1,9 +1,9 @@
-import type { LlmFailure } from '@moonweaveai/cantilune-llm/types'
+import type { LlmFailure } from '@moonweaveai/orsus-llm/types'
 import type { RetryId } from './brand.ts'
 
 export type { RetryId }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /** Durable, non-surface record of one provider-routed retry scheduled after a failed request attempt. */
     'llm/retry': LlmRetryEventData

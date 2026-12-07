@@ -1,23 +1,23 @@
-import { imageOffloadProjection } from '@moonweaveai/cantilune-compaction-image-offload/projection'
+import { imageOffloadProjection } from '@moonweaveai/orsus-compaction-image-offload/projection'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import { ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/orsus-llm'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import {
   Session,
   SessionId,
   SessionSeq,
-} from '@moonweaveai/cantilune-session'
-import type { SurfaceEvent } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
+} from '@moonweaveai/orsus-session'
+import type { SurfaceEvent } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
 import ToolResultPruner, {
   codePointLength,
   DEFAULTS,
   PRUNE_MARKER,
   resolveConfig,
-} from '@moonweaveai/cantilune-compaction-tool-result-pruner'
-import type { ToolResultPruneConfig } from '@moonweaveai/cantilune-compaction-tool-result-pruner'
+} from '@moonweaveai/orsus-compaction-tool-result-pruner'
+import type { ToolResultPruneConfig } from '@moonweaveai/orsus-compaction-tool-result-pruner'
 
 const MODEL = 'test-model'
 const SMALL: ToolResultPruneConfig = {

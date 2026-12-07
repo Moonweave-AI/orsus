@@ -4,9 +4,9 @@
  * The dialog lives outside the row menu because the row unmounts with the
  * menu; the browser raises the same request from a title double-click.
  */
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { useRef, useState } from 'react'
-import { Button, IconEditOutlineRegular, MenuItemButton, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, IconEditOutlineRegular, MenuItemButton, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   RenameSessionInjected, SessionMenuItemProps, SessionRenameDialogInjected, SessionRenameDialogProps, SessionRenameTarget,
 } from '../contract/slots.ts'

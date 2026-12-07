@@ -1,7 +1,7 @@
 /**
  * In-process registry of supervised Chromium instances running inside environments, so browser and desktop
  * consumers attach to the same supervised browser instance rather than launching competing browsers.
- * @module @moonweaveai/cantilune-experimental-environment/supervised-browser
+ * @module @moonweaveai/orsus-experimental-environment/supervised-browser
  */
 
 import type { EnvironmentId } from './ids.ts'

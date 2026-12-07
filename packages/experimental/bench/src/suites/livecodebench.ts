@@ -5,7 +5,7 @@
  * the exact standard output; the grader quotes both into shell commands. License: MIT for the benchmark code;
  * problem texts stay under the terms of the contest sites and are not redistributable. No data ships in this
  * package.
- * @module @moonweaveai/cantilune-experimental-bench/suites/livecodebench
+ * @module @moonweaveai/orsus-experimental-bench/suites/livecodebench
  */
 
 import { z } from 'zod'

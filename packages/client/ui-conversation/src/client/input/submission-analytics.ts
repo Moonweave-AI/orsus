@@ -1,6 +1,6 @@
 /** Maps ordinary message occurrences to Desktop product events. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { MessageSubmission } from '../contract/composer-submission.ts'
 
 /**

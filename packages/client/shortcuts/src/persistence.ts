@@ -1,6 +1,6 @@
 /** Serialized preference transactions; storage owners publish only accepted writes or read diagnostics. */
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import { editShortcutDocument, effectiveShortcuts, overlappingBindings, parseShortcutDocument } from './configuration.ts'
 import type { BindingIssue, ShortcutDefinition, ShortcutDocument, ShortcutEdit } from './configuration.ts'
 import type { ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from './binding.ts'

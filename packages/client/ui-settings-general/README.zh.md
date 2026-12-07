@@ -3,7 +3,7 @@ description: "dsh Web 客户端的设置外壳、无特定功能归属文案与�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings-general
+# @moonweaveai/orsus-client-ui-settings-general
 
 [English](README.md) | 中文
 
@@ -51,7 +51,7 @@ kind: "package-reference"
 
 隐私设置将匿名诊断和本地空间文档索引偏好写入当前 Host 配置。写入失败时，页面保留上一次确认的值。
 
-「通用设置」在「工作」中显示每周起始日，其余偏好可在「更多通用设置」中修改。Host 提供本地设置文件时，「关于」显示打开文件的操作。关于区使用构建的 `DSH_CLIENT_VERSION` 元数据展示当前版本。Desktop 更新器可用时也提供原生更新操作。没有版本元数据的构建省略此行。
+「通用设置」在「工作」中显示每周起始日，其余偏好可在「更多通用设置」中修改。Host 提供本地设置文件时，「关于」显示打开文件的操作。关于区使用构建的 `ORSUS_CLIENT_VERSION` 元数据展示当前版本。Desktop 更新器可用时也提供原生更新操作。没有版本元数据的构建省略此行。
 
 代码工作工具开关控制 [ui-settings](../ui-settings/README.zh.md#use-this-package) 定义的共享偏好 `ui-settings.enabled`。Web 和桌面端均提供此开关，立即跟随已接受的变更，并在写入完成前禁用重复输入。写入失败时显示本地化的重试提示。
 

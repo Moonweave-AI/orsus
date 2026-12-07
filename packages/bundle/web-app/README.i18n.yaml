@@ -5,69 +5,69 @@
 /:
   en: af2e4e5296596e8f
   zh: 70c0b5ac93209d00
-/moonweaveai-cantilune-web-app:
-  en: 3584e3cac36663c0
-  zh: 6930272dc4a5e3af
-/moonweaveai-cantilune-web-app/summary:
+/moonweaveai-orsus-web-app:
+  en: 21d360ea667344d2
+  zh: c796b6002ee6d1a9
+/moonweaveai-orsus-web-app/summary:
   en: 0a2a9876194543e5
   zh: ff472776a44ae260
-/moonweaveai-cantilune-web-app/table-of-contents:
+/moonweaveai-orsus-web-app/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-web-app/use-this-package:
-  en: 98f0a32793f965ad
-  zh: 113c2dcae9617383
-/moonweaveai-cantilune-web-app/use-this-package/starting-the-web-gui:
-  en: bdd1dfe50ce09e91
-  zh: 1a611bac87a20098
-/moonweaveai-cantilune-web-app/use-this-package/configuration:
-  en: 2aeaec5e2e2b7799
-  zh: 2eb7c6555b77927f
-/moonweaveai-cantilune-web-app/use-this-package/listening-trust-and-public-deployments:
-  en: e6ddea1d2fc40501
-  zh: ff08b6fa3fc24136
-/moonweaveai-cantilune-web-app/use-this-package/running-over-ssh:
+/moonweaveai-orsus-web-app/use-this-package:
+  en: 4a56ed64b23c817d
+  zh: a0a0c54f076fc5db
+/moonweaveai-orsus-web-app/use-this-package/starting-the-web-gui:
+  en: fc0c48e1d1d08730
+  zh: 5fea1793520580b0
+/moonweaveai-orsus-web-app/use-this-package/configuration:
+  en: 495c3dff04973f45
+  zh: ba8ebc1e73724dee
+/moonweaveai-orsus-web-app/use-this-package/listening-trust-and-public-deployments:
+  en: 1d7dc9d189b62769
+  zh: 7550859a1c6e5f91
+/moonweaveai-orsus-web-app/use-this-package/running-over-ssh:
   en: df205a26b6d49168
   zh: e46ed7cf9e06248a
-/moonweaveai-cantilune-web-app/use-this-package/per-session-agent-setup:
-  en: ad0b9ec48d73e47b
-  zh: f0d3c02a670405f7
-/moonweaveai-cantilune-web-app/understand-the-implementation:
+/moonweaveai-orsus-web-app/use-this-package/per-session-agent-setup:
+  en: 2a41e1f1c138178c
+  zh: bd35d04507f1a1d7
+/moonweaveai-orsus-web-app/understand-the-implementation:
   en: b9c5372272f5ae05
   zh: 0e19a2d1cec3df60
-/moonweaveai-cantilune-web-app/understand-the-implementation/patch-semantics:
-  en: 8a2554b3d17daa1f
-  zh: 66f18946791cabb6
-/moonweaveai-cantilune-web-app/understand-the-implementation/advertised-application-url:
-  en: 0b22e03e28d41420
-  zh: fd45a97dd4336c25
-/moonweaveai-cantilune-web-app/understand-the-implementation/readiness:
+/moonweaveai-orsus-web-app/understand-the-implementation/patch-semantics:
+  en: 989411b968f3306c
+  zh: 7894532e90dd6018
+/moonweaveai-orsus-web-app/understand-the-implementation/advertised-application-url:
+  en: a6426ff03c8af4f0
+  zh: a118e0002ea02ada
+/moonweaveai-orsus-web-app/understand-the-implementation/readiness:
   en: 973128fd346869df
   zh: 54e6792f9f82a192
-/moonweaveai-cantilune-web-app/understand-the-implementation/source-map:
-  en: 302cfd7f1d8e8cdc
-  zh: b49e758defcb8369
-/moonweaveai-cantilune-web-app/further-exploration:
-  en: 2c38d5cad53e0d77
-  zh: b8c92267e5022e71
-/moonweaveai-cantilune-web-app/model-experience:
+/moonweaveai-orsus-web-app/understand-the-implementation/source-map:
+  en: 80630c4756def793
+  zh: f8bde0c69a5de53a
+/moonweaveai-orsus-web-app/further-exploration:
+  en: ad32334f4b4c6413
+  zh: b312e3de986a955d
+/moonweaveai-orsus-web-app/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-web-app/model-experience/web-runtime-variable:
+/moonweaveai-orsus-web-app/model-experience/web-runtime-variable:
   en: 623bf8a0bf05599d
   zh: 398ded2e7b20c1ea
-/moonweaveai-cantilune-web-app/model-experience/web-runtime-variable/what-the-model-sees:
-  en: ebaddc153ad7a835
-  zh: 21aa60f73d14f26c
-/moonweaveai-cantilune-web-app/model-experience/web-runtime-variable/token-effect:
+/moonweaveai-orsus-web-app/model-experience/web-runtime-variable/what-the-model-sees:
+  en: 278e3b1491f2a7eb
+  zh: e830055d7d6ee42b
+/moonweaveai-orsus-web-app/model-experience/web-runtime-variable/token-effect:
   en: 449fbfa3986f98f0
   zh: a7d66333594ab2dd
-/moonweaveai-cantilune-web-app/model-experience/web-runtime-variable/kv-cache-effect:
+/moonweaveai-orsus-web-app/model-experience/web-runtime-variable/kv-cache-effect:
   en: 37542a8b81a744f5
   zh: c0048aaadecae296
-/moonweaveai-cantilune-web-app/known-limitations-and-deferred-work:
+/moonweaveai-orsus-web-app/known-limitations-and-deferred-work:
   en: 635c1336e2f4e821
   zh: caabdecb02e2df14
-/moonweaveai-cantilune-web-app/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-web-app/known-limitations-and-deferred-work/dev-note:
   en: 3f81b4f3beb74a0d
   zh: 2e377ca40822d093

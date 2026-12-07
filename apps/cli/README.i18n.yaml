@@ -2,21 +2,21 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/cli/README.md
-/moonweaveai-cantilune:
-  en: c48f75502c2632db
-  zh: 4cbba11e6da0a325
-/moonweaveai-cantilune/entry-modes:
-  en: a1e035a813554366
-  zh: b87053214afe71b6
-/moonweaveai-cantilune/app-arguments:
+/moonweaveai-orsus:
+  en: 2e792d256dd124ea
+  zh: 985b38b87c20d4e8
+/moonweaveai-orsus/entry-modes:
+  en: 0958596c00118496
+  zh: e3b379b15507b012
+/moonweaveai-orsus/app-arguments:
   en: cc03e6b75206661b
   zh: 99e41f4143198352
-/moonweaveai-cantilune/profiles:
-  en: 961d574ac53539da
-  zh: 166da46698d62d05
-/moonweaveai-cantilune/optional-overlays:
+/moonweaveai-orsus/profiles:
+  en: 0d395268158f2913
+  zh: 2c57912efcb32f0e
+/moonweaveai-orsus/optional-overlays:
   en: 3a40ddc44e55f79c
   zh: 8d3949132e1ef93c
-/moonweaveai-cantilune/development:
-  en: 802159e16d325921
-  zh: 7651f46a4733152e
+/moonweaveai-orsus/development:
+  en: 56b5e93f6a0e58ed
+  zh: a07369bfe6cd77b8

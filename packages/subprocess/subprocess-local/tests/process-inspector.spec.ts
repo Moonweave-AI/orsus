@@ -3,9 +3,9 @@ import {
   createProcessInspector,
   linuxProcessGroupHasLiveMembers,
   parseProcStat,
-} from '@moonweaveai/cantilune-subprocess-local/src/process-inspector.ts'
-import type { ProcessInspectorInternals } from '@moonweaveai/cantilune-subprocess-local/src/process-inspector.ts'
-import { WindowsProcessInspector } from '@moonweaveai/cantilune-subprocess-local/src/windows-inspector.ts'
+} from '@moonweaveai/orsus-subprocess-local/src/process-inspector.ts'
+import type { ProcessInspectorInternals } from '@moonweaveai/orsus-subprocess-local/src/process-inspector.ts'
+import { WindowsProcessInspector } from '@moonweaveai/orsus-subprocess-local/src/windows-inspector.ts'
 
 function stat(
   pid: number,

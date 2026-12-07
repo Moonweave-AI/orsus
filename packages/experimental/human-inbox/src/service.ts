@@ -1,17 +1,17 @@
 /**
  * Provider of `ctx.humanInbox`: durable items, the append-only audit log, expiry, and approval waiters.
- * @module @moonweaveai/cantilune-experimental-human-inbox/service
+ * @module @moonweaveai/orsus-experimental-human-inbox/service
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { Domain, DomainTransaction } from '@moonweaveai/cantilune-storage-domain'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { AskUserQuestionAnswer } from '@moonweaveai/cantilune-user-questions/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { Domain, DomainTransaction } from '@moonweaveai/orsus-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
 import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
   InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
@@ -965,7 +965,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  revokeResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void> {
+  revokeResident(resident: import('@moonweaveai/orsus-experimental-resident/types').ResidentId): Promise<void> {
     return this.expireOpen(item => DECISION_KINDS.includes(item.kind)
       && item.from.kind === 'agent' && item.from.resident === resident, 'resident offboarding')
   }

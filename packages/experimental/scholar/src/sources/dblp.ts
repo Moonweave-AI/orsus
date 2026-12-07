@@ -1,6 +1,6 @@
 /**
  * DBLP adapter: publication search API; DBLP offers no lookup by key.
- * @module @moonweaveai/cantilune-experimental-scholar/sources/dblp
+ * @module @moonweaveai/orsus-experimental-scholar/sources/dblp
  */
 
 import { z } from 'zod'

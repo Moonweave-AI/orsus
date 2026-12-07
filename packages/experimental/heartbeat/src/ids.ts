@@ -1,9 +1,9 @@
 /**
  * Heartbeat constants and branded ids.
- * @module @moonweaveai/cantilune-experimental-heartbeat/ids
+ * @module @moonweaveai/orsus-experimental-heartbeat/ids
  */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /**
  * The five built-in agenda classes in priority order. A tick lists higher-priority classes first and a full tick drops

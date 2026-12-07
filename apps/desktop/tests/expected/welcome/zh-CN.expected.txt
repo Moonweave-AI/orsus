@@ -1,7 +1,7 @@
-Cantilune
-Cantilune
-欢迎使用 Cantilune
+Orsus
+Orsus
+欢迎使用 Orsus
 选择开始的方式，之后可以在设置里更改。
-登录使用 Cantilune 账号，领取额度并同步你的资料。
-创建账号创建 Cantilune 账号，开始使用。
+登录使用 Orsus 账号，领取额度并同步你的资料。
+创建账号创建 Orsus 账号，开始使用。
 使用自己的 API 密钥使用已有的 API 密钥连接服务商。

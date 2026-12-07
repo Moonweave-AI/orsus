@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -13,7 +13,7 @@ import {
   type EnvironmentOwner,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import {
   apply,
   Config,
@@ -252,7 +252,7 @@ describe('ssh environment provider options and configuration', () => {
     const plugin = createEnvironmentSshPlugin({ links: links.factory })
     expect(plugin).toMatchObject({ name, inject })
     expect(name).toBe('environment-ssh')
-    expect(Config({ aliases: { a: GPU_CONFIG } }).aliases.a).toMatchObject({ helper: '/opt/cantilune/helper' })
+    expect(Config({ aliases: { a: GPU_CONFIG } }).aliases.a).toMatchObject({ helper: '/opt/orsus/helper' })
     expect(() => Config({} as never)).toThrow()
   })
 
@@ -387,7 +387,7 @@ describe('SshEnvironmentProvider', () => {
     await provider.stop(instanceId)
     await expectCode(live.connection.request('x', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
     expect(() => live.connection.ptcLaunch).toThrow('not running')
-    await expectCode(live.connection.connectStream({ path: '/run/cantilune-helper/s', capability: 'c'.repeat(64) }), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(live.connection.connectStream({ path: '/run/orsus-helper/s', capability: 'c'.repeat(64) }), 'ENVIRONMENT_INVALID_STATE')
     expect(links.opened[0]!.disposals).toBe(1)
     await provider.stop(instanceId)
     expect(links.opened[0]!.disposals).toBe(1)

@@ -1,7 +1,7 @@
 /** Work metrics: one count source of pending decisions, due tasks, running agents, and goal progress. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ObjectiveNode } from '@moonweaveai/cantilune-experimental-objectives'
+import type { ObjectiveNode } from '@moonweaveai/orsus-experimental-objectives'
 import { Config, goalMetrics, WorkMetricsService } from '../src/goals/metrics.ts'
 import { hostNode } from './support.host.ts'
 

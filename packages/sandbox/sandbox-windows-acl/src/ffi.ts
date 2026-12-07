@@ -1,14 +1,14 @@
 /** ACL/token bindings layered on the shared Win32 process owner. */
 
-import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
 import {
   ERROR_INSUFFICIENT_BUFFER,
   Win32Error,
   extendWin32ProcessBindings,
   isNullPtr,
   throwLastError,
-} from '@moonweaveai/cantilune-win32-process'
-import type { NativePtr, Win32ProcessBindings } from '@moonweaveai/cantilune-win32-process'
+} from '@moonweaveai/orsus-win32-process'
+import type { NativePtr, Win32ProcessBindings } from '@moonweaveai/orsus-win32-process'
 import * as abi from './win32-abi.ts'
 
 export {
@@ -19,8 +19,8 @@ export {
   isNullPtr,
   throwLastError,
   throwWin32,
-} from '@moonweaveai/cantilune-win32-process'
-export type { NativePtr } from '@moonweaveai/cantilune-win32-process'
+} from '@moonweaveai/orsus-win32-process'
+export type { NativePtr } from '@moonweaveai/orsus-win32-process'
 
 type Koffi = typeof import('koffi')['default']
 type Ptr = ReturnType<Koffi['pointer']>

@@ -1,4 +1,4 @@
-import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -112,8 +112,8 @@ describe('reproducible build', () => {
       images.push(buildCatalogEntry({ recipe, dockerfile, inputs: resolveRecipeInputs(recipe, pins, { version: 1, images }), report }))
     }
     const expected = `${JSON.stringify({ version: 1, images }, null, 2)}\n`
-    // DSH_IMAGES_WRITE=1 regenerates images.json after a build has added reports.
-    if (process.env.DSH_IMAGES_WRITE === '1') writeFileSync(`${IMAGES_DIR}images.json`, expected)
+    // ORSUS_IMAGES_WRITE=1 regenerates images.json after a build has added reports.
+    if (process.env.ORSUS_IMAGES_WRITE === '1') writeFileSync(`${IMAGES_DIR}images.json`, expected)
     else expect(readFileSync(`${IMAGES_DIR}images.json`, 'utf8')).toBe(expected)
   })
 
@@ -193,7 +193,7 @@ describe('recipe and pins validation', () => {
 
   it('declares the helper path and integrity file in every recipe', () => {
     for (const { recipe } of Object.values(shippedRecipes())) {
-      expect(recipe.helper).toEqual({ path: '/opt/cantilune/helper', integrityPath: '/opt/cantilune/helper.sha256' })
+      expect(recipe.helper).toEqual({ path: '/opt/orsus/helper', integrityPath: '/opt/orsus/helper.sha256' })
     }
   })
 
@@ -236,7 +236,7 @@ describe('catalog loading', () => {
 
   it('rejects a reference that is a tag without a digest', () => {
     const tagged = JSON.parse(json) as CatalogDoc
-    tagged.images[0]!.ref = 'cantilune/env-core:0.1.0'
+    tagged.images[0]!.ref = 'orsus/env-core:0.1.0'
     expectCode(() => parseCatalog(tagged), 'IMAGE_NOT_PINNED', /env-core/)
   })
 

@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
 import { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest } from '../src/call-config.ts'
 import { ReasoningEffortId } from '../src/brand.ts'
 import type { GenerateOptions } from '../src/types.ts'

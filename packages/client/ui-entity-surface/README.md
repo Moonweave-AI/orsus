@@ -3,13 +3,13 @@ description: "Polymorphic client entity surface core: ctx.entityRegistry, ctx.en
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-entity-surface
+# @moonweaveai/orsus-client-ui-entity-surface
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`@moonweaveai/cantilune-client-ui-entity-surface` owns the browser-side polymorphic entity rendering layer: `ctx.entityRegistry` (microtask-batched hydration with a 120ms anti-flicker skeleton), `ctx.entityRouter` (unified SidePeek vs main-panel navigation), the `entity.chip` and `entity.embed` slot renderers, and unified `[[` and `@` entity autocomplete sources. Release and experimental domain UI plugins register their own adapters without coupling the shell to any domain package.
+`@moonweaveai/orsus-client-ui-entity-surface` owns the browser-side polymorphic entity rendering layer: `ctx.entityRegistry` (microtask-batched hydration with a 120ms anti-flicker skeleton), `ctx.entityRouter` (unified SidePeek vs main-panel navigation), the `entity.chip` and `entity.embed` slot renderers, and unified `[[` and `@` entity autocomplete sources. Release and experimental domain UI plugins register their own adapters without coupling the shell to any domain package.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Domain UI plugins inject `entityRegistry` (and optionally `entityRouter`) and call `ctx.entityRegistry.register({ kind, peek, fetchBatch, subscribe, search, open, renderChip, renderHover, renderEmbed })` inside `ctx.effect()`. Any view inside `AppFrame` can render `<EntityChip kind id />` or `<EntityEmbedCard kind id />` or emit `[Title](dsh://<kind>/<id>)` in Markdown with zero callback prop-drilling.
+Domain UI plugins inject `entityRegistry` (and optionally `entityRouter`) and call `ctx.entityRegistry.register({ kind, peek, fetchBatch, subscribe, search, open, renderChip, renderHover, renderEmbed })` inside `ctx.effect()`. Any view inside `AppFrame` can render `<EntityChip kind id />` or `<EntityEmbedCard kind id />` or emit `[Title](orsus://<kind>/<id>)` in Markdown with zero callback prop-drilling.
 
 -----
 
@@ -51,15 +51,15 @@ Domain UI plugins inject `entityRegistry` (and optionally `entityRouter`) and ca
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [`@moonweaveai/cantilune-entity-ref`](../../context/entity-ref/README.md) — shared isomorphic `dsh://` URI codec and scanner.
-- [`@moonweaveai/cantilune-client-ui-layout`](../ui-layout/README.md) — shell frame providing `EntitySurfaceContext`.
+- [`@moonweaveai/orsus-entity-ref`](../../context/entity-ref/README.md) — shared isomorphic `orsus://` URI codec and scanner.
+- [`@moonweaveai/orsus-client-ui-layout`](../ui-layout/README.md) — shell frame providing `EntitySurfaceContext`.
 
 -----
 
 <a id="model-experience"></a>
 ## Model Experience
 
-No direct model tokens; improves user readability whenever models cite entities via `[Title](dsh://<kind>/<id>)`.
+None, as this package only renders browser-side entity chips, hover previews, and embed cards without adding model inputs or tools.
 
 #### KV Cache effect
 

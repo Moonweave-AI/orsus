@@ -7,15 +7,15 @@ import { createHash } from 'node:crypto'
 import { useSyncExternalStore } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { ChatNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { ChatSnapshotBuilder } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import { zh as workspaceZh } from '@moonweaveai/cantilune-client-ui-workspace/src/client/locales.ts'
-import { SessionNodeItem } from '@moonweaveai/cantilune-client-ui-workspace/src/client/rows/Rows.tsx'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { ChatNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { ChatSnapshotBuilder } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import { zh as workspaceZh } from '@moonweaveai/orsus-client-ui-workspace/src/client/locales.ts'
+import { SessionNodeItem } from '@moonweaveai/orsus-client-ui-workspace/src/client/rows/Rows.tsx'
 import { api } from './space-api.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
@@ -92,7 +92,7 @@ it('shows one identity per consecutive assigned agent across assistant steps and
 
 it('shows persisted sidebar identities and reports an unavailable conversation catalog without inventing history', async () => {
   const home = await mkdtemp(join(tmpdir(), 'space-identity-home-'))
-  vi.stubEnv('DSH_HOME', home)
+  vi.stubEnv('ORSUS_HOME', home)
   const host = await api()
   try {
     const space = await host.space.createSpace('Team')

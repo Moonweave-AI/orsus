@@ -20,7 +20,7 @@ it.skipIf(!hasArtifacts).each(['openai', 'google', 'bfl'])(
     try {
       await execFileAsync(process.execPath, ['--expose-internals', fixture, provider], {
         cwd: home,
-        env: { DSH_HOME: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+        env: { ORSUS_HOME: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
         timeout: 25_000,
       })
     } finally {

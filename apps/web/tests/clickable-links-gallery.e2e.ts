@@ -21,10 +21,10 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import type {} from '@moonweaveai/cantilune-session-title'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type {} from '@moonweaveai/orsus-session-title'
 import {
   assertFixtureInventory,
   captureStableAria,
@@ -238,7 +238,7 @@ function galleryFixture(imageUrl: string): string {
         name: call.name,
         arguments: call.argsJson,
       })),
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   for (const call of calls) {
@@ -293,7 +293,7 @@ function galleryFixture(imageUrl: string): string {
         '',
         '[^1]: Footnote references stay inert superscripts.',
       ].join('\n')),
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 2 })
@@ -497,7 +497,7 @@ describe('web e2e: clickable links gallery', () => {
     // The link language itself — ARIA records none of it, so pin the computed
     // styles: link-blue 500-weight text, no underline at rest, dotted underline
     // on hover, and a leading currentColor glyph. Light theme, so the link
-    // alias resolves to the Cantilune brand purple.
+    // alias resolves to the Orsus brand purple.
     const LINK_PURPLE = 'rgb(111, 73, 230)'
     const styleOf = async (target: ReturnType<Page['locator']>, property: string): Promise<string> =>
       target.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property)

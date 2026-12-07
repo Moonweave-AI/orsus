@@ -1,15 +1,15 @@
 - tree "Work sessions":
   - treeitem "{{workspace}}" [expanded]
-  - treeitem "Review Moonweave-AI/cantilune#314 Session actions for Review Moonweave-AI/cantilune#314 Archive session Pin session" [selected]:
-    - text: Review Moonweave-AI/cantilune#314
-    - button "Session actions for Review Moonweave-AI/cantilune#314"
+  - treeitem "Review Moonweave-AI/orsus#314 Session actions for Review Moonweave-AI/orsus#314 Archive session Pin session" [selected]:
+    - text: Review Moonweave-AI/orsus#314
+    - button "Session actions for Review Moonweave-AI/orsus#314"
     - button "Archive session"
     - button "Pin session"
 
 ---
 
 - banner:
-  - navigation "Session hierarchy": Review Moonweave-AI/cantilune#314
+  - navigation "Session hierarchy": Review Moonweave-AI/orsus#314
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"

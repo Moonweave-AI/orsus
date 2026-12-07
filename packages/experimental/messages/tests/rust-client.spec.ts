@@ -7,10 +7,10 @@ import { managedProcesses } from './processes.ts'
 import { RustClient } from '../src/rust-client.ts'
 import { NativeMessageService } from '../src/native-service.ts'
 
-const binary = process.env.CANTILUNE_MESSAGE_SERVICE_TEST_BINARY
+const binary = process.env.ORSUS_MESSAGE_SERVICE_TEST_BINARY
 
 it.skipIf(process.platform === 'win32').each(['exit', 'malformed', 'timeout'] as const)('contains sidecar startup %s and finishes cleanup', async (mode) => {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-failure-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-failure-'))
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   try {
     owner = await managedProcesses()
@@ -31,7 +31,7 @@ it.skipIf(process.platform === 'win32').each(['exit', 'malformed', 'timeout'] as
 
 it.skipIf(binary === undefined || process.platform === 'win32')('connects TS Host to the real SQLCipher/OS-credential sidecar and awaits teardown', async () => {
   if (binary === undefined) throw new Error('native fixture executable required')
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-messages-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-messages-'))
   let client: RustClient | undefined
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   try {
@@ -58,7 +58,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('connects TS Hos
 
 it.skipIf(binary === undefined || process.platform === 'win32')('runs the native plugin adapter with conversation authorization', async () => {
   if (binary === undefined) throw new Error('native fixture executable required')
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-adapter-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-adapter-'))
   let service: NativeMessageService | undefined
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   try {
@@ -68,7 +68,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('runs the native
     const script = `#!/bin/sh\nexec ${quoted} "$@" --ephemeral-test-credentials\n`
     await writeFile(executable, script, { mode: 0o700 })
     service = await NativeMessageService.start({ executable, sha256: createHash('sha256').update(script).digest('hex'), home: join(root, 'store'), accounts: ['a', 'b'], timeoutMs: 10_000, maxInflight: 1, stopTimeoutMs: 5000 }, ['visible'], { sources: [], processes: owner.processes })
-    const expectedCapabilities: unknown = expect.arrayContaining([{ platform: 'import', os: process.platform, arch: process.arch, state: 'available', reason: 'Host settings can import Cantilune version 1 text JSONL archives into paused authorized accounts; this does not expand original-source coverage.' }])
+    const expectedCapabilities: unknown = expect.arrayContaining([{ platform: 'import', os: process.platform, arch: process.arch, state: 'available', reason: 'Host settings can import Orsus version 1 text JSONL archives into paused authorized accounts; this does not expand original-source coverage.' }])
     await expect(service.call({ role: 'query', method: 'get_capabilities', params: {} })).resolves.toMatchObject({
       storage: 'sqlcipher', capabilities: expectedCapabilities,
     })
@@ -101,7 +101,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('runs the native
 
 it.skipIf(process.platform === 'win32')('joins a descendant that survives the native protocol process termination', async () => {
   const { readFile } = await import('node:fs/promises')
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-descendants-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-descendants-'))
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   try {
     owner = await managedProcesses()
@@ -127,7 +127,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('automatically r
   const { MessageRuntime } = await import('../src/runtime.ts')
   const { openService } = await import('../src/index.ts')
   const { supervise } = await import('../src/supervision.ts')
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-recovery-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-recovery-'))
   const lifetime = new AbortController()
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   let runtime: InstanceType<typeof MessageRuntime> | undefined
@@ -159,7 +159,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('automatically r
 
 it.skipIf(process.platform === 'win32')('keeps background startup noninteractive and limits explicit authorization to verified executable bytes', async () => {
   const { readFile } = await import('node:fs/promises')
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-credential-policy-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-credential-policy-'))
   let owner: Awaited<ReturnType<typeof managedProcesses>> | undefined
   try {
     owner = await managedProcesses()

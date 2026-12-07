@@ -2,24 +2,24 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import type { CodeFileType, FileType } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { CodeFileType, FileType } from '@moonweaveai/orsus-client-ui-primitives'
 
 const css = readFileSync(fileURLToPath(new URL('../src/FileTypeIcon.module.css', import.meta.url)), 'utf8')
 
 type TraditionalFileType = Exclude<FileType, CodeFileType>
 
 const TYPE_COLORS: Readonly<Record<TraditionalFileType, string>> = {
-  code: 'var(--dsw-static-cantilune-500)',
+  code: 'var(--dsw-static-orsus-500)',
   excel: 'var(--dsw-static-green-500)',
   folder: 'var(--dsw-static-amber-400)',
-  html: 'var(--dsw-static-cantilune-500)',
+  html: 'var(--dsw-static-orsus-500)',
   image: 'var(--dsh-file-type-violet)',
-  markdown: 'var(--dsw-static-cantilune-500)',
+  markdown: 'var(--dsw-static-orsus-500)',
   other: 'var(--dsw-static-neutral-bluish-300)',
   pdf: 'var(--dsw-static-red-600)',
   ppt: 'var(--dsw-static-amber-500)',
   video: 'var(--dsh-file-type-violet)',
-  word: 'var(--dsw-static-cantilune-450)',
+  word: 'var(--dsw-static-orsus-450)',
 }
 
 describe('FileTypeIcon.module.css', () => {

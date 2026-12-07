@@ -3,32 +3,32 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId, HarnessError } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { RUN_CODE_NAME, defineTool } from '@moonweaveai/cantilune-tools'
-import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, ToolCallId, HarnessError } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { RUN_CODE_NAME, defineTool } from '@moonweaveai/orsus-tools'
+import type { ToolExecutionResult } from '@moonweaveai/orsus-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import NodeRuntime from '@moonweaveai/cantilune-ptc-runtime-node'
-import Sandbox from '@moonweaveai/cantilune-sandbox-local'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import * as AgentInstructions from '@moonweaveai/cantilune-agent-instructions'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import CordisHostRunner from '@moonweaveai/cantilune-cordis-host-runner'
-import * as ToolCordis from '@moonweaveai/cantilune-tool-cordis'
-import * as CordisInspectProviders from '@moonweaveai/cantilune-tool-cordis/host'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { LocalBashExecutor } from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import NodeRuntime from '@moonweaveai/orsus-ptc-runtime-node'
+import Sandbox from '@moonweaveai/orsus-sandbox-local'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import * as AgentInstructions from '@moonweaveai/orsus-agent-instructions'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import CordisHostRunner from '@moonweaveai/orsus-cordis-host-runner'
+import * as ToolCordis from '@moonweaveai/orsus-tool-cordis'
+import * as CordisInspectProviders from '@moonweaveai/orsus-tool-cordis/host'
 
 /**
  * With-key PTC mode proof: a real model receives only `run_code`, composes two
@@ -61,7 +61,7 @@ async function ptcModeHarness(cwd: string): Promise<Context> {
     tools: { mode: 'ptc' },
   })
   await harness.plugin(AgentLoop, { agents: [] })
-  await harness.plugin(LlmCantilune)
+  await harness.plugin(LlmOrsus)
   if (harness.get('subprocess') === undefined) await harness.plugin(LocalSubprocessRuntime)
   await harness.plugin(BashEnvPlugin)
   await harness.plugin(LocalBashExecutor, { cwd, timeoutMs: 30_000 })
@@ -81,7 +81,7 @@ async function workspacePtcModeHarness(): Promise<Context> {
   await harness.plugin(ToolFs)
   await harness.plugin(AgentInstructions, { maxBytes: 65536 })
   await harness.plugin(AgentLoop, { agents: [] })
-  await harness.plugin(LlmCantilune, { models: [{ id: 'deepseek-flash' }] })
+  await harness.plugin(LlmOrsus, { models: [{ id: 'deepseek-flash' }] })
   await mountRuntime(harness)
   return harness
 }
@@ -323,11 +323,11 @@ function waitForIdle(harness: Context, agent: Agent): Promise<void> {
   })
 }
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('PTC mode: real model writes a program over real tools', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('PTC mode: real model writes a program over real tools', () => {
   it('collapses the wire tool list to [run_code], bridges sub-calls, and returns curated output', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-ptc-e2e-'))
     ctx = await ptcModeHarness(workdir)
-    const agent = await ctx.agentLoop.create(SessionId('e2e-ptc'), { provider: 'cantilune-official', model: 'deepseek-flash' }, { cwd: workdir })
+    const agent = await ctx.agentLoop.create(SessionId('e2e-ptc'), { provider: 'orsus-official', model: 'deepseek-flash' }, { cwd: workdir })
 
     agent.followup(createUserMessage({
       content: [{
@@ -379,7 +379,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('PTC mode: real model writes a p
     const handle = await ctx.agents.create({
       sessionId: SessionId('e2e-ptc-workspace-session'),
       meta: { cwd: workdir },
-      agentOptions: { provider: 'cantilune-official', model: 'deepseek-flash' },
+      agentOptions: { provider: 'orsus-official', model: 'deepseek-flash' },
     })
 
     handle.agent.followup(createUserMessage({

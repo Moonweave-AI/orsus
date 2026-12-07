@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { SpaceMemberRef } from '@moonweaveai/cantilune-space/types'
+import type { SpaceMemberRef } from '@moonweaveai/orsus-space/types'
 import css from './member.module.css'
 
 /** Props of a member avatar. */

@@ -1,7 +1,7 @@
 /** Space-local invitation acceptance and member sign-in. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Button, CantiluneMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, OrsusMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceManagementFlows.module.css'
@@ -90,7 +90,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
     onClose={() => { if (!pending.current) onClose() }}>
     <div className={step === 'existing' ? `${css.joinLayout} ${css.memberLoginLayout}` : css.joinLayout}>
       {step === 'existing' ? <aside className={css.memberLoginBrand} aria-hidden="true">
-        <div className={css.brandLogo}><span><CantiluneMark size={22} /></span>{t('space.joinProduct')}</div>
+        <div className={css.brandLogo}><span><OrsusMark size={22} /></span>{t('space.joinProduct')}</div>
         <div className={css.brandArt}>
           <Illustration variant="tasks" size={168} />
           <Illustration variant="agents" size={148} />

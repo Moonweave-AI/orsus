@@ -1,9 +1,9 @@
 /**
  * In-process read-only solver and complexity analysis tools backed by {@link AlgorithmsPackService}.
- * @module @moonweaveai/cantilune-experimental-pack-algorithms/tools
+ * @module @moonweaveai/orsus-experimental-pack-algorithms/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { AlgorithmsPackService } from './index.ts'
 
 /** Registered tool name for parsing SAT, SMT, and MIP solver outputs. */

@@ -1,6 +1,6 @@
 /** Installed release version in General Settings for Web and Desktop. */
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { DesktopUpdateView } from '../types.ts'
 import css from './CurrentVersionRow.module.css'
 
@@ -17,7 +17,7 @@ export interface CurrentVersionRowFace {
  */
 export function CurrentVersionRow({ t, useCurrentUpdate, openUpdate, fullPage }:
   PropsRuntime<'settings.general.item'> & PropsLocale<'settings'> & Partial<InjectFace<CurrentVersionRowFace>>) {
-  const version = process.env.DSH_CLIENT_VERSION
+  const version = process.env.ORSUS_CLIENT_VERSION
   const update = useCurrentUpdate?.(state => state)
   if (version === undefined) return null
   const checkUpdate = update?.presentation !== undefined && <Button size="sm" variant="ghost"

@@ -1,8 +1,8 @@
 /** Public site search and the transient, source-bound references it issues. */
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { WebRuntime } from '@moonweaveai/cantilune-web'
-import { resolvePublicAddresses, type HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { WebRuntime } from '@moonweaveai/orsus-web'
+import { resolvePublicAddresses, type HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { publicWebSite, type PublicWebSite } from './public-web-sites.ts'
 import { publicArticleOrigin, readPublicArticle, readPublicWebArticle } from './public-article-reader.ts'
 import type { FeedItemBody, FeedItemRef, FeedItemResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSourceId } from './types.ts'

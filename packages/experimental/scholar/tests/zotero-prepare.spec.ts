@@ -1,7 +1,7 @@
 /** Write validation, the approval view, response parsing, and key branding. */
 
 import { describe, expect, it } from 'vitest'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import {
   Config, ZoteroServiceImpl, isZoteroKey, noteHtml, prepareWrite, resolveZoteroSpec, zoteroCollectionKey, zoteroItemKey,
   type ZoteroNewItem, type ZoteroWriteRequest,

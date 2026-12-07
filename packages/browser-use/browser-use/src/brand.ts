@@ -1,6 +1,6 @@
-/** Browser-use provider identities. @module @moonweaveai/cantilune-browser-use/brand */
+/** Browser-use provider identities. @module @moonweaveai/orsus-browser-use/brand */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Provider-owned name identifying a browser-use registration. */
 export type BrowserUseProviderName = Branded<'BrowserUseProviderName'>

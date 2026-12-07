@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import ToolResultPruner from '@moonweaveai/cantilune-compaction-tool-result-pruner'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import ToolResultPruner from '@moonweaveai/orsus-compaction-tool-result-pruner'
 
 let root: string | undefined
 let context: Context | undefined
@@ -25,9 +25,9 @@ describe('compaction-tool-result-pruner real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-compact-tool-result-prune-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/cantilune-session-projection'",
-      "- name: '@moonweaveai/cantilune-token-meter'",
-      "- name: '@moonweaveai/cantilune-compaction-tool-result-pruner'",
+      "- name: '@moonweaveai/orsus-session-projection'",
+      "- name: '@moonweaveai/orsus-token-meter'",
+      "- name: '@moonweaveai/orsus-compaction-tool-result-pruner'",
       '  config:',
       '    thresholdChars: 100',
       '    headChars: 20',
@@ -47,9 +47,9 @@ describe('compaction-tool-result-pruner real Loader composition', () => {
       resolveSync() { throw new Error('unexpected Loader resolution') },
       load() { throw new Error('unexpected Loader source load') },
       async import(specifier: string) {
-        if (specifier === '@moonweaveai/cantilune-session-projection') return SessionProjectionRegistry
-        if (specifier === '@moonweaveai/cantilune-token-meter') return TokenMeter
-        if (specifier === '@moonweaveai/cantilune-compaction-tool-result-pruner') return ToolResultPruner
+        if (specifier === '@moonweaveai/orsus-session-projection') return SessionProjectionRegistry
+        if (specifier === '@moonweaveai/orsus-token-meter') return TokenMeter
+        if (specifier === '@moonweaveai/orsus-compaction-tool-result-pruner') return ToolResultPruner
         throw new Error(`unexpected Loader import: ${specifier}`)
       },
     }

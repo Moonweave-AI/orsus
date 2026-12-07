@@ -1,9 +1,9 @@
 /**
  * Safety guard refusing requests to stamp, seal, or certify real engineering or architectural designs.
- * @module @moonweaveai/cantilune-experimental-pack-build/safety/guard
+ * @module @moonweaveai/orsus-experimental-pack-build/safety/guard
  */
 
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
 import type { ResolvedConfig } from '../config.ts'
 import { PackBuildError } from '../errors.ts'
 

@@ -65,8 +65,8 @@ export const PAGE_ASSETS: readonly string[] = [
  * `worker-host.ts`.
  */
 export const IMAGE_ENTRY_SEEDS: readonly string[] = [
-  '@moonweaveai/cantilune-app-boot',
-  '@moonweaveai/cantilune-cmdline',
-  '@moonweaveai/cantilune-launch-environment',
+  '@moonweaveai/orsus-app-boot',
+  '@moonweaveai/orsus-cmdline',
+  '@moonweaveai/orsus-launch-environment',
   '@moonweaveai/cordis',
 ]

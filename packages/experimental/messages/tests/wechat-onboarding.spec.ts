@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import FeedController from '@moonweaveai/cantilune-feed-collector'
-import type { SettingsNamespace, SettingsPathOp } from '@moonweaveai/cantilune-settings'
-import type { WechatSetupCandidateId } from '@moonweaveai/cantilune-feed-collector/types'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import FeedController from '@moonweaveai/orsus-feed-collector'
+import type { SettingsNamespace, SettingsPathOp } from '@moonweaveai/orsus-settings'
+import type { WechatSetupCandidateId } from '@moonweaveai/orsus-feed-collector/types'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import type { Config } from '../src/index.ts'
 import type { NativeMessageEpoch } from '../src/capture-types.ts'
 import { createWechatFeedOnboarding, type WechatOnboardingOptions } from '../src/wechat-onboarding.ts'
@@ -68,7 +68,7 @@ async function fixture() {
     wechatArticleAccountKey: vi.fn(async () => controls.available ? 'verified-native-article-scope' : null),
   }
   const lifetime = new AbortController()
-  const options: WechatOnboardingOptions = { platform: 'darwin', osHome: home, storageHome: join(home, 'cantilune-messages'),
+  const options: WechatOnboardingOptions = { platform: 'darwin', osHome: home, storageHome: join(home, 'orsus-messages'),
     namespace: 'messages', settings, config: () => config, runtime, lifetime: lifetime.signal,
     assets: { service: { executable: '/synthetic-bundle/message-service', sha256: 'a'.repeat(64) },
       reader: { executable: '/synthetic-bundle/wechat-scan', sha256: 'b'.repeat(64) } },

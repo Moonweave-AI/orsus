@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-format-catalog",
+  "name": "@moonweaveai/orsus-session-format-catalog",
   "description": "Build-static first-party Session format codec and migration catalog",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/session/session-format-catalog"
   },
   "type": "module",
@@ -32,19 +32,19 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/cantilune-session-format": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v0-to-v1": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v1-to-v2": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v2-to-v3": "workspace:*",
-    "@moonweaveai/cantilune-session-format-v3-to-v4": "workspace:*",
-    "@moonweaveai/cantilune-compaction-image-offload": "workspace:*"
+    "@moonweaveai/orsus-session-format": "workspace:*",
+    "@moonweaveai/orsus-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/orsus-session-format-v1-to-v2": "workspace:*",
+    "@moonweaveai/orsus-session-format-v2-to-v3": "workspace:*",
+    "@moonweaveai/orsus-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/orsus-compaction-image-offload": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*"
   }
 }

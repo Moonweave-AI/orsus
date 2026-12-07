@@ -6,10 +6,10 @@
  * session and a workspace path while a tab carries a `dsh-resource://file/`
  * session address, so this module also owns that translation.
  */
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceFileBytes, WorkspaceFileRange, WorkspaceFileText } from '@moonweaveai/cantilune-api-workspace-files/types'
-import { parseFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceFileBytes, WorkspaceFileRange, WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
+import { parseFileAddress } from '@moonweaveai/orsus-util-workspace-path'
 
 /** The slice of the Client Remote this package calls. */
 export interface WorkspaceFilesReadRemote {

@@ -1,6 +1,6 @@
 /** Delivery gestures share pending state, report failures, and cancel with the plugin. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { PresentedOpenController } from '../src/client/present-open.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })

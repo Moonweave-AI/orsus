@@ -6,10 +6,10 @@
  * keeps is reported to the sink on every read, because that reference
  * outlives any chunk. Pure utility — no cordis, no timers retained past
  * settlement.
- * @module @moonweaveai/cantilune-jobs-local/pump
+ * @module @moonweaveai/orsus-jobs-local/pump
  */
 
-import type { JobAppendOptions, JobOutputSource } from '@moonweaveai/cantilune-jobs'
+import type { JobAppendOptions, JobOutputSource } from '@moonweaveai/orsus-jobs'
 
 /** One pump run; `done` resolves after the final post-settlement drain. */
 export interface PumpHandle {

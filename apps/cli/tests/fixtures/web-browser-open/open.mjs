@@ -35,9 +35,9 @@ export default async function open(url) {
   console.log(`dsh browser-open: ${JSON.stringify({
     url,
     status: response.status,
-    bootManifest: html.includes('__DSH_BOOT__'),
-    apiKeyPresent: process.env.CANTILUNE_API_KEY !== undefined,
-    dshHomePresent: process.env.DSH_HOME !== undefined,
+    bootManifest: html.includes('__ORSUS_BOOT__'),
+    apiKeyPresent: process.env.ORSUS_API_KEY !== undefined,
+    dshHomePresent: process.env.ORSUS_HOME !== undefined,
   })}`)
   // The Windows launcher writes the server-exit marker only while its helper
   // remains alive, so the assembled test detects an early helper exit.

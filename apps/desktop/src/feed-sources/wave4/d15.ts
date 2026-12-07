@@ -1,5 +1,5 @@
 /** Native search and detail bindings for bundled, read-only OpenCLI commands. */
-import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, type FeedCommand, type FeedDetailProjection, type FeedFields, type FeedSourceOptions, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { giteeDetail } from './d04.ts'
 import { bossEmployerOpenings, bossJobDetail, bossRecommendations } from './d04-boss.ts'

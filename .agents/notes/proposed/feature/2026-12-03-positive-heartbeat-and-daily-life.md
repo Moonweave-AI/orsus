@@ -77,6 +77,6 @@ Role templates (chief of staff, research scout, finance clerk for the ledger and
 ## Risks
 
 - Proactive messages that are wrong or poorly timed reduce trust faster than silence; thresholds start conservative and learn from ratings.
-- WeChat replies may not reach Cantilune; the fallback is answering in the WeCom app or another channel.
+- WeChat replies may not reach Orsus; the fallback is answering in the WeCom app or another channel.
 - Statement imports contain sensitive financial data; they stay in the owner's Space with the same access rules as other private records and never enter model requests beyond the fields a task needs.
 - Merchant sites change often; staging scripts are skills that can fail and must report failure rather than guess.

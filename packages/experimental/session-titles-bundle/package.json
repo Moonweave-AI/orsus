@@ -1,14 +1,14 @@
 {
-  "name": "@moonweaveai/cantilune-experimental-session-titles-bundle",
+  "name": "@moonweaveai/orsus-experimental-session-titles-bundle",
   "description": "Refresh session titles as new human prompts arrive.",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/session-titles-bundle"
   },
   "type": "module",
@@ -32,13 +32,13 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "cantilune": {
+  "orsus": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/cantilune-session-title-all-prompts-llm": "workspace:*"
+    "@moonweaveai/orsus-session-title-all-prompts-llm": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

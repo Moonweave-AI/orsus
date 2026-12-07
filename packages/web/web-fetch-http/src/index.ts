@@ -2,12 +2,12 @@
  * Anonymous public HTTP(S) `WebFetchProvider` plugin. It contributes to the
  * `ctx.web` registry without owning the service.
  *
- * @module @moonweaveai/cantilune-web-fetch-http
+ * @module @moonweaveai/orsus-web-fetch-http
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-web'
+import type {} from '@moonweaveai/orsus-web'
 import { DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_PDF_PAGES } from './pdf.ts'
 import { HttpFetchProvider } from './provider.ts'
 import type { HttpFetchLimits } from './provider.ts'
@@ -24,7 +24,7 @@ export type { PdfTranscodeOptions, PdfTranscodeResult, PdfTranscoder } from './p
 export { createPinnedLookup, requestAlternatePublicGet, resolvePublicAddresses } from './network.ts'
 
 /** Default `User-Agent`: an explicit product agent, never a browser disguise. */
-export const DEFAULT_USER_AGENT = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+export const DEFAULT_USER_AGENT = 'orsus/0.0.1 (+https://github.com/deepseek-ai)'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'web-fetch-http'

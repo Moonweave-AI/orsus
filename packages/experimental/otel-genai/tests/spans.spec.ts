@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Session } from '@moonweaveai/cantilune-session'
+import type { Session } from '@moonweaveai/orsus-session'
 import {
   MemoryOTel, boot, configWith, createAssistantMessage, createToolResultMessage, createUserMessage, normalizedSpans,
   resetExporters, ToolCallId, type Booted,

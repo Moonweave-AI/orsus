@@ -1,17 +1,17 @@
 /**
  * `ctx.render` implementation: writes a source into the workspace of the caller's environment,
  * runs the configured renderer steps through the environment's process seam, and stores the output as an attachment.
- * @module @moonweaveai/cantilune-experimental-render/service
+ * @module @moonweaveai/orsus-experimental-render/service
  */
 
 import { posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { AttachmentError } from '@moonweaveai/cantilune-attachment'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import type { FileSystem, FsTarget, FsTargetKey } from '@moonweaveai/cantilune-fs'
-import { SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
-import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
+import { AttachmentError } from '@moonweaveai/orsus-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { FsError } from '@moonweaveai/orsus-fs'
+import type { FileSystem, FsTarget, FsTargetKey } from '@moonweaveai/orsus-fs'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/orsus-subprocess'
+import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/orsus-subprocess'
 import { SOURCE_EXTENSIONS } from './defaults.ts'
 import { parseRenderDiagnostic } from './diagnostics.ts'
 import type { RenderDiagnostic } from './diagnostics.ts'

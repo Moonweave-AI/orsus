@@ -1,8 +1,8 @@
 /** Controlled conversion completions pin shared cancellation, freshness, and bounded binary reuse. */
-import type { OfficeToPdfGeneration } from '@moonweaveai/cantilune-office-to-pdf/types'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { OfficeToPdfGeneration } from '@moonweaveai/orsus-office-to-pdf/types'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { expect, it, vi } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SessionFile } from '../src/client/rpc.ts'
 import type { ReadOfficeDocument } from '../src/client/office/cache.ts'
 import { OfficePreviewCache } from '../src/client/office/cache.ts'

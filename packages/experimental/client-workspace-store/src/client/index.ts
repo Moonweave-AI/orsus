@@ -1,10 +1,10 @@
 /** Browser entry of the workspace store: mounts the `workspace` Remote and provides `ctx.workspaceStore`. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-client-ui-space/client'
-import type {} from '@moonweaveai/cantilune-experimental-workspace-domain/remote'
-import workspaceRemote from '@moonweaveai/cantilune-experimental-workspace-domain/remote'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import type {} from '@moonweaveai/orsus-experimental-workspace-domain/remote'
+import workspaceRemote from '@moonweaveai/orsus-experimental-workspace-domain/remote'
 import { randomRequestId } from './request-id.ts'
 import { createWorkspaceStore, type WorkspaceStore } from './store.ts'
 

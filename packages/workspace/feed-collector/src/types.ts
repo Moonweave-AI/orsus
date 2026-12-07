@@ -1,5 +1,5 @@
 /** Public feed catalog and snapshot fields. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type { MailboxProviderId } from './mailbox-providers.ts'
 export type { MailboxProviderId } from './mailbox-providers.ts'
 export type { WechatMessageFeedProvider, WechatPublisherId } from './wechat-message-provider.ts'

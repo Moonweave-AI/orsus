@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PassThrough } from 'node:stream'
-import { LocalPtySession } from '@moonweaveai/cantilune-terminal-bash/src/session.ts'
-import type { ResolvedConfig } from '@moonweaveai/cantilune-terminal-bash/src/config.ts'
-import type { TerminalSendOperation, TerminalSessionStatus, TerminalSignal } from '@moonweaveai/cantilune-terminal'
+import { LocalPtySession } from '@moonweaveai/orsus-terminal-bash/src/session.ts'
+import type { ResolvedConfig } from '@moonweaveai/orsus-terminal-bash/src/config.ts'
+import type { TerminalSendOperation, TerminalSessionStatus, TerminalSignal } from '@moonweaveai/orsus-terminal'
 import type {
   SubprocessOutcome,
   SubprocessTerminalHandle,
   SubprocessTerminalSignal,
-} from '@moonweaveai/cantilune-subprocess'
-import { TerminalError } from '@moonweaveai/cantilune-terminal'
+} from '@moonweaveai/orsus-subprocess'
+import { TerminalError } from '@moonweaveai/orsus-terminal'
 import type {
   ProcessIdentity,
   ProcessInspector,
-} from '@moonweaveai/cantilune-subprocess-local/src/process-inspector.ts'
+} from '@moonweaveai/orsus-subprocess-local/src/process-inspector.ts'
 
 class FakeInspector implements ProcessInspector {
   pgid: number | undefined = 456

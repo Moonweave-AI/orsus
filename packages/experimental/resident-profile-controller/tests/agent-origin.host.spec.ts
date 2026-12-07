@@ -4,10 +4,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId, pluginPermission } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, pluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { charterDraft } from '../../resident/tests/harness.ts'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import type { AgentActivity, AgentAssignment, AgentRoster, CreateAgentResult, PluginCatalog } from '../src/types.ts'
 import { boot, MCP, MEMORY, TODO } from './lifecycle-harness.ts'
 

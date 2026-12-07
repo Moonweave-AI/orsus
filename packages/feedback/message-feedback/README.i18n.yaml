@@ -5,51 +5,51 @@
 /:
   en: f3648275facc4888
   zh: 110c0e8aedf63e4e
-/moonweaveai-cantilune-message-feedback:
-  en: 7d6f0763ee41dc56
-  zh: 87253d99a04eb618
-/moonweaveai-cantilune-message-feedback/summary:
+/moonweaveai-orsus-message-feedback:
+  en: 37615aa40bc8ac81
+  zh: 0a1fa1bf9740e7a6
+/moonweaveai-orsus-message-feedback/summary:
   en: 07fec1cc63536ffb
   zh: 530c8f20786c7af6
-/moonweaveai-cantilune-message-feedback/table-of-contents:
+/moonweaveai-orsus-message-feedback/table-of-contents:
   en: 122f0d41696980b1
   zh: 528864635b577290
-/moonweaveai-cantilune-message-feedback/use-this-package:
+/moonweaveai-orsus-message-feedback/use-this-package:
   en: 98f9e7d58c5fc950
   zh: ebfc3d4642cc1083
-/moonweaveai-cantilune-message-feedback/use-this-package/configuration:
+/moonweaveai-orsus-message-feedback/use-this-package/configuration:
   en: 045ff728d54ae2b4
   zh: e344c18e3d272023
-/moonweaveai-cantilune-message-feedback/use-this-package/reading-and-changing-feedback:
+/moonweaveai-orsus-message-feedback/use-this-package/reading-and-changing-feedback:
   en: fed12d93b538866d
   zh: 4b45e81d9e5a8260
-/moonweaveai-cantilune-message-feedback/understand-the-implementation:
+/moonweaveai-orsus-message-feedback/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
-/moonweaveai-cantilune-message-feedback/understand-the-implementation/canonical-log-and-durability:
+/moonweaveai-orsus-message-feedback/understand-the-implementation/canonical-log-and-durability:
   en: 73ddbcf524f213a1
   zh: 050f1a72c7f56fd6
-/moonweaveai-cantilune-message-feedback/understand-the-implementation/source-map:
+/moonweaveai-orsus-message-feedback/understand-the-implementation/source-map:
   en: ab7bd48b93b32f65
   zh: 05d31558beb68581
-/moonweaveai-cantilune-message-feedback/model-experience:
+/moonweaveai-orsus-message-feedback/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-message-feedback/model-experience/message-feedback:
+/moonweaveai-orsus-message-feedback/model-experience/message-feedback:
   en: 73eacb58a40342f6
   zh: 1ee3049173128f61
-/moonweaveai-cantilune-message-feedback/model-experience/message-feedback/what-the-model-sees:
+/moonweaveai-orsus-message-feedback/model-experience/message-feedback/what-the-model-sees:
   en: 3928187c2f20ec0f
   zh: fd5273ee1a885bde
-/moonweaveai-cantilune-message-feedback/model-experience/message-feedback/token-effect:
+/moonweaveai-orsus-message-feedback/model-experience/message-feedback/token-effect:
   en: 5ff6c3ac5017b3ef
   zh: 4ccd5af39b37dd1c
-/moonweaveai-cantilune-message-feedback/model-experience/message-feedback/kv-cache-effect:
+/moonweaveai-orsus-message-feedback/model-experience/message-feedback/kv-cache-effect:
   en: 2bdd13dcb4078358
   zh: 591328cf1a061fca
-/moonweaveai-cantilune-message-feedback/known-limitations-and-deferred-work:
-  en: 50302bf238c01b47
-  zh: 8b2a5c4c7bb256d6
-/moonweaveai-cantilune-message-feedback/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-message-feedback/known-limitations-and-deferred-work:
+  en: f232259b11cbba23
+  zh: d15395482caa0e39
+/moonweaveai-orsus-message-feedback/known-limitations-and-deferred-work/dev-note:
   en: 3c3ce6ed67282e05
   zh: 213816553e3581b4

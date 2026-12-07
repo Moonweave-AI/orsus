@@ -20,7 +20,7 @@ Status: implemented
 
 ```yaml
 - id: approval
-  name: '@moonweaveai/cantilune-user-approval'
+  name: '@moonweaveai/orsus-user-approval'
   # config:
   #   policy: never   # deployment default for sessions without an override; 'ask' when omitted
 ```

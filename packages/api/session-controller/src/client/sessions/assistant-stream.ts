@@ -4,9 +4,9 @@ import type {
   SessionAssistantStreamBaseline,
   SessionAssistantStreamFrame,
 } from '../../types.ts'
-import { expandAssistantStream } from '@moonweaveai/cantilune-llm/assistant-stream'
-import type { AssistantStreamRecord } from '@moonweaveai/cantilune-llm/assistant-stream'
-import type { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
+import { expandAssistantStream } from '@moonweaveai/orsus-llm/assistant-stream'
+import type { AssistantStreamRecord } from '@moonweaveai/orsus-llm/assistant-stream'
+import type { LlmAttemptId } from '@moonweaveai/orsus-llm/brand'
 import type {
   SessionAssistantSettlementEntry,
   SessionEventLikeEntry,

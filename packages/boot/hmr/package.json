@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-hmr",
+  "name": "@moonweaveai/orsus-hmr",
   "description": "Coordinated module and profile configuration hot reload",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/boot/hmr"
   },
   "type": "module",
@@ -34,8 +34,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-cmdline": "workspace:*"
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-cmdline": "workspace:*"
   },
   "dependencies": {
     "@babel/code-frame": "^7.29.0",
@@ -52,8 +52,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-app-boot": "workspace:*",
-    "@moonweaveai/cantilune-cmdline": "workspace:*",
-    "@moonweaveai/cantilune-atomic-write": "workspace:*"
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/orsus-cmdline": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   }
 }

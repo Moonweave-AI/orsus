@@ -1,6 +1,6 @@
 /**
  * Data streams for Engines that cannot deliver Unix sockets to the Host: each stream runs through an Engine exec.
- * @module @moonweaveai/cantilune-experimental-environment-docker/admin-only
+ * @module @moonweaveai/orsus-experimental-environment-docker/admin-only
  */
 
 import { randomUUID } from 'node:crypto'
@@ -8,9 +8,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createConnection, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { abortErrorOf } from '@moonweaveai/cantilune-experimental-environment'
-import { RemoteHelperTransportError, STREAM_BRIDGE_COMMAND } from '@moonweaveai/cantilune-remote-helper'
-import type { ExecSession, HelperChannel, HelperTransport, SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
+import { abortErrorOf } from '@moonweaveai/orsus-experimental-environment'
+import { RemoteHelperTransportError, STREAM_BRIDGE_COMMAND } from '@moonweaveai/orsus-remote-helper'
+import type { ExecSession, HelperChannel, HelperTransport, SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 import { bridgeCommandOf } from './bridge-script.ts'
 import { EngineError } from './errors.ts'
 

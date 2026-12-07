@@ -3,7 +3,7 @@ description: "Show a member's Home column and Planner. Home reads tasks, the lat
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-home-inbox
+# @moonweaveai/orsus-experimental-client-ui-home-inbox
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This package adds Home and an embeddable Planner calendar. Home is a Web main pa
 Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home` and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Access changes cancel previous requests and clear the page state. Home keeps an already rendered local-owner view read-only during a transport interruption. A replacement generation or rejected authorization withdraws it. The next view loads using newly verified access.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-home-inbox'
+- name: '@moonweaveai/orsus-experimental-client-ui-home-inbox'
   config:
     home:
       dueTaskLimit: 20

@@ -3,19 +3,19 @@
  * that outlives the Chat panel, and history scrollback never does.
  */
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, screen } from '@testing-library/react'
-import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import {
   apply as applyConversation, inject as injectConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { apply as applyChat, inject as injectChat } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { QuotaNoticeInjected } from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { apply as applyChat, inject as injectChat } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { QuotaNoticeInjected } from '@moonweaveai/orsus-client-ui-chat/client'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
 
 usePinnedBrowserLanguages('en')

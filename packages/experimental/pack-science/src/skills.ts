@@ -1,10 +1,10 @@
 /**
  * Bundled Agent Skills loader for the science pack.
- * @module @moonweaveai/cantilune-experimental-pack-science/skills
+ * @module @moonweaveai/orsus-experimental-pack-science/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackScienceError } from './errors.ts'
 
 /** Names of the four bundled skills shipped under `skills/<name>/SKILL.md`. */

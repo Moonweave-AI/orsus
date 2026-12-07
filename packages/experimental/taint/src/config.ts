@@ -1,7 +1,7 @@
 /**
- * Deployment configuration of `@moonweaveai/cantilune-experimental-taint`: the Schemastery loader schema and the
+ * Deployment configuration of `@moonweaveai/orsus-experimental-taint`: the Schemastery loader schema and the
  * `resolve` step that validates it and fills every default.
- * @module @moonweaveai/cantilune-experimental-taint/config
+ * @module @moonweaveai/orsus-experimental-taint/config
  */
 
 import { isAbsolute, resolve as resolvePath } from 'node:path'

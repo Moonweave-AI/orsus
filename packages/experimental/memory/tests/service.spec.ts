@@ -1,6 +1,6 @@
 /** The abstract service registers as ctx.memory and a conforming provider upholds the as-of contract through it. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 import { ExtractionId, FactId, MemoryError, MemoryService, ResidentId, type MemoryWrite } from '../src/index.ts'
 import { InMemoryMemory } from './in-memory-memory.ts'

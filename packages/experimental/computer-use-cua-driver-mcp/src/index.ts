@@ -6,9 +6,9 @@
 
 import type { Context, Fiber } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
-import * as McpClient from '@moonweaveai/cantilune-mcp-client'
-import type {} from '@moonweaveai/cantilune-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import * as McpClient from '@moonweaveai/orsus-mcp-client'
+import type {} from '@moonweaveai/orsus-computer-use'
 
 /** Cordis plugin identity for the installed Cua Driver provider. */
 export const name = 'experimental-computer-use-cua-driver-mcp'

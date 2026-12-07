@@ -1,5 +1,5 @@
-import type { ContentBlock, ToolSchema } from '@moonweaveai/cantilune-llm/types'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { ContentBlock, ToolSchema } from '@moonweaveai/orsus-llm/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type {
   AssistantProviderMetadataView, AssistantRequestConfig,
 } from './records.ts'

@@ -3,7 +3,7 @@ description: "Verifier registry whose results are evidence claims: executable, r
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-verify
+# @moonweaveai/orsus-experimental-verify
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Checks artifacts and records every result as an evidence claim. `ctx.verifiers` 
 
 ### When to choose it
 
-Choose this package when a claim must carry a verdict that a reader can audit: a test run behind "the tests pass", a Lean proof behind a lemma, a table whose numbers must come from data, or a build whose log must be clean. Mount `@moonweaveai/cantilune-experimental-evidence` (and its storage domain) before loading the plugin. The package registers no model tools; later work packages add tools that call `ctx.verifiers`. `rubric` and `cross-model` need a model route in the configuration and a parent Agent on each call; every other verifier runs without a model.
+Choose this package when a claim must carry a verdict that a reader can audit: a test run behind "the tests pass", a Lean proof behind a lemma, a table whose numbers must come from data, or a build whose log must be clean. Mount `@moonweaveai/orsus-experimental-evidence` (and its storage domain) before loading the plugin. The package registers no model tools; later work packages add tools that call `ctx.verifiers`. `rubric` and `cross-model` need a model route in the configuration and a parent Agent on each call; every other verifier runs without a model.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-verify'
+- name: '@moonweaveai/orsus-experimental-verify'
   config:
     processTimeoutMs: 600000
     crossModelProvider: reviewer-provider
@@ -61,15 +61,15 @@ Choose this package when a claim must carry a verdict that a reader can audit: a
 | `exemptLiterals` | `[]` | Literals `latex-claim-consistency` accepts without a macro, such as a year. |
 | `allowUnverifiedMacros` | `false` | Whether a generated macro whose claim is `unverified` passes `latex-claim-consistency`. |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-verify) lists every accepted field. An unknown key, a model provider without its model (or the reverse), a non-positive limit, and a command without a program fail at load before `ctx.verifiers` mounts.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-verify) lists every accepted field. An unknown key, a model provider without its model (or the reverse), a non-positive limit, and a command without a program fail at load before `ctx.verifiers` mounts.
 
 ### Verifying a claim
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-verify'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-verify'
 
 declare const ctx: Context
 

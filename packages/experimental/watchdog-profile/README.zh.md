@@ -3,7 +3,7 @@ description: "在 sdk-minimal profile 上把看门狗监视器作为独立 dsh �
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-watchdog-profile
+# @moonweaveai/orsus-experimental-watchdog-profile
 
 [English](README.md) | 中文
 
@@ -30,8 +30,8 @@ kind: "package-bundle"
 只有 `dsh` 能启动监视器；本包没有 bin。导出 Host 使用的看门狗专用凭据，把本包加入 `sdk-minimal` profile，并在 stdin 保持打开的情况下启动：
 
 ```sh
-export DSH_WATCHDOG_TOKEN="$(cat /path/to/token)"
-dsh plugin --profile sdk-minimal add @moonweaveai/cantilune-experimental-watchdog-profile
+export ORSUS_WATCHDOG_TOKEN="$(cat /path/to/token)"
+dsh plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
 sleep infinity | dsh --profile sdk-minimal
 ```
 
@@ -47,7 +47,7 @@ sleep infinity | dsh --profile sdk-minimal
 <details>
 <summary>实现内部细节</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。其行加载 `@moonweaveai/cantilune-experimental-watchdog/monitor`，该插件不声明任何注入服务，因此可在极简树中挂载。[`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) 保持[应用启动](../../../docs/architecture.zh.md)规则：本包不添加 bin、可执行源文件或根脚本。进程级测试用此 patch 启动 `dsh --profile sdk-minimal`，对接启用了真实 Connection 和 Gateway 的无密钥 Host。测试检查循环轮次的取消、标准错误上的宕机记录，以及 stdin 关闭后的退出码。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。其行加载 `@moonweaveai/orsus-experimental-watchdog/monitor`，该插件不声明任何注入服务，因此可在极简树中挂载。[`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) 保持[应用启动](../../../docs/architecture.zh.md)规则：本包不添加 bin、可执行源文件或根脚本。进程级测试用此 patch 启动 `dsh --profile sdk-minimal`，对接启用了真实 Connection 和 Gateway 的无密钥 Host。测试检查循环轮次的取消、标准错误上的宕机记录，以及 stdin 关闭后的退出码。
 
 </details>
 

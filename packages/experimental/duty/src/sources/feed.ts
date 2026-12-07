@@ -1,9 +1,9 @@
 /** Per-resident feed subscriptions: poll, cluster items about one event, and admit one cited event per cluster. */
 
 import { createHash } from 'node:crypto'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { canonicalizeSubject, createCloudEventParser, type CloudEventParser } from '../cloud-event.ts'
 import type { TriggerEvent, TriggerSource } from '../types.ts'
 import {

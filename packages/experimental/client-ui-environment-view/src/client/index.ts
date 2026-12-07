@@ -1,13 +1,13 @@
 /** Browser entry of the Environment tab: live browser or desktop view of the Session's environment with takeover. */
 import type { Context } from '@moonweaveai/cordis'
-import remote from '@moonweaveai/cantilune-experimental-client-ui-environment-view/remote'
+import remote from '@moonweaveai/orsus-experimental-client-ui-environment-view/remote'
 import { mountEnvironmentView } from './mount.ts'
 
 export { inject, ENVIRONMENT_KIND, ENVIRONMENT_ID, type EnvironmentViewOpener } from './mount.ts'
 export type { EnvironmentViewKey } from './locales.ts'
 export type { EnvironmentTabInjected, EnvironmentTabProps } from './EnvironmentTab.tsx'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap { environmentView: import('./locales.ts').EnvironmentViewKey }
 }
 

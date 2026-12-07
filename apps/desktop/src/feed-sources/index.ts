@@ -1,7 +1,7 @@
 /** Compose static feed source declarations. */
-import { isLegacyFeedFlowExcluded } from '@moonweaveai/cantilune-feed-collector/legacy-flow-exclusions'
-import { hostMailboxSupersedesLegacy } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
-import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
+import { isLegacyFeedFlowExcluded } from '@moonweaveai/orsus-feed-collector/legacy-flow-exclusions'
+import { hostMailboxSupersedesLegacy } from '@moonweaveai/orsus-feed-collector/desktop-provider'
+import type { FeedFlow } from '@moonweaveai/orsus-feed-collector/types'
 import type { FeedCommand, OpenCliFeedDescriptor } from '../feed-descriptor.ts'
 import { baseFeeds } from './base.ts'
 import { developerFeeds } from './developer.ts'

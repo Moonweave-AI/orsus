@@ -3,16 +3,16 @@
  * points, its artifacts, or a side chat about it. The address carries the Session and the view; the views read the
  * Host's session Remotes when the tab opens.
  */
-import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NS } from './locales.ts'
 
 /** The tab kind this module owns. */
 export const SESSION_TOOLS_KIND = 'session-tools'
 
 /** This implementation's identity in the tab system, and the key its body registers under. */
-export const SESSION_TOOLS_ID = '@moonweaveai/cantilune-client-ui-deliverables/session-tools'
+export const SESSION_TOOLS_ID = '@moonweaveai/orsus-client-ui-deliverables/session-tools'
 
 /** Resource-address prefix of a Session tool tab. */
 export const SESSION_TOOLS_ADDRESS = 'dsh-resource://session-tools/session/'

@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { EgressError } from '../src/errors.ts'
 import { chmodUnixSocket, environmentSocketPaths, prepareSocketDirectory, socketFilesIn } from '../src/sockets.ts'
 import { bootEgressHarness } from './support/harness.ts'
@@ -28,10 +28,10 @@ describe('environment socket directory', () => {
     const long = environmentSocketPaths('/r', 'x'.repeat(300))
     expect(short.directory).toHaveLength(long.directory.length)
     expect(short).toMatchObject({ gateway: `${short.directory}/g.sock`, proxy: `${short.directory}/p.sock`, dns: `${short.directory}/d.sock` })
-    expect(socketFilesIn('/run/cantilune-egress')).toEqual({
-      gateway: '/run/cantilune-egress/g.sock',
-      proxy: '/run/cantilune-egress/p.sock',
-      dns: '/run/cantilune-egress/d.sock',
+    expect(socketFilesIn('/run/orsus-egress')).toEqual({
+      gateway: '/run/orsus-egress/g.sock',
+      proxy: '/run/orsus-egress/p.sock',
+      dns: '/run/orsus-egress/d.sock',
     })
   })
 

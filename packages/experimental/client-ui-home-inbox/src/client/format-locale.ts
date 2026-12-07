@@ -1,6 +1,6 @@
 /** Expose the active product locale to formatting code in personal panels. */
 import { useCallback, useSyncExternalStore } from 'react'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 
 /** Active formatting locale, using the environment default when absent. */
 export type FormatLocale = HostObservable<string | undefined>

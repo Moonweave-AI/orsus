@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Theme builder dialog: name validation, color and slider edits, per-token overrides, warnings, and save outcomes. */
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ThemeBuilder } from '../src/client/ThemeBuilder.tsx'

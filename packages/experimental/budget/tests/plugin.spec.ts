@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import {
   apply, BudgetServiceImpl, Config, MAX_BREAKER_WINDOW_MINUTES, budgetAccountDomainSpec,
   budgetEntryDomainSpec, inject, name,

@@ -3,7 +3,7 @@ description: "Settings domain base plugin: shared configuration forms, schema se
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings
+# @moonweaveai/orsus-client-ui-settings
 
 English | [中文](README.zh.md)
 

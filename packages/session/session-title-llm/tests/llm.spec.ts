@@ -1,22 +1,22 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import LlmRuntime, { createUserMessage, isAgentLoopRequest, LlmAdapter, ReasoningEffortId, ToolCallId } from '@moonweaveai/cantilune-llm'
+import LlmRuntime, { createUserMessage, isAgentLoopRequest, LlmAdapter, ReasoningEffortId, ToolCallId } from '@moonweaveai/orsus-llm'
 import type {
   FinishReason,
   GenerateOptions,
   LlmResolvedModelInfo,
   StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import { SessionTitleProviderId } from '@moonweaveai/cantilune-session-title'
-import type { SessionTitleProviderRequest } from '@moonweaveai/cantilune-session-title'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+} from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import { SessionTitleProviderId } from '@moonweaveai/orsus-session-title'
+import type { SessionTitleProviderRequest } from '@moonweaveai/orsus-session-title'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
   executeSessionTitleLlm,
   resolveSessionTitleLlmConfig,
   SESSION_TITLE_TIMEOUT_CODE,
-} from '@moonweaveai/cantilune-session-title-llm'
-import type { SessionTitleLlmConfig, SessionTitleLlmPreparedRequest } from '@moonweaveai/cantilune-session-title-llm'
+} from '@moonweaveai/orsus-session-title-llm'
+import type { SessionTitleLlmConfig, SessionTitleLlmPreparedRequest } from '@moonweaveai/orsus-session-title-llm'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []

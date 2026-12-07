@@ -6,5 +6,5 @@ recording: authored
 header:
   class: removed-ai-comment-reply
   pin: true
-  systemPromptSource: cantilune-messages-replay
+  systemPromptSource: orsus-messages-replay
   toolSchemasSource: text-turn

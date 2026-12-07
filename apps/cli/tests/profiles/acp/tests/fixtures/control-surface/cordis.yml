@@ -1,19 +1,19 @@
 # Keyless generic ACP v1 control-surface patch over `dsh --profile acp`.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: acp
-  name: '@moonweaveai/cantilune-acp'
+  name: '@moonweaveai/orsus-acp'
   config:
     provider: control-fixture
     model: alpha
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js process.env.DSH_CONFORMANCE_PERSISTENCE_ROOT
+    root: !!js process.env.ORSUS_CONFORMANCE_PERSISTENCE_ROOT
     compression: none
 
 - insert:

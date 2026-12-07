@@ -5,14 +5,14 @@ import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
-import type { TeamProjection, TeamSpanId } from '@moonweaveai/cantilune-experimental-agent-team/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
+import type { TeamProjection, TeamSpanId } from '@moonweaveai/orsus-experimental-agent-team/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
 import {
   consumeSwarmWaveFocus,
@@ -58,8 +58,8 @@ function makeOrgWithLiveGroup(now: number, label = 'Analyzing trace', partialTex
     connected: true,
     people: [
       { id: 'owner-1', kind: 'human', name: 'Owner One', status: 'active', title: 'Lead' },
-      { id: 'nova', kind: 'agent', name: 'Nova', status: 'active', model: 'claude-sonnet-4', state: 'working', perms: { '@moonweaveai/cantilune-tool-fs': 'write' } },
-      { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active', model: 'gemini-2.5-pro', state: 'working', perms: { '@moonweaveai/cantilune-tool-web': 'read' } },
+      { id: 'nova', kind: 'agent', name: 'Nova', status: 'active', model: 'claude-sonnet-4', state: 'working', perms: { '@moonweaveai/orsus-tool-fs': 'write' } },
+      { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active', model: 'gemini-2.5-pro', state: 'working', perms: { '@moonweaveai/orsus-tool-web': 'read' } },
     ],
     teams: [{ id: 'team-core', name: 'Core', purpose: 'Delivery', owner: 'owner-1' }],
     roles: [{ id: 'role-lead', name: 'Lead', team: 'team-core', desc: 'Lead', holder: 'nova' }],

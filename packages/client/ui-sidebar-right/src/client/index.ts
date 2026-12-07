@@ -21,20 +21,20 @@
  * from another package does — `ui-sidebar-documentpreview` is the live proof.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-shortcuts/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type {} from '@moonweaveai/orsus-client-shortcuts/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { AssistantLauncher, AssistantConversation, AssistantTitle } from './assistant.tsx'
 import { observeSidebarFocus } from './focus.ts'
 import { registerSidebarShortcuts } from './shortcuts.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-resources/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
-import type {} from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { ILayout } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/orsus-client-resources/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { ILayout } from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-layout/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {} from './contract/slots.ts'
 import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.tsx'
 import { GuideTitle } from './tabs/guide/GuideTitle.tsx'
@@ -50,7 +50,7 @@ import { createDockClaim } from './dock-claim.ts'
 import { en, zh } from './locales.ts'
 import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
 import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { defaultSeed } from './contract/seed.ts'
 
 export type { SidebarRightTarget } from './focus.ts'
@@ -76,7 +76,7 @@ export type {
   SidebarRightTabParams, SidebarRightTabParamsFor, SidebarRightTabParamsMap,
 } from './contract/params.ts'
 // The layout ids and rectangle the navigation face takes, so a caller needs no import from the kit.
-export type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/cantilune-client-ui-dockkit'
+export type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/orsus-client-ui-dockkit'
 export type { PinResource, SidebarRightNavigator, TabOccurrence, SidebarRightOccurrenceId } from './tab-domain.ts'
 export type { SidebarRightKey } from './locales.ts'
 export type { OpenContentIntent } from './stores.ts'
@@ -127,7 +127,7 @@ export function apply(ctx: ClientContext): void {
   const layout: ILayout = ctx.layout
   const assistant = createSnapshotStore<{ open: boolean; sessionId?: SessionId }>({ open: false })
   const assistantKind = 'assistant'
-  const assistantId = '@moonweaveai/cantilune-client-ui-sidebar-right/assistant'
+  const assistantId = '@moonweaveai/orsus-client-ui-sidebar-right/assistant'
   ctx.effect(() => {
     const current = ctx.uiSession.adapter.current
     let mainSelection = current.getSnapshot().key

@@ -1,5 +1,5 @@
 /** Fixed Apple News share metadata uses the Host's public-address-pinned transport. */
-import type { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import type { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { expect, it, vi } from 'vitest'
 import { appleNewsPublicMetadataFetch } from '../src/apple-news-local.ts'
 

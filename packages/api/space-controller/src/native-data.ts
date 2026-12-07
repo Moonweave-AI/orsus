@@ -2,13 +2,13 @@
 import { realpath } from 'node:fs/promises'
 import { relative, isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/cantilune-session'
-import { WorkspaceId } from '@moonweaveai/cantilune-workspace'
-import type { CantiluneExecution, NativeReadObserver } from '@moonweaveai/cantilune-cantilune-tools'
-import { createNativeDataExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/cantilune-data-tree'
-import type {} from '@moonweaveai/cantilune-data-tree'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { Session } from '@moonweaveai/orsus-session'
+import { WorkspaceId } from '@moonweaveai/orsus-workspace'
+import type { OrsusExecution, NativeReadObserver } from '@moonweaveai/orsus-workspace-tools'
+import { createNativeDataExecution } from '@moonweaveai/orsus-workspace-tools'
+import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/orsus-data-tree'
+import type {} from '@moonweaveai/orsus-data-tree'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 
 /** Fresh Host authority; this value never comes from tool arguments. */
 export interface NativeDataAuthority {
@@ -141,7 +141,7 @@ export function nativeDataReferenceReadable(ctx: Context, session: Session, auth
  * @returns operations and a pinned-evidence verifier shared by dispatch and artifact submission.
  */
 export function nativeDataCapabilities(ctx: Context, session: Session, authority: NativeDataAuthority): {
-  execution: Pick<CantiluneExecution, 'dataTreeQuery' | 'dataObjectRead' | 'dataReferenceResolve' | 'dataChangeApply' | 'dataHistoryQuery' | 'dataSnapshotCreate' | 'dataChangeObserve'>
+  execution: Pick<OrsusExecution, 'dataTreeQuery' | 'dataObjectRead' | 'dataReferenceResolve' | 'dataChangeApply' | 'dataHistoryQuery' | 'dataSnapshotCreate' | 'dataChangeObserve'>
   verifyDataEvidence: (reference: DataReference) => Promise<void>
 } {
   const access = () => nativeDataAccess(ctx, session, authority)

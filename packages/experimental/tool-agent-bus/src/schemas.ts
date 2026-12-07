@@ -1,6 +1,6 @@
 /** Parameter and result schemas for the agent-bus tools. */
 
-import { BUS_ACTS, BUS_PRIORITIES } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { BUS_ACTS, BUS_PRIORITIES } from '@moonweaveai/orsus-experimental-agent-bus'
 
 const member = {
   type: 'object',

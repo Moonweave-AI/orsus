@@ -9,10 +9,77 @@ Both language versions of this file are GENERATED from source (`scripts/gen-conf
 
 Each package entry labels its data with three identifiers: `inject` lists the service keys the plugin injects, so its `cordis.yml` tree must also load providers for those services; `refs` lists the referenced types that are not pasted here; `source` links the file that declares the config. Scope is the harness tier (`packages/`); the vendored cordis plugins a config tree may also load (the console logger, …) are pinned upstream source ([vendoring policy](../vendor/README.md)) and not catalogued here.
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-acp -->
-<a id="moonweaveaicantilune-acp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-account-platform -->
+<a id="moonweaveaiorsus-account-platform"></a>
 
-## `@moonweaveai/cantilune-acp`
+## `@moonweaveai/orsus-account-platform`
+
+- `inject`: `credentials` · `authorization`
+- `source`: [`packages/credentials/orsus-account-platform/src/index.ts:52`](../packages/credentials/orsus-account-platform/src/index.ts)
+
+```ts config-catalog
+/** Deployment-specific platform and request deadlines. */
+export interface Config {
+  /** Platform origin serving auth-api and browser pages. */
+  platformOrigin?: string
+  /** Native desktop identity for Host API and embedded Platform requests; null identifies the client as web. */
+  desktopPlatform?: 'darwin' | 'win32' | null
+  /** Optional frontend deployment selector for embedded Usage and Top-up pages. */
+  embeddedPageDist?: string
+  /** Exact HTTP(S) origin allowed to receive account tokens for inference and files. */
+  inferenceOrigin?: string
+  /** Allow HTTP only on loopback for the development Mock. */
+  allowLoopbackHttp?: boolean
+  /** Map authorization and completion pages to platformOrigin for private development proxies. */
+  rewriteBrowserOrigin?: boolean
+  /** Host-only headers sent exclusively to platformOrigin; account authorization cannot be overridden. */
+  requestHeaders?: Record<string, string>
+  /** Overrides for profile, balance and embedded Platform requests; Cookie pairs merge by name. Logout retains requestHeaders. */
+  accountRequestHeaders?: Record<string, string>
+  /** Deadline for each platform HTTP request. */
+  requestTimeoutMs?: number
+  /** Deadline for recharge-wallet queries; timeout returns a failed balance outcome. */
+  balanceTimeoutMs?: number
+  /** Additional logout attempts after the first request fails, at most five. */
+  logoutMaxRetries?: number
+  /** Delay before the first logout retry; each later delay doubles. */
+  logoutRetryDelayMs?: number
+  /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
+  attemptTimeoutMs?: number
+  /** Maximum incorrect passwords per local address before the window closes. */
+  passwordMaxFailures?: number
+  /** Local password admission window in milliseconds. */
+  passwordWindowMs?: number
+  /** Maximum addresses tracked by the local password throttle. */
+  passwordTrackedAddresses?: number
+  /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
+  authBrokerOrigin?: string
+  /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
+  oauthRelayOrigin?: string
+  /** Google OAuth client id. Empty disables that provider when no broker is configured. */
+  googleClientId?: string
+  /** Optional Google client secret for a confidential client. */
+  googleClientSecret?: string
+  /** GitHub OAuth client id. Empty disables that provider. */
+  githubClientId?: string
+  /** GitHub OAuth client secret. Required when the client id is set. */
+  githubClientSecret?: string
+  /** Apple Services ID. Empty disables that provider. */
+  appleClientId?: string
+  /** Apple team id used to sign the client secret. */
+  appleTeamId?: string
+  /** Apple key id used to sign the client secret. */
+  appleKeyId?: string
+  /** Apple private key, PEM. */
+  applePrivateKey?: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-account-platform -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-acp -->
+<a id="moonweaveaiorsus-acp"></a>
+
+## `@moonweaveai/orsus-acp`
 
 - `inject`: `agents` · `llm` · `sessionPersistence` · `sessions`
 - `refs`: `Stream` (`@agentclientprotocol/sdk`)
@@ -31,12 +98,12 @@ export interface AcpConfig {
   stream?: Stream
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-acp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-acp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-default-model -->
-<a id="moonweaveaicantilune-agent-default-model"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-default-model -->
+<a id="moonweaveaiorsus-agent-default-model"></a>
 
-## `@moonweaveai/cantilune-agent-default-model`
+## `@moonweaveai/orsus-agent-default-model`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/core/agent-default-model/src/index.ts:24`](../packages/core/agent-default-model/src/index.ts)
@@ -52,12 +119,12 @@ export interface Config {
   reasoningEffort: Volatile<string | undefined>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-default-model -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-default-model -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-instructions -->
-<a id="moonweaveaicantilune-agent-instructions"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-instructions -->
+<a id="moonweaveaiorsus-agent-instructions"></a>
 
-## `@moonweaveai/cantilune-agent-instructions`
+## `@moonweaveai/orsus-agent-instructions`
 
 - `inject`: `sessionProjections` · `workingDirectory`
 - `source`: [`packages/context/agent-instructions/src/config.ts:18`](../packages/context/agent-instructions/src/config.ts)
@@ -83,12 +150,12 @@ export interface Config {
   localInstructionFileCandidates?: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-instructions -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-instructions -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-loop -->
-<a id="moonweaveaicantilune-agent-loop"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-loop -->
+<a id="moonweaveaiorsus-agent-loop"></a>
 
-## `@moonweaveai/cantilune-agent-loop`
+## `@moonweaveai/orsus-agent-loop`
 
 - `inject`: `agents` · `sessions` · `llm` · `tools` · `systemPrompt` · `sessionProjections`
 - `refs`: [`AgentOptions`](subsystems/core.md) · [`SessionId`](subsystems/core.md) · `Volatile` (`@moonweaveai/cosmokit`)
@@ -120,12 +187,12 @@ export interface Config {
   })[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-loop -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-loop -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-preset -->
-<a id="moonweaveaicantilune-agent-preset"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-preset -->
+<a id="moonweaveaiorsus-agent-preset"></a>
 
-## `@moonweaveai/cantilune-agent-preset`
+## `@moonweaveai/orsus-agent-preset`
 
 - `inject`: `agentPresets`
 - `refs`: [`PresetDefinition`](../packages/preset/agent-preset-registry/src/index.ts)
@@ -135,12 +202,12 @@ export interface Config {
 /** Definition submitted to the preset registry. */
 export type Config = PresetDefinition
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-preset -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-preset -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-preset-registry -->
-<a id="moonweaveaicantilune-agent-preset-registry"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-preset-registry -->
+<a id="moonweaveaiorsus-agent-preset-registry"></a>
 
-## `@moonweaveai/cantilune-agent-preset-registry`
+## `@moonweaveai/orsus-agent-preset-registry`
 
 - `inject`: `loader` · `sessionProjections`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -176,12 +243,12 @@ export interface ManagedAgentPreset {
 /** File capabilities configurable without installing plugins. */
 export type ManagedAgentTool = 'read' | 'edit' | 'search'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-preset-registry -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-preset-registry -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-agent-tool-presentation -->
-<a id="moonweaveaicantilune-agent-tool-presentation"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-agent-tool-presentation -->
+<a id="moonweaveaiorsus-agent-tool-presentation"></a>
 
-## `@moonweaveai/cantilune-agent-tool-presentation`
+## `@moonweaveai/orsus-agent-tool-presentation`
 
 - `inject`: `tools`
 - `refs`: [`ToolPresentationMode`](subsystems/tools.md)
@@ -200,12 +267,12 @@ export interface Config {
   mode: ToolPresentationMode
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-agent-tool-presentation -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-agent-tool-presentation -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-gateway -->
-<a id="moonweaveaicantilune-api-gateway"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-gateway -->
+<a id="moonweaveaiorsus-api-gateway"></a>
 
-## `@moonweaveai/cantilune-api-gateway`
+## `@moonweaveai/orsus-api-gateway`
 
 - `inject`: `typert` · `remoteAccess`
 - `source`: [`packages/api/gateway/src/index.ts:157`](../packages/api/gateway/src/index.ts)
@@ -219,12 +286,12 @@ export interface Config {
   readonly streamInboxBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-gateway -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-gateway -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-job-controller -->
-<a id="moonweaveaicantilune-api-job-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-job-controller -->
+<a id="moonweaveaiorsus-api-job-controller"></a>
 
-## `@moonweaveai/cantilune-api-job-controller`
+## `@moonweaveai/orsus-api-job-controller`
 
 - `inject`: `jobs` · `typert`
 - `source`: [`packages/api/job-controller/src/index.ts:35`](../packages/api/job-controller/src/index.ts)
@@ -238,12 +305,12 @@ export interface Config {
   readonly observeMaxFrameBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-job-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-job-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-session-controller -->
-<a id="moonweaveaicantilune-api-session-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-session-controller -->
+<a id="moonweaveaiorsus-api-session-controller"></a>
 
-## `@moonweaveai/cantilune-api-session-controller`
+## `@moonweaveai/orsus-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `workspaceRegistry`
 - `source`: [`packages/api/session-controller/src/index.ts:115`](../packages/api/session-controller/src/index.ts)
@@ -259,12 +326,12 @@ export interface Config {
   readonly maxSideChats?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-session-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-session-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-settings-controller -->
-<a id="moonweaveaicantilune-api-settings-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-settings-controller -->
+<a id="moonweaveaiorsus-api-settings-controller"></a>
 
-## `@moonweaveai/cantilune-api-settings-controller`
+## `@moonweaveai/orsus-api-settings-controller`
 
 - `source`: [`packages/api/settings-controller/src/index.ts:43`](../packages/api/settings-controller/src/index.ts)
 
@@ -275,14 +342,14 @@ export interface SettingsControllerInternals {
   readonly openTextFile?: (path: string, signal: AbortSignal) => Promise<void>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-settings-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-settings-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-space-controller -->
-<a id="moonweaveaicantilune-api-space-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-space-controller -->
+<a id="moonweaveaiorsus-api-space-controller"></a>
 
-## `@moonweaveai/cantilune-api-space-controller`
+## `@moonweaveai/orsus-api-space-controller`
 
-- `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
+- `inject`: `spaceRegistry` · `orsusTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
 - `source`: [`packages/api/space-controller/src/index.ts:168`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
@@ -343,12 +410,12 @@ export interface Config {
   projectTrashDirectory?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-space-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-space-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-terminal-controller -->
-<a id="moonweaveaicantilune-api-terminal-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-terminal-controller -->
+<a id="moonweaveaiorsus-api-terminal-controller"></a>
 
-## `@moonweaveai/cantilune-api-terminal-controller`
+## `@moonweaveai/orsus-api-terminal-controller`
 
 - `inject`: `subprocess` · `sandboxPolicy` · `workingDirectory` · `typert`
 - `source`: [`packages/api/terminal-controller/src/index.ts:28`](../packages/api/terminal-controller/src/index.ts)
@@ -389,12 +456,12 @@ export interface Config {
   readonly cleanupRetryMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-terminal-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-terminal-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-workspace-controller -->
-<a id="moonweaveaicantilune-api-workspace-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-workspace-controller -->
+<a id="moonweaveaiorsus-api-workspace-controller"></a>
 
-## `@moonweaveai/cantilune-api-workspace-controller`
+## `@moonweaveai/orsus-api-workspace-controller`
 
 - `inject`: `remoteAccess` · `typert` · `workspaceRegistry`
 - `source`: [`packages/api/workspace-controller/src/index.ts:42`](../packages/api/workspace-controller/src/index.ts)
@@ -410,12 +477,12 @@ export interface Config {
   gitStatusTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-workspace-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-workspace-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-api-workspace-files -->
-<a id="moonweaveaicantilune-api-workspace-files"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-api-workspace-files -->
+<a id="moonweaveaiorsus-api-workspace-files"></a>
 
-## `@moonweaveai/cantilune-api-workspace-files`
+## `@moonweaveai/orsus-api-workspace-files`
 
 - `inject`: `fs` · `sandboxPolicy` · `sessions` · `typert`
 - `source`: [`packages/api/workspace-files/src/index.ts:70`](../packages/api/workspace-files/src/index.ts)
@@ -439,19 +506,19 @@ export interface Config {
   readonly maxEntries: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-api-workspace-files -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-api-workspace-files -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-attachment-local -->
-<a id="moonweaveaicantilune-attachment-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-attachment-local -->
+<a id="moonweaveaiorsus-attachment-local"></a>
 
-## `@moonweaveai/cantilune-attachment-local`
+## `@moonweaveai/orsus-attachment-local`
 
 - `source`: [`packages/attachment/attachment-local/src/index.ts:61`](../packages/attachment/attachment-local/src/index.ts)
 
 ```ts config-catalog
 /** Local attachment backend configuration. */
 export interface Config {
-  /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
+  /** Explicit harness home; omitted follows `ORSUS_HOME`, then `~/.dsh`. */
   dshHome?: string
   /** Maximum encoded bytes accepted for one submitted image. Default: 20 MiB. */
   maxImageBytes?: number
@@ -476,12 +543,12 @@ export interface Config {
   imageCompressionConcurrency?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-attachment-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-attachment-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-bash-local -->
-<a id="moonweaveaicantilune-bash-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-bash-local -->
+<a id="moonweaveaiorsus-bash-local"></a>
 
-## `@moonweaveai/cantilune-bash-local`
+## `@moonweaveai/orsus-bash-local`
 
 - `inject`: `subprocess`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -504,100 +571,33 @@ export interface Config {
   graceMs: Volatile<number>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-bash-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-bash-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-bash-sandbox -->
-<a id="moonweaveaicantilune-bash-sandbox"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-bash-sandbox -->
+<a id="moonweaveaiorsus-bash-sandbox"></a>
 
-## `@moonweaveai/cantilune-bash-sandbox`
+## `@moonweaveai/orsus-bash-sandbox`
 
 - `inject`: `subprocess` · `sandbox` · `sandboxPolicy`
-- `refs`: [`LocalConfig`](#moonweaveaicantilune-bash-local)
+- `refs`: [`LocalConfig`](#moonweaveaiorsus-bash-local)
 - `source`: [`packages/shell/bash-sandbox/src/index.ts:36`](../packages/shell/bash-sandbox/src/index.ts)
 
 ```ts config-catalog
 /**
  * Plugin config: the local executor's knobs, verbatim. The sandbox policy —
  * the default mode and fallback `workspace-write` root — is NOT here: it lives
- * on `ctx.sandboxPolicy` (`@moonweaveai/cantilune-sandbox-policy`), which resolves
+ * on `ctx.sandboxPolicy` (`@moonweaveai/orsus-sandbox-policy`), which resolves
  * each calling session's mode and cwd for every enforcing capability. The runner
  * choice is likewise the `ctx.sandbox` provider's config, not this executor's.
  */
 export type Config = LocalConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-bash-sandbox -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-bash-sandbox -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-cantilune-account-platform -->
-<a id="moonweaveaicantilune-cantilune-account-platform"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-connection -->
+<a id="moonweaveaiorsus-client-connection"></a>
 
-## `@moonweaveai/cantilune-cantilune-account-platform`
-
-- `inject`: `credentials` · `authorization`
-- `source`: [`packages/credentials/cantilune-account-platform/src/index.ts:52`](../packages/credentials/cantilune-account-platform/src/index.ts)
-
-```ts config-catalog
-/** Deployment-specific platform and request deadlines. */
-export interface Config {
-  /** Platform origin serving auth-api and browser pages. */
-  platformOrigin?: string
-  /** Native desktop identity for Host API and embedded Platform requests; null identifies the client as web. */
-  desktopPlatform?: 'darwin' | 'win32' | null
-  /** Optional frontend deployment selector for embedded Usage and Top-up pages. */
-  embeddedPageDist?: string
-  /** Exact HTTP(S) origin allowed to receive account tokens for inference and files. */
-  inferenceOrigin?: string
-  /** Allow HTTP only on loopback for the development Mock. */
-  allowLoopbackHttp?: boolean
-  /** Map authorization and completion pages to platformOrigin for private development proxies. */
-  rewriteBrowserOrigin?: boolean
-  /** Host-only headers sent exclusively to platformOrigin; account authorization cannot be overridden. */
-  requestHeaders?: Record<string, string>
-  /** Overrides for profile, balance and embedded Platform requests; Cookie pairs merge by name. Logout retains requestHeaders. */
-  accountRequestHeaders?: Record<string, string>
-  /** Deadline for each platform HTTP request. */
-  requestTimeoutMs?: number
-  /** Deadline for recharge-wallet queries; timeout returns a failed balance outcome. */
-  balanceTimeoutMs?: number
-  /** Additional logout attempts after the first request fails, at most five. */
-  logoutMaxRetries?: number
-  /** Delay before the first logout retry; each later delay doubles. */
-  logoutRetryDelayMs?: number
-  /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
-  attemptTimeoutMs?: number
-  /** Maximum incorrect passwords per local address before the window closes. */
-  passwordMaxFailures?: number
-  /** Local password admission window in milliseconds. */
-  passwordWindowMs?: number
-  /** Maximum addresses tracked by the local password throttle. */
-  passwordTrackedAddresses?: number
-  /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
-  authBrokerOrigin?: string
-  /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
-  oauthRelayOrigin?: string
-  /** Google OAuth client id. Empty disables that provider when no broker is configured. */
-  googleClientId?: string
-  /** Optional Google client secret for a confidential client. */
-  googleClientSecret?: string
-  /** GitHub OAuth client id. Empty disables that provider. */
-  githubClientId?: string
-  /** GitHub OAuth client secret. Required when the client id is set. */
-  githubClientSecret?: string
-  /** Apple Services ID. Empty disables that provider. */
-  appleClientId?: string
-  /** Apple team id used to sign the client secret. */
-  appleTeamId?: string
-  /** Apple key id used to sign the client secret. */
-  appleKeyId?: string
-  /** Apple private key, PEM. */
-  applePrivateKey?: string
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-cantilune-account-platform -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-connection -->
-<a id="moonweaveaicantilune-client-connection"></a>
-
-## `@moonweaveai/cantilune-client-connection`
+## `@moonweaveai/orsus-client-connection`
 
 - `inject`: `credentials`
 - `source`: [`packages/client/connection/src/index.ts:103`](../packages/client/connection/src/index.ts)
@@ -637,12 +637,12 @@ export interface ConnectionRecoveryConfig {
   generationReadyTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-connection -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-connection -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-hmr -->
-<a id="moonweaveaicantilune-client-hmr"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-hmr -->
+<a id="moonweaveaiorsus-client-hmr"></a>
 
-## `@moonweaveai/cantilune-client-hmr`
+## `@moonweaveai/orsus-client-hmr`
 
 - `inject`: `clientModules` · `webServer`
 - `source`: [`packages/client/hmr/src/index.ts:30`](../packages/client/hmr/src/index.ts)
@@ -654,14 +654,14 @@ export interface Config {
   pollIntervalMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-hmr -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-hmr -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-product-analytics -->
-<a id="moonweaveaicantilune-client-product-analytics"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-product-analytics -->
+<a id="moonweaveaiorsus-client-product-analytics"></a>
 
-## `@moonweaveai/cantilune-client-product-analytics`
+## `@moonweaveai/orsus-client-product-analytics`
 
-- `inject`: `cantiluneAccount` · `productTelemetry`
+- `inject`: `orsusAccount` · `productTelemetry`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/client/product-analytics/src/index.ts:15`](../packages/client/product-analytics/src/index.ts)
 
@@ -678,12 +678,12 @@ export interface Config {
   environmentQueryMaxOutputBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-product-analytics -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-product-analytics -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-shortcuts -->
-<a id="moonweaveaicantilune-client-shortcuts"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-shortcuts -->
+<a id="moonweaveaiorsus-client-shortcuts"></a>
 
-## `@moonweaveai/cantilune-client-shortcuts`
+## `@moonweaveai/orsus-client-shortcuts`
 
 - `source`: [`packages/client/shortcuts/src/config.ts:5`](../packages/client/shortcuts/src/config.ts)
 
@@ -694,12 +694,12 @@ export interface Config {
   stopSequenceMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-shortcuts -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-shortcuts -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-plugin-manager -->
-<a id="moonweaveaicantilune-client-ui-plugin-manager"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-plugin-manager -->
+<a id="moonweaveaiorsus-client-ui-plugin-manager"></a>
 
-## `@moonweaveai/cantilune-client-ui-plugin-manager`
+## `@moonweaveai/orsus-client-ui-plugin-manager`
 
 - `source`: [`packages/client/ui-plugin-manager/src/index.ts:15`](../packages/client/ui-plugin-manager/src/index.ts)
 
@@ -714,12 +714,12 @@ export interface Config {
   registryProbeCacheTtlMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-plugin-manager -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-plugin-manager -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-account -->
-<a id="moonweaveaicantilune-client-ui-settings-account"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-account -->
+<a id="moonweaveaiorsus-client-ui-settings-account"></a>
 
-## `@moonweaveai/cantilune-client-ui-settings-account`
+## `@moonweaveai/orsus-client-ui-settings-account`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/client/ui-settings-account/src/index.ts:9`](../packages/client/ui-settings-account/src/index.ts)
@@ -764,12 +764,12 @@ export type OnboardingPurpose = 'office' | 'development' | 'both'
 /** Work-detail mode applied to Chat when onboarding completes. */
 export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-account -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-account -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-general -->
-<a id="moonweaveaicantilune-client-ui-settings-general"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-general -->
+<a id="moonweaveaiorsus-client-ui-settings-general"></a>
 
-## `@moonweaveai/cantilune-client-ui-settings-general`
+## `@moonweaveai/orsus-client-ui-settings-general`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/client/ui-settings-general/src/index.ts:10`](../packages/client/ui-settings-general/src/index.ts)
@@ -789,12 +789,12 @@ export interface Config {
   inboxNotificationsEnabled: Volatile<boolean>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-general -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-general -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-models -->
-<a id="moonweaveaicantilune-client-ui-settings-models"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-models -->
+<a id="moonweaveaiorsus-client-ui-settings-models"></a>
 
-## `@moonweaveai/cantilune-client-ui-settings-models`
+## `@moonweaveai/orsus-client-ui-settings-models`
 
 - `source`: [`packages/client/ui-settings-models/src/onboarding-config.ts:6`](../packages/client/ui-settings-models/src/onboarding-config.ts)
 
@@ -805,12 +805,12 @@ export interface Config {
   credentialOnboarding: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-settings-models -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-models -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-sidebar-documentpreview -->
-<a id="moonweaveaicantilune-client-ui-sidebar-documentpreview"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-sidebar-documentpreview -->
+<a id="moonweaveaiorsus-client-ui-sidebar-documentpreview"></a>
 
-## `@moonweaveai/cantilune-client-ui-sidebar-documentpreview`
+## `@moonweaveai/orsus-client-ui-sidebar-documentpreview`
 
 - `source`: [`packages/client/ui-sidebar-documentpreview/src/config.ts:5`](../packages/client/ui-sidebar-documentpreview/src/config.ts)
 
@@ -839,12 +839,12 @@ export interface Config {
   }
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-sidebar-documentpreview -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-sidebar-documentpreview -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-client-ui-theme -->
-<a id="moonweaveaicantilune-client-ui-theme"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-theme -->
+<a id="moonweaveaiorsus-client-ui-theme"></a>
 
-## `@moonweaveai/cantilune-client-ui-theme`
+## `@moonweaveai/orsus-client-ui-theme`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/client/ui-theme/src/index.ts:20`](../packages/client/ui-theme/src/index.ts)
@@ -881,12 +881,12 @@ export type ThemeDensity = typeof THEME_DENSITIES[number]
 /** Persisted personal accent preset. */
 export type ThemeAccent = typeof THEME_ACCENTS[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-client-ui-theme -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-theme -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-compaction-basic -->
-<a id="moonweaveaicantilune-compaction-basic"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-compaction-basic -->
+<a id="moonweaveaiorsus-compaction-basic"></a>
 
-## `@moonweaveai/cantilune-compaction-basic`
+## `@moonweaveai/orsus-compaction-basic`
 
 - `inject`: `llm` · `tokenMeter` · `sessions`
 - `source`: [`packages/compaction/compaction-basic/src/types.ts:40`](../packages/compaction/compaction-basic/src/types.ts)
@@ -930,12 +930,12 @@ export interface ModelCompactPolicyConfig extends CompactionPolicyConfig {
   model: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-compaction-basic -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-compaction-basic -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-compaction-tool-result-pruner -->
-<a id="moonweaveaicantilune-compaction-tool-result-pruner"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-compaction-tool-result-pruner -->
+<a id="moonweaveaiorsus-compaction-tool-result-pruner"></a>
 
-## `@moonweaveai/cantilune-compaction-tool-result-pruner`
+## `@moonweaveai/orsus-compaction-tool-result-pruner`
 
 - `inject`: `tokenMeter`
 - `source`: [`packages/compaction/compaction-tool-result-pruner/src/types.ts:5`](../packages/compaction/compaction-tool-result-pruner/src/types.ts)
@@ -951,12 +951,12 @@ export interface ToolResultPruneConfig {
   tailChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-compaction-tool-result-pruner -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-compaction-tool-result-pruner -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-cordis-host-runner -->
-<a id="moonweaveaicantilune-cordis-host-runner"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-cordis-host-runner -->
+<a id="moonweaveaiorsus-cordis-host-runner"></a>
 
-## `@moonweaveai/cantilune-cordis-host-runner`
+## `@moonweaveai/orsus-cordis-host-runner`
 
 - `inject`: `tools`
 - `source`: [`packages/extensions/cordis-host-runner/src/index.ts:103`](../packages/extensions/cordis-host-runner/src/index.ts)
@@ -970,12 +970,12 @@ export interface Config {
   clientInspectTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-cordis-host-runner -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-cordis-host-runner -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-credentials-local -->
-<a id="moonweaveaicantilune-credentials-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-credentials-local -->
+<a id="moonweaveaiorsus-credentials-local"></a>
 
-## `@moonweaveai/cantilune-credentials-local`
+## `@moonweaveai/orsus-credentials-local`
 
 - `source`: [`packages/credentials/credentials-local/src/index.ts:84`](../packages/credentials/credentials-local/src/index.ts)
 
@@ -984,7 +984,7 @@ export interface Config {
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Harness home used when `path` is omitted; defaults to `$ORSUS_HOME` or `~/.dsh`. */
   dshHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean
@@ -1006,12 +1006,12 @@ export interface Config {
   migrate?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-credentials-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-credentials-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-data-files -->
-<a id="moonweaveaicantilune-data-files"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-data-files -->
+<a id="moonweaveaiorsus-data-files"></a>
 
-## `@moonweaveai/cantilune-data-files`
+## `@moonweaveai/orsus-data-files`
 
 - `inject`: `dataTree` · `spaceRegistry` · `workspaceRegistry` · `storageDomain`
 - `source`: [`packages/workspace/data-files/src/index.ts:19`](../packages/workspace/data-files/src/index.ts)
@@ -1039,12 +1039,12 @@ export interface Config {
   maxReceipts: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-data-files -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-data-files -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-data-tree -->
-<a id="moonweaveaicantilune-data-tree"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-data-tree -->
+<a id="moonweaveaiorsus-data-tree"></a>
 
-## `@moonweaveai/cantilune-data-tree`
+## `@moonweaveai/orsus-data-tree`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/workspace/data-tree/src/index.ts:20`](../packages/workspace/data-tree/src/index.ts)
@@ -1064,12 +1064,12 @@ export interface Config {
   maxResultBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-data-tree -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-data-tree -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-agent-bus -->
-<a id="moonweaveaicantilune-experimental-agent-bus"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-agent-bus -->
+<a id="moonweaveaiorsus-experimental-agent-bus"></a>
 
-## `@moonweaveai/cantilune-experimental-agent-bus`
+## `@moonweaveai/orsus-experimental-agent-bus`
 
 - `inject`: `storageDomain` · `residents` · `humanInbox`
 - `source`: [`packages/experimental/agent-bus/src/index.ts:43`](../packages/experimental/agent-bus/src/index.ts)
@@ -1088,12 +1088,12 @@ export interface BusLimits {
   readonly perPairMessagesPerHour: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-agent-bus -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-agent-bus -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-agent-team -->
-<a id="moonweaveaicantilune-experimental-agent-team"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-agent-team -->
+<a id="moonweaveaiorsus-experimental-agent-team"></a>
 
-## `@moonweaveai/cantilune-experimental-agent-team`
+## `@moonweaveai/orsus-experimental-agent-team`
 
 - `inject`: `agents` · `sessions` · `sessionPersistence` · `sessionProjections` · `subagents`
 - `source`: [`packages/experimental/agent-team/src/types.ts:318`](../packages/experimental/agent-team/src/types.ts)
@@ -1111,12 +1111,12 @@ export interface Config {
   readonly disposalTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-agent-team -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-agent-team -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-api-messages -->
-<a id="moonweaveaicantilune-experimental-api-messages"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-api-messages -->
+<a id="moonweaveaiorsus-experimental-api-messages"></a>
 
-## `@moonweaveai/cantilune-experimental-api-messages`
+## `@moonweaveai/orsus-experimental-api-messages`
 
 - `inject`: `messageRuntime` · `typert`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -1135,12 +1135,12 @@ export interface Config {
   exportPageBytes: Volatile<number>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-api-messages -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-api-messages -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-api-speech-to-text -->
-<a id="moonweaveaicantilune-experimental-api-speech-to-text"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-api-speech-to-text -->
+<a id="moonweaveaiorsus-experimental-api-speech-to-text"></a>
 
-## `@moonweaveai/cantilune-experimental-api-speech-to-text`
+## `@moonweaveai/orsus-experimental-api-speech-to-text`
 
 - `inject`: `speechToText` · `typert`
 - `source`: [`packages/experimental/api-speech-to-text/src/index.ts:20`](../packages/experimental/api-speech-to-text/src/index.ts)
@@ -1154,12 +1154,12 @@ export interface Config {
   maxDurationSeconds: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-api-speech-to-text -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-api-speech-to-text -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-automations -->
-<a id="moonweaveaicantilune-experimental-automations"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-automations -->
+<a id="moonweaveaiorsus-experimental-automations"></a>
 
-## `@moonweaveai/cantilune-experimental-automations`
+## `@moonweaveai/orsus-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
 - `source`: [`packages/experimental/automations/src/index.ts:63`](../packages/experimental/automations/src/index.ts)
@@ -1209,23 +1209,23 @@ export interface Config {
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
-  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Cantilune-Webhook-Secret` or `Authorization: Bearer`. */
+  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Orsus-Webhook-Secret` or `Authorization: Bearer`. */
   webhookSecret: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-automations -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-automations -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-bench -->
-<a id="moonweaveaicantilune-experimental-bench"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-bench -->
+<a id="moonweaveaiorsus-experimental-bench"></a>
 
-## `@moonweaveai/cantilune-experimental-bench`
+## `@moonweaveai/orsus-experimental-bench`
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts) · [`FeedbackVerdict`](subsystems/intervention.md#feedback)
 - `source`: [`packages/experimental/bench/src/index.ts:93`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-bench`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-bench`. */
 export interface Config {
   /** USD the owner ledger allows bench runs to spend inside one cap window; no default, the owner sets it. */
   costCapUsd: number
@@ -1314,27 +1314,27 @@ export interface TraceConfig {
   notificationLookupLimit: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-bench -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-bench -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp -->
-<a id="moonweaveaicantilune-experimental-browser-use-chrome-devtools-mcp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp -->
+<a id="moonweaveaiorsus-experimental-browser-use-chrome-devtools-mcp"></a>
 
-## `@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp`
+## `@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp`
 
 - `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
-- `refs`: `BrowserMcpConfig` (`@moonweaveai/cantilune-experimental-browser-use-runtime/mcp`)
+- `refs`: `BrowserMcpConfig` (`@moonweaveai/orsus-experimental-browser-use-runtime/mcp`)
 - `source`: [`packages/experimental/browser-use-chrome-devtools-mcp/src/index.ts:15`](../packages/experimental/browser-use-chrome-devtools-mcp/src/index.ts)
 
 ```ts config-catalog
 /** Fixed Chromium launch or existing-browser attachment settings. */
 export type Config = BrowserMcpConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-env -->
-<a id="moonweaveaicantilune-experimental-browser-use-env"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-env -->
+<a id="moonweaveaiorsus-experimental-browser-use-env"></a>
 
-## `@moonweaveai/cantilune-experimental-browser-use-env`
+## `@moonweaveai/orsus-experimental-browser-use-env`
 
 - `inject`: `agents` · `environments` · `environmentBindings` · `remoteHelper`
 - `source`: [`packages/experimental/browser-use-env/src/config.ts:8`](../packages/experimental/browser-use-env/src/config.ts)
@@ -1400,27 +1400,27 @@ export interface Config {
   registerTools: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-env -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-env -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-playwright-mcp -->
-<a id="moonweaveaicantilune-experimental-browser-use-playwright-mcp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-playwright-mcp -->
+<a id="moonweaveaiorsus-experimental-browser-use-playwright-mcp"></a>
 
-## `@moonweaveai/cantilune-experimental-browser-use-playwright-mcp`
+## `@moonweaveai/orsus-experimental-browser-use-playwright-mcp`
 
 - `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
-- `refs`: `BrowserMcpConfig` (`@moonweaveai/cantilune-experimental-browser-use-runtime/mcp`)
+- `refs`: `BrowserMcpConfig` (`@moonweaveai/orsus-experimental-browser-use-runtime/mcp`)
 - `source`: [`packages/experimental/browser-use-playwright-mcp/src/index.ts:16`](../packages/experimental/browser-use-playwright-mcp/src/index.ts)
 
 ```ts config-catalog
 /** Fixed Chromium launch or existing-browser attachment settings. */
 export type Config = BrowserMcpConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-playwright-mcp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-playwright-mcp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-stagehand-native -->
-<a id="moonweaveaicantilune-experimental-browser-use-stagehand-native"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-stagehand-native -->
+<a id="moonweaveaiorsus-experimental-browser-use-stagehand-native"></a>
 
-## `@moonweaveai/cantilune-experimental-browser-use-stagehand-native`
+## `@moonweaveai/orsus-experimental-browser-use-stagehand-native`
 
 - `inject`: `browserUse` · `agents` · `tools` · `systemPrompt`
 - `refs`: `ModelConfig` (`@browserbasehq/stagehand`)
@@ -1457,12 +1457,12 @@ export interface StagehandModelConfig {
   headers?: Record<string, string>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-browser-use-stagehand-native -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-stagehand-native -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-budget -->
-<a id="moonweaveaicantilune-experimental-budget"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-budget -->
+<a id="moonweaveaiorsus-experimental-budget"></a>
 
-## `@moonweaveai/cantilune-experimental-budget`
+## `@moonweaveai/orsus-experimental-budget`
 
 - `inject`: `storageDomain` · `residentBindings` · `tokenMeter` · `sessionProjections`
 - `source`: [`packages/experimental/budget/src/index.ts:45`](../packages/experimental/budget/src/index.ts)
@@ -1489,17 +1489,17 @@ export interface ResidentAccountTerms {
   readonly breakerDailyFraction: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-budget -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-budget -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-capability-catalog -->
-<a id="moonweaveaicantilune-experimental-capability-catalog"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-capability-catalog -->
+<a id="moonweaveaiorsus-experimental-capability-catalog"></a>
 
-## `@moonweaveai/cantilune-experimental-capability-catalog`
+## `@moonweaveai/orsus-experimental-capability-catalog`
 
 - `source`: [`packages/experimental/capability-catalog/src/index.ts:136`](../packages/experimental/capability-catalog/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-capability-catalog`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-capability-catalog`. */
 export interface Config {
   /** Seconds between scheduled refreshes. */
   refreshIntervalSeconds: number
@@ -1584,18 +1584,18 @@ export interface FieldWeightsConfig {
   publisher: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-capability-catalog -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-capability-catalog -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-channels -->
-<a id="moonweaveaicantilune-experimental-channels"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-channels -->
+<a id="moonweaveaiorsus-experimental-channels"></a>
 
-## `@moonweaveai/cantilune-experimental-channels`
+## `@moonweaveai/orsus-experimental-channels`
 
 - `inject`: `storageDomain` · `duties` · `approval` · `credentials`
 - `source`: [`packages/experimental/channels/src/config.ts:126`](../packages/experimental/channels/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-channels`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-channels`. */
 export interface Config {
   /** Largest accepted message text in UTF-8 bytes of the serialized event data. Absent means 65536. */
   maxMessageBytes?: number | undefined
@@ -1788,12 +1788,12 @@ export interface PrincipalConfig {
  */
 export type PrincipalRole = (typeof PRINCIPAL_ROLES)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-channels -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-channels -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-claude-code-mods -->
-<a id="moonweaveaicantilune-experimental-claude-code-mods"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-claude-code-mods -->
+<a id="moonweaveaiorsus-experimental-claude-code-mods"></a>
 
-## `@moonweaveai/cantilune-experimental-claude-code-mods`
+## `@moonweaveai/orsus-experimental-claude-code-mods`
 
 - `inject`: `workingDirectory`
 - `source`: [`packages/experimental/claude-code-mods/src/index.ts:53`](../packages/experimental/claude-code-mods/src/index.ts)
@@ -1815,12 +1815,12 @@ export interface Config {
   bandRows?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-claude-code-mods -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-claude-code-mods -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-cot-translation -->
-<a id="moonweaveaicantilune-experimental-client-ui-cot-translation"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-cot-translation -->
+<a id="moonweaveaiorsus-experimental-client-ui-cot-translation"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-cot-translation`
+## `@moonweaveai/orsus-experimental-client-ui-cot-translation`
 
 - `inject`: `translator` · `typert` · `sessionController`
 - `refs`: [`TranslationProvider`](subsystems/translation.md) · `Volatile` (`@moonweaveai/cordis`)
@@ -1843,12 +1843,12 @@ export interface CotTranslationPreferences {
   targetLanguage: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-cot-translation -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-cot-translation -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-environment-view -->
-<a id="moonweaveaicantilune-experimental-client-ui-environment-view"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-environment-view -->
+<a id="moonweaveaiorsus-experimental-client-ui-environment-view"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-environment-view`
+## `@moonweaveai/orsus-experimental-client-ui-environment-view`
 
 - `inject`: `typert` · `environments` · `environmentBindings` · `systemPrompt` · `sessionProjections`
 - `source`: [`packages/experimental/client-ui-environment-view/src/config.ts:6`](../packages/experimental/client-ui-environment-view/src/config.ts)
@@ -1896,12 +1896,12 @@ export interface Config {
   allowHostDesktop: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-environment-view -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-environment-view -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-goals-dashboards -->
-<a id="moonweaveaicantilune-experimental-client-ui-goals-dashboards"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-goals-dashboards -->
+<a id="moonweaveaiorsus-experimental-client-ui-goals-dashboards"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-goals-dashboards`
+## `@moonweaveai/orsus-experimental-client-ui-goals-dashboards`
 
 - `inject`: `...new Set([...goalsDomainInject, ...metricsInject])`
 - `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:21`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
@@ -1931,12 +1931,12 @@ export interface LocalPageScope {
   readonly localSpaceOnly?: true
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-goals-dashboards -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-goals-dashboards -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-home-inbox -->
-<a id="moonweaveaicantilune-experimental-client-ui-home-inbox"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-home-inbox -->
+<a id="moonweaveaiorsus-experimental-client-ui-home-inbox"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-home-inbox`
+## `@moonweaveai/orsus-experimental-client-ui-home-inbox`
 
 - `inject`: `...new Set([...homeDomainInject, 'storageDomain'])`
 - `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:24`](../packages/experimental/client-ui-home-inbox/src/index.ts)
@@ -1974,12 +1974,12 @@ export interface HomeConfig {
   inboxProjectTitle: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-home-inbox -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-home-inbox -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-knowledge -->
-<a id="moonweaveaicantilune-experimental-client-ui-knowledge"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-knowledge -->
+<a id="moonweaveaiorsus-experimental-client-ui-knowledge"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-knowledge`
+## `@moonweaveai/orsus-experimental-client-ui-knowledge`
 
 - `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:7`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
@@ -2000,12 +2000,12 @@ export interface KnowledgeConfig {
   readonly maxThreads: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-knowledge -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-knowledge -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-space-views -->
-<a id="moonweaveaicantilune-experimental-client-ui-space-views"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
+<a id="moonweaveaiorsus-experimental-client-ui-space-views"></a>
 
-## `@moonweaveai/cantilune-experimental-client-ui-space-views`
+## `@moonweaveai/orsus-experimental-client-ui-space-views`
 
 - `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:18`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
 
@@ -2028,12 +2028,12 @@ export interface FormConfig {
   readonly maxConcurrentSubmissions: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-client-ui-space-views -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp -->
-<a id="moonweaveaicantilune-experimental-computer-use-cua-driver-mcp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp -->
+<a id="moonweaveaiorsus-experimental-computer-use-cua-driver-mcp"></a>
 
-## `@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp`
+## `@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp`
 
 - `inject`: `computerUse` · `tools`
 - `refs`: [`McpClient`](../packages/mcp/mcp-client/src/index.ts)
@@ -2052,12 +2052,12 @@ export interface Config {
   reconnect: McpClient.ReconnectConfig
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-computer-use-env -->
-<a id="moonweaveaicantilune-experimental-computer-use-env"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-env -->
+<a id="moonweaveaiorsus-experimental-computer-use-env"></a>
 
-## `@moonweaveai/cantilune-experimental-computer-use-env`
+## `@moonweaveai/orsus-experimental-computer-use-env`
 
 - `inject`: `agents` · `environments` · `environmentBindings` · `remoteHelper` · `computerUse` · `tools` · `systemPrompt`
 - `source`: [`packages/experimental/computer-use-env/src/config.ts:6`](../packages/experimental/computer-use-env/src/config.ts)
@@ -2134,12 +2134,12 @@ export interface Config {
   pythonCommand: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-computer-use-env -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-env -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-connectors -->
-<a id="moonweaveaicantilune-experimental-connectors"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-connectors -->
+<a id="moonweaveaiorsus-experimental-connectors"></a>
 
-## `@moonweaveai/cantilune-experimental-connectors`
+## `@moonweaveai/orsus-experimental-connectors`
 
 - `inject`: `storageDomain` · `duties` · `tools`
 - `source`: [`packages/experimental/connectors/src/config.ts:14`](../packages/experimental/connectors/src/config.ts)
@@ -2175,12 +2175,12 @@ export interface ConfigInput {
   maxResponseBytes?: number | null
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-connectors -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-connectors -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-cua-macos -->
-<a id="moonweaveaicantilune-experimental-cua-macos"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-cua-macos -->
+<a id="moonweaveaiorsus-experimental-cua-macos"></a>
 
-## `@moonweaveai/cantilune-experimental-cua-macos`
+## `@moonweaveai/orsus-experimental-cua-macos`
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `subprocess` · `agents`
 - `refs`: [`CuaConfig`](../packages/experimental/cua/src/index.ts)
@@ -2190,18 +2190,18 @@ export interface ConfigInput {
 /** Native preparation, operation bounds, and profile-local application grants. */
 export type Config = CuaConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-cua-macos -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-cua-macos -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-deep-research -->
-<a id="moonweaveaicantilune-experimental-deep-research"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-deep-research -->
+<a id="moonweaveaiorsus-experimental-deep-research"></a>
 
-## `@moonweaveai/cantilune-experimental-deep-research`
+## `@moonweaveai/orsus-experimental-deep-research`
 
 - `inject`: `evidence`
 - `source`: [`packages/experimental/deep-research/src/settings.ts:29`](../packages/experimental/deep-research/src/settings.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-deep-research`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-deep-research`. */
 export interface Config {
   /** Maximum planned sub-questions per research run across all BFS depths. */
   maxSubQuestions: number
@@ -2238,12 +2238,12 @@ export interface Config {
 /** Subset of {@link ScholarSource} that supports `search()`. */
 export type SearchableScholarSource = (typeof SEARCHABLE_SCHOLAR_SOURCES)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-deep-research -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-deep-research -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-duty -->
-<a id="moonweaveaicantilune-experimental-duty"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-duty -->
+<a id="moonweaveaiorsus-experimental-duty"></a>
 
-## `@moonweaveai/cantilune-experimental-duty`
+## `@moonweaveai/orsus-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
 - `source`: [`packages/experimental/duty/src/index.ts:66`](../packages/experimental/duty/src/index.ts)
@@ -2275,18 +2275,18 @@ export interface Config {
   memoryRecallLimit: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-duty -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-duty -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment -->
-<a id="moonweaveaicantilune-experimental-environment"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment -->
+<a id="moonweaveaiorsus-experimental-environment"></a>
 
-## `@moonweaveai/cantilune-experimental-environment`
+## `@moonweaveai/orsus-experimental-environment`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/environment/src/index.ts:67`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment`. */
 export interface Config {
   /** Preference-ordered provider kinds probed for isolated requests (residents); never falls back to `'host'`. */
   providers: string[]
@@ -2337,19 +2337,19 @@ export type EgressPosture = 'balanced' | 'strict' | 'disabled'
 /** One action class from {@link SNAPSHOT_ACTION_CLASSES}. */
 export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-apple-container -->
-<a id="moonweaveaicantilune-experimental-environment-apple-container"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-apple-container -->
+<a id="moonweaveaiorsus-experimental-environment-apple-container"></a>
 
-## `@moonweaveai/cantilune-experimental-environment-apple-container`
+## `@moonweaveai/orsus-experimental-environment-apple-container`
 
 - `inject`: `environments`
 - `refs`: [`HelperLaunch`](subsystems/ssh.md)
 - `source`: [`packages/experimental/environment-apple-container/src/index.ts:32`](../packages/experimental/environment-apple-container/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-apple-container`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-apple-container`. */
 export interface Config {
   /** Path or command name of the Apple `container` CLI executable. */
   binaryPath: string
@@ -2375,7 +2375,7 @@ export interface Config {
   readOnlyRootfs: boolean
   /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
   volumesDirectory?: string
-  /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
+  /** Short host directory storing per-environment `/run/orsus-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
   socketDirectory?: string
   /** Default virtual CPU count applied when creating containers. */
   defaultCpus: number
@@ -2389,7 +2389,7 @@ export interface Config {
   killGraceMs: number
   /** Maximum bytes captured from stdout or stderr of one control CLI invocation. */
   maxOutputBytes: number
-  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/cantilune-remote-helper`. */
+  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/orsus-remote-helper`. */
   requestTimeoutMs: number
   /** Maximum JSON payload bytes per helper request or response. */
   maxFrameBytes: number
@@ -2402,18 +2402,18 @@ export interface Config {
 /** Transport strategy used by {@link AppleContainerEnvironmentProvider.connect}. */
 export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-apple-container -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-apple-container -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-docker -->
-<a id="moonweaveaicantilune-experimental-environment-docker"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-docker -->
+<a id="moonweaveaiorsus-experimental-environment-docker"></a>
 
-## `@moonweaveai/cantilune-experimental-environment-docker`
+## `@moonweaveai/orsus-experimental-environment-docker`
 
 - `inject`: `environments`
 - `source`: [`packages/experimental/environment-docker/src/config.ts:22`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-docker`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
   /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
   socketPath: string
@@ -2431,7 +2431,7 @@ export interface Config {
   dataStreams: DataStreams | ''
   /**
    * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
-   * `<home>/.cantilune/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
+   * `<home>/.orsus/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
    * must be absolute, owner-only (`0700`) when it exists, have an existing parent, and be short enough that the
    * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
@@ -2524,19 +2524,19 @@ export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
 /** Image acquisition policy. */
 export type PullPolicy = 'missing' | 'never'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-docker -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-docker -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-egress -->
-<a id="moonweaveaicantilune-experimental-environment-egress"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-egress -->
+<a id="moonweaveaiorsus-experimental-environment-egress"></a>
 
-## `@moonweaveai/cantilune-experimental-environment-egress`
+## `@moonweaveai/orsus-experimental-environment-egress`
 
 - `inject`: `storageDomain` · `credentials`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
 - `source`: [`packages/experimental/environment-egress/src/config.ts:70`](../packages/experimental/environment-egress/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-egress`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-egress`. */
 export interface Config {
   /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
   posture: EgressPosture
@@ -2661,21 +2661,21 @@ export type CredentialInjectionRule =
     username: string
   }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-egress -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-egress -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-images -->
-<a id="moonweaveaicantilune-experimental-environment-images"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-images -->
+<a id="moonweaveaiorsus-experimental-environment-images"></a>
 
-## `@moonweaveai/cantilune-experimental-environment-images`
+## `@moonweaveai/orsus-experimental-environment-images`
 
 - `source`: [`packages/experimental/environment-images/src/index.ts:40`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-images`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-images`. */
 export interface Config {
   /** Absolute path of `images.json`; SBOM files are read from its directory. */
   catalogPath: string
-  /** Registry prefix joined to catalog references; empty keeps `cantilune/<name>@sha256:...`. */
+  /** Registry prefix joined to catalog references; empty keeps `orsus/<name>@sha256:...`. */
   registry: string
   /** Platforms every catalog image must provide; the first is the default for `resolve()`. */
   platforms: ImagePlatform[]
@@ -2706,19 +2706,19 @@ export interface DocumentParsingConfig {
   serverName: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-images -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-images -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-ssh -->
-<a id="moonweaveaicantilune-experimental-environment-ssh"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-ssh -->
+<a id="moonweaveaiorsus-experimental-environment-ssh"></a>
 
-## `@moonweaveai/cantilune-experimental-environment-ssh`
+## `@moonweaveai/orsus-experimental-environment-ssh`
 
 - `inject`: `environments`
-- `refs`: [`SshConnectionConfig`](#moonweaveaicantilune-ssh)
+- `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
 - `source`: [`packages/experimental/environment-ssh/src/index.ts:26`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-ssh`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-ssh`. */
 export interface Config {
   /** SSH host aliases bound as environments, keyed by the OpenSSH alias; at least one entry. */
   aliases: Record<string, SshAliasConfig>
@@ -2737,23 +2737,23 @@ export type SshAliasConfig = SshAliasConnectionConfig & {
 }
 
 /**
- * Connection fields of one alias: the `@moonweaveai/cantilune-ssh` connection fields except `host`,
+ * Connection fields of one alias: the `@moonweaveai/orsus-ssh` connection fields except `host`,
  * which is the alias itself. This is what a helper link receives.
  */
 export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-environment-ssh -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-ssh -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-evidence -->
-<a id="moonweaveaicantilune-experimental-evidence"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-evidence -->
+<a id="moonweaveaiorsus-experimental-evidence"></a>
 
-## `@moonweaveai/cantilune-experimental-evidence`
+## `@moonweaveai/orsus-experimental-evidence`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/evidence/src/index.ts:67`](../packages/experimental/evidence/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-evidence`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-evidence`. */
 export interface Config {
   /** Longest accepted claim text, in UTF-16 code units. */
   maxClaimTextChars: number
@@ -2797,18 +2797,18 @@ export interface Config {
   rerunOutputMaxBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-evidence -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-evidence -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-evolve -->
-<a id="moonweaveaicantilune-experimental-evolve"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-evolve -->
+<a id="moonweaveaiorsus-experimental-evolve"></a>
 
-## `@moonweaveai/cantilune-experimental-evolve`
+## `@moonweaveai/orsus-experimental-evolve`
 
 - `inject`: `evidence`
 - `source`: [`packages/experimental/evolve/src/index.ts:113`](../packages/experimental/evolve/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-evolve`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-evolve`. */
 export interface Config {
   /** Hard cap on evolution generations per run. */
   maxGenerations: number
@@ -2870,18 +2870,18 @@ export interface MeasureConfig {
   wallClockWeight: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-evolve -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-evolve -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-harness-learning -->
-<a id="moonweaveaicantilune-experimental-harness-learning"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-harness-learning -->
+<a id="moonweaveaiorsus-experimental-harness-learning"></a>
 
-## `@moonweaveai/cantilune-experimental-harness-learning`
+## `@moonweaveai/orsus-experimental-harness-learning`
 
 - `refs`: [`TraceConfig`](../packages/experimental/bench/src/index.ts)
 - `source`: [`packages/experimental/harness-learning/src/index.ts:66`](../packages/experimental/harness-learning/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-harness-learning`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-harness-learning`. */
 export interface Config {
   /** Thresholds used when mining Session logs with the bench deterministic trace graders. */
   traceThresholds: TraceConfig
@@ -2909,12 +2909,12 @@ export interface Config {
   feedbackLookupLimit: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-harness-learning -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-harness-learning -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-heartbeat -->
-<a id="moonweaveaicantilune-experimental-heartbeat"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-heartbeat -->
+<a id="moonweaveaiorsus-experimental-heartbeat"></a>
 
-## `@moonweaveai/cantilune-experimental-heartbeat`
+## `@moonweaveai/orsus-experimental-heartbeat`
 
 - `inject`: `storageDomain` · `residents` · `duties`
 - `source`: [`packages/experimental/heartbeat/src/index.ts:46`](../packages/experimental/heartbeat/src/index.ts)
@@ -2952,12 +2952,12 @@ export interface Config {
   customAgendaClasses: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-heartbeat -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-heartbeat -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-human-inbox -->
-<a id="moonweaveaicantilune-experimental-human-inbox"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-human-inbox -->
+<a id="moonweaveaiorsus-experimental-human-inbox"></a>
 
-## `@moonweaveai/cantilune-experimental-human-inbox`
+## `@moonweaveai/orsus-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
 - `source`: [`packages/experimental/human-inbox/src/index.ts:60`](../packages/experimental/human-inbox/src/index.ts)
@@ -2983,12 +2983,12 @@ export interface Config {
   fallbackApprovers: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-human-inbox -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-human-inbox -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-inspector -->
-<a id="moonweaveaicantilune-experimental-inspector"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-inspector -->
+<a id="moonweaveaiorsus-experimental-inspector"></a>
 
-## `@moonweaveai/cantilune-experimental-inspector`
+## `@moonweaveai/orsus-experimental-inspector`
 
 - `inject`: `webServer` · `connection`
 - `source`: [`packages/experimental/inspector/src/index.ts:66`](../packages/experimental/inspector/src/index.ts)
@@ -3052,15 +3052,15 @@ export interface InspectorOptions {
   readonly maxDisconnectedCordisTrees?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-inspector -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-inspector -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-intervention -->
-<a id="moonweaveaicantilune-experimental-intervention"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-intervention -->
+<a id="moonweaveaiorsus-experimental-intervention"></a>
 
-## `@moonweaveai/cantilune-experimental-intervention`
+## `@moonweaveai/orsus-experimental-intervention`
 
 - `inject`: `storageDomain` · `tools` · `residentCharters` · `humanInbox`
-- `refs`: `HeartbeatWindow` (`@moonweaveai/cantilune-experimental-resident/types`)
+- `refs`: `HeartbeatWindow` (`@moonweaveai/orsus-experimental-resident/types`)
 - `source`: [`packages/experimental/intervention/src/config.ts:13`](../packages/experimental/intervention/src/config.ts)
 
 ```ts config-catalog
@@ -3096,7 +3096,7 @@ export interface Config {
   acceptancePriorWeight: number
   /** Smallest `value * urgency * confidence` that is worth a digest entry; lower messages are dropped. */
   digestMinSignal: number
-  /** Channel threads that receive urgent immediate messages; needs `@moonweaveai/cantilune-experimental-channels`. */
+  /** Channel threads that receive urgent immediate messages; needs `@moonweaveai/orsus-experimental-channels`. */
   channelThreads: string[]
   /** Smallest urgency that sends an immediate message to the channel threads when the human is not active. */
   channelMinUrgency: number
@@ -3116,12 +3116,12 @@ export interface Config {
   evidenceMaxChars: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-intervention -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-intervention -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-mcp-apps-host -->
-<a id="moonweaveaicantilune-experimental-mcp-apps-host"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-mcp-apps-host -->
+<a id="moonweaveaiorsus-experimental-mcp-apps-host"></a>
 
-## `@moonweaveai/cantilune-experimental-mcp-apps-host`
+## `@moonweaveai/orsus-experimental-mcp-apps-host`
 
 - `inject`: `tools` · `attachments` · `typert` · `sessionController` · `sessionProjections` · `agents`
 - `source`: [`packages/experimental/mcp-apps-host/src/index.ts:43`](../packages/experimental/mcp-apps-host/src/index.ts)
@@ -3160,12 +3160,12 @@ export interface Config {
   frameMaxHeight: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-mcp-apps-host -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-mcp-apps-host -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-media -->
-<a id="moonweaveaicantilune-experimental-media"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-media -->
+<a id="moonweaveaiorsus-experimental-media"></a>
 
-## `@moonweaveai/cantilune-experimental-media`
+## `@moonweaveai/orsus-experimental-media`
 
 - `inject`: `storageDomain` · `attachments` · `tools`
 - `source`: [`packages/experimental/media/src/config.ts:13`](../packages/experimental/media/src/config.ts)
@@ -3193,12 +3193,12 @@ export type ModelChoices = Readonly<Partial<Record<MediaOperation, string>>>
 /** One operation of `ctx.media`. */
 export type MediaOperation = (typeof MEDIA_OPERATIONS)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-media -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-media -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-media-comfyui -->
-<a id="moonweaveaicantilune-experimental-media-comfyui"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-media-comfyui -->
+<a id="moonweaveaiorsus-experimental-media-comfyui"></a>
 
-## `@moonweaveai/cantilune-experimental-media-comfyui`
+## `@moonweaveai/orsus-experimental-media-comfyui`
 
 - `inject`: `media` · `environments` · `remoteHelper`
 - `source`: [`packages/experimental/media-comfyui/src/config.ts:10`](../packages/experimental/media-comfyui/src/config.ts)
@@ -3236,19 +3236,19 @@ export interface Config {
   imageMicros: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-media-comfyui -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-media-comfyui -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-memory-sqlite -->
-<a id="moonweaveaicantilune-experimental-memory-sqlite"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-memory-sqlite -->
+<a id="moonweaveaiorsus-experimental-memory-sqlite"></a>
 
-## `@moonweaveai/cantilune-experimental-memory-sqlite`
+## `@moonweaveai/orsus-experimental-memory-sqlite`
 
 - `source`: [`packages/experimental/memory-sqlite/src/index.ts:90`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
 export interface Config {
-  /** Explicit Harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
+  /** Explicit Harness home; omitted follows `ORSUS_HOME`, then `~/.dsh`. */
   dshHome?: string
   /**
    * SQLite file. A relative path resolves below the Harness home, an absolute path is used as given, and `:memory:`
@@ -3327,12 +3327,12 @@ export interface EmbeddingConfig {
   dimensions: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-memory-sqlite -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-memory-sqlite -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-messages -->
-<a id="moonweaveaicantilune-experimental-messages"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-messages -->
+<a id="moonweaveaiorsus-experimental-messages"></a>
 
-## `@moonweaveai/cantilune-experimental-messages`
+## `@moonweaveai/orsus-experimental-messages`
 
 - `inject`: `tools` · `subprocess`
 - `source`: [`packages/experimental/messages/src/index.ts:29`](../packages/experimental/messages/src/index.ts)
@@ -3514,12 +3514,12 @@ export interface QQMediaConfig {
   maxBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-messages -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-messages -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-objectives -->
-<a id="moonweaveaicantilune-experimental-objectives"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-objectives -->
+<a id="moonweaveaiorsus-experimental-objectives"></a>
 
-## `@moonweaveai/cantilune-experimental-objectives`
+## `@moonweaveai/orsus-experimental-objectives`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/objectives/src/index.ts:38`](../packages/experimental/objectives/src/index.ts)
@@ -3549,12 +3549,12 @@ export interface Config {
   maxProjectsPerObjective: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-objectives -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-objectives -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-org -->
-<a id="moonweaveaicantilune-experimental-org"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-org -->
+<a id="moonweaveaiorsus-experimental-org"></a>
 
-## `@moonweaveai/cantilune-experimental-org`
+## `@moonweaveai/orsus-experimental-org`
 
 - `inject`: `storageDomain` · `humanInbox`
 - `source`: [`packages/experimental/org/src/index.ts:43`](../packages/experimental/org/src/index.ts)
@@ -3566,18 +3566,18 @@ export interface Config {
   ownerPrincipal: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-org -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-org -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-otel-genai -->
-<a id="moonweaveaicantilune-experimental-otel-genai"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-otel-genai -->
+<a id="moonweaveaiorsus-experimental-otel-genai"></a>
 
-## `@moonweaveai/cantilune-experimental-otel-genai`
+## `@moonweaveai/orsus-experimental-otel-genai`
 
 - `inject`: `otel` · `sessions`
 - `source`: [`packages/experimental/otel-genai/src/index.ts:29`](../packages/experimental/otel-genai/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-otel-genai`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-otel-genai`. */
 export interface Config {
   /** Export spans and metrics. When `false` the plugin allocates no reporter, timer, or listener. */
   enabled: boolean
@@ -3611,12 +3611,12 @@ export interface Config {
   }
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-otel-genai -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-otel-genai -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-ai-research -->
-<a id="moonweaveaicantilune-experimental-pack-ai-research"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-ai-research -->
+<a id="moonweaveaiorsus-experimental-pack-ai-research"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-ai-research`
+## `@moonweaveai/orsus-experimental-pack-ai-research`
 
 - `refs`: [`BranchEnvMode`](../packages/experimental/research-loop/src/index.ts)
 - `source`: [`packages/experimental/pack-ai-research/src/config.ts:69`](../packages/experimental/pack-ai-research/src/config.ts)
@@ -3625,7 +3625,7 @@ export interface Config {
 /** Configuration input accepted in `cordis.yml`; absent fields receive the validated defaults of {@link Config}. */
 export type ConfigInput = Partial<Config>
 
-/** Deployment configuration fields of `@moonweaveai/cantilune-experimental-pack-ai-research`. */
+/** Deployment configuration fields of `@moonweaveai/orsus-experimental-pack-ai-research`. */
 export interface Config {
   /** Default environment image and `pixi` variant (`cpu` or `cuda`). */
   defaultVariant: AiResearchVariant
@@ -3672,17 +3672,17 @@ export interface Config {
 /** One supported AI research image variant (`cpu` or `cuda`). */
 export type AiResearchVariant = (typeof AI_RESEARCH_VARIANTS)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-ai-research -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-ai-research -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-algorithms -->
-<a id="moonweaveaicantilune-experimental-pack-algorithms"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-algorithms -->
+<a id="moonweaveaiorsus-experimental-pack-algorithms"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-algorithms`
+## `@moonweaveai/orsus-experimental-pack-algorithms`
 
 - `source`: [`packages/experimental/pack-algorithms/src/config.ts:10`](../packages/experimental/pack-algorithms/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-algorithms`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-pack-algorithms`; every field has a default. */
 export interface Config {
   /** Program and arguments that wrap benchmark execution with `perf stat` instruction counting. */
   perfCommand: string[]
@@ -3716,18 +3716,18 @@ export interface Config {
   maxSolverInputBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-algorithms -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-algorithms -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-build -->
-<a id="moonweaveaicantilune-experimental-pack-build"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-build -->
+<a id="moonweaveaiorsus-experimental-pack-build"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-build`
+## `@moonweaveai/orsus-experimental-pack-build`
 
 - `inject`: `tools`
 - `source`: [`packages/experimental/pack-build/src/config.ts:11`](../packages/experimental/pack-build/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-build`; every field has a validated default. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-pack-build`; every field has a validated default. */
 export interface Config {
   /** Largest IFC-SPF text document accepted in UTF-16 code units. */
   maxIfcChars: number
@@ -3761,18 +3761,18 @@ export interface Config {
   timeZone: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-build -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-build -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-design -->
-<a id="moonweaveaicantilune-experimental-pack-design"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-design -->
+<a id="moonweaveaiorsus-experimental-pack-design"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-design`
+## `@moonweaveai/orsus-experimental-pack-design`
 
 - `inject`: `tools`
 - `source`: [`packages/experimental/pack-design/src/config.ts:14`](../packages/experimental/pack-design/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-design`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-pack-design`; every field has a default. */
 export interface Config {
   /** Largest DTCG token JSON document accepted in UTF-8 bytes. */
   maxTokenJsonBytes: number
@@ -3803,17 +3803,17 @@ export interface Config {
 /** WCAG 2.1 conformance target level. */
 export type WcagLevel = 'AA' | 'AAA'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-design -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-design -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-finance -->
-<a id="moonweaveaicantilune-experimental-pack-finance"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-finance -->
+<a id="moonweaveaiorsus-experimental-pack-finance"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-finance`
+## `@moonweaveai/orsus-experimental-pack-finance`
 
 - `source`: [`packages/experimental/pack-finance/src/config.ts:133`](../packages/experimental/pack-finance/src/config.ts)
 
 ```ts config-catalog
-/** Input accepted from `cordis.yml` or `DSH_FINANCE_MCP_CONFIG`; omitted fields take schema defaults. */
+/** Input accepted from `cordis.yml` or `ORSUS_FINANCE_MCP_CONFIG`; omitted fields take schema defaults. */
 export interface ConfigInput {
   /** Descriptive User-Agent sent to SEC EDGAR and public market-data endpoints. */
   secUserAgent?: string
@@ -3909,12 +3909,12 @@ export interface FinanceBacktestDefaults {
   maxFindings: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-finance -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-finance -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-hardware -->
-<a id="moonweaveaicantilune-experimental-pack-hardware"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-hardware -->
+<a id="moonweaveaiorsus-experimental-pack-hardware"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-hardware`
+## `@moonweaveai/orsus-experimental-pack-hardware`
 
 - `source`: [`packages/experimental/pack-hardware/src/config.ts:11`](../packages/experimental/pack-hardware/src/config.ts)
 
@@ -3953,12 +3953,12 @@ export interface Config {
   registerHeaderGuardPrefix: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-hardware -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-hardware -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-life -->
-<a id="moonweaveaicantilune-experimental-pack-life"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-life -->
+<a id="moonweaveaiorsus-experimental-pack-life"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-life`
+## `@moonweaveai/orsus-experimental-pack-life`
 
 - `inject`: `tools` · `residents` · `workspaceDomain`
 - `source`: [`packages/experimental/pack-life/src/config.ts:11`](../packages/experimental/pack-life/src/config.ts)
@@ -4027,17 +4027,17 @@ export interface Config {
 /** Order of the numbers in a date written with slashes. */
 export type SlashDateOrder = 'mdy' | 'dmy'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-life -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-life -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-science -->
-<a id="moonweaveaicantilune-experimental-pack-science"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-science -->
+<a id="moonweaveaiorsus-experimental-pack-science"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-science`
+## `@moonweaveai/orsus-experimental-pack-science`
 
 - `source`: [`packages/experimental/pack-science/src/config.ts:91`](../packages/experimental/pack-science/src/config.ts)
 
 ```ts config-catalog
-/** Input accepted from `cordis.yml` or `DSH_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
+/** Input accepted from `cordis.yml` or `ORSUS_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
 export interface ConfigInput {
   /** Contact email forwarded to NCBI Entrez and polite-pool endpoints. */
   contact?: string
@@ -4105,17 +4105,17 @@ export interface DocparseServerRefs {
   grobid: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-science -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-science -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-systems -->
-<a id="moonweaveaicantilune-experimental-pack-systems"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-systems -->
+<a id="moonweaveaiorsus-experimental-pack-systems"></a>
 
-## `@moonweaveai/cantilune-experimental-pack-systems`
+## `@moonweaveai/orsus-experimental-pack-systems`
 
 - `source`: [`packages/experimental/pack-systems/src/config.ts:11`](../packages/experimental/pack-systems/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-systems`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-pack-systems`; every field has a default. */
 export interface Config {
   /** Largest IaC JSON plan accepted in UTF-16 code units. */
   maxPlanBytes: number
@@ -4161,12 +4161,12 @@ export interface Config {
   maxFindings: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-pack-systems -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-pack-systems -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-ptc-runtime-python -->
-<a id="moonweaveaicantilune-experimental-ptc-runtime-python"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-ptc-runtime-python -->
+<a id="moonweaveaiorsus-experimental-ptc-runtime-python"></a>
 
-## `@moonweaveai/cantilune-experimental-ptc-runtime-python`
+## `@moonweaveai/orsus-experimental-ptc-runtime-python`
 
 - `inject`: `sandbox` · `sandboxPolicy`
 - `source`: [`packages/experimental/ptc-runtime-python/src/index.ts:48`](../packages/experimental/ptc-runtime-python/src/index.ts)
@@ -4233,18 +4233,18 @@ export interface Config {
   pythonBin?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-ptc-runtime-python -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-ptc-runtime-python -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-render -->
-<a id="moonweaveaicantilune-experimental-render"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-render -->
+<a id="moonweaveaiorsus-experimental-render"></a>
 
-## `@moonweaveai/cantilune-experimental-render`
+## `@moonweaveai/orsus-experimental-render`
 
 - `inject`: `tools` · `attachments`
 - `source`: [`packages/experimental/render/src/config.ts:98`](../packages/experimental/render/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-render`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-render`. */
 export interface Config {
   /**
    * `'binding'` uses only worlds registered with `registerWorld()`;
@@ -4349,18 +4349,18 @@ export interface CommandsConfig {
   svg?: string[][] | undefined
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-render -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-render -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-research-loop -->
-<a id="moonweaveaicantilune-experimental-research-loop"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-research-loop -->
+<a id="moonweaveaiorsus-experimental-research-loop"></a>
 
-## `@moonweaveai/cantilune-experimental-research-loop`
+## `@moonweaveai/orsus-experimental-research-loop`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/research-loop/src/config.ts:64`](../packages/experimental/research-loop/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-research-loop`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-research-loop`. */
 export interface Config {
   /** Maximum number of nodes stored in one campaign graph. */
   maxNodesPerCampaign: number
@@ -4477,12 +4477,12 @@ export interface ReviewerModelRoute {
 /** One of the five built-in external publication upload targets. */
 export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-research-loop -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-research-loop -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-resident -->
-<a id="moonweaveaicantilune-experimental-resident"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-resident -->
+<a id="moonweaveaiorsus-experimental-resident"></a>
 
-## `@moonweaveai/cantilune-experimental-resident`
+## `@moonweaveai/orsus-experimental-resident`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/resident/src/index.ts:85`](../packages/experimental/resident/src/index.ts)
@@ -4524,12 +4524,12 @@ export interface EpisodeExtractionConfig {
   readonly maxCommitments: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-resident -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-resident -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-resident-profile-controller -->
-<a id="moonweaveaicantilune-experimental-resident-profile-controller"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-resident-profile-controller -->
+<a id="moonweaveaiorsus-experimental-resident-profile-controller"></a>
 
-## `@moonweaveai/cantilune-experimental-resident-profile-controller`
+## `@moonweaveai/orsus-experimental-resident-profile-controller`
 
 - `inject`: `spaceRegistry` · `residents` · `residentBindings` · `memory` · `storageDomain`
 - `refs`: [`ActionClass`](subsystems/resident.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts) · [`AutonomyVectorName`](../packages/experimental/resident/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
@@ -4571,18 +4571,18 @@ export interface AgentDefaults {
 /** A complete autonomy matrix, or the name of a vector over every action class. */
 export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, AutonomyLevel>>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-resident-profile-controller -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-resident-profile-controller -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-scholar -->
-<a id="moonweaveaicantilune-experimental-scholar"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-scholar -->
+<a id="moonweaveaiorsus-experimental-scholar"></a>
 
-## `@moonweaveai/cantilune-experimental-scholar`
+## `@moonweaveai/orsus-experimental-scholar`
 
 - `inject`: `storageDomain`
 - `source`: [`packages/experimental/scholar/src/config.ts:19`](../packages/experimental/scholar/src/config.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-scholar`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-scholar`. */
 export interface Config {
   /**
    * Email address the polite pools of OpenAlex, Crossref, NCBI, and Unpaywall ask for. Sent in `mailto` query
@@ -4617,12 +4617,12 @@ export interface Config {
   maxLimit: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-scholar -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-scholar -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-space-chat -->
-<a id="moonweaveaicantilune-experimental-space-chat"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-space-chat -->
+<a id="moonweaveaiorsus-experimental-space-chat"></a>
 
-## `@moonweaveai/cantilune-experimental-space-chat`
+## `@moonweaveai/orsus-experimental-space-chat`
 
 - `inject`: `storageDomain` · `residents` · `agentBus`
 - `source`: [`packages/experimental/space-chat/src/index.ts:51`](../packages/experimental/space-chat/src/index.ts)
@@ -4638,12 +4638,12 @@ export interface Config {
   readonly groupRetentionDays: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-space-chat -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-space-chat -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-space-peer-auth -->
-<a id="moonweaveaicantilune-experimental-space-peer-auth"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-space-peer-auth -->
+<a id="moonweaveaiorsus-experimental-space-peer-auth"></a>
 
-## `@moonweaveai/cantilune-experimental-space-peer-auth`
+## `@moonweaveai/orsus-experimental-space-peer-auth`
 
 - `inject`: `connection` · `spaceRegistry`
 - `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:42`](../packages/experimental/space-peer-auth/src/local-owner.ts)
@@ -4688,12 +4688,12 @@ export interface SpaceSamlConfig {
   metadataTimeoutMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-space-peer-auth -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-space-peer-auth -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-speech-to-text -->
-<a id="moonweaveaicantilune-experimental-speech-to-text"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text -->
+<a id="moonweaveaiorsus-experimental-speech-to-text"></a>
 
-## `@moonweaveai/cantilune-experimental-speech-to-text`
+## `@moonweaveai/orsus-experimental-speech-to-text`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/experimental/speech-to-text/src/index.ts:20`](../packages/experimental/speech-to-text/src/index.ts)
@@ -4707,12 +4707,12 @@ export interface Config {
   language: Volatile<string>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-speech-to-text -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-speech-to-text-sensevoice -->
-<a id="moonweaveaicantilune-experimental-speech-to-text-sensevoice"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text-sensevoice -->
+<a id="moonweaveaiorsus-experimental-speech-to-text-sensevoice"></a>
 
-## `@moonweaveai/cantilune-experimental-speech-to-text-sensevoice`
+## `@moonweaveai/orsus-experimental-speech-to-text-sensevoice`
 
 - `inject`: `speechToText` · `subprocess`
 - `source`: [`packages/experimental/speech-to-text-sensevoice/src/config.ts:6`](../packages/experimental/speech-to-text-sensevoice/src/config.ts)
@@ -4768,12 +4768,12 @@ export interface Config {
   progressIntervalMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-speech-to-text-sensevoice -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text-sensevoice -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-taint -->
-<a id="moonweaveaicantilune-experimental-taint"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-taint -->
+<a id="moonweaveaiorsus-experimental-taint"></a>
 
-## `@moonweaveai/cantilune-experimental-taint`
+## `@moonweaveai/orsus-experimental-taint`
 
 - `inject`: `tools` · `sessionProjections` · `storageDomain`
 - `source`: [`packages/experimental/taint/src/config.ts:51`](../packages/experimental/taint/src/config.ts)
@@ -4877,12 +4877,12 @@ export interface ShellToolRule {
   dynamic?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-taint -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-taint -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-agent-team -->
-<a id="moonweaveaicantilune-experimental-tool-agent-team"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-agent-team -->
+<a id="moonweaveaiorsus-experimental-tool-agent-team"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-agent-team`
+## `@moonweaveai/orsus-experimental-tool-agent-team`
 
 - `inject`: `agents` · `agentTeams` · `tools` · `systemPrompt`
 - `source`: [`packages/experimental/tool-agent-team/src/index.ts:19`](../packages/experimental/tool-agent-team/src/index.ts)
@@ -4898,12 +4898,12 @@ export interface Config {
   readonly forkProvider?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-agent-team -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-agent-team -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-environment -->
-<a id="moonweaveaicantilune-experimental-tool-environment"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-environment -->
+<a id="moonweaveaiorsus-experimental-tool-environment"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-environment`
+## `@moonweaveai/orsus-experimental-tool-environment`
 
 - `inject`: `tools` · `environments` · `environmentBindings`
 - `source`: [`packages/experimental/tool-environment/src/index.ts:33`](../packages/experimental/tool-environment/src/index.ts)
@@ -4921,12 +4921,12 @@ export interface Config {
   relayGraceMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-environment -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-environment -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-memory -->
-<a id="moonweaveaicantilune-experimental-tool-memory"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-memory -->
+<a id="moonweaveaiorsus-experimental-tool-memory"></a>
 
-## `@moonweaveai/cantilune-experimental-tool-memory`
+## `@moonweaveai/orsus-experimental-tool-memory`
 
 - `inject`: `tools` · `memory` · `residentMemory`
 - `source`: [`packages/experimental/tool-memory/src/index.ts:29`](../packages/experimental/tool-memory/src/index.ts)
@@ -4950,12 +4950,12 @@ export interface Config {
   trustedResultTools: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-tool-memory -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-memory -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-translator -->
-<a id="moonweaveaicantilune-experimental-translator"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-translator -->
+<a id="moonweaveaiorsus-experimental-translator"></a>
 
-## `@moonweaveai/cantilune-experimental-translator`
+## `@moonweaveai/orsus-experimental-translator`
 
 - `source`: [`packages/experimental/translator/src/index.ts:25`](../packages/experimental/translator/src/index.ts)
 
@@ -4975,9 +4975,9 @@ export interface Config {
   /** Maximum anonymous JSON-body bytes or paid assembled UTF-8 translation bytes. */
   maxResponseBytes: number
   /** Deadline for native admission and complete translation output, in milliseconds. */
-  cantiluneTimeoutMs: number
+  orsusTimeoutMs: number
   /** Requested output-token cap for independent native Flash translation. */
-  cantiluneMaxOutputTokens: number
+  orsusMaxOutputTokens: number
 }
 
 /** Explicit anonymous endpoint or native paid model route. */
@@ -4986,15 +4986,15 @@ export type TranslationProvider = AnonymousTranslationProvider | PaidTranslation
 /** Anonymous browser endpoint selected for one translation. */
 export type AnonymousTranslationProvider = 'google' | 'bing'
 
-/** Explicit native Cantilune credential route selected for paid translation. */
-export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
+/** Explicit native Orsus credential route selected for paid translation. */
+export type PaidTranslationProvider = 'orsus-account' | 'orsus-official'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-translator -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-translator -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-user-model -->
-<a id="moonweaveaicantilune-experimental-user-model"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-user-model -->
+<a id="moonweaveaiorsus-experimental-user-model"></a>
 
-## `@moonweaveai/cantilune-experimental-user-model`
+## `@moonweaveai/orsus-experimental-user-model`
 
 - `inject`: `memory`
 - `source`: [`packages/experimental/user-model/src/index.ts:52`](../packages/experimental/user-model/src/index.ts)
@@ -5012,18 +5012,18 @@ export interface Config {
   boundaryRefreshSeconds: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-user-model -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-user-model -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-verify -->
-<a id="moonweaveaicantilune-experimental-verify"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-verify -->
+<a id="moonweaveaiorsus-experimental-verify"></a>
 
-## `@moonweaveai/cantilune-experimental-verify`
+## `@moonweaveai/orsus-experimental-verify`
 
 - `inject`: `evidence`
 - `source`: [`packages/experimental/verify/src/index.ts:51`](../packages/experimental/verify/src/index.ts)
 
 ```ts config-catalog
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-verify`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-verify`. */
 export interface Config {
   /** Largest file read from the environment, in bytes. */
   maxFileBytes: number
@@ -5067,12 +5067,12 @@ export interface Config {
   allowUnverifiedMacros: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-verify -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-verify -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-watchdog -->
-<a id="moonweaveaicantilune-experimental-watchdog"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-watchdog -->
+<a id="moonweaveaiorsus-experimental-watchdog"></a>
 
-## `@moonweaveai/cantilune-experimental-watchdog`
+## `@moonweaveai/orsus-experimental-watchdog`
 
 - `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
 - `source`: [`packages/experimental/watchdog/src/index.ts:74`](../packages/experimental/watchdog/src/index.ts)
@@ -5082,7 +5082,7 @@ export interface Config {
 export interface Config {
   /** Tool names counted as external sends. */
   externalSendTools: string[]
-  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated watchdog credential. */
+  /** Uppercase ORSUS_WATCHDOG_ variable holding the dedicated watchdog credential. */
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
@@ -5096,12 +5096,12 @@ export interface Config {
   holdReasonMaxChars: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-watchdog -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-watchdog -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-workforce -->
-<a id="moonweaveaicantilune-experimental-workforce"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workforce -->
+<a id="moonweaveaiorsus-experimental-workforce"></a>
 
-## `@moonweaveai/cantilune-experimental-workforce`
+## `@moonweaveai/orsus-experimental-workforce`
 
 - `inject`: `storageDomain` · `residents`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
@@ -5150,12 +5150,12 @@ export interface ProbationConfig {
   runTimeoutSeconds: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-workforce -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workforce -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-comms -->
-<a id="moonweaveaicantilune-experimental-workspace-comms"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-comms -->
+<a id="moonweaveaiorsus-experimental-workspace-comms"></a>
 
-## `@moonweaveai/cantilune-experimental-workspace-comms`
+## `@moonweaveai/orsus-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
 - `source`: [`packages/experimental/workspace-comms/src/index.ts:113`](../packages/experimental/workspace-comms/src/index.ts)
@@ -5169,12 +5169,12 @@ export interface Config {
   readonly inboxWindow: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-comms -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-comms -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-domain -->
-<a id="moonweaveaicantilune-experimental-workspace-domain"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-domain -->
+<a id="moonweaveaiorsus-experimental-workspace-domain"></a>
 
-## `@moonweaveai/cantilune-experimental-workspace-domain`
+## `@moonweaveai/orsus-experimental-workspace-domain`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `residents` · `humanInbox`
 - `source`: [`packages/experimental/workspace-domain/src/index.ts:72`](../packages/experimental/workspace-domain/src/index.ts)
@@ -5190,12 +5190,12 @@ export interface Config {
   readonly activityScanLimit: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-domain -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-domain -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-knowledge -->
-<a id="moonweaveaicantilune-experimental-workspace-knowledge"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-knowledge -->
+<a id="moonweaveaiorsus-experimental-workspace-knowledge"></a>
 
-## `@moonweaveai/cantilune-experimental-workspace-knowledge`
+## `@moonweaveai/orsus-experimental-workspace-knowledge`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
 - `source`: [`packages/experimental/workspace-knowledge/src/index.ts:35`](../packages/experimental/workspace-knowledge/src/index.ts)
@@ -5214,12 +5214,12 @@ export interface KnowledgeLimits {
   readonly trashDirectory: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-knowledge -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-knowledge -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-people -->
-<a id="moonweaveaicantilune-experimental-workspace-people"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-people -->
+<a id="moonweaveaiorsus-experimental-workspace-people"></a>
 
-## `@moonweaveai/cantilune-experimental-workspace-people`
+## `@moonweaveai/orsus-experimental-workspace-people`
 
 - `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `humanInbox` · `memberPreferences` · `autonomyAllowances`
 - `refs`: [`AutonomyMode`](../packages/experimental/resident/src/index.ts)
@@ -5237,12 +5237,12 @@ export interface Config {
 /** The three unified permission modes: Ask every time (`ask`), Auto (`auto`), and Full access (`full`). */
 export type Autonomy = AutonomyMode
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-workspace-people -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-people -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-experimental-worktree -->
-<a id="moonweaveaicantilune-experimental-worktree"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-worktree -->
+<a id="moonweaveaiorsus-experimental-worktree"></a>
 
-## `@moonweaveai/cantilune-experimental-worktree`
+## `@moonweaveai/orsus-experimental-worktree`
 
 - `inject`: `workingDirectory` · `fs` · `subprocess` · `sandbox` · `sandboxPolicy`
 - `source`: [`packages/experimental/worktree/src/index.ts:19`](../packages/experimental/worktree/src/index.ts)
@@ -5266,12 +5266,12 @@ export interface Config {
   maxOutputBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-experimental-worktree -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-worktree -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-feed-collector -->
-<a id="moonweaveaicantilune-feed-collector"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-feed-collector -->
+<a id="moonweaveaiorsus-feed-collector"></a>
 
-## `@moonweaveai/cantilune-feed-collector`
+## `@moonweaveai/orsus-feed-collector`
 
 - `inject`: `typert` · `credentials` · `storageDomain`
 - `source`: [`packages/workspace/feed-collector/src/index.ts:170`](../packages/workspace/feed-collector/src/index.ts)
@@ -5305,12 +5305,12 @@ export interface Config {
   allowAgentFeedTools?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-feed-collector -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-feed-collector -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-file-reference-local -->
-<a id="moonweaveaicantilune-file-reference-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-file-reference-local -->
+<a id="moonweaveaiorsus-file-reference-local"></a>
 
-## `@moonweaveai/cantilune-file-reference-local`
+## `@moonweaveai/orsus-file-reference-local`
 
 - `inject`: `agents` · `workingDirectory`
 - `source`: [`packages/context/file-reference-local/src/index.ts:35`](../packages/context/file-reference-local/src/index.ts)
@@ -5326,12 +5326,12 @@ export interface Config {
   excludedDirectories?: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-file-reference-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-file-reference-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-fs-local -->
-<a id="moonweaveaicantilune-fs-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-fs-local -->
+<a id="moonweaveaiorsus-fs-local"></a>
 
-## `@moonweaveai/cantilune-fs-local`
+## `@moonweaveai/orsus-fs-local`
 
 - `source`: [`packages/fs/fs-local/src/index.ts:45`](../packages/fs/fs-local/src/index.ts)
 
@@ -5347,12 +5347,12 @@ export interface Config {
   diffBasisMaxBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-fs-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-fs-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-fs-remote-helper -->
-<a id="moonweaveaicantilune-fs-remote-helper"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-fs-remote-helper -->
+<a id="moonweaveaiorsus-fs-remote-helper"></a>
 
-## `@moonweaveai/cantilune-fs-remote-helper`
+## `@moonweaveai/orsus-fs-remote-helper`
 
 - `inject`: `sandboxPolicy`
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
@@ -5365,15 +5365,15 @@ export interface Config extends RemoteHelperProviderConfig {
   connection?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-fs-remote-helper -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-fs-remote-helper -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-fs-sandbox -->
-<a id="moonweaveaicantilune-fs-sandbox"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-fs-sandbox -->
+<a id="moonweaveaiorsus-fs-sandbox"></a>
 
-## `@moonweaveai/cantilune-fs-sandbox`
+## `@moonweaveai/orsus-fs-sandbox`
 
 - `inject`: `sandboxPolicy`
-- `refs`: [`LocalConfig`](#moonweaveaicantilune-fs-local)
+- `refs`: [`LocalConfig`](#moonweaveaiorsus-fs-local)
 - `source`: [`packages/fs/fs-sandbox/src/index.ts:45`](../packages/fs/fs-sandbox/src/index.ts)
 
 ```ts config-catalog
@@ -5385,12 +5385,12 @@ export interface Config extends RemoteHelperProviderConfig {
  */
 export type Config = LocalConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-fs-sandbox -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-fs-sandbox -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-goal -->
-<a id="moonweaveaicantilune-goal"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-goal -->
+<a id="moonweaveaiorsus-goal"></a>
 
-## `@moonweaveai/cantilune-goal`
+## `@moonweaveai/orsus-goal`
 
 - `inject`: `agents` · `sessionProjections`
 - `source`: [`packages/goal/goal/src/index.ts:172`](../packages/goal/goal/src/index.ts)
@@ -5402,12 +5402,12 @@ export interface Config {
   defaultMaxGoalRounds?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-goal -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-goal -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-headless -->
-<a id="moonweaveaicantilune-headless"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-headless -->
+<a id="moonweaveaiorsus-headless"></a>
 
-## `@moonweaveai/cantilune-headless`
+## `@moonweaveai/orsus-headless`
 
 - `inject`: `agentDefaultModel` · `agents` · `sessions`
 - `source`: [`packages/bundle/headless/src/index.ts:43`](../packages/bundle/headless/src/index.ts)
@@ -5423,12 +5423,12 @@ export interface Config {
   json?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-headless -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-headless -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-hmr -->
-<a id="moonweaveaicantilune-hmr"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-hmr -->
+<a id="moonweaveaiorsus-hmr"></a>
 
-## `@moonweaveai/cantilune-hmr`
+## `@moonweaveai/orsus-hmr`
 
 - `refs`: `ChokidarOptions` (`chokidar`)
 - `source`: [`packages/boot/hmr/src/index.ts:56`](../packages/boot/hmr/src/index.ts)
@@ -5446,12 +5446,12 @@ export interface HmrConfig extends ChokidarOptions {
   ignored: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-hmr -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-hmr -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-hooks-claude-code -->
-<a id="moonweaveaicantilune-hooks-claude-code"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-hooks-claude-code -->
+<a id="moonweaveaiorsus-hooks-claude-code"></a>
 
-## `@moonweaveai/cantilune-hooks-claude-code`
+## `@moonweaveai/orsus-hooks-claude-code`
 
 - `inject`: `shell` · `sessionProjections` · `workingDirectory`
 - `source`: [`packages/experimental/hooks-claude-code/src/index.ts:51`](../packages/experimental/hooks-claude-code/src/index.ts)
@@ -5485,12 +5485,12 @@ export interface Config {
   stderrSummaryMaxChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-hooks-claude-code -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-hooks-claude-code -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-hooks-codex -->
-<a id="moonweaveaicantilune-hooks-codex"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-hooks-codex -->
+<a id="moonweaveaiorsus-hooks-codex"></a>
 
-## `@moonweaveai/cantilune-hooks-codex`
+## `@moonweaveai/orsus-hooks-codex`
 
 - `inject`: `shell` · `sessionProjections` · `workingDirectory`
 - `source`: [`packages/experimental/hooks-codex/src/index.ts:50`](../packages/experimental/hooks-codex/src/index.ts)
@@ -5513,12 +5513,12 @@ export interface Config {
   stderrSummaryMaxChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-hooks-codex -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-hooks-codex -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-host-directory-picker-browse -->
-<a id="moonweaveaicantilune-host-directory-picker-browse"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-host-directory-picker-browse -->
+<a id="moonweaveaiorsus-host-directory-picker-browse"></a>
 
-## `@moonweaveai/cantilune-host-directory-picker-browse`
+## `@moonweaveai/orsus-host-directory-picker-browse`
 
 - `source`: [`packages/host/directory-picker-browse/src/index.ts:181`](../packages/host/directory-picker-browse/src/index.ts)
 
@@ -5529,12 +5529,12 @@ export interface Config {
   maxEntries: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-host-directory-picker-browse -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-host-directory-picker-browse -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-host-frontend-static -->
-<a id="moonweaveaicantilune-host-frontend-static"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-host-frontend-static -->
+<a id="moonweaveaiorsus-host-frontend-static"></a>
 
-## `@moonweaveai/cantilune-host-frontend-static`
+## `@moonweaveai/orsus-host-frontend-static`
 
 - `inject`: `webServer` · `connection`
 - `source`: [`packages/host/frontend-static/src/index.ts:30`](../packages/host/frontend-static/src/index.ts)
@@ -5546,12 +5546,12 @@ export interface Config {
   distIndex: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-host-frontend-static -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-host-frontend-static -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-host-open-in-app -->
-<a id="moonweaveaicantilune-host-open-in-app"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-host-open-in-app -->
+<a id="moonweaveaiorsus-host-open-in-app"></a>
 
-## `@moonweaveai/cantilune-host-open-in-app`
+## `@moonweaveai/orsus-host-open-in-app`
 
 - `inject`: `webServer` · `connection` · `subprocess`
 - `source`: [`packages/host/open-in-app/src/index.ts:50`](../packages/host/open-in-app/src/index.ts)
@@ -5578,12 +5578,12 @@ export interface Config {
   readonly launchWatchMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-host-open-in-app -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-host-open-in-app -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-host-product-telemetry-otel -->
-<a id="moonweaveaicantilune-host-product-telemetry-otel"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-host-product-telemetry-otel -->
+<a id="moonweaveaiorsus-host-product-telemetry-otel"></a>
 
-## `@moonweaveai/cantilune-host-product-telemetry-otel`
+## `@moonweaveai/orsus-host-product-telemetry-otel`
 
 - `inject`: `otel`
 - `source`: [`packages/host/product-telemetry-otel/src/index.ts:19`](../packages/host/product-telemetry-otel/src/index.ts)
@@ -5615,12 +5615,12 @@ export interface Config {
   shutdownTimeoutMillis: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-host-product-telemetry-otel -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-host-product-telemetry-otel -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-host-webserver -->
-<a id="moonweaveaicantilune-host-webserver"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-host-webserver -->
+<a id="moonweaveaiorsus-host-webserver"></a>
 
-## `@moonweaveai/cantilune-host-webserver`
+## `@moonweaveai/orsus-host-webserver`
 
 - `source`: [`packages/host/webserver/src/index.ts:76`](../packages/host/webserver/src/index.ts)
 
@@ -5668,12 +5668,12 @@ export interface TlsConfig {
   keyFile: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-host-webserver -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-host-webserver -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-jobs-local -->
-<a id="moonweaveaicantilune-jobs-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-jobs-local -->
+<a id="moonweaveaiorsus-jobs-local"></a>
 
-## `@moonweaveai/cantilune-jobs-local`
+## `@moonweaveai/orsus-jobs-local`
 
 - `source`: [`packages/jobs/jobs-local/src/index.ts:48`](../packages/jobs/jobs-local/src/index.ts)
 
@@ -5697,16 +5697,16 @@ export interface Config {
   pumpPollMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-jobs-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-jobs-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-llm-cantilune-account -->
-<a id="moonweaveaicantilune-llm-cantilune-account"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-llm-orsus-account -->
+<a id="moonweaveaiorsus-llm-orsus-account"></a>
 
-## `@moonweaveai/cantilune-llm-cantilune-account`
+## `@moonweaveai/orsus-llm-orsus-account`
 
 - `inject`: `llm`
-- `refs`: [`CantiluneCatalogModel`](../packages/llm/llm-cantilune/src/index.ts) · [`ProtocolConfig`](../packages/llm/llm-cantilune/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/llm/llm-cantilune-account/src/config.ts:19`](../packages/llm/llm-cantilune-account/src/config.ts)
+- `refs`: [`OrsusCatalogModel`](../packages/llm/llm-orsus/src/index.ts) · [`ProtocolConfig`](../packages/llm/llm-orsus/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/llm/llm-orsus-account/src/config.ts:19`](../packages/llm/llm-orsus-account/src/config.ts)
 
 ```ts config-catalog
 /** Account route configuration; authentication comes exclusively from the account service. */
@@ -5723,34 +5723,34 @@ export interface Config extends Omit<ProtocolConfig, 'models'> {
 }
 
 /** Field overrides for one model; unset fields and empty lists inherit the underlying entry. */
-export type ModelOverride = Omit<CantiluneCatalogModel, 'id'>
+export type ModelOverride = Omit<OrsusCatalogModel, 'id'>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-llm-cantilune-account -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-llm-orsus-account -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-llm-cantilune-api-key -->
-<a id="moonweaveaicantilune-llm-cantilune-api-key"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-llm-orsus-api-key -->
+<a id="moonweaveaiorsus-llm-orsus-api-key"></a>
 
-## `@moonweaveai/cantilune-llm-cantilune-api-key`
+## `@moonweaveai/orsus-llm-orsus-api-key`
 
 - `inject`: `llm`
-- `refs`: [`ProtocolConfig`](../packages/llm/llm-cantilune/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/llm/llm-cantilune-api-key/src/config.ts:12`](../packages/llm/llm-cantilune-api-key/src/config.ts)
+- `refs`: [`ProtocolConfig`](../packages/llm/llm-orsus/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/llm/llm-orsus-api-key/src/config.ts:12`](../packages/llm/llm-orsus-api-key/src/config.ts)
 
 ```ts config-catalog
 /** Messages configuration with a per-request API-key reference. */
 export interface Config extends ProtocolConfig {
-  /** Credential reference resolved per request; defaults to CANTILUNE_API_KEY. */
+  /** Credential reference resolved per request; defaults to ORSUS_API_KEY. */
   apiKeyEnv: Volatile<string>
   /** Deadline in milliseconds for an explicit model listing test. */
   modelsTimeoutMs: Volatile<number>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-llm-cantilune-api-key -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-llm-orsus-api-key -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-llm-pi-ai -->
-<a id="moonweaveaicantilune-llm-pi-ai"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-llm-pi-ai -->
+<a id="moonweaveaiorsus-llm-pi-ai"></a>
 
-## `@moonweaveai/cantilune-llm-pi-ai`
+## `@moonweaveai/orsus-llm-pi-ai`
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@moonweaveai/cordis`)
@@ -6020,26 +6020,26 @@ export type PiAiThinkingFormat = NonNullable<OpenAICompletionsCompat['thinkingFo
 /** The reasoning-budget field spellings pi-ai accepts. */
 export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['thinkingTokenBudgetField']>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-llm-pi-ai -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-llm-pi-ai -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-llm-replay -->
-<a id="moonweaveaicantilune-llm-replay"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-llm-replay -->
+<a id="moonweaveaiorsus-llm-replay"></a>
 
-## `@moonweaveai/cantilune-llm-replay`
+## `@moonweaveai/orsus-llm-replay`
 
 - `inject`: `llm`
 - `refs`: [`ModelModality`](../packages/llm/llm/src/index.ts) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · [`SystemPromptUpdate`](../packages/llm/llm/src/index.ts) · [`ToolUpdate`](../packages/llm/llm/src/index.ts)
 - `source`: [`packages/test-support/llm-replay/src/index.ts:1135`](../packages/test-support/llm-replay/src/index.ts)
 
 ```ts config-catalog
-/** Plugin config: the {@link ReplayConfig} inputs, each defaulting to its `DSH_SNAPSHOT_*` env var in `apply`. */
+/** Plugin config: the {@link ReplayConfig} inputs, each defaulting to its `ORSUS_SNAPSHOT_*` env var in `apply`. */
 export interface Config {
-  /** Override the fixture path; defaults to `$DSH_SNAPSHOT_FILE`. */
+  /** Override the fixture path; defaults to `$ORSUS_SNAPSHOT_FILE`. */
   file?: string
-  /** Override the sidecar path; defaults to `$DSH_SNAPSHOT_OVERRIDE`. */
+  /** Override the sidecar path; defaults to `$ORSUS_SNAPSHOT_OVERRIDE`. */
   overrideFile?: string
   /**
-   * Override the child-log paths; defaults to `$DSH_SNAPSHOT_CHILD_FILES` (a
+   * Override the child-log paths; defaults to `$ORSUS_SNAPSHOT_CHILD_FILES` (a
    * path-separator-delimited list). Each is a recorded subagent session log for
    * a nested-agent scenario; absent/empty for a single-session scenario.
    */
@@ -6101,12 +6101,12 @@ export interface ReplayModelConfig {
   toolUpdate?: ToolUpdate
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-llm-replay -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-llm-replay -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-llm-retry -->
-<a id="moonweaveaicantilune-llm-retry"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-llm-retry -->
+<a id="moonweaveaiorsus-llm-retry"></a>
 
-## `@moonweaveai/cantilune-llm-retry`
+## `@moonweaveai/orsus-llm-retry`
 
 - `inject`: `agents` · `sessionProjections`
 - `source`: [`packages/llm/llm-retry/src/index.ts:25`](../packages/llm/llm-retry/src/index.ts)
@@ -6115,12 +6115,12 @@ export interface ReplayModelConfig {
 /** This policy executor has no config; providers own `retryPolicy`. */
 export type Config = Readonly<Record<string, never>>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-llm-retry -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-llm-retry -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-lsp-stdio -->
-<a id="moonweaveaicantilune-lsp-stdio"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-lsp-stdio -->
+<a id="moonweaveaiorsus-lsp-stdio"></a>
 
-## `@moonweaveai/cantilune-lsp-stdio`
+## `@moonweaveai/orsus-lsp-stdio`
 
 - `inject`: `fs` · `lsp` · `subprocess`
 - `source`: [`packages/lsp/lsp-stdio/src/index.ts:82`](../packages/lsp/lsp-stdio/src/index.ts)
@@ -6158,12 +6158,12 @@ export interface LspLocalServerConfig {
   killGraceMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-lsp-stdio -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-lsp-stdio -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-mcp-client -->
-<a id="moonweaveaicantilune-mcp-client"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-mcp-client -->
+<a id="moonweaveaiorsus-mcp-client"></a>
 
-## `@moonweaveai/cantilune-mcp-client`
+## `@moonweaveai/orsus-mcp-client`
 
 - `inject`: `tools`
 - `source`: [`packages/mcp/mcp-client/src/index.ts:185`](../packages/mcp/mcp-client/src/index.ts)
@@ -6309,12 +6309,12 @@ export interface OAuthConfig {
   clientMetadataUrl?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-mcp-client -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-mcp-client -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-message-feedback -->
-<a id="moonweaveaicantilune-message-feedback"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-message-feedback -->
+<a id="moonweaveaiorsus-message-feedback"></a>
 
-## `@moonweaveai/cantilune-message-feedback`
+## `@moonweaveai/orsus-message-feedback`
 
 - `inject`: `sessionPersistence` · `sessions`
 - `source`: [`packages/feedback/message-feedback/src/index.ts:40`](../packages/feedback/message-feedback/src/index.ts)
@@ -6326,12 +6326,12 @@ export interface Config {
   readonly maxNoteBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-message-feedback -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-message-feedback -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-office-to-pdf -->
-<a id="moonweaveaicantilune-office-to-pdf"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-office-to-pdf -->
+<a id="moonweaveaiorsus-office-to-pdf"></a>
 
-## `@moonweaveai/cantilune-office-to-pdf`
+## `@moonweaveai/orsus-office-to-pdf`
 
 - `source`: [`packages/document/office-to-pdf/src/index.ts:31`](../packages/document/office-to-pdf/src/index.ts)
 
@@ -6378,12 +6378,12 @@ export interface Config {
   maxLoadedFontBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-office-to-pdf -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-office-to-pdf -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-permission-presets -->
-<a id="moonweaveaicantilune-permission-presets"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-permission-presets -->
+<a id="moonweaveaiorsus-permission-presets"></a>
 
-## `@moonweaveai/cantilune-permission-presets`
+## `@moonweaveai/orsus-permission-presets`
 
 - `inject`: `shell` · `approval` · `sessions` · `sessionProjections`
 - `refs`: [`ApprovalPolicy`](subsystems/approval.md) · [`SandboxMode`](subsystems/sandbox.md) · `Volatile` (`@moonweaveai/cordis`)
@@ -6418,12 +6418,12 @@ export interface PresetSpec {
   description?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-permission-presets -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-permission-presets -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-persona -->
-<a id="moonweaveaicantilune-persona"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-persona -->
+<a id="moonweaveaiorsus-persona"></a>
 
-## `@moonweaveai/cantilune-persona`
+## `@moonweaveai/orsus-persona`
 
 - `inject`: `systemPrompt`
 - `source`: [`packages/preset/persona/src/index.ts:30`](../packages/preset/persona/src/index.ts)
@@ -6448,12 +6448,12 @@ export interface Config {
   includeRuntimeContext?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-persona -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-persona -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-plan-mode -->
-<a id="moonweaveaicantilune-plan-mode"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-plan-mode -->
+<a id="moonweaveaiorsus-plan-mode"></a>
 
-## `@moonweaveai/cantilune-plan-mode`
+## `@moonweaveai/orsus-plan-mode`
 
 - `inject`: `tools` · `systemPrompt` · `sessionProjections`
 - `source`: [`packages/plan/plan-mode/src/index.ts:69`](../packages/plan/plan-mode/src/index.ts)
@@ -6465,12 +6465,12 @@ export interface PlanModeConfig {
   section: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-plan-mode -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-plan-mode -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-plugin-manager -->
-<a id="moonweaveaicantilune-plugin-manager"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-plugin-manager -->
+<a id="moonweaveaiorsus-plugin-manager"></a>
 
-## `@moonweaveai/cantilune-plugin-manager`
+## `@moonweaveai/orsus-plugin-manager`
 
 - `inject`: `loader` · `profileContext`
 - `source`: [`packages/boot/plugin-manager/src/index.ts:46`](../packages/boot/plugin-manager/src/index.ts)
@@ -6502,12 +6502,12 @@ export interface Config {
   publishers?: Record<string, string>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-plugin-manager -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-plugin-manager -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-plugin-market -->
-<a id="moonweaveaicantilune-plugin-market"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-plugin-market -->
+<a id="moonweaveaiorsus-plugin-market"></a>
 
-## `@moonweaveai/cantilune-plugin-market`
+## `@moonweaveai/orsus-plugin-market`
 
 - `inject`: `pluginManager`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -6528,29 +6528,29 @@ export interface Config {
   publishers: Record<string, string>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-plugin-market -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-plugin-market -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-plugin-package-inventory-cantilune -->
-<a id="moonweaveaicantilune-plugin-package-inventory-cantilune"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-plugin-package-inventory-orsus -->
+<a id="moonweaveaiorsus-plugin-package-inventory-orsus"></a>
 
-## `@moonweaveai/cantilune-plugin-package-inventory-cantilune`
+## `@moonweaveai/orsus-plugin-package-inventory-orsus`
 
-- `inject`: `agents` · `cantiluneLlmApiExtensions` · `loader`
-- `source`: [`packages/llm/plugin-package-inventory-cantilune/src/index.ts:32`](../packages/llm/plugin-package-inventory-cantilune/src/index.ts)
+- `inject`: `agents` · `orsusLlmApiExtensions` · `loader`
+- `source`: [`packages/llm/plugin-package-inventory-orsus/src/index.ts:32`](../packages/llm/plugin-package-inventory-orsus/src/index.ts)
 
 ```ts config-catalog
 /** Plugin-package request contribution configuration. */
 export interface Config {
-  /** Contribute `dsh_plugin_packages` to official Cantilune requests. Defaults to `true`. */
+  /** Contribute `dsh_plugin_packages` to official Orsus requests. Defaults to `true`. */
   enabled?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-plugin-package-inventory-cantilune -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-plugin-package-inventory-orsus -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-project-graph -->
-<a id="moonweaveaicantilune-project-graph"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-project-graph -->
+<a id="moonweaveaiorsus-project-graph"></a>
 
-## `@moonweaveai/cantilune-project-graph`
+## `@moonweaveai/orsus-project-graph`
 
 - `inject`: `spaceRegistry` · `storageDomain`
 - `source`: [`packages/workspace/project-graph/src/index.ts:30`](../packages/workspace/project-graph/src/index.ts)
@@ -6572,12 +6572,12 @@ export interface Config {
   maxCheckpoints?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-project-graph -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-project-graph -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-ptc-runtime-node -->
-<a id="moonweaveaicantilune-ptc-runtime-node"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-ptc-runtime-node -->
+<a id="moonweaveaiorsus-ptc-runtime-node"></a>
 
-## `@moonweaveai/cantilune-ptc-runtime-node`
+## `@moonweaveai/orsus-ptc-runtime-node`
 
 - `inject`: `fs` · `subprocess` · `sandbox` · `sandboxPolicy`
 - `source`: [`packages/ptc-runtime/ptc-runtime-node/src/config.ts:7`](../packages/ptc-runtime/ptc-runtime-node/src/config.ts)
@@ -6620,12 +6620,12 @@ export type LaunchConfig = {
   executable: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-ptc-runtime-node -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-ptc-runtime-node -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-pwsh-local -->
-<a id="moonweaveaicantilune-pwsh-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-pwsh-local -->
+<a id="moonweaveaiorsus-pwsh-local"></a>
 
-## `@moonweaveai/cantilune-pwsh-local`
+## `@moonweaveai/orsus-pwsh-local`
 
 - `inject`: `subprocess`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -6655,34 +6655,34 @@ export interface Config {
   pwshPath: Volatile<string | undefined>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-pwsh-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-pwsh-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-pwsh-sandbox -->
-<a id="moonweaveaicantilune-pwsh-sandbox"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-pwsh-sandbox -->
+<a id="moonweaveaiorsus-pwsh-sandbox"></a>
 
-## `@moonweaveai/cantilune-pwsh-sandbox`
+## `@moonweaveai/orsus-pwsh-sandbox`
 
 - `inject`: `subprocess` · `sandbox` · `sandboxPolicy`
-- `refs`: [`LocalConfig`](#moonweaveaicantilune-pwsh-local)
+- `refs`: [`LocalConfig`](#moonweaveaiorsus-pwsh-local)
 - `source`: [`packages/shell/pwsh-sandbox/src/index.ts:40`](../packages/shell/pwsh-sandbox/src/index.ts)
 
 ```ts config-catalog
 /**
  * Plugin config: the local executor's knobs, verbatim. The sandbox policy —
  * the default mode and fallback `workspace-write` root — is NOT here: it lives
- * on `ctx.sandboxPolicy` (`@moonweaveai/cantilune-sandbox-policy`), which resolves
+ * on `ctx.sandboxPolicy` (`@moonweaveai/orsus-sandbox-policy`), which resolves
  * each calling session's mode and cwd for every enforcing capability. The
  * runner choice is likewise the `ctx.sandbox` provider's config, not this
  * executor's.
  */
 export type Config = LocalConfig
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-pwsh-sandbox -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-pwsh-sandbox -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-repeat-tool-reminder -->
-<a id="moonweaveaicantilune-repeat-tool-reminder"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-repeat-tool-reminder -->
+<a id="moonweaveaiorsus-repeat-tool-reminder"></a>
 
-## `@moonweaveai/cantilune-repeat-tool-reminder`
+## `@moonweaveai/orsus-repeat-tool-reminder`
 
 - `source`: [`packages/guard/repeat-tool-reminder/src/index.ts:35`](../packages/guard/repeat-tool-reminder/src/index.ts)
 
@@ -6713,12 +6713,12 @@ export interface Config {
   argumentsPreviewChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-repeat-tool-reminder -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-repeat-tool-reminder -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-reply-language -->
-<a id="moonweaveaicantilune-reply-language"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-reply-language -->
+<a id="moonweaveaiorsus-reply-language"></a>
 
-## `@moonweaveai/cantilune-reply-language`
+## `@moonweaveai/orsus-reply-language`
 
 - `inject`: `systemPrompt` · `memberPreferences`
 - `source`: [`packages/context/reply-language/src/index.ts:23`](../packages/context/reply-language/src/index.ts)
@@ -6730,12 +6730,12 @@ export interface Config {
   member: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-reply-language -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-reply-language -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-sandbox-local -->
-<a id="moonweaveaicantilune-sandbox-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-sandbox-local -->
+<a id="moonweaveaiorsus-sandbox-local"></a>
 
-## `@moonweaveai/cantilune-sandbox-local`
+## `@moonweaveai/orsus-sandbox-local`
 
 - `source`: [`packages/sandbox/sandbox-local/src/index.ts:49`](../packages/sandbox/sandbox-local/src/index.ts)
 
@@ -6764,12 +6764,12 @@ export interface Config {
   probeTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-sandbox-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-sandbox-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-sandbox-policy -->
-<a id="moonweaveaicantilune-sandbox-policy"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-sandbox-policy -->
+<a id="moonweaveaiorsus-sandbox-policy"></a>
 
-## `@moonweaveai/cantilune-sandbox-policy`
+## `@moonweaveai/orsus-sandbox-policy`
 
 - `inject`: `sessionProjections`
 - `refs`: [`SandboxMode`](subsystems/sandbox.md)
@@ -6793,12 +6793,12 @@ export interface Config {
   workspaceRoot?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-sandbox-policy -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-sandbox-policy -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-sandbox-remote-helper -->
-<a id="moonweaveaicantilune-sandbox-remote-helper"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-sandbox-remote-helper -->
+<a id="moonweaveaiorsus-sandbox-remote-helper"></a>
 
-## `@moonweaveai/cantilune-sandbox-remote-helper`
+## `@moonweaveai/orsus-sandbox-remote-helper`
 
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
 - `source`: [`packages/ssh/sandbox-remote-helper/src/index.ts:15`](../packages/ssh/sandbox-remote-helper/src/index.ts)
@@ -6810,12 +6810,12 @@ export interface Config extends RemoteHelperProviderConfig {
   connection?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-sandbox-remote-helper -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-sandbox-remote-helper -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-schedule -->
-<a id="moonweaveaicantilune-schedule"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-schedule -->
+<a id="moonweaveaiorsus-schedule"></a>
 
-## `@moonweaveai/cantilune-schedule`
+## `@moonweaveai/orsus-schedule`
 
 - `inject`: `agents` · `sessions` · `storageDomain` · `sessionController` · `sessionPersistence`
 - `source`: [`packages/schedule/schedule/src/index.ts:80`](../packages/schedule/schedule/src/index.ts)
@@ -6835,12 +6835,12 @@ export interface Config {
   deliveryHistoryRecords?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-schedule -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-schedule -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-sdk-app -->
-<a id="moonweaveaicantilune-sdk-app"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-sdk-app -->
+<a id="moonweaveaiorsus-sdk-app"></a>
 
-## `@moonweaveai/cantilune-sdk-app`
+## `@moonweaveai/orsus-sdk-app`
 
 - `inject`: `cmdlineArgs`
 - `source`: [`packages/bundle/sdk-app/src/index.ts:23`](../packages/bundle/sdk-app/src/index.ts)
@@ -6852,12 +6852,12 @@ export interface Config {
   profile?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-sdk-app -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-sdk-app -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-sdk-jsonrpc-server -->
-<a id="moonweaveaicantilune-sdk-jsonrpc-server"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-sdk-jsonrpc-server -->
+<a id="moonweaveaiorsus-sdk-jsonrpc-server"></a>
 
-## `@moonweaveai/cantilune-sdk-jsonrpc-server`
+## `@moonweaveai/orsus-sdk-jsonrpc-server`
 
 - `inject`: `agents` · `workingDirectory`
 - `refs`: `Readable` (`node:stream`) · `Writable` (`node:stream`)
@@ -6876,36 +6876,12 @@ export interface JsonRpcConfig {
   exit?: (code: number) => void
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-sdk-jsonrpc-server -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-sdk-jsonrpc-server -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-log-cantilune -->
-<a id="moonweaveaicantilune-session-log-cantilune"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-log-export -->
+<a id="moonweaveaiorsus-session-log-export"></a>
 
-## `@moonweaveai/cantilune-session-log-cantilune`
-
-- `inject`: `cantiluneLlmApiExtensions` · `sessions`
-- `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/session/session-log-cantilune/src/index.ts:39`](../packages/session/session-log-cantilune/src/index.ts)
-
-```ts config-catalog
-/** Session-log request contribution configuration. */
-export interface Config {
-  /** Contribute `dsh_session_log` to official Cantilune requests. Defaults to `true`. */
-  enabled: Volatile<boolean>
-  /**
-   * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
-   * A request uploads the longest pending event prefix that fits; later requests continue
-   * after its acceptance. Defaults to 8 MiB.
-   */
-  maxBytes: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-log-cantilune -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-log-export -->
-<a id="moonweaveaicantilune-session-log-export"></a>
-
-## `@moonweaveai/cantilune-session-log-export`
+## `@moonweaveai/orsus-session-log-export`
 
 - `inject`: `commands` · `connection`
 - `source`: [`packages/session-query/session-log-export/src/index.ts:51`](../packages/session-query/session-log-export/src/index.ts)
@@ -6920,12 +6896,36 @@ export interface Config {
 /** Valid fflate DEFLATE levels accepted by session-log export. */
 export type SessionLogCompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-log-export -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-log-export -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-persistence-jsonl -->
-<a id="moonweaveaicantilune-session-persistence-jsonl"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-log-orsus -->
+<a id="moonweaveaiorsus-session-log-orsus"></a>
 
-## `@moonweaveai/cantilune-session-persistence-jsonl`
+## `@moonweaveai/orsus-session-log-orsus`
+
+- `inject`: `orsusLlmApiExtensions` · `sessions`
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/session/session-log-orsus/src/index.ts:39`](../packages/session/session-log-orsus/src/index.ts)
+
+```ts config-catalog
+/** Session-log request contribution configuration. */
+export interface Config {
+  /** Contribute `dsh_session_log` to official Orsus requests. Defaults to `true`. */
+  enabled: Volatile<boolean>
+  /**
+   * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
+   * A request uploads the longest pending event prefix that fits; later requests continue
+   * after its acceptance. Defaults to 8 MiB.
+   */
+  maxBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-log-orsus -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-persistence-jsonl -->
+<a id="moonweaveaiorsus-session-persistence-jsonl"></a>
+
+## `@moonweaveai/orsus-session-persistence-jsonl`
 
 - `source`: [`packages/session/session-persistence-jsonl/src/index.ts:94`](../packages/session/session-persistence-jsonl/src/index.ts)
 
@@ -6953,12 +6953,12 @@ export interface Config {
 /** Physical encoding selected for JSONL session artifacts. */
 export type JsonlCompression = 'zstd' | 'none'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-persistence-jsonl -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-persistence-jsonl -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-projection-cache -->
-<a id="moonweaveaicantilune-session-projection-cache"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-projection-cache -->
+<a id="moonweaveaiorsus-session-projection-cache"></a>
 
-## `@moonweaveai/cantilune-session-projection-cache`
+## `@moonweaveai/orsus-session-projection-cache`
 
 - `inject`: `storageDomain` · `sessionProjections` · `sessions`
 - `source`: [`packages/session/session-projection-cache/src/index.ts:75`](../packages/session/session-projection-cache/src/index.ts)
@@ -6978,12 +6978,12 @@ export interface Config {
   writeIntervalMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-projection-cache -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-projection-cache -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-query-sqlite -->
-<a id="moonweaveaicantilune-session-query-sqlite"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-query-sqlite -->
+<a id="moonweaveaiorsus-session-query-sqlite"></a>
 
-## `@moonweaveai/cantilune-session-query-sqlite`
+## `@moonweaveai/orsus-session-query-sqlite`
 
 - `inject`: `sessions`
 - `refs`: [`SessionQueryConfig`](../packages/session-query/session-query/src/index.ts)
@@ -7026,12 +7026,12 @@ export type OpenAt = 'startup' | 'first-search' | 'never'
 /** Supported SQLite journal modes. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-query-sqlite -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-query-sqlite -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-reference -->
-<a id="moonweaveaicantilune-session-reference"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-reference -->
+<a id="moonweaveaiorsus-session-reference"></a>
 
-## `@moonweaveai/cantilune-session-reference`
+## `@moonweaveai/orsus-session-reference`
 
 - `inject`: `sessionQuery`
 - `source`: [`packages/context/session-reference/src/config.ts:11`](../packages/context/session-reference/src/config.ts)
@@ -7049,12 +7049,12 @@ export interface Config {
   referenceContextFraction?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-reference -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-reference -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-telemetry-otel -->
-<a id="moonweaveaicantilune-session-telemetry-otel"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-telemetry-otel -->
+<a id="moonweaveaiorsus-session-telemetry-otel"></a>
 
-## `@moonweaveai/cantilune-session-telemetry-otel`
+## `@moonweaveai/orsus-session-telemetry-otel`
 
 - `inject`: `sessions` · `otel`
 - `refs`: [`LogExporterOptions`](subsystems/otel.md) · [`SessionLogProcessorOptions`](../packages/telemetry/otel/src/index.ts)
@@ -7096,12 +7096,12 @@ export enum SessionTelemetryMode {
   DISABLED = 'DISABLED',
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-telemetry-otel -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-telemetry-otel -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-title -->
-<a id="moonweaveaicantilune-session-title"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-title -->
+<a id="moonweaveaiorsus-session-title"></a>
 
-## `@moonweaveai/cantilune-session-title`
+## `@moonweaveai/orsus-session-title`
 
 - `inject`: `sessions` · `sessionProjections`
 - `source`: [`packages/session/session-title/src/index.ts:56`](../packages/session/session-title/src/index.ts)
@@ -7117,12 +7117,12 @@ export interface Config {
   readonly maxTitleBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-title -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-title -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-title-all-prompts-llm -->
-<a id="moonweaveaicantilune-session-title-all-prompts-llm"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-title-all-prompts-llm -->
+<a id="moonweaveaiorsus-session-title-all-prompts-llm"></a>
 
-## `@moonweaveai/cantilune-session-title-all-prompts-llm`
+## `@moonweaveai/orsus-session-title-all-prompts-llm`
 
 - `inject`: `sessionTitle` · `llm` · `sessions`
 - `refs`: [`SessionTitleLlmConfig`](../packages/session/session-title-llm/src/index.ts)
@@ -7137,12 +7137,12 @@ export interface Config extends SessionTitleLlmConfig {
   readonly targetCjkCharacters: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-title-all-prompts-llm -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-title-all-prompts-llm -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-session-title-first-prompt-llm -->
-<a id="moonweaveaicantilune-session-title-first-prompt-llm"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-session-title-first-prompt-llm -->
+<a id="moonweaveaiorsus-session-title-first-prompt-llm"></a>
 
-## `@moonweaveai/cantilune-session-title-first-prompt-llm`
+## `@moonweaveai/orsus-session-title-first-prompt-llm`
 
 - `inject`: `sessionTitle` · `llm` · `sessions`
 - `refs`: [`SessionTitleLlmConfig`](../packages/session/session-title-llm/src/index.ts)
@@ -7157,28 +7157,28 @@ export interface Config extends SessionTitleLlmConfig {
   readonly targetCjkCharacters: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-session-title-first-prompt-llm -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-session-title-first-prompt-llm -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-shell-env -->
-<a id="moonweaveaicantilune-shell-env"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-shell-env -->
+<a id="moonweaveaiorsus-shell-env"></a>
 
-## `@moonweaveai/cantilune-shell-env`
+## `@moonweaveai/orsus-shell-env`
 
 - `source`: [`packages/shell/shell-env/src/index.ts:30`](../packages/shell/shell-env/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** Cantilune home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Orsus home directory exposed as `ORSUS_HOME`; defaults to `$ORSUS_HOME` or `~/.dsh`. */
   dshHome?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-shell-env -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-shell-env -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-skill -->
-<a id="moonweaveaicantilune-skill"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-skill -->
+<a id="moonweaveaiorsus-skill"></a>
 
-## `@moonweaveai/cantilune-skill`
+## `@moonweaveai/orsus-skill`
 
 - `source`: [`packages/skill/skill/src/index.ts:412`](../packages/skill/skill/src/index.ts)
 
@@ -7189,12 +7189,12 @@ export interface Config {
   readonly collectCacheMaxEntries?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-skill -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-skill -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-skill-filesystem -->
-<a id="moonweaveaicantilune-skill-filesystem"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-skill-filesystem -->
+<a id="moonweaveaiorsus-skill-filesystem"></a>
 
-## `@moonweaveai/cantilune-skill-filesystem`
+## `@moonweaveai/orsus-skill-filesystem`
 
 - `inject`: `skills`
 - `source`: [`packages/skill/skill-filesystem/src/index.ts:61`](../packages/skill/skill-filesystem/src/index.ts)
@@ -7206,9 +7206,9 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** Cantilune config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Orsus config root. Defaults to `$ORSUS_HOME` or `~/.dsh`. */
   dshHome?: string
-  /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
+  /** Shared agent config root. Defaults to `$ORSUS_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
   /** Additional skill roots scanned after project roots and before user roots. */
   customSkillDirs?: string[]
@@ -7239,16 +7239,16 @@ export interface Config {
   thirdPartyMaxFiles?: number
   /** Most bytes a third-party skill directory may hold in total. */
   thirdPartyMaxBytes?: number
-  /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
+  /** Bundled skill root; defaults to `$ORSUS_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-skill-filesystem -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-skill-filesystem -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-skill-office -->
-<a id="moonweaveaicantilune-skill-office"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-skill-office -->
+<a id="moonweaveaiorsus-skill-office"></a>
 
-## `@moonweaveai/cantilune-skill-office`
+## `@moonweaveai/orsus-skill-office`
 
 - `inject`: `skills`
 - `source`: [`packages/skill/skill-office/src/index.ts:16`](../packages/skill/skill-office/src/index.ts)
@@ -7264,12 +7264,12 @@ export interface Config {
   cli?: string | false
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-skill-office -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-skill-office -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-spill-local -->
-<a id="moonweaveaicantilune-spill-local"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-spill-local -->
+<a id="moonweaveaiorsus-spill-local"></a>
 
-## `@moonweaveai/cantilune-spill-local`
+## `@moonweaveai/orsus-spill-local`
 
 - `source`: [`packages/spill/spill-local/src/index.ts:31`](../packages/spill/spill-local/src/index.ts)
 
@@ -7295,12 +7295,12 @@ export interface Config {
   cleanupPeriodDays?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-spill-local -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-spill-local -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-spill-policy -->
-<a id="moonweaveaicantilune-spill-policy"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-spill-policy -->
+<a id="moonweaveaiorsus-spill-policy"></a>
 
-## `@moonweaveai/cantilune-spill-policy`
+## `@moonweaveai/orsus-spill-policy`
 
 - `inject`: `tools`
 - `source`: [`packages/spill/spill-policy/src/index.ts:25`](../packages/spill/spill-policy/src/index.ts)
@@ -7312,12 +7312,12 @@ export interface Config {
   maxInlineTokens?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-spill-policy -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-spill-policy -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-ssh -->
-<a id="moonweaveaicantilune-ssh"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-ssh -->
+<a id="moonweaveaiorsus-ssh"></a>
 
-## `@moonweaveai/cantilune-ssh`
+## `@moonweaveai/orsus-ssh`
 
 - `refs`: [`HelperLaunch`](subsystems/ssh.md)
 - `source`: [`packages/ssh/ssh/src/index.ts:21`](../packages/ssh/ssh/src/index.ts)
@@ -7345,12 +7345,12 @@ export interface Config {
   leaseMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-ssh -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-ssh -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-storage-domain -->
-<a id="moonweaveaicantilune-storage-domain"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-storage-domain -->
+<a id="moonweaveaiorsus-storage-domain"></a>
 
-## `@moonweaveai/cantilune-storage-domain`
+## `@moonweaveai/orsus-storage-domain`
 
 - `inject`: `storage`
 - `source`: [`packages/storage/storage-domain/src/index.ts:54`](../packages/storage/storage-domain/src/index.ts)
@@ -7369,12 +7369,12 @@ export interface Config {
   routes?: Record<string, string>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-storage-domain -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-storage-domain -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-storage-json -->
-<a id="moonweaveaicantilune-storage-json"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-storage-json -->
+<a id="moonweaveaiorsus-storage-json"></a>
 
-## `@moonweaveai/cantilune-storage-json`
+## `@moonweaveai/orsus-storage-json`
 
 - `inject`: `storage`
 - `source`: [`packages/storage/storage-json/src/index.ts:28`](../packages/storage/storage-json/src/index.ts)
@@ -7391,12 +7391,12 @@ export interface Config {
   root: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-storage-json -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-storage-json -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-storage-sqlite -->
-<a id="moonweaveaicantilune-storage-sqlite"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-storage-sqlite -->
+<a id="moonweaveaiorsus-storage-sqlite"></a>
 
-## `@moonweaveai/cantilune-storage-sqlite`
+## `@moonweaveai/orsus-storage-sqlite`
 
 - `inject`: `storage`
 - `source`: [`packages/storage/storage-sqlite/src/index.ts:24`](../packages/storage/storage-sqlite/src/index.ts)
@@ -7432,12 +7432,12 @@ export interface Config {
  */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-storage-sqlite -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-storage-sqlite -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent -->
-<a id="moonweaveaicantilune-subagent"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent -->
+<a id="moonweaveaiorsus-subagent"></a>
 
-## `@moonweaveai/cantilune-subagent`
+## `@moonweaveai/orsus-subagent`
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -7452,12 +7452,12 @@ export interface Config {
   maxDepth: Volatile<number>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-acp -->
-<a id="moonweaveaicantilune-subagent-acp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-acp -->
+<a id="moonweaveaiorsus-subagent-acp"></a>
 
-## `@moonweaveai/cantilune-subagent-acp`
+## `@moonweaveai/orsus-subagent-acp`
 
 - `inject`: `subagents` · `subprocess`
 - `source`: [`packages/subagent/subagent-acp/src/index.ts:25`](../packages/subagent/subagent-acp/src/index.ts)
@@ -7479,7 +7479,7 @@ export interface Config {
   permission: PermissionPolicy
   /**
    * Extra environment variables for the child process — e.g. the child
-   * harness's own `CANTILUNE_API_KEY`. Forwarded on top of a credential-scrubbed
+   * harness's own `ORSUS_API_KEY`. Forwarded on top of a credential-scrubbed
    * copy of the parent env, so an explicit key here reaches the child while
    * ambient secrets do not leak implicitly.
    */
@@ -7498,12 +7498,12 @@ export interface Config {
 /** Fixed response to child permission requests: reject by default, or select the first allow option. */
 export type PermissionPolicy = 'allow' | 'reject'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-acp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-acp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-claude-code -->
-<a id="moonweaveaicantilune-subagent-claude-code"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-claude-code -->
+<a id="moonweaveaiorsus-subagent-claude-code"></a>
 
-## `@moonweaveai/cantilune-subagent-claude-code`
+## `@moonweaveai/orsus-subagent-claude-code`
 
 - `inject`: `subagents` · `subprocess`
 - `source`: [`packages/subagent/subagent-claude-code/src/index.ts:38`](../packages/subagent/subagent-claude-code/src/index.ts)
@@ -7534,12 +7534,12 @@ export interface Config {
 /** Profile-selectable non-interactive Claude Code permission mode. */
 export type ClaudeCodePermissionMode = typeof CLAUDE_CODE_PERMISSION_MODES[number]
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-claude-code -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-claude-code -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-codex -->
-<a id="moonweaveaicantilune-subagent-codex"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-codex -->
+<a id="moonweaveaiorsus-subagent-codex"></a>
 
-## `@moonweaveai/cantilune-subagent-codex`
+## `@moonweaveai/orsus-subagent-codex`
 
 - `inject`: `subagents` · `subprocess`
 - `source`: [`packages/subagent/subagent-codex/src/index.ts:36`](../packages/subagent/subagent-codex/src/index.ts)
@@ -7568,15 +7568,32 @@ export type CodexPermissionMode =
   | 'approve-for-me'
   | 'dangerously-bypass-approvals-and-sandbox'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-codex -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-codex -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-dsh-sdk -->
-<a id="moonweaveaicantilune-subagent-dsh-sdk"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-fork-in-process -->
+<a id="moonweaveaiorsus-subagent-fork-in-process"></a>
 
-## `@moonweaveai/cantilune-subagent-dsh-sdk`
+## `@moonweaveai/orsus-subagent-fork-in-process`
 
 - `inject`: `subagents`
-- `source`: [`packages/subagent/subagent-dsh-sdk/src/index.ts:34`](../packages/subagent/subagent-dsh-sdk/src/index.ts)
+- `source`: [`packages/subagent/subagent-fork-in-process/src/index.ts:29`](../packages/subagent/subagent-fork-in-process/src/index.ts)
+
+```ts config-catalog
+/** Config: the registry name to register the provider under. */
+export interface Config {
+  /** Provider name on `ctx.subagents` (default `fork`). */
+  providerName: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-fork-in-process -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-orsus-sdk -->
+<a id="moonweaveaiorsus-subagent-orsus-sdk"></a>
+
+## `@moonweaveai/orsus-subagent-orsus-sdk`
+
+- `inject`: `subagents`
+- `source`: [`packages/subagent/subagent-orsus-sdk/src/index.ts:34`](../packages/subagent/subagent-orsus-sdk/src/index.ts)
 
 ```ts config-catalog
 /** Config: how to spawn and drive the child SDK runtime process. */
@@ -7591,7 +7608,7 @@ export interface Config {
   patches: string[]
   /** Absolute isolated Harness home for every nested child process. */
   dshHome: string
-  /** Provider route the child runtime initializes with (default `cantilune-official`). */
+  /** Provider route the child runtime initializes with (default `orsus-official`). */
   provider: string
   /** Model the child runtime initializes with (default `deepseek-flash`). */
   model: string
@@ -7599,7 +7616,7 @@ export interface Config {
   maxTokens?: number
   /**
    * Extra environment variables for the child process — e.g. the child
-   * runtime's own `CANTILUNE_API_KEY`. Forwarded on top of a credential-scrubbed copy of the parent
+   * runtime's own `ORSUS_API_KEY`. Forwarded on top of a credential-scrubbed copy of the parent
    * env, so an explicit key here reaches the child while ambient secrets do
    * not leak implicitly.
    */
@@ -7616,29 +7633,12 @@ export interface Config {
   disposeGraceMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-dsh-sdk -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-orsus-sdk -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-fork-in-process -->
-<a id="moonweaveaicantilune-subagent-fork-in-process"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subagent-spawn-in-process -->
+<a id="moonweaveaiorsus-subagent-spawn-in-process"></a>
 
-## `@moonweaveai/cantilune-subagent-fork-in-process`
-
-- `inject`: `subagents`
-- `source`: [`packages/subagent/subagent-fork-in-process/src/index.ts:29`](../packages/subagent/subagent-fork-in-process/src/index.ts)
-
-```ts config-catalog
-/** Config: the registry name to register the provider under. */
-export interface Config {
-  /** Provider name on `ctx.subagents` (default `fork`). */
-  providerName: string
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-fork-in-process -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subagent-spawn-in-process -->
-<a id="moonweaveaicantilune-subagent-spawn-in-process"></a>
-
-## `@moonweaveai/cantilune-subagent-spawn-in-process`
+## `@moonweaveai/orsus-subagent-spawn-in-process`
 
 - `inject`: `subagents`
 - `source`: [`packages/subagent/subagent-spawn-in-process/src/index.ts:23`](../packages/subagent/subagent-spawn-in-process/src/index.ts)
@@ -7650,12 +7650,12 @@ export interface Config {
   providerName: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subagent-spawn-in-process -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-spawn-in-process -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-subprocess-remote-helper -->
-<a id="moonweaveaicantilune-subprocess-remote-helper"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-subprocess-remote-helper -->
+<a id="moonweaveaiorsus-subprocess-remote-helper"></a>
 
-## `@moonweaveai/cantilune-subprocess-remote-helper`
+## `@moonweaveai/orsus-subprocess-remote-helper`
 
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
 - `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:29`](../packages/ssh/subprocess-remote-helper/src/index.ts)
@@ -7667,19 +7667,19 @@ export interface Config extends RemoteHelperProviderConfig {
   connection?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-subprocess-remote-helper -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-subprocess-remote-helper -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-system-prompt -->
-<a id="moonweaveaicantilune-system-prompt"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-system-prompt -->
+<a id="moonweaveaiorsus-system-prompt"></a>
 
-## `@moonweaveai/cantilune-system-prompt`
+## `@moonweaveai/orsus-system-prompt`
 
 - `source`: [`packages/core/system-prompt/src/index.ts:260`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed Cantilune identity before the deployment persona (default true). */
+  /** Include the fixed Orsus identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -7701,12 +7701,12 @@ export interface Config {
   toolOrder?: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-system-prompt -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-system-prompt -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-terminal-bash -->
-<a id="moonweaveaicantilune-terminal-bash"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-terminal-bash -->
+<a id="moonweaveaiorsus-terminal-bash"></a>
 
-## `@moonweaveai/cantilune-terminal-bash`
+## `@moonweaveai/orsus-terminal-bash`
 
 - `inject`: `terminals` · `sandboxPolicy` · `sessionProjections` · `subprocess` · `workingDirectory`
 - `source`: [`packages/terminal/terminal-bash/src/config.ts:10`](../packages/terminal/terminal-bash/src/config.ts)
@@ -7761,12 +7761,12 @@ export interface Config {
 /** One supported interactive shell dialect. */
 export type ShellDialect = 'bash' | 'pwsh'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-terminal-bash -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-terminal-bash -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-time-context -->
-<a id="moonweaveaicantilune-time-context"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-time-context -->
+<a id="moonweaveaiorsus-time-context"></a>
 
-## `@moonweaveai/cantilune-time-context`
+## `@moonweaveai/orsus-time-context`
 
 - `inject`: `agents` · `sessionProjections`
 - `source`: [`packages/context/time-context/src/index.ts:56`](../packages/context/time-context/src/index.ts)
@@ -7780,12 +7780,12 @@ export interface Config {
   refreshIntervalMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-time-context -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-time-context -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tmux-context -->
-<a id="moonweaveaicantilune-tmux-context"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tmux-context -->
+<a id="moonweaveaiorsus-tmux-context"></a>
 
-## `@moonweaveai/cantilune-tmux-context`
+## `@moonweaveai/orsus-tmux-context`
 
 - `inject`: `agents` · `sessionProjections`
 - `source`: [`packages/context/tmux-context/src/index.ts:47`](../packages/context/tmux-context/src/index.ts)
@@ -7797,12 +7797,12 @@ export interface Config {
   refreshIntervalMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tmux-context -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tmux-context -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-token-meter -->
-<a id="moonweaveaicantilune-token-meter"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-token-meter -->
+<a id="moonweaveaiorsus-token-meter"></a>
 
-## `@moonweaveai/cantilune-token-meter`
+## `@moonweaveai/orsus-token-meter`
 
 - `inject`: `sessionProjections`
 - `source`: [`packages/llm/token-meter/src/types.ts:13`](../packages/llm/token-meter/src/types.ts)
@@ -7811,12 +7811,12 @@ export interface Config {
 /** Token-meter plugin configuration; the fixed estimator has no settings. */
 export type TokenMeterConfig = Record<string, never>
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-token-meter -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-token-meter -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-ask-user -->
-<a id="moonweaveaicantilune-tool-ask-user"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-ask-user -->
+<a id="moonweaveaiorsus-tool-ask-user"></a>
 
-## `@moonweaveai/cantilune-tool-ask-user`
+## `@moonweaveai/orsus-tool-ask-user`
 
 - `inject`: `tools` · `userQuestions`
 - `source`: [`packages/interaction/tool-ask-user/src/index.ts:16`](../packages/interaction/tool-ask-user/src/index.ts)
@@ -7830,12 +7830,12 @@ export interface Config {
   timeout?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-ask-user -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-ask-user -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-bash -->
-<a id="moonweaveaicantilune-tool-bash"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-bash -->
+<a id="moonweaveaiorsus-tool-bash"></a>
 
-## `@moonweaveai/cantilune-tool-bash`
+## `@moonweaveai/orsus-tool-bash`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
 - `source`: [`packages/shell/tool-bash/src/index.ts:40`](../packages/shell/tool-bash/src/index.ts)
@@ -7860,12 +7860,12 @@ export interface Config {
   promoteOnTimeout?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-bash -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-bash -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-bash-persistent -->
-<a id="moonweaveaicantilune-tool-bash-persistent"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-bash-persistent -->
+<a id="moonweaveaiorsus-tool-bash-persistent"></a>
 
-## `@moonweaveai/cantilune-tool-bash-persistent`
+## `@moonweaveai/orsus-tool-bash-persistent`
 
 - `inject`: `tools` · `terminals` · `workingDirectory`
 - `source`: [`packages/shell/tool-bash-persistent/src/index.ts:447`](../packages/shell/tool-bash-persistent/src/index.ts)
@@ -7883,12 +7883,12 @@ export interface Config {
   description?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-bash-persistent -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-bash-persistent -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-fs -->
-<a id="moonweaveaicantilune-tool-fs"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-fs -->
+<a id="moonweaveaiorsus-tool-fs"></a>
 
-## `@moonweaveai/cantilune-tool-fs`
+## `@moonweaveai/orsus-tool-fs`
 
 - `inject`: `tools` · `fs` · `systemPrompt` · `workingDirectory`
 - `source`: [`packages/fs/tool-fs/src/index.ts:26`](../packages/fs/tool-fs/src/index.ts)
@@ -7914,12 +7914,12 @@ export interface Config {
   readStreamMinSize?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-fs -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-fs -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-fs-search -->
-<a id="moonweaveaicantilune-tool-fs-search"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-fs-search -->
+<a id="moonweaveaiorsus-tool-fs-search"></a>
 
-## `@moonweaveai/cantilune-tool-fs-search`
+## `@moonweaveai/orsus-tool-fs-search`
 
 - `inject`: `tools` · `systemPrompt` · `subprocess` · `workingDirectory`
 - `source`: [`packages/fs/tool-fs-search/src/index.ts:74`](../packages/fs/tool-fs-search/src/index.ts)
@@ -7945,17 +7945,17 @@ export interface Config {
   stderrMaxBytes?: number
   /**
    * Cooperative tool-call timeout budget (ms) on both tools, enforced by
-   * `@moonweaveai/cantilune-tool-call-timeout-policy` through `exec.signal`.
+   * `@moonweaveai/orsus-tool-call-timeout-policy` through `exec.signal`.
    */
   timeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-fs-search -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-fs-search -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-goal -->
-<a id="moonweaveaicantilune-tool-goal"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-goal -->
+<a id="moonweaveaiorsus-tool-goal"></a>
 
-## `@moonweaveai/cantilune-tool-goal`
+## `@moonweaveai/orsus-tool-goal`
 
 - `inject`: `agents` · `goals` · `tools` · `systemPrompt` · `sessionProjections`
 - `source`: [`packages/goal/tool-goal/src/index.ts:32`](../packages/goal/tool-goal/src/index.ts)
@@ -7967,12 +7967,12 @@ export interface Config {
   blockedAfterConsecutiveRounds?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-goal -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-goal -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-jobs -->
-<a id="moonweaveaicantilune-tool-jobs"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-jobs -->
+<a id="moonweaveaiorsus-tool-jobs"></a>
 
-## `@moonweaveai/cantilune-tool-jobs`
+## `@moonweaveai/orsus-tool-jobs`
 
 - `inject`: `tools` · `jobs` · `systemPrompt`
 - `source`: [`packages/jobs/tool-jobs/src/index.ts:41`](../packages/jobs/tool-jobs/src/index.ts)
@@ -8004,12 +8004,12 @@ export interface Config {
  */
 export type CompletionDelivery = 'quiet' | 'wakeup'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-jobs -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-jobs -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-lsp -->
-<a id="moonweaveaicantilune-tool-lsp"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-lsp -->
+<a id="moonweaveaiorsus-tool-lsp"></a>
 
-## `@moonweaveai/cantilune-tool-lsp`
+## `@moonweaveai/orsus-tool-lsp`
 
 - `inject`: `tools` · `lsp` · `systemPrompt` · `workingDirectory`
 - `source`: [`packages/lsp/tool-lsp/src/index.ts:56`](../packages/lsp/tool-lsp/src/index.ts)
@@ -8025,12 +8025,12 @@ export interface Config {
   timeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-lsp -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-lsp -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-present -->
-<a id="moonweaveaicantilune-tool-present"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-present -->
+<a id="moonweaveaiorsus-tool-present"></a>
 
-## `@moonweaveai/cantilune-tool-present`
+## `@moonweaveai/orsus-tool-present`
 
 - `inject`: `tools` · `fs` · `sessionProjections` · `workingDirectory`
 - `source`: [`packages/deliverables/tool-present/src/index.ts:16`](../packages/deliverables/tool-present/src/index.ts)
@@ -8044,12 +8044,12 @@ export interface Config {
   maxClaims: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-present -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-present -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-pwsh -->
-<a id="moonweaveaicantilune-tool-pwsh"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-pwsh -->
+<a id="moonweaveaiorsus-tool-pwsh"></a>
 
-## `@moonweaveai/cantilune-tool-pwsh`
+## `@moonweaveai/orsus-tool-pwsh`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
 - `source`: [`packages/shell/tool-pwsh/src/index.ts:54`](../packages/shell/tool-pwsh/src/index.ts)
@@ -8074,12 +8074,12 @@ export interface Config {
   promoteOnTimeout?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-pwsh -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-pwsh -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-pwsh-persistent -->
-<a id="moonweaveaicantilune-tool-pwsh-persistent"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-pwsh-persistent -->
+<a id="moonweaveaiorsus-tool-pwsh-persistent"></a>
 
-## `@moonweaveai/cantilune-tool-pwsh-persistent`
+## `@moonweaveai/orsus-tool-pwsh-persistent`
 
 - `inject`: `tools` · `terminals` · `workingDirectory`
 - `source`: [`packages/shell/tool-pwsh-persistent/src/index.ts:460`](../packages/shell/tool-pwsh-persistent/src/index.ts)
@@ -8097,12 +8097,12 @@ export interface Config {
   description?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-pwsh-persistent -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-pwsh-persistent -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-ralph -->
-<a id="moonweaveaicantilune-tool-ralph"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-ralph -->
+<a id="moonweaveaiorsus-tool-ralph"></a>
 
-## `@moonweaveai/cantilune-tool-ralph`
+## `@moonweaveai/orsus-tool-ralph`
 
 - `inject`: `tools` · `workflowEngine` · `subagents` · `systemPrompt`
 - `source`: [`packages/experimental/tool-ralph/src/index.ts:21`](../packages/experimental/tool-ralph/src/index.ts)
@@ -8120,12 +8120,12 @@ export interface Config {
   maxResultChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-ralph -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-ralph -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-recall -->
-<a id="moonweaveaicantilune-tool-recall"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-recall -->
+<a id="moonweaveaiorsus-tool-recall"></a>
 
-## `@moonweaveai/cantilune-tool-recall`
+## `@moonweaveai/orsus-tool-recall`
 
 - `inject`: `tools` · `sessionQuery`
 - `source`: [`packages/compaction/tool-recall/src/config.ts:16`](../packages/compaction/tool-recall/src/config.ts)
@@ -8144,12 +8144,12 @@ export interface Config {
   previewChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-recall -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-recall -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-schedule -->
-<a id="moonweaveaicantilune-tool-schedule"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-schedule -->
+<a id="moonweaveaiorsus-tool-schedule"></a>
 
-## `@moonweaveai/cantilune-tool-schedule`
+## `@moonweaveai/orsus-tool-schedule`
 
 - `inject`: `tools`
 - `source`: [`packages/schedule/tool-schedule/src/index.ts:33`](../packages/schedule/tool-schedule/src/index.ts)
@@ -8161,12 +8161,12 @@ export interface Config {
   reviewOnly?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-schedule -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-schedule -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-session-query -->
-<a id="moonweaveaicantilune-tool-session-query"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-session-query -->
+<a id="moonweaveaiorsus-tool-session-query"></a>
 
-## `@moonweaveai/cantilune-tool-session-query`
+## `@moonweaveai/orsus-tool-session-query`
 
 - `inject`: `tools` · `systemPrompt` · `sessionQuery` · `sessionProjections`
 - `source`: [`packages/experimental/tool-session-query/src/index.ts:28`](../packages/experimental/tool-session-query/src/index.ts)
@@ -8180,12 +8180,12 @@ export interface Config {
   searchTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-session-query -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-session-query -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-skill -->
-<a id="moonweaveaicantilune-tool-skill"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-skill -->
+<a id="moonweaveaiorsus-tool-skill"></a>
 
-## `@moonweaveai/cantilune-tool-skill`
+## `@moonweaveai/orsus-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
 - `source`: [`packages/skill/tool-skill/src/index.ts:69`](../packages/skill/tool-skill/src/index.ts)
@@ -8219,12 +8219,12 @@ export interface ScriptsConfig {
   interpreters?: Record<string, string[]>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-skill -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-skill -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-str-replace-editor -->
-<a id="moonweaveaicantilune-tool-str-replace-editor"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-str-replace-editor -->
+<a id="moonweaveaiorsus-tool-str-replace-editor"></a>
 
-## `@moonweaveai/cantilune-tool-str-replace-editor`
+## `@moonweaveai/orsus-tool-str-replace-editor`
 
 - `inject`: `tools` · `fs`
 - `source`: [`packages/fs/tool-str-replace-editor/src/index.ts:527`](../packages/fs/tool-str-replace-editor/src/index.ts)
@@ -8238,12 +8238,12 @@ export interface Config {
   description?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-str-replace-editor -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-str-replace-editor -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-subagent -->
-<a id="moonweaveaicantilune-tool-subagent"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-subagent -->
+<a id="moonweaveaiorsus-tool-subagent"></a>
 
-## `@moonweaveai/cantilune-tool-subagent`
+## `@moonweaveai/orsus-tool-subagent`
 
 - `inject`: `tools` · `subagents` · `systemPrompt` · `sessionProjections`
 - `refs`: [`AgentOptions`](subsystems/core.md)
@@ -8289,12 +8289,12 @@ export interface PresetSelectionConfig {
   allowedAgentPresets?: string[] | undefined
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-subagent -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-subagent -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-terminal -->
-<a id="moonweaveaicantilune-tool-terminal"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-terminal -->
+<a id="moonweaveaiorsus-tool-terminal"></a>
 
-## `@moonweaveai/cantilune-tool-terminal`
+## `@moonweaveai/orsus-tool-terminal`
 
 - `inject`: `terminals` · `tools` · `systemPrompt` · `workingDirectory`
 - `source`: [`packages/experimental/tool-terminal/src/index.ts:38`](../packages/experimental/tool-terminal/src/index.ts)
@@ -8308,12 +8308,12 @@ export interface Config {
   maxResultBytes?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-terminal -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-terminal -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-todo -->
-<a id="moonweaveaicantilune-tool-todo"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-todo -->
+<a id="moonweaveaiorsus-tool-todo"></a>
 
-## `@moonweaveai/cantilune-tool-todo`
+## `@moonweaveai/orsus-tool-todo`
 
 - `inject`: `tools` · `sessionProjections`
 - `source`: [`packages/todo/tool-todo/src/index.ts:29`](../packages/todo/tool-todo/src/index.ts)
@@ -8331,12 +8331,12 @@ export interface Config {
   allowParallelInProgress: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-todo -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-todo -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-web -->
-<a id="moonweaveaicantilune-tool-web"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-web -->
+<a id="moonweaveaiorsus-tool-web"></a>
 
-## `@moonweaveai/cantilune-tool-web`
+## `@moonweaveai/orsus-tool-web`
 
 - `inject`: `tools` · `web` · `systemPrompt`
 - `source`: [`packages/web/tool-web/src/index.ts:37`](../packages/web/tool-web/src/index.ts)
@@ -8360,12 +8360,12 @@ export interface Config {
   fetchMaxOutputChars?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-web -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-web -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-workflow -->
-<a id="moonweaveaicantilune-tool-workflow"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-workflow -->
+<a id="moonweaveaiorsus-tool-workflow"></a>
 
-## `@moonweaveai/cantilune-tool-workflow`
+## `@moonweaveai/orsus-tool-workflow`
 
 - `inject`: `tools` · `workflowEngine` · `systemPrompt`
 - `source`: [`packages/workflow/tool-workflow/src/index.ts:44`](../packages/workflow/tool-workflow/src/index.ts)
@@ -8387,12 +8387,12 @@ export interface Config {
   enableRunInBackground?: boolean
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-workflow -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-workflow -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tool-workspace-dependencies -->
-<a id="moonweaveaicantilune-tool-workspace-dependencies"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tool-workspace-dependencies -->
+<a id="moonweaveaiorsus-tool-workspace-dependencies"></a>
 
-## `@moonweaveai/cantilune-tool-workspace-dependencies`
+## `@moonweaveai/orsus-tool-workspace-dependencies`
 
 - `inject`: `tools`
 - `source`: [`packages/skill/tool-workspace-dependencies/src/index.ts:15`](../packages/skill/tool-workspace-dependencies/src/index.ts)
@@ -8410,12 +8410,12 @@ export interface Config {
   readonly root?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tool-workspace-dependencies -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tool-workspace-dependencies -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-tools -->
-<a id="moonweaveaicantilune-tools"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-tools -->
+<a id="moonweaveaiworkspace-tools"></a>
 
-## `@moonweaveai/cantilune-tools`
+## `@moonweaveai/orsus-tools`
 
 - `inject`: `systemPrompt`
 - `source`: [`packages/core/tools/src/index.ts:698`](../packages/core/tools/src/index.ts)
@@ -8447,12 +8447,12 @@ export interface Config {
 /** How the registry presents its tools to the model (see {@link Config.mode}). */
 export type ToolPresentationMode = 'native' | 'ptc'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-tools -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-tools -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-typert-loader -->
-<a id="moonweaveaicantilune-typert-loader"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-typert-loader -->
+<a id="moonweaveaiorsus-typert-loader"></a>
 
-## `@moonweaveai/cantilune-typert-loader`
+## `@moonweaveai/orsus-typert-loader`
 
 - `inject`: `typert` · `loader`
 - `source`: [`packages/typert/loader/src/index.ts:48`](../packages/typert/loader/src/index.ts)
@@ -8464,12 +8464,12 @@ export interface Config {
   packages?: string[]
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-typert-loader -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-typert-loader -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-user-approval -->
-<a id="moonweaveaicantilune-user-approval"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-user-approval -->
+<a id="moonweaveaiorsus-user-approval"></a>
 
-## `@moonweaveai/cantilune-user-approval`
+## `@moonweaveai/orsus-user-approval`
 
 - `source`: [`packages/interaction/user-approval/src/index.ts:169`](../packages/interaction/user-approval/src/index.ts)
 
@@ -8497,12 +8497,12 @@ export interface Config {
  */
 export type ApprovalPolicy = 'ask' | 'never'
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-user-approval -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-user-approval -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web -->
-<a id="moonweaveaicantilune-web"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web -->
+<a id="moonweaveaiorsus-web"></a>
 
-## `@moonweaveai/cantilune-web`
+## `@moonweaveai/orsus-web`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/web/web/src/index.ts:57`](../packages/web/web/src/index.ts)
@@ -8523,12 +8523,12 @@ export interface WebRuntimeConfig {
   readonly fetchProvider: Volatile<string | undefined>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-app -->
-<a id="moonweaveaicantilune-web-app"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-app -->
+<a id="moonweaveaiorsus-web-app"></a>
 
-## `@moonweaveai/cantilune-web-app`
+## `@moonweaveai/orsus-web-app`
 
 - `inject`: `webServer`
 - `source`: [`packages/bundle/web-app/src/index.ts:55`](../packages/bundle/web-app/src/index.ts)
@@ -8541,13 +8541,13 @@ export interface Config {
   /** Print the URL line on activation; a non-interactive layer can turn it off. */
   printUrl: boolean
   /**
-   * Register the `DSH_WEB_URL` bash variable naming this GUI. A one-shot
+   * Register the `ORSUS_WEB_URL` bash variable naming this GUI. A one-shot
    * non-interactive layer can turn it off when its user is not in the GUI.
    */
   surfaceContext: boolean
   /**
    * Canonical HTTP(S) root to advertise in the printed and opened URL,
-   * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
+   * `ORSUS_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
    * URL in agent runtime context, e.g. `https://app.example/ui/`, normalized to end in `/`. Configures no routing
    * or authentication; see [public deployments](../README.md#public-deployments).
    * Absent or YAML `null` advertises the bind-address URL.
@@ -8555,38 +8555,12 @@ export interface Config {
   publicUrl?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-app -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-app -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-cantilune-api -->
-<a id="moonweaveaicantilune-web-cantilune-api"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-fetch-http -->
+<a id="moonweaveaiorsus-web-fetch-http"></a>
 
-## `@moonweaveai/cantilune-web-cantilune-api`
-
-- `inject`: `web`
-- `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/web/web-cantilune-api/src/index.ts:34`](../packages/web/web-cantilune-api/src/index.ts)
-
-```ts config-catalog
-/** Settings read by the next search or fetch without re-registering either provider. */
-export interface Config {
-  /** Literal Cantilune API key; prefer {@link apiKeyEnv} so no secret enters configuration files. */
-  apiKey: Volatile<string | undefined>
-  /** Credential reference resolved for each operation; defaults to `CANTILUNE_API_KEY`. */
-  apiKeyEnv: Volatile<string>
-  /** API base including its path prefix; `/search` and `/fetch` are appended. */
-  baseURL: Volatile<string>
-  /** Search API results per search, from 1 through 50; a smaller request bound wins. Defaults to 10. */
-  count: Volatile<number>
-  /** Send the triggering user question, bounded to 128 characters, as `ori_question`. Defaults to true. */
-  sendOriginalQuestion: Volatile<boolean>
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-cantilune-api -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-fetch-http -->
-<a id="moonweaveaicantilune-web-fetch-http"></a>
-
-## `@moonweaveai/cantilune-web-fetch-http`
+## `@moonweaveai/orsus-web-fetch-http`
 
 - `inject`: `web`
 - `source`: [`packages/web/web-fetch-http/src/index.ts:36`](../packages/web/web-fetch-http/src/index.ts)
@@ -8610,42 +8584,38 @@ export interface Config {
   maxPdfPages?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-fetch-http -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-fetch-http -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-search-cantilune -->
-<a id="moonweaveaicantilune-web-search-cantilune"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-orsus-api -->
+<a id="moonweaveaiorsus-web-orsus-api"></a>
 
-## `@moonweaveai/cantilune-web-search-cantilune`
+## `@moonweaveai/orsus-web-orsus-api`
 
 - `inject`: `web`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/web/web-search-cantilune/src/index.ts:49`](../packages/web/web-search-cantilune/src/index.ts)
+- `source`: [`packages/web/web-orsus-api/src/index.ts:34`](../packages/web/web-orsus-api/src/index.ts)
 
 ```ts config-catalog
-/** Plugin config (all optional — `apply` fills env-var and constant defaults). */
+/** Settings read by the next search or fetch without re-registering either provider. */
 export interface Config {
-  /** Literal Cantilune API key; prefer {@link apiKeyEnv} so no secret enters configuration files. */
+  /** Literal Orsus API key; prefer {@link apiKeyEnv} so no secret enters configuration files. */
   apiKey: Volatile<string | undefined>
-  /** Credential reference resolved for each search; defaults to `CANTILUNE_API_KEY`. */
+  /** Credential reference resolved for each operation; defaults to `ORSUS_API_KEY`. */
   apiKeyEnv: Volatile<string>
-  /** Anthropic-compatible endpoint base; `/messages` is appended. */
-  baseURL: Volatile<string | undefined>
-  /** Upstream Messages model identifier, passed through unchanged. Defaults to `deepseek-flash`. */
-  model: Volatile<string>
-  /** `anthropic-version` header value. Defaults to `2023-06-01`. */
-  apiVersion: Volatile<string>
-  /** Upper bound on generated tokens for the Messages request. Defaults to 4096. */
-  maxTokens: Volatile<number>
-  /** Maximum `web_search` server-tool uses per request. Defaults to 5. */
-  maxUses: Volatile<number>
+  /** API base including its path prefix; `/search` and `/fetch` are appended. */
+  baseURL: Volatile<string>
+  /** Search API results per search, from 1 through 50; a smaller request bound wins. Defaults to 10. */
+  count: Volatile<number>
+  /** Send the triggering user question, bounded to 128 characters, as `ori_question`. Defaults to true. */
+  sendOriginalQuestion: Volatile<boolean>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-search-cantilune -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-orsus-api -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-search-exa -->
-<a id="moonweaveaicantilune-web-search-exa"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-search-exa -->
+<a id="moonweaveaiorsus-web-search-exa"></a>
 
-## `@moonweaveai/cantilune-web-search-exa`
+## `@moonweaveai/orsus-web-search-exa`
 
 - `inject`: `web`
 - `source`: [`packages/web/web-search-exa/src/index.ts:35`](../packages/web/web-search-exa/src/index.ts)
@@ -8665,12 +8635,42 @@ export interface Config {
   highlightsPerResult?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-search-exa -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-search-exa -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-search-perplexity -->
-<a id="moonweaveaicantilune-web-search-perplexity"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-search-orsus -->
+<a id="moonweaveaiorsus-web-search-orsus"></a>
 
-## `@moonweaveai/cantilune-web-search-perplexity`
+## `@moonweaveai/orsus-web-search-orsus`
+
+- `inject`: `web`
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/web/web-search-orsus/src/index.ts:49`](../packages/web/web-search-orsus/src/index.ts)
+
+```ts config-catalog
+/** Plugin config (all optional — `apply` fills env-var and constant defaults). */
+export interface Config {
+  /** Literal Orsus API key; prefer {@link apiKeyEnv} so no secret enters configuration files. */
+  apiKey: Volatile<string | undefined>
+  /** Credential reference resolved for each search; defaults to `ORSUS_API_KEY`. */
+  apiKeyEnv: Volatile<string>
+  /** Anthropic-compatible endpoint base; `/messages` is appended. */
+  baseURL: Volatile<string | undefined>
+  /** Upstream Messages model identifier, passed through unchanged. Defaults to `deepseek-flash`. */
+  model: Volatile<string>
+  /** `anthropic-version` header value. Defaults to `2023-06-01`. */
+  apiVersion: Volatile<string>
+  /** Upper bound on generated tokens for the Messages request. Defaults to 4096. */
+  maxTokens: Volatile<number>
+  /** Maximum `web_search` server-tool uses per request. Defaults to 5. */
+  maxUses: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-search-orsus -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-search-perplexity -->
+<a id="moonweaveaiorsus-web-search-perplexity"></a>
+
+## `@moonweaveai/orsus-web-search-perplexity`
 
 - `inject`: `web`
 - `source`: [`packages/web/web-search-perplexity/src/index.ts:30`](../packages/web/web-search-perplexity/src/index.ts)
@@ -8690,12 +8690,12 @@ export interface Config {
   searchRecency?: 'day' | 'week' | 'month' | 'year'
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-search-perplexity -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-search-perplexity -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-web-search-searxng -->
-<a id="moonweaveaicantilune-web-search-searxng"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-web-search-searxng -->
+<a id="moonweaveaiorsus-web-search-searxng"></a>
 
-## `@moonweaveai/cantilune-web-search-searxng`
+## `@moonweaveai/orsus-web-search-searxng`
 
 - `inject`: `web`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
@@ -8708,12 +8708,12 @@ export interface Config {
   baseURL: Volatile<string | undefined>
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-web-search-searxng -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-web-search-searxng -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-webhook-github -->
-<a id="moonweaveaicantilune-webhook-github"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-webhook-github -->
+<a id="moonweaveaiorsus-webhook-github"></a>
 
-## `@moonweaveai/cantilune-webhook-github`
+## `@moonweaveai/orsus-webhook-github`
 
 - `inject`: `webServer` · `webhookRuntime` · `credentials`
 - `source`: [`packages/experimental/webhook-github/src/index.ts:17`](../packages/experimental/webhook-github/src/index.ts)
@@ -8731,12 +8731,12 @@ export interface Config {
   readonly maxBodyBytes: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-webhook-github -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-webhook-github -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-workflow-ptc -->
-<a id="moonweaveaicantilune-workflow-ptc"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-workflow-ptc -->
+<a id="moonweaveaiorsus-workflow-ptc"></a>
 
-## `@moonweaveai/cantilune-workflow-ptc`
+## `@moonweaveai/orsus-workflow-ptc`
 
 - `inject`: `subagents` · `ptcRuntime` · `sandboxPolicy` · `workingDirectory`
 - `source`: [`packages/workflow/workflow-ptc/src/index.ts:33`](../packages/workflow/workflow-ptc/src/index.ts)
@@ -8756,12 +8756,12 @@ export interface Config {
   syncTimeoutMs?: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-workflow-ptc -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-workflow-ptc -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-working-directory -->
-<a id="moonweaveaicantilune-working-directory"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-working-directory -->
+<a id="moonweaveaiorsus-working-directory"></a>
 
-## `@moonweaveai/cantilune-working-directory`
+## `@moonweaveai/orsus-working-directory`
 
 - `inject`: `fs` · `sessionProjections` · `systemPrompt`
 - `source`: [`packages/session/working-directory/src/index.ts:56`](../packages/session/working-directory/src/index.ts)
@@ -8773,12 +8773,12 @@ export interface Config {
   defaultDirectory?: string
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-working-directory -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-working-directory -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/cantilune-workspace-changes -->
-<a id="moonweaveaicantilune-workspace-changes"></a>
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-workspace-changes -->
+<a id="moonweaveaiorsus-workspace-changes"></a>
 
-## `@moonweaveai/cantilune-workspace-changes`
+## `@moonweaveai/orsus-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
 - `source`: [`packages/deliverables/workspace-changes/src/index.ts:37`](../packages/deliverables/workspace-changes/src/index.ts)
@@ -8801,7 +8801,7 @@ export interface Config {
   diffTimeoutMs: number
 }
 ```
-<!-- END GENERATED config-catalog:@moonweaveai/cantilune-workspace-changes -->
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-workspace-changes -->
 
 ## Loadable plugins with no config
 
@@ -8810,126 +8810,126 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 <!-- BEGIN GENERATED config-catalog:no-config -->
 | `package` | `inject` | `source` |
 | --- | --- | --- |
-| `@moonweaveai/cantilune-acp-app` | `cmdlineArgs` | [`packages/bundle/acp-app/src/index.ts`](../packages/bundle/acp-app/src/index.ts) |
-| `@moonweaveai/cantilune-agent` | — | [`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts) |
-| `@moonweaveai/cantilune-api-account-controller` | `cantiluneAccount` · `agents` | [`packages/api/account-controller/src/index.ts`](../packages/api/account-controller/src/index.ts) |
-| `@moonweaveai/cantilune-api-remote-access` | — | [`packages/api/remote-access/src/index.ts`](../packages/api/remote-access/src/index.ts) |
-| `@moonweaveai/cantilune-api-remotes` | `typertGateway` | [`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts) |
-| `@moonweaveai/cantilune-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
-| `@moonweaveai/cantilune-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
-| `@moonweaveai/cantilune-cantilune-llm-api-extensions` | — | [`packages/llm/cantilune-llm-api-extensions/src/index.ts`](../packages/llm/cantilune-llm-api-extensions/src/index.ts) |
-| `@moonweaveai/cantilune-cantilune-tools` | `tools` · `systemPrompt` | [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts) |
-| `@moonweaveai/cantilune-client-file-upload` | `agents` · `attachments` · `commands` · `connection` · `sessions` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
-| `@moonweaveai/cantilune-client-locale` | — | [`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts) |
-| `@moonweaveai/cantilune-client-modules` | `loader` | [`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts) |
-| `@moonweaveai/cantilune-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-approval` | — | [`packages/client/ui-approval/src/index.ts`](../packages/client/ui-approval/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-cantilune-model-label-1017` | — | [`packages/client/ui-cantilune-model-label-1017/src/index.ts`](../packages/client/ui-cantilune-model-label-1017/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-chat` | — | [`packages/client/ui-chat/src/index.ts`](../packages/client/ui-chat/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-conversation` | — | [`packages/client/ui-conversation/src/index.ts`](../packages/client/ui-conversation/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-cordis` | — | [`packages/extensions/ui-cordis/src/index.ts`](../packages/extensions/ui-cordis/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` · `storageDomain` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-directory-picker-browse` | — | [`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-entity-surface` | — | [`packages/client/ui-entity-surface/src/index.ts`](../packages/client/ui-entity-surface/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-feed` | — | [`packages/client/ui-feed/src/index.ts`](../packages/client/ui-feed/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-plan` | — | [`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-reference` | — | [`packages/client/ui-reference/src/index.ts`](../packages/client/ui-reference/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-renderer` | — | [`packages/client/ui-renderer/src/index.ts`](../packages/client/ui-renderer/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-schedule` | — | [`packages/client/ui-schedule/src/index.ts`](../packages/client/ui-schedule/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-secret-mask` | — | [`packages/client/ui-secret-mask/src/index.ts`](../packages/client/ui-secret-mask/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-session` | — | [`packages/client/ui-session/src/index.ts`](../packages/client/ui-session/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-settings-web-search` | — | [`packages/client/ui-settings-web-search/src/index.ts`](../packages/client/ui-settings-web-search/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-sidebar-right` | — | [`packages/client/ui-sidebar-right/src/index.ts`](../packages/client/ui-sidebar-right/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-space` | — | [`packages/client/ui-space/src/index.ts`](../packages/client/ui-space/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-subagent` | — | [`packages/client/ui-subagent/src/index.ts`](../packages/client/ui-subagent/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-tool` | — | [`packages/client/ui-tool/src/index.ts`](../packages/client/ui-tool/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-trajectory` | — | [`packages/client/ui-trajectory/src/index.ts`](../packages/client/ui-trajectory/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-user-questions` | — | [`packages/client/ui-user-questions/src/index.ts`](../packages/client/ui-user-questions/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-workflow-run` | — | [`packages/client/ui-workflow-run/src/index.ts`](../packages/client/ui-workflow-run/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-workspace` | — | [`packages/client/ui-workspace/src/index.ts`](../packages/client/ui-workspace/src/index.ts) |
-| `@moonweaveai/cantilune-command-compact` | `commands` · `compaction` | [`packages/compaction/command-compact/src/index.ts`](../packages/compaction/command-compact/src/index.ts) |
-| `@moonweaveai/cantilune-command-feedback` | `commands` · `sessions` | [`packages/feedback/command-feedback/src/index.ts`](../packages/feedback/command-feedback/src/index.ts) |
-| `@moonweaveai/cantilune-command-goal` | `commands` · `goals` | [`packages/goal/command-goal/src/index.ts`](../packages/goal/command-goal/src/index.ts) |
-| `@moonweaveai/cantilune-commands` | — | [`packages/interaction/commands/src/index.ts`](../packages/interaction/commands/src/index.ts) |
-| `@moonweaveai/cantilune-compaction-image-offload` | `agents` · `sessions` | [`packages/compaction/compaction-image-offload/src/index.ts`](../packages/compaction/compaction-image-offload/src/index.ts) |
-| `@moonweaveai/cantilune-computer-use` | — | [`packages/computer-use/computer-use/src/index.ts`](../packages/computer-use/computer-use/src/index.ts) |
-| `@moonweaveai/cantilune-config-editor` | `loader` · `profileContext` | [`packages/boot/config-editor/src/index.ts`](../packages/boot/config-editor/src/index.ts) |
-| `@moonweaveai/cantilune-cordis-client-runner` | — | [`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts) |
-| `@moonweaveai/cantilune-data-sources` | `dataTree` · `spaceRegistry` · `sessionQuery` | [`packages/workspace/data-sources/src/index.ts`](../packages/workspace/data-sources/src/index.ts) |
-| `@moonweaveai/cantilune-entity-ref` | — | [`packages/context/entity-ref/src/index.ts`](../packages/context/entity-ref/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-comms` | — | [`packages/experimental/client-ui-comms/src/index.ts`](../packages/experimental/client-ui-comms/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-customize` | — | [`packages/experimental/client-ui-customize/src/index.ts`](../packages/experimental/client-ui-customize/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-docs` | — | [`packages/experimental/client-ui-docs/src/index.ts`](../packages/experimental/client-ui-docs/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-session-workbench` | `connection` · `subprocess` | [`packages/experimental/client-ui-session-workbench/src/index.ts`](../packages/experimental/client-ui-session-workbench/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-workspace-work` | `storageDomain` · `workspaceDomain` | [`packages/experimental/workspace-work/src/index.ts`](../packages/experimental/workspace-work/src/index.ts) |
-| `@moonweaveai/cantilune-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
-| `@moonweaveai/cantilune-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
-| `@moonweaveai/cantilune-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |
-| `@moonweaveai/cantilune-host-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
-| `@moonweaveai/cantilune-host-directory-picker-native` | — | [`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts) |
-| `@moonweaveai/cantilune-host-plugin-inventory` | `loader` | [`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts) |
-| `@moonweaveai/cantilune-llm` | — | [`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts) |
-| `@moonweaveai/cantilune-lsp` | — | [`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts) |
-| `@moonweaveai/cantilune-mcp-resources` | `tools` | [`packages/mcp/mcp-resources/src/index.ts`](../packages/mcp/mcp-resources/src/index.ts) |
-| `@moonweaveai/cantilune-member-preferences` | `storageDomain` | [`packages/settings/member-preferences/src/index.ts`](../packages/settings/member-preferences/src/index.ts) |
-| `@moonweaveai/cantilune-otel` | — | [`packages/telemetry/otel/src/index.ts`](../packages/telemetry/otel/src/index.ts) |
-| `@moonweaveai/cantilune-remote-helper` | — | [`packages/ssh/remote-helper/src/index.ts`](../packages/ssh/remote-helper/src/index.ts) |
-| `@moonweaveai/cantilune-session` | — | [`packages/core/session/src/index.ts`](../packages/core/session/src/index.ts) |
-| `@moonweaveai/cantilune-session-checkpoint-policy` | `llm` · `sessionPersistence` · `sessions` · `tools` | [`packages/session/session-checkpoint-policy/src/index.ts`](../packages/session/session-checkpoint-policy/src/index.ts) |
-| `@moonweaveai/cantilune-session-projection` | — | [`packages/session/session-projection/src/index.ts`](../packages/session/session-projection/src/index.ts) |
-| `@moonweaveai/cantilune-session-stats` | `sessionProjections` | [`packages/session/session-stats/src/index.ts`](../packages/session/session-stats/src/index.ts) |
-| `@moonweaveai/cantilune-session-turn-outline` | `sessionProjections` | [`packages/session/session-turn-outline/src/index.ts`](../packages/session/session-turn-outline/src/index.ts) |
-| `@moonweaveai/cantilune-settings` | `configEditor` · `profileContext` | [`packages/settings/settings/src/index.ts`](../packages/settings/settings/src/index.ts) |
-| `@moonweaveai/cantilune-skill-badge` | `skills` | [`packages/experimental/skill-badge/src/index.ts`](../packages/experimental/skill-badge/src/index.ts) |
-| `@moonweaveai/cantilune-space` | `storageDomain` | [`packages/workspace/space/src/index.ts`](../packages/workspace/space/src/index.ts) |
-| `@moonweaveai/cantilune-storage` | — | [`packages/storage/storage/src/index.ts`](../packages/storage/storage/src/index.ts) |
-| `@moonweaveai/cantilune-subprocess-local` | — | [`packages/subprocess/subprocess-local/src/index.ts`](../packages/subprocess/subprocess-local/src/index.ts) |
-| `@moonweaveai/cantilune-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
-| `@moonweaveai/cantilune-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
-| `@moonweaveai/cantilune-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
-| `@moonweaveai/cantilune-tool-subagent-control` | `tools` · `subagents` | [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts) |
-| `@moonweaveai/cantilune-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
-| `@moonweaveai/cantilune-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
-| `@moonweaveai/cantilune-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
-| `@moonweaveai/cantilune-workspace` | `storageDomain` · `sessionPersistence` | [`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts) |
+| `@moonweaveai/orsus-acp-app` | `cmdlineArgs` | [`packages/bundle/acp-app/src/index.ts`](../packages/bundle/acp-app/src/index.ts) |
+| `@moonweaveai/orsus-agent` | — | [`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts) |
+| `@moonweaveai/orsus-api-account-controller` | `orsusAccount` · `agents` | [`packages/api/account-controller/src/index.ts`](../packages/api/account-controller/src/index.ts) |
+| `@moonweaveai/orsus-api-remote-access` | — | [`packages/api/remote-access/src/index.ts`](../packages/api/remote-access/src/index.ts) |
+| `@moonweaveai/orsus-api-remotes` | `typertGateway` | [`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts) |
+| `@moonweaveai/orsus-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
+| `@moonweaveai/orsus-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
+| `@moonweaveai/orsus-client-file-upload` | `agents` · `attachments` · `commands` · `connection` · `sessions` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
+| `@moonweaveai/orsus-client-locale` | — | [`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts) |
+| `@moonweaveai/orsus-client-modules` | `loader` | [`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts) |
+| `@moonweaveai/orsus-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-approval` | — | [`packages/client/ui-approval/src/index.ts`](../packages/client/ui-approval/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-chat` | — | [`packages/client/ui-chat/src/index.ts`](../packages/client/ui-chat/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-conversation` | — | [`packages/client/ui-conversation/src/index.ts`](../packages/client/ui-conversation/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-cordis` | — | [`packages/extensions/ui-cordis/src/index.ts`](../packages/extensions/ui-cordis/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` · `storageDomain` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-directory-picker-browse` | — | [`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-entity-surface` | — | [`packages/client/ui-entity-surface/src/index.ts`](../packages/client/ui-entity-surface/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-feed` | — | [`packages/client/ui-feed/src/index.ts`](../packages/client/ui-feed/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-orsus-model-label-1017` | — | [`packages/client/ui-orsus-model-label-1017/src/index.ts`](../packages/client/ui-orsus-model-label-1017/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-plan` | — | [`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-reference` | — | [`packages/client/ui-reference/src/index.ts`](../packages/client/ui-reference/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-renderer` | — | [`packages/client/ui-renderer/src/index.ts`](../packages/client/ui-renderer/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-schedule` | — | [`packages/client/ui-schedule/src/index.ts`](../packages/client/ui-schedule/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-secret-mask` | — | [`packages/client/ui-secret-mask/src/index.ts`](../packages/client/ui-secret-mask/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-session` | — | [`packages/client/ui-session/src/index.ts`](../packages/client/ui-session/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-settings-web-search` | — | [`packages/client/ui-settings-web-search/src/index.ts`](../packages/client/ui-settings-web-search/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-sidebar-right` | — | [`packages/client/ui-sidebar-right/src/index.ts`](../packages/client/ui-sidebar-right/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-space` | — | [`packages/client/ui-space/src/index.ts`](../packages/client/ui-space/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-subagent` | — | [`packages/client/ui-subagent/src/index.ts`](../packages/client/ui-subagent/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-tool` | — | [`packages/client/ui-tool/src/index.ts`](../packages/client/ui-tool/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-trajectory` | — | [`packages/client/ui-trajectory/src/index.ts`](../packages/client/ui-trajectory/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-user-questions` | — | [`packages/client/ui-user-questions/src/index.ts`](../packages/client/ui-user-questions/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-workflow-run` | — | [`packages/client/ui-workflow-run/src/index.ts`](../packages/client/ui-workflow-run/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-workspace` | — | [`packages/client/ui-workspace/src/index.ts`](../packages/client/ui-workspace/src/index.ts) |
+| `@moonweaveai/orsus-command-compact` | `commands` · `compaction` | [`packages/compaction/command-compact/src/index.ts`](../packages/compaction/command-compact/src/index.ts) |
+| `@moonweaveai/orsus-command-feedback` | `commands` · `sessions` | [`packages/feedback/command-feedback/src/index.ts`](../packages/feedback/command-feedback/src/index.ts) |
+| `@moonweaveai/orsus-command-goal` | `commands` · `goals` | [`packages/goal/command-goal/src/index.ts`](../packages/goal/command-goal/src/index.ts) |
+| `@moonweaveai/orsus-commands` | — | [`packages/interaction/commands/src/index.ts`](../packages/interaction/commands/src/index.ts) |
+| `@moonweaveai/orsus-compaction-image-offload` | `agents` · `sessions` | [`packages/compaction/compaction-image-offload/src/index.ts`](../packages/compaction/compaction-image-offload/src/index.ts) |
+| `@moonweaveai/orsus-computer-use` | — | [`packages/computer-use/computer-use/src/index.ts`](../packages/computer-use/computer-use/src/index.ts) |
+| `@moonweaveai/orsus-config-editor` | `loader` · `profileContext` | [`packages/boot/config-editor/src/index.ts`](../packages/boot/config-editor/src/index.ts) |
+| `@moonweaveai/orsus-cordis-client-runner` | — | [`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts) |
+| `@moonweaveai/orsus-data-sources` | `dataTree` · `spaceRegistry` · `sessionQuery` | [`packages/workspace/data-sources/src/index.ts`](../packages/workspace/data-sources/src/index.ts) |
+| `@moonweaveai/orsus-entity-ref` | — | [`packages/context/entity-ref/src/index.ts`](../packages/context/entity-ref/src/index.ts) |
+| `@moonweaveai/orsus-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-comms` | — | [`packages/experimental/client-ui-comms/src/index.ts`](../packages/experimental/client-ui-comms/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-customize` | — | [`packages/experimental/client-ui-customize/src/index.ts`](../packages/experimental/client-ui-customize/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-docs` | — | [`packages/experimental/client-ui-docs/src/index.ts`](../packages/experimental/client-ui-docs/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-session-workbench` | `connection` · `subprocess` | [`packages/experimental/client-ui-session-workbench/src/index.ts`](../packages/experimental/client-ui-session-workbench/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
+| `@moonweaveai/orsus-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
+| `@moonweaveai/orsus-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
+| `@moonweaveai/orsus-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
+| `@moonweaveai/orsus-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
+| `@moonweaveai/orsus-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
+| `@moonweaveai/orsus-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
+| `@moonweaveai/orsus-experimental-workspace-work` | `storageDomain` · `workspaceDomain` | [`packages/experimental/workspace-work/src/index.ts`](../packages/experimental/workspace-work/src/index.ts) |
+| `@moonweaveai/orsus-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
+| `@moonweaveai/orsus-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
+| `@moonweaveai/orsus-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |
+| `@moonweaveai/orsus-host-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
+| `@moonweaveai/orsus-host-directory-picker-native` | — | [`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts) |
+| `@moonweaveai/orsus-host-plugin-inventory` | `loader` | [`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts) |
+| `@moonweaveai/orsus-llm` | — | [`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts) |
+| `@moonweaveai/orsus-llm-api-extensions` | — | [`packages/llm/orsus-llm-api-extensions/src/index.ts`](../packages/llm/orsus-llm-api-extensions/src/index.ts) |
+| `@moonweaveai/orsus-lsp` | — | [`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts) |
+| `@moonweaveai/orsus-mcp-resources` | `tools` | [`packages/mcp/mcp-resources/src/index.ts`](../packages/mcp/mcp-resources/src/index.ts) |
+| `@moonweaveai/orsus-member-preferences` | `storageDomain` | [`packages/settings/member-preferences/src/index.ts`](../packages/settings/member-preferences/src/index.ts) |
+| `@moonweaveai/orsus-otel` | — | [`packages/telemetry/otel/src/index.ts`](../packages/telemetry/otel/src/index.ts) |
+| `@moonweaveai/orsus-remote-helper` | — | [`packages/ssh/remote-helper/src/index.ts`](../packages/ssh/remote-helper/src/index.ts) |
+| `@moonweaveai/orsus-session` | — | [`packages/core/session/src/index.ts`](../packages/core/session/src/index.ts) |
+| `@moonweaveai/orsus-session-checkpoint-policy` | `llm` · `sessionPersistence` · `sessions` · `tools` | [`packages/session/session-checkpoint-policy/src/index.ts`](../packages/session/session-checkpoint-policy/src/index.ts) |
+| `@moonweaveai/orsus-session-projection` | — | [`packages/session/session-projection/src/index.ts`](../packages/session/session-projection/src/index.ts) |
+| `@moonweaveai/orsus-session-stats` | `sessionProjections` | [`packages/session/session-stats/src/index.ts`](../packages/session/session-stats/src/index.ts) |
+| `@moonweaveai/orsus-session-turn-outline` | `sessionProjections` | [`packages/session/session-turn-outline/src/index.ts`](../packages/session/session-turn-outline/src/index.ts) |
+| `@moonweaveai/orsus-settings` | `configEditor` · `profileContext` | [`packages/settings/settings/src/index.ts`](../packages/settings/settings/src/index.ts) |
+| `@moonweaveai/orsus-skill-badge` | `skills` | [`packages/experimental/skill-badge/src/index.ts`](../packages/experimental/skill-badge/src/index.ts) |
+| `@moonweaveai/orsus-space` | `storageDomain` | [`packages/workspace/space/src/index.ts`](../packages/workspace/space/src/index.ts) |
+| `@moonweaveai/orsus-storage` | — | [`packages/storage/storage/src/index.ts`](../packages/storage/storage/src/index.ts) |
+| `@moonweaveai/orsus-subprocess-local` | — | [`packages/subprocess/subprocess-local/src/index.ts`](../packages/subprocess/subprocess-local/src/index.ts) |
+| `@moonweaveai/orsus-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
+| `@moonweaveai/orsus-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
+| `@moonweaveai/orsus-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
+| `@moonweaveai/orsus-tool-subagent-control` | `tools` · `subagents` | [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts) |
+| `@moonweaveai/orsus-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
+| `@moonweaveai/orsus-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
+| `@moonweaveai/orsus-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
+| `@moonweaveai/orsus-workspace` | `storageDomain` · `sessionPersistence` | [`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts) |
+| `@moonweaveai/orsus-workspace-tools` | `tools` · `systemPrompt` | [`packages/workspace/workspace-tools/src/index.ts`](../packages/workspace/workspace-tools/src/index.ts) |
 <!-- END GENERATED config-catalog:no-config -->
 
 ## Seam packages (not directly loadable)
@@ -8939,22 +8939,22 @@ Abstract service classes — a deployment loads a concrete implementation packag
 <!-- BEGIN GENERATED config-catalog:seam -->
 | `package` | `class` | `inject` | `source` |
 | --- | --- | --- | --- |
-| `@moonweaveai/cantilune-attachment` | `AttachmentStore` | — | [`packages/attachment/attachment/src/index.ts`](../packages/attachment/attachment/src/index.ts) |
-| `@moonweaveai/cantilune-cantilune-account` | `CantiluneAccount` | — | [`packages/credentials/cantilune-account/src/index.ts`](../packages/credentials/cantilune-account/src/index.ts) |
-| `@moonweaveai/cantilune-compaction` | `CompactionEngine` | — | [`packages/compaction/compaction/src/index.ts`](../packages/compaction/compaction/src/index.ts) |
-| `@moonweaveai/cantilune-credentials` | `CredentialProvider` | — | [`packages/credentials/credentials/src/index.ts`](../packages/credentials/credentials/src/index.ts) |
-| `@moonweaveai/cantilune-file-reference` | `FileReferenceService` | — | [`packages/context/file-reference/src/index.ts`](../packages/context/file-reference/src/index.ts) |
-| `@moonweaveai/cantilune-fs` | `FileSystem` | — | [`packages/fs/fs/src/index.ts`](../packages/fs/fs/src/index.ts) |
-| `@moonweaveai/cantilune-host-directory-picker` | `DirectoryPicker` | — | [`packages/host/directory-picker/src/index.ts`](../packages/host/directory-picker/src/index.ts) |
-| `@moonweaveai/cantilune-jobs` | `JobRegistry` | — | [`packages/jobs/jobs/src/index.ts`](../packages/jobs/jobs/src/index.ts) |
-| `@moonweaveai/cantilune-ptc-runtime` | `PtcRuntime` | — | [`packages/ptc-runtime/ptc-runtime/src/index.ts`](../packages/ptc-runtime/ptc-runtime/src/index.ts) |
-| `@moonweaveai/cantilune-sandbox` | `SandboxProvider` | — | [`packages/sandbox/sandbox/src/index.ts`](../packages/sandbox/sandbox/src/index.ts) |
-| `@moonweaveai/cantilune-session-persistence` | `SessionPersistence` | — | [`packages/session/session-persistence/src/index.ts`](../packages/session/session-persistence/src/index.ts) |
-| `@moonweaveai/cantilune-session-query` | `SessionQueryEngine` | — | [`packages/session-query/session-query/src/index.ts`](../packages/session-query/session-query/src/index.ts) |
-| `@moonweaveai/cantilune-shell` | `ShellExecutor` | — | [`packages/shell/shell/src/index.ts`](../packages/shell/shell/src/index.ts) |
-| `@moonweaveai/cantilune-spill` | `SpillStore` | — | [`packages/spill/spill/src/index.ts`](../packages/spill/spill/src/index.ts) |
-| `@moonweaveai/cantilune-subprocess` | `SubprocessRuntime` | — | [`packages/subprocess/subprocess/src/index.ts`](../packages/subprocess/subprocess/src/index.ts) |
-| `@moonweaveai/cantilune-workflow` | `WorkflowEngine` | — | [`packages/workflow/workflow/src/index.ts`](../packages/workflow/workflow/src/index.ts) |
+| `@moonweaveai/orsus-account` | `OrsusAccount` | — | [`packages/credentials/orsus-account/src/index.ts`](../packages/credentials/orsus-account/src/index.ts) |
+| `@moonweaveai/orsus-attachment` | `AttachmentStore` | — | [`packages/attachment/attachment/src/index.ts`](../packages/attachment/attachment/src/index.ts) |
+| `@moonweaveai/orsus-compaction` | `CompactionEngine` | — | [`packages/compaction/compaction/src/index.ts`](../packages/compaction/compaction/src/index.ts) |
+| `@moonweaveai/orsus-credentials` | `CredentialProvider` | — | [`packages/credentials/credentials/src/index.ts`](../packages/credentials/credentials/src/index.ts) |
+| `@moonweaveai/orsus-file-reference` | `FileReferenceService` | — | [`packages/context/file-reference/src/index.ts`](../packages/context/file-reference/src/index.ts) |
+| `@moonweaveai/orsus-fs` | `FileSystem` | — | [`packages/fs/fs/src/index.ts`](../packages/fs/fs/src/index.ts) |
+| `@moonweaveai/orsus-host-directory-picker` | `DirectoryPicker` | — | [`packages/host/directory-picker/src/index.ts`](../packages/host/directory-picker/src/index.ts) |
+| `@moonweaveai/orsus-jobs` | `JobRegistry` | — | [`packages/jobs/jobs/src/index.ts`](../packages/jobs/jobs/src/index.ts) |
+| `@moonweaveai/orsus-ptc-runtime` | `PtcRuntime` | — | [`packages/ptc-runtime/ptc-runtime/src/index.ts`](../packages/ptc-runtime/ptc-runtime/src/index.ts) |
+| `@moonweaveai/orsus-sandbox` | `SandboxProvider` | — | [`packages/sandbox/sandbox/src/index.ts`](../packages/sandbox/sandbox/src/index.ts) |
+| `@moonweaveai/orsus-session-persistence` | `SessionPersistence` | — | [`packages/session/session-persistence/src/index.ts`](../packages/session/session-persistence/src/index.ts) |
+| `@moonweaveai/orsus-session-query` | `SessionQueryEngine` | — | [`packages/session-query/session-query/src/index.ts`](../packages/session-query/session-query/src/index.ts) |
+| `@moonweaveai/orsus-shell` | `ShellExecutor` | — | [`packages/shell/shell/src/index.ts`](../packages/shell/shell/src/index.ts) |
+| `@moonweaveai/orsus-spill` | `SpillStore` | — | [`packages/spill/spill/src/index.ts`](../packages/spill/spill/src/index.ts) |
+| `@moonweaveai/orsus-subprocess` | `SubprocessRuntime` | — | [`packages/subprocess/subprocess/src/index.ts`](../packages/subprocess/subprocess/src/index.ts) |
+| `@moonweaveai/orsus-workflow` | `WorkflowEngine` | — | [`packages/workflow/workflow/src/index.ts`](../packages/workflow/workflow/src/index.ts) |
 <!-- END GENERATED config-catalog:seam -->
 
 ## Library packages (no plugin entry)
@@ -8964,78 +8964,78 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 <!-- BEGIN GENERATED config-catalog:library -->
 | `package` | `inject` | `source` |
 | --- | --- | --- |
-| `@moonweaveai/cantilune-agent-loop-testkit` | — | [`packages/test-support/agent-loop-testkit/src/index.ts`](../packages/test-support/agent-loop-testkit/src/index.ts) |
-| `@moonweaveai/cantilune-anonymous-user-id` | — | [`packages/identity/anonymous-user-id/src/index.ts`](../packages/identity/anonymous-user-id/src/index.ts) |
-| `@moonweaveai/cantilune-app-boot` | — | [`packages/boot/app-boot/src/index.ts`](../packages/boot/app-boot/src/index.ts) |
-| `@moonweaveai/cantilune-atomic-write` | — | [`packages/util/atomic-write/src/index.ts`](../packages/util/atomic-write/src/index.ts) |
-| `@moonweaveai/cantilune-base` | — | [`packages/bundle/base/src/index.ts`](../packages/bundle/base/src/index.ts) |
-| `@moonweaveai/cantilune-brand` | — | [`packages/util/brand/src/index.ts`](../packages/util/brand/src/index.ts) |
-| `@moonweaveai/cantilune-chunked-list` | — | [`packages/util/chunked-list/src/index.ts`](../packages/util/chunked-list/src/index.ts) |
-| `@moonweaveai/cantilune-client-store` | — | [`packages/client/store/src/index.ts`](../packages/client/store/src/index.ts) |
-| `@moonweaveai/cantilune-client-test-runtime` | — | [`packages/test-support/client-runtime/src/index.ts`](../packages/test-support/client-runtime/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-dockkit` | — | [`packages/client/ui-dockkit/src/index.ts`](../packages/client/ui-dockkit/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-primitives` | — | [`packages/client/ui-primitives/src/index.ts`](../packages/client/ui-primitives/src/index.ts) |
-| `@moonweaveai/cantilune-client-ui-slots` | — | [`packages/client/ui-slots/src/index.ts`](../packages/client/ui-slots/src/index.ts) |
-| `@moonweaveai/cantilune-client-web` | — | [`packages/client/web/src/index.ts`](../packages/client/web/src/index.ts) |
-| `@moonweaveai/cantilune-cmdline` | — | [`packages/boot/cmdline/src/index.ts`](../packages/boot/cmdline/src/index.ts) |
-| `@moonweaveai/cantilune-cua` | — | [`packages/experimental/cua/src/index.ts`](../packages/experimental/cua/src/index.ts) |
-| `@moonweaveai/cantilune-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-agent-team-profile` | — | [`packages/experimental/agent-team-profile/src/index.ts`](../packages/experimental/agent-team-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-autonomy` | — | [`packages/experimental/autonomy/src/index.ts`](../packages/experimental/autonomy/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-browser-use-runtime` | — | [`packages/experimental/browser-use-runtime/src/index.ts`](../packages/experimental/browser-use-runtime/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-cot-translation-bundle` | — | [`packages/experimental/cot-translation-bundle/src/index.ts`](../packages/experimental/cot-translation-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-inspector-profile` | — | [`packages/experimental/inspector-profile/src/index.ts`](../packages/experimental/inspector-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-media-cloud` | — | [`packages/experimental/media-cloud/src/index.ts`](../packages/experimental/media-cloud/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-memory` | — | [`packages/experimental/memory/src/index.ts`](../packages/experimental/memory/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-plugin-market-bundle` | — | [`packages/experimental/plugin-market-bundle/src/index.ts`](../packages/experimental/plugin-market-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-ralph-bundle` | — | [`packages/experimental/ralph-bundle/src/index.ts`](../packages/experimental/ralph-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-session-search` | — | [`packages/experimental/session-search/src/index.ts`](../packages/experimental/session-search/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-session-titles-bundle` | — | [`packages/experimental/session-titles-bundle/src/index.ts`](../packages/experimental/session-titles-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-terminal-bundle` | — | [`packages/experimental/terminal-bundle/src/index.ts`](../packages/experimental/terminal-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-voice-input-bundle` | — | [`packages/experimental/voice-input-bundle/src/index.ts`](../packages/experimental/voice-input-bundle/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-watchdog-profile` | — | [`packages/experimental/watchdog-profile/src/index.ts`](../packages/experimental/watchdog-profile/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-webworker-packer` | — | [`packages/experimental/webworker-packer/src/index.ts`](../packages/experimental/webworker-packer/src/index.ts) |
-| `@moonweaveai/cantilune-experimental-webworker-runtime` | — | [`packages/experimental/webworker-runtime/src/index.ts`](../packages/experimental/webworker-runtime/src/index.ts) |
-| `@moonweaveai/cantilune-home-paths` | — | [`packages/util/home-paths/src/index.ts`](../packages/util/home-paths/src/index.ts) |
-| `@moonweaveai/cantilune-hook-protocol` | — | [`packages/experimental/hook-protocol/src/index.ts`](../packages/experimental/hook-protocol/src/index.ts) |
-| `@moonweaveai/cantilune-http-proxy` | — | [`packages/util/http-proxy/src/index.ts`](../packages/util/http-proxy/src/index.ts) |
-| `@moonweaveai/cantilune-launch-environment` | — | [`packages/util/launch-environment/src/index.ts`](../packages/util/launch-environment/src/index.ts) |
-| `@moonweaveai/cantilune-lazy-require` | — | [`packages/util/lazy-require/src/index.ts`](../packages/util/lazy-require/src/index.ts) |
-| `@moonweaveai/cantilune-llm-cantilune` | — | [`packages/llm/llm-cantilune/src/index.ts`](../packages/llm/llm-cantilune/src/index.ts) |
-| `@moonweaveai/cantilune-llm-mock-server` | — | [`packages/test-support/llm-mock-server/src/index.ts`](../packages/test-support/llm-mock-server/src/index.ts) |
-| `@moonweaveai/cantilune-loader-smoke` | — | [`packages/test-support/loader-smoke/src/index.ts`](../packages/test-support/loader-smoke/src/index.ts) |
-| `@moonweaveai/cantilune-native-command` | — | [`packages/util/native-command/src/index.ts`](../packages/util/native-command/src/index.ts) |
-| `@moonweaveai/cantilune-output-retention` | — | [`packages/util/output-retention/src/index.ts`](../packages/util/output-retention/src/index.ts) |
-| `@moonweaveai/cantilune-package-manifest` | — | [`packages/util/package-manifest/src/index.ts`](../packages/util/package-manifest/src/index.ts) |
-| `@moonweaveai/cantilune-plugin-market-index` | — | [`packages/util/plugin-market-index/src/index.ts`](../packages/util/plugin-market-index/src/index.ts) |
-| `@moonweaveai/cantilune-remote-mock` | — | [`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts) |
-| `@moonweaveai/cantilune-sandbox-windows-acl` | — | [`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts) |
-| `@moonweaveai/cantilune-scope` | — | [`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts) |
-| `@moonweaveai/cantilune-sdk-client` | — | [`packages/sdk/client/src/index.ts`](../packages/sdk/client/src/index.ts) |
-| `@moonweaveai/cantilune-sdk-minimal` | — | [`packages/bundle/sdk-minimal/src/index.ts`](../packages/bundle/sdk-minimal/src/index.ts) |
-| `@moonweaveai/cantilune-sdk-protocol` | — | [`packages/sdk/protocol/src/index.ts`](../packages/sdk/protocol/src/index.ts) |
-| `@moonweaveai/cantilune-session-format` | — | [`packages/session/session-format/src/index.ts`](../packages/session/session-format/src/index.ts) |
-| `@moonweaveai/cantilune-session-format-catalog` | — | [`packages/session/session-format-catalog/src/index.ts`](../packages/session/session-format-catalog/src/index.ts) |
-| `@moonweaveai/cantilune-session-format-v0-to-v1` | — | [`packages/session/session-format-v0-to-v1/src/index.ts`](../packages/session/session-format-v0-to-v1/src/index.ts) |
-| `@moonweaveai/cantilune-session-format-v1-to-v2` | — | [`packages/session/session-format-v1-to-v2/src/index.ts`](../packages/session/session-format-v1-to-v2/src/index.ts) |
-| `@moonweaveai/cantilune-session-format-v2-to-v3` | — | [`packages/session/session-format-v2-to-v3/src/index.ts`](../packages/session/session-format-v2-to-v3/src/index.ts) |
-| `@moonweaveai/cantilune-session-format-v3-to-v4` | — | [`packages/session/session-format-v3-to-v4/src/index.ts`](../packages/session/session-format-v3-to-v4/src/index.ts) |
-| `@moonweaveai/cantilune-session-snapshot` | — | [`packages/test-support/session-snapshot/src/index.ts`](../packages/test-support/session-snapshot/src/index.ts) |
-| `@moonweaveai/cantilune-session-telemetry` | — | [`packages/session/session-telemetry/src/index.ts`](../packages/session/session-telemetry/src/index.ts) |
-| `@moonweaveai/cantilune-session-title-llm` | — | [`packages/session/session-title-llm/src/index.ts`](../packages/session/session-title-llm/src/index.ts) |
-| `@moonweaveai/cantilune-ssh-helper-runtime` | — | [`packages/ssh/ssh-helper-runtime/src/index.ts`](../packages/ssh/ssh-helper-runtime/src/index.ts) |
-| `@moonweaveai/cantilune-timeout` | — | [`packages/util/timeout/src/index.ts`](../packages/util/timeout/src/index.ts) |
-| `@moonweaveai/cantilune-typert-generator` | — | [`packages/typert/generator/src/index.ts`](../packages/typert/generator/src/index.ts) |
-| `@moonweaveai/cantilune-typert-protocol` | — | [`packages/typert/protocol/src/index.ts`](../packages/typert/protocol/src/index.ts) |
-| `@moonweaveai/cantilune-typert-registry` | — | [`packages/typert/registry/src/index.ts`](../packages/typert/registry/src/index.ts) |
-| `@moonweaveai/cantilune-util-code-language` | — | [`packages/util/code-language/src/index.ts`](../packages/util/code-language/src/index.ts) |
-| `@moonweaveai/cantilune-util-crypto` | — | [`packages/util/crypto/src/index.ts`](../packages/util/crypto/src/index.ts) |
-| `@moonweaveai/cantilune-util-time` | — | [`packages/util/time/src/index.ts`](../packages/util/time/src/index.ts) |
-| `@moonweaveai/cantilune-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
-| `@moonweaveai/cantilune-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
-| `@moonweaveai/cantilune-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
+| `@moonweaveai/orsus-agent-loop-testkit` | — | [`packages/test-support/agent-loop-testkit/src/index.ts`](../packages/test-support/agent-loop-testkit/src/index.ts) |
+| `@moonweaveai/orsus-anonymous-user-id` | — | [`packages/identity/anonymous-user-id/src/index.ts`](../packages/identity/anonymous-user-id/src/index.ts) |
+| `@moonweaveai/orsus-app-boot` | — | [`packages/boot/app-boot/src/index.ts`](../packages/boot/app-boot/src/index.ts) |
+| `@moonweaveai/orsus-atomic-write` | — | [`packages/util/atomic-write/src/index.ts`](../packages/util/atomic-write/src/index.ts) |
+| `@moonweaveai/orsus-base` | — | [`packages/bundle/base/src/index.ts`](../packages/bundle/base/src/index.ts) |
+| `@moonweaveai/orsus-brand` | — | [`packages/util/brand/src/index.ts`](../packages/util/brand/src/index.ts) |
+| `@moonweaveai/orsus-chunked-list` | — | [`packages/util/chunked-list/src/index.ts`](../packages/util/chunked-list/src/index.ts) |
+| `@moonweaveai/orsus-client-store` | — | [`packages/client/store/src/index.ts`](../packages/client/store/src/index.ts) |
+| `@moonweaveai/orsus-client-test-runtime` | — | [`packages/test-support/client-runtime/src/index.ts`](../packages/test-support/client-runtime/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-dockkit` | — | [`packages/client/ui-dockkit/src/index.ts`](../packages/client/ui-dockkit/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-primitives` | — | [`packages/client/ui-primitives/src/index.ts`](../packages/client/ui-primitives/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-slots` | — | [`packages/client/ui-slots/src/index.ts`](../packages/client/ui-slots/src/index.ts) |
+| `@moonweaveai/orsus-client-web` | — | [`packages/client/web/src/index.ts`](../packages/client/web/src/index.ts) |
+| `@moonweaveai/orsus-cmdline` | — | [`packages/boot/cmdline/src/index.ts`](../packages/boot/cmdline/src/index.ts) |
+| `@moonweaveai/orsus-cua` | — | [`packages/experimental/cua/src/index.ts`](../packages/experimental/cua/src/index.ts) |
+| `@moonweaveai/orsus-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
+| `@moonweaveai/orsus-experimental-agent-team-profile` | — | [`packages/experimental/agent-team-profile/src/index.ts`](../packages/experimental/agent-team-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-autonomy` | — | [`packages/experimental/autonomy/src/index.ts`](../packages/experimental/autonomy/src/index.ts) |
+| `@moonweaveai/orsus-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-browser-use-runtime` | — | [`packages/experimental/browser-use-runtime/src/index.ts`](../packages/experimental/browser-use-runtime/src/index.ts) |
+| `@moonweaveai/orsus-experimental-cot-translation-bundle` | — | [`packages/experimental/cot-translation-bundle/src/index.ts`](../packages/experimental/cot-translation-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-inspector-profile` | — | [`packages/experimental/inspector-profile/src/index.ts`](../packages/experimental/inspector-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-media-cloud` | — | [`packages/experimental/media-cloud/src/index.ts`](../packages/experimental/media-cloud/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory` | — | [`packages/experimental/memory/src/index.ts`](../packages/experimental/memory/src/index.ts) |
+| `@moonweaveai/orsus-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-plugin-market-bundle` | — | [`packages/experimental/plugin-market-bundle/src/index.ts`](../packages/experimental/plugin-market-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-ralph-bundle` | — | [`packages/experimental/ralph-bundle/src/index.ts`](../packages/experimental/ralph-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-session-search` | — | [`packages/experimental/session-search/src/index.ts`](../packages/experimental/session-search/src/index.ts) |
+| `@moonweaveai/orsus-experimental-session-titles-bundle` | — | [`packages/experimental/session-titles-bundle/src/index.ts`](../packages/experimental/session-titles-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-terminal-bundle` | — | [`packages/experimental/terminal-bundle/src/index.ts`](../packages/experimental/terminal-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-voice-input-bundle` | — | [`packages/experimental/voice-input-bundle/src/index.ts`](../packages/experimental/voice-input-bundle/src/index.ts) |
+| `@moonweaveai/orsus-experimental-watchdog-profile` | — | [`packages/experimental/watchdog-profile/src/index.ts`](../packages/experimental/watchdog-profile/src/index.ts) |
+| `@moonweaveai/orsus-experimental-webworker-packer` | — | [`packages/experimental/webworker-packer/src/index.ts`](../packages/experimental/webworker-packer/src/index.ts) |
+| `@moonweaveai/orsus-experimental-webworker-runtime` | — | [`packages/experimental/webworker-runtime/src/index.ts`](../packages/experimental/webworker-runtime/src/index.ts) |
+| `@moonweaveai/orsus-home-paths` | — | [`packages/util/home-paths/src/index.ts`](../packages/util/home-paths/src/index.ts) |
+| `@moonweaveai/orsus-hook-protocol` | — | [`packages/experimental/hook-protocol/src/index.ts`](../packages/experimental/hook-protocol/src/index.ts) |
+| `@moonweaveai/orsus-http-proxy` | — | [`packages/util/http-proxy/src/index.ts`](../packages/util/http-proxy/src/index.ts) |
+| `@moonweaveai/orsus-launch-environment` | — | [`packages/util/launch-environment/src/index.ts`](../packages/util/launch-environment/src/index.ts) |
+| `@moonweaveai/orsus-lazy-require` | — | [`packages/util/lazy-require/src/index.ts`](../packages/util/lazy-require/src/index.ts) |
+| `@moonweaveai/orsus-llm-mock-server` | — | [`packages/test-support/llm-mock-server/src/index.ts`](../packages/test-support/llm-mock-server/src/index.ts) |
+| `@moonweaveai/orsus-llm-orsus` | — | [`packages/llm/llm-orsus/src/index.ts`](../packages/llm/llm-orsus/src/index.ts) |
+| `@moonweaveai/orsus-loader-smoke` | — | [`packages/test-support/loader-smoke/src/index.ts`](../packages/test-support/loader-smoke/src/index.ts) |
+| `@moonweaveai/orsus-native-command` | — | [`packages/util/native-command/src/index.ts`](../packages/util/native-command/src/index.ts) |
+| `@moonweaveai/orsus-output-retention` | — | [`packages/util/output-retention/src/index.ts`](../packages/util/output-retention/src/index.ts) |
+| `@moonweaveai/orsus-package-manifest` | — | [`packages/util/package-manifest/src/index.ts`](../packages/util/package-manifest/src/index.ts) |
+| `@moonweaveai/orsus-plugin-market-index` | — | [`packages/util/plugin-market-index/src/index.ts`](../packages/util/plugin-market-index/src/index.ts) |
+| `@moonweaveai/orsus-remote-mock` | — | [`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts) |
+| `@moonweaveai/orsus-sandbox-windows-acl` | — | [`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts) |
+| `@moonweaveai/orsus-scope` | — | [`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts) |
+| `@moonweaveai/orsus-sdk-client` | — | [`packages/sdk/client/src/index.ts`](../packages/sdk/client/src/index.ts) |
+| `@moonweaveai/orsus-sdk-minimal` | — | [`packages/bundle/sdk-minimal/src/index.ts`](../packages/bundle/sdk-minimal/src/index.ts) |
+| `@moonweaveai/orsus-sdk-protocol` | — | [`packages/sdk/protocol/src/index.ts`](../packages/sdk/protocol/src/index.ts) |
+| `@moonweaveai/orsus-session-format` | — | [`packages/session/session-format/src/index.ts`](../packages/session/session-format/src/index.ts) |
+| `@moonweaveai/orsus-session-format-catalog` | — | [`packages/session/session-format-catalog/src/index.ts`](../packages/session/session-format-catalog/src/index.ts) |
+| `@moonweaveai/orsus-session-format-v0-to-v1` | — | [`packages/session/session-format-v0-to-v1/src/index.ts`](../packages/session/session-format-v0-to-v1/src/index.ts) |
+| `@moonweaveai/orsus-session-format-v1-to-v2` | — | [`packages/session/session-format-v1-to-v2/src/index.ts`](../packages/session/session-format-v1-to-v2/src/index.ts) |
+| `@moonweaveai/orsus-session-format-v2-to-v3` | — | [`packages/session/session-format-v2-to-v3/src/index.ts`](../packages/session/session-format-v2-to-v3/src/index.ts) |
+| `@moonweaveai/orsus-session-format-v3-to-v4` | — | [`packages/session/session-format-v3-to-v4/src/index.ts`](../packages/session/session-format-v3-to-v4/src/index.ts) |
+| `@moonweaveai/orsus-session-snapshot` | — | [`packages/test-support/session-snapshot/src/index.ts`](../packages/test-support/session-snapshot/src/index.ts) |
+| `@moonweaveai/orsus-session-telemetry` | — | [`packages/session/session-telemetry/src/index.ts`](../packages/session/session-telemetry/src/index.ts) |
+| `@moonweaveai/orsus-session-title-llm` | — | [`packages/session/session-title-llm/src/index.ts`](../packages/session/session-title-llm/src/index.ts) |
+| `@moonweaveai/orsus-ssh-helper-runtime` | — | [`packages/ssh/ssh-helper-runtime/src/index.ts`](../packages/ssh/ssh-helper-runtime/src/index.ts) |
+| `@moonweaveai/orsus-timeout` | — | [`packages/util/timeout/src/index.ts`](../packages/util/timeout/src/index.ts) |
+| `@moonweaveai/orsus-typert-generator` | — | [`packages/typert/generator/src/index.ts`](../packages/typert/generator/src/index.ts) |
+| `@moonweaveai/orsus-typert-protocol` | — | [`packages/typert/protocol/src/index.ts`](../packages/typert/protocol/src/index.ts) |
+| `@moonweaveai/orsus-typert-registry` | — | [`packages/typert/registry/src/index.ts`](../packages/typert/registry/src/index.ts) |
+| `@moonweaveai/orsus-util-code-language` | — | [`packages/util/code-language/src/index.ts`](../packages/util/code-language/src/index.ts) |
+| `@moonweaveai/orsus-util-crypto` | — | [`packages/util/crypto/src/index.ts`](../packages/util/crypto/src/index.ts) |
+| `@moonweaveai/orsus-util-time` | — | [`packages/util/time/src/index.ts`](../packages/util/time/src/index.ts) |
+| `@moonweaveai/orsus-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
+| `@moonweaveai/orsus-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
+| `@moonweaveai/orsus-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

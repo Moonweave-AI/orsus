@@ -1,36 +1,36 @@
 # Minimal tool-pwsh composition: real app boot path, real pwsh executor, real
 # foreground + background tool calls; driven by the package's loader.spec.ts.
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
 
 - id: fs
-  name: '@moonweaveai/cantilune-fs-local'
+  name: '@moonweaveai/orsus-fs-local'
 
 - id: session-projections
-  name: '@moonweaveai/cantilune-session-projection'
+  name: '@moonweaveai/orsus-session-projection'
 
 - id: working-directory
-  name: '@moonweaveai/cantilune-working-directory'
+  name: '@moonweaveai/orsus-working-directory'
 
 - id: tools
-  name: '@moonweaveai/cantilune-tools'
+  name: '@moonweaveai/orsus-tools'
 
 - id: subprocess
-  name: '@moonweaveai/cantilune-subprocess-local'
+  name: '@moonweaveai/orsus-subprocess-local'
 
 - id: bash
-  name: '@moonweaveai/cantilune-pwsh-local'
+  name: '@moonweaveai/orsus-pwsh-local'
   config:
     graceMs: 200
 
 - id: shell-env
-  name: '@moonweaveai/cantilune-shell-env'
+  name: '@moonweaveai/orsus-shell-env'
 
 - id: tasks
-  name: '@moonweaveai/cantilune-jobs-local'
+  name: '@moonweaveai/orsus-jobs-local'
 
 - id: tool-jobs
-  name: '@moonweaveai/cantilune-tool-jobs'
+  name: '@moonweaveai/orsus-tool-jobs'
 
 - id: tool-pwsh
-  name: '@moonweaveai/cantilune-tool-pwsh'
+  name: '@moonweaveai/orsus-tool-pwsh'

@@ -1,6 +1,6 @@
 /** Refused project links, task assignment, database drafts and member commands of the Space screen store. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 

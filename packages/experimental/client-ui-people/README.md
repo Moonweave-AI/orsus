@@ -3,7 +3,7 @@ description: "Browser client of the Org & agents page: chart, graph, roles, rost
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-people
+# @moonweaveai/orsus-experimental-client-ui-people
 
 English | [中文](README.zh.md)
 

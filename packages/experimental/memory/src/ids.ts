@@ -1,6 +1,6 @@
 /** Branded identities that memory records and requests carry across package edges. */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Identifies one remembered fact. A fact id is unique across residents and stays valid after the fact is invalidated. */
 export type FactId = Branded<'FactId'>

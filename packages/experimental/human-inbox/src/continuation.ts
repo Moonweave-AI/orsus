@@ -1,6 +1,6 @@
 /**
  * Hash of a tool call's arguments text, shared by the inbox that stores a continuation and the gate that presents a call.
- * @module @moonweaveai/cantilune-experimental-human-inbox/continuation
+ * @module @moonweaveai/orsus-experimental-human-inbox/continuation
  */
 
 import { createHash } from 'node:crypto'

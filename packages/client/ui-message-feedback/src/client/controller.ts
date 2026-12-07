@@ -4,17 +4,17 @@
  * version this controller last observed, and a `version-conflict` reply carries
  * the authoritative item, so a lost race reconciles from the reply itself
  * instead of refetching the whole Session.
- * @module @moonweaveai/cantilune-client-ui-message-feedback/client/controller
+ * @module @moonweaveai/orsus-client-ui-message-feedback/client/controller
  */
 
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ClientRemote, MessageId } from '@moonweaveai/cantilune-api-remotes/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { FeedbackRecord } from '@moonweaveai/cantilune-command-feedback/types'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { ClientRemote, MessageId } from '@moonweaveai/orsus-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { FeedbackRecord } from '@moonweaveai/orsus-command-feedback/types'
 import type {
   MessageFeedbackItem,
   MessageFeedbackRating,
-} from '@moonweaveai/cantilune-message-feedback/types'
+} from '@moonweaveai/orsus-message-feedback/types'
 
 /** Load state of the one list read that seeds every per-message control. */
 export type MessageFeedbackStatus = 'cold' | 'loading' | 'ready' | 'error'

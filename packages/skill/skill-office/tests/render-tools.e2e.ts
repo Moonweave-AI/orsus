@@ -4,26 +4,26 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import { runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { parseSessionLog } from '@moonweaveai/orsus-llm-replay'
 import { expectNoRenderContext, officeModelPatches } from './fixtures/real-office.ts'
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))
-const runtime = process.env.DSH_PRIMARY_RUNTIME
+const runtime = process.env.ORSUS_PRIMARY_RUNTIME
 const python = runtime && join(runtime, 'dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
 const launch = {
   binScript: join(repo, 'apps/cli/src/bin.ts'), sourceImport: 'tsx/esm' as const, tsconfigPath: join(repo, 'tsconfig.base.json'),
   configPath: 'office.patch.json', processTimeoutMs: 110_000,
-  env: { DSH_PRIMARY_RUNTIME: runtime, DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_DISABLED: '1', DSH_TOOLS_MODE: 'native',
-    HTTP_PROXY: process.env.DSH_OFFICE_TEST_PROXY, HTTPS_PROXY: process.env.DSH_OFFICE_TEST_PROXY },
+  env: { ORSUS_PRIMARY_RUNTIME: runtime, ORSUS_PERMISSION_MODE: 'danger-full-access', ORSUS_TELEMETRY_DISABLED: '1', ORSUS_TOOLS_MODE: 'native',
+    HTTP_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY, HTTPS_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY },
 }
 
 async function prepareOffice(cwd: string) {
   await writeFile(join(cwd, 'office.patch.json'), JSON.stringify([
     ...officeModelPatches(),
-    { insert: [{ id: 'skill-office', name: '@moonweaveai/cantilune-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
-    { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/cantilune-tool-workspace-dependencies', config: { source: runtime! } }] },
+    { insert: [{ id: 'skill-office', name: '@moonweaveai/orsus-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
+    { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/orsus-tool-workspace-dependencies', config: { source: runtime! } }] },
     { id: 'session-persistence-jsonl', config: { root: join(cwd, '.sessions'), compression: 'none' } },
   ]))
 }
@@ -36,10 +36,10 @@ async function sessionEvents(cwd: string) {
   return events
 }
 
-it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each([{ format: 'docx', mode: 'native' }, { format: 'pdf', mode: 'native' }, { format: 'docx', mode: 'ptc' }])('loads the operation skill and renders $format through the shell in $mode mode', async ({ format, mode }) => {
+it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each([{ format: 'docx', mode: 'native' }, { format: 'pdf', mode: 'native' }, { format: 'docx', mode: 'ptc' }])('loads the operation skill and renders $format through the shell in $mode mode', async ({ format, mode }) => {
   await runLoaderSmoke({
     label: 'Office CLI rendering', tempDirPrefix: 'dsh-office-render-',
-    ...launch, env: { ...launch.env, DSH_TOOLS_MODE: mode },
+    ...launch, env: { ...launch.env, ORSUS_TOOLS_MODE: mode },
     binArgs: ['--profile', 'headless', '--patch', 'office.patch.json',
       `Export page 1 of input.${format} as PNG into preview and check that the exported image is readable. Report briefly in English.`],
     async prepare(cwd) {
@@ -80,7 +80,7 @@ it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each([{ format: 'docx', mo
   })
 })
 
-it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime)('keeps Office skills and the renderer unloaded for an ordinary task', async () => {
+it.skipIf(!process.env.ORSUS_API_KEY || !runtime)('keeps Office skills and the renderer unloaded for an ordinary task', async () => {
   await runLoaderSmoke({
     ...launch,
     label: 'ordinary task with Office routing', tempDirPrefix: 'dsh-office-unused-',
@@ -98,7 +98,7 @@ it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime)('keeps Office skills and t
   })
 })
 
-it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime)('exports PDF through the operation skill and preserves the source', async () => {
+it.skipIf(!process.env.ORSUS_API_KEY || !runtime)('exports PDF through the operation skill and preserves the source', async () => {
   let original: Buffer | undefined
   await runLoaderSmoke({
     ...launch,

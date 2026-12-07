@@ -1,8 +1,8 @@
 import {
   type AssistantLiveChunkEvent, type SessionEventLike, type SessionEventLikeEntry,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import { notifySubscribers } from '@moonweaveai/orsus-client-store'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type {
   ConversationLocation, ConversationLocationData,
   ConversationLocationDataSource, ConversationLocationDataStore, ConversationStepDataMap,

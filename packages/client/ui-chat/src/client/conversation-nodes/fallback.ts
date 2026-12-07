@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationNodeDefinition, UnknownSurfaceNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
 import { chatNode } from './common.ts'
 
 declare module '../contract/chat-nodes.ts' {

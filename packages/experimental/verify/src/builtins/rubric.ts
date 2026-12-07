@@ -1,10 +1,10 @@
 /**
  * `rubric` verifier: a judge model scores a subject against a fixed rubric whose criteria carry anchored
  * examples; the weighted score decides the verdict.
- * @module @moonweaveai/cantilune-experimental-verify/builtins/rubric
+ * @module @moonweaveai/orsus-experimental-verify/builtins/rubric
  */
 
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 import { z } from 'zod'
 import { VerifyError } from '../errors.ts'
 import type { Verdict, Verifier } from '../types.ts'

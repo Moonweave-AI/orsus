@@ -1,5 +1,5 @@
 /** Public Tripadvisor editorial suggestions and Expedia campaign destination recommendations. */
-import { parseTripadvisorRecommendations, parseTripadvisorArticle, resolveTripadvisorArticle, readExpediaFanRecommendations } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+import { parseTripadvisorRecommendations, parseTripadvisorArticle, resolveTripadvisorArticle, readExpediaFanRecommendations } from '@moonweaveai/orsus-feed-collector/desktop-provider'
 import { defineFeedSource, FeedPublicVerificationRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://www.tripadvisor.com'

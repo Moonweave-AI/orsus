@@ -11,16 +11,16 @@
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
-import { turnOutlineProjectionDefinition } from '@moonweaveai/cantilune-session-turn-outline/src/projection.ts'
-import type { TurnOutlineEntry, TurnOutlineState } from '@moonweaveai/cantilune-session-turn-outline/types'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/orsus-session-turn-outline'
+import { turnOutlineProjectionDefinition } from '@moonweaveai/orsus-session-turn-outline/src/projection.ts'
+import type { TurnOutlineEntry, TurnOutlineState } from '@moonweaveai/orsus-session-turn-outline/types'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test-injector': { kind: 'test-injector' } & ContextFormed
   }
@@ -50,7 +50,7 @@ function appendAssistant(session: Session, turn: number, step: number, text: str
     step,
     message: createAssistantMessage({
       content: [{ type: 'text', text }],
-      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      source: { provider: 'orsus-official', model: 'orsus-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
 }

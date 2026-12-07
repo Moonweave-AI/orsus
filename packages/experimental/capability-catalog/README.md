@@ -3,7 +3,7 @@ description: "Capability catalog: one ranked index of plugin market entries, all
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-capability-catalog
+# @moonweaveai/orsus-experimental-capability-catalog
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this plugin on a deployment where agents or people should discover a capab
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-capability-catalog'
+- name: '@moonweaveai/orsus-experimental-capability-catalog'
   config:
     refreshIntervalSeconds: 3600
     registry:
@@ -43,7 +43,7 @@ Mount this plugin on a deployment where agents or people should discover a capab
       - /abs/path/to/packages/experimental/pack-finance
     trust:
       publishers:
-        cantilune: official
+        orsus: official
         acme: verified
 ```
 
@@ -55,7 +55,7 @@ Mount this plugin on a deployment where agents or people should discover a capab
 | `registry.allow` | required with `registry` | Server names allowed into the catalog, for example `io.github.owner/server`. An empty list fails at load; other servers are ignored without validation. |
 | `registry.pageSize`, `registry.maxPages`, `registry.maxBytes` | `100`, `50`, `4194304` | Servers per request, most pages one read follows, and largest accepted page body. |
 | `packs` | `[]` | Absolute pack package directories (`packages/experimental/pack-<name>`). |
-| `trust.publishers` | `cantilune` and `moonweaveai` are `official` | Trust level per publisher name: `official`, `verified`, `listed`, or `unknown`. A level applies only to a publisher the entry's evidence verifies (a verified permissions signature, the registry, or the image catalog); an entry that only claims a publisher is `unknown`. |
+| `trust.publishers` | `orsus` and `moonweaveai` are `official` | Trust level per publisher name: `official`, `verified`, `listed`, or `unknown`. A level applies only to a publisher the entry's evidence verifies (a verified permissions signature, the registry, or the image catalog); an entry that only claims a publisher is `unknown`. |
 | `trust.defaultLevel` | `unknown` | Level of a publisher that is not listed. |
 | `trust.weights` | `1`, `0.75`, `0.4`, `0` | Score contribution of each level, in the order above; a level never weighs more than a more trusted one. |
 | `ranking` | `0.6`, `0.2`, `0.2` | Weights of `relevance`, `evaluator`, and `trust` in the score. They must not all be zero. |
@@ -70,7 +70,7 @@ Unknown keys, a registry URL that is not `https` or carries credentials, an empt
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { CapabilityEntryId } from '@moonweaveai/cantilune-experimental-capability-catalog'
+import { CapabilityEntryId } from '@moonweaveai/orsus-experimental-capability-catalog'
 
 declare const ctx: Context
 
@@ -88,7 +88,7 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 
 declare const ctx: Context
 declare const agent: Agent
@@ -101,7 +101,7 @@ const plan = ctx.capabilityInstalls.plan({ entry: 'plugin:diagram-render@1.0.0',
 
 **Entries.** An entry holds `id` (`<kind>:<name>@<version>`, branded `CapabilityEntryId`), `kind` (`plugin`, `mcp-server`, `skill`, `environment-image`, `pack`), `name`, `description`, `publisher`, `publisherEvidence`, `version`, `digest`, `permissions`, `network`, `credentials`, `costNotes`, `evaluator` when bench judged the entry, and `installTarget` when the install source differs from `<name>@<version>`. `description` is an addition to the design record, which has no text for relevance to match. `publisherEvidence` says why the publisher can be believed: `signature` (a verified permissions signature), `registry` (the allow-listed official registry), `catalog` (the image catalog), or `none` (the entry only claims it, as skills and packs do). `digest` is `undefined` when the source does not pin the content, or `git:<commit>` for a pinned plugin; consumers must treat `undefined` as unpinned. `permissions` are tags such as `effect:write`, `secrets`, `tool:Bash`, `transport:stdio`, `runs-in-environment`, `unverified`, and `undeclared`; `credentials` hold names, never values.
 
-**Sources.** A source is `{ name, read(signal) }` registered with `registerSource()`, which returns the disposer; the plugin registers its own through `ctx.effect()`. The plugin market source pages through every configured index of `ctx.pluginMarket` and keeps each plugin's default version; the declared permissions count as verified, and the signing publisher counts as the publisher, only when the market verified the permissions signature, so an unsigned plugin that names itself `cantilune` is `unknown`. The registry source lists `/v0/servers?version=latest` page by page through an injectable transport, keeps allow-listed names, and stops once it has seen all of them; an allow-listed name the registry never listed is rejected with a reason, remote `headers` marked secret become credential names like package environment variables, and the content pin joins the digest of every package. The skill source reads `ctx.skills.snapshot()`, so local, plugin-embedded, and registry skills all arrive through the skill registry's providers and third-party skills carry their publisher, version, and digest. The image source reads `ctx.environmentImages.list()`. The pack source reads `package.json` and `eval/manifest.json` of each directory and takes the latest finished bench run of the pack's suite and version through `ctx.bench`, judged by the pack's thresholds.
+**Sources.** A source is `{ name, read(signal) }` registered with `registerSource()`, which returns the disposer; the plugin registers its own through `ctx.effect()`. The plugin market source pages through every configured index of `ctx.pluginMarket` and keeps each plugin's default version; the declared permissions count as verified, and the signing publisher counts as the publisher, only when the market verified the permissions signature, so an unsigned plugin that names itself `orsus` is `unknown`. The registry source lists `/v0/servers?version=latest` page by page through an injectable transport, keeps allow-listed names, and stops once it has seen all of them; an allow-listed name the registry never listed is rejected with a reason, remote `headers` marked secret become credential names like package environment variables, and the content pin joins the digest of every package. The skill source reads `ctx.skills.snapshot()`, so local, plugin-embedded, and registry skills all arrive through the skill registry's providers and third-party skills carry their publisher, version, and digest. The image source reads `ctx.environmentImages.list()`. The pack source reads `package.json` and `eval/manifest.json` of each directory and takes the latest finished bench run of the pack's suite and version through `ctx.bench`, judged by the pack's thresholds.
 
 **Failures per source.** A read that fails as a whole becomes a `SourceReport` with a typed `CAPABILITY_SOURCE_*` code and a message in English and Chinese that names the source and says that its last good entries stay in use. Items a source cannot use are rejected one by one with a reason that never quotes the offending value: a registry server with a malformed record, a deprecated server, a pack directory without a readable manifest, a plugin without a compatible version. Raw error text of unexpected failures is not copied into reports.
 

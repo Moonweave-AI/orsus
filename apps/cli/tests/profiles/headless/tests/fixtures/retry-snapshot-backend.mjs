@@ -4,7 +4,7 @@ import {
   LlmAdapter,
   LlmError,
   resolveRetryPolicy,
-} from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-llm'
 
 class RetrySnapshotAdapter extends LlmAdapter {
   requests = 0
@@ -49,5 +49,5 @@ export const inject = ['llm']
  * @param {import('@moonweaveai/cordis').Context} ctx - plugin context carrying the LLM service.
  */
 export function apply(ctx) {
-  ctx.llm.registerAdapter(['cantilune-official'], new RetrySnapshotAdapter())
+  ctx.llm.registerAdapter(['orsus-official'], new RetrySnapshotAdapter())
 }

@@ -3,19 +3,19 @@
  * Usage: `pnpm tsx scripts/seed-work-demo.ts --home <empty-or-scratch-dir>`.
  *
  * The script writes through the real work actions into `<home>/storages`, so the Web Host started with the same
- * `DSH_HOME` serves the rows. It refuses the default home, creates the Space `Demo` with the owner `Ada` when the home
+ * `ORSUS_HOME` serves the rows. It refuses the default home, creates the Space `Demo` with the owner `Ada` when the home
  * has no Space, and prints no credentials. The demo owner password is the fixed test value {@link DEMO_PASSWORD}.
  */
 
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as storageJson from '@moonweaveai/cantilune-storage-json'
-import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
-import * as work from '@moonweaveai/cantilune-experimental-workspace-work'
+import Storage from '@moonweaveai/orsus-storage'
+import * as storageJson from '@moonweaveai/orsus-storage-json'
+import * as storageDomain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
+import * as work from '@moonweaveai/orsus-experimental-workspace-work'
 import { DEMO_BLOCKS, DEMO_LABELS, DEMO_MILESTONES, DEMO_PROJECTS, DEMO_TASKS, DEMO_TASK_LABELS } from './seed-work-demo.data.ts'
 
 /** Fixed test password of the demo owner in an isolated home. */
@@ -29,7 +29,7 @@ const DAY_MS = 86_400_000
  * @param defaultHome - the product default home that must never be seeded.
  * @returns the absolute home directory.
  */
-export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.cantilune')): string {
+export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.orsus')): string {
   const at = argv.indexOf('--home')
   const value = at < 0 ? undefined : argv[at + 1]
   if (value === undefined || value === '') throw new Error('seed-work-demo: pass --home <isolated directory>')

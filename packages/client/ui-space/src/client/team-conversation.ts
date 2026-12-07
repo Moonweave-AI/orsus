@@ -1,10 +1,10 @@
 /** Send-time task routing for explicitly mentioned human and AI members. */
-import type { InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { TeamMember, TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/cantilune-space/types'
+import type { InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { TeamMember, TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/orsus-space/types'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { mentionedTeamMembers, parseTeamMemberReference, parseTeamMemberReferences, teamMemberMention } from './team-mentions.ts'
 
 /** Live, authorized directory selected for the composer. */
@@ -97,7 +97,7 @@ export function createTeamConversation(options: TeamConversationOptions): TeamCo
       const send = (async (): Promise<SubmitOutcome> => {
         request.signal?.throwIfAborted()
         const attachments = await request.serializeAttachments()
-        const key = `cantilune.team-send.${bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([payload, attachments]))))}`
+        const key = `orsus.team-send.${bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([payload, attachments]))))}`
         const requestId = options.journal.getItem(key) ?? randomUUID()
         options.journal.setItem(key, requestId)
         const receipts: (TeamDispatchRecord & { id: string })[] = []

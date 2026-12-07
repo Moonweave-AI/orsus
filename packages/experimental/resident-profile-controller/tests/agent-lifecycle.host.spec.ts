@@ -3,16 +3,16 @@
  * messaging, duty, budget, and Workforce enforcement.
  */
 
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { OffboardingFenceOwner } from '@moonweaveai/cantilune-experimental-resident'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { OffboardingFenceOwner } from '@moonweaveai/orsus-experimental-resident'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { credentialRef } from '@moonweaveai/cantilune-credentials'
-import { CircleId } from '@moonweaveai/cantilune-experimental-org'
-import { ResidentId, TopicKey, pluginPermission, type ApprovalRef } from '@moonweaveai/cantilune-experimental-resident'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
+import { CircleId } from '@moonweaveai/orsus-experimental-org'
+import { ResidentId, TopicKey, pluginPermission, type ApprovalRef } from '@moonweaveai/orsus-experimental-resident'
 import { makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import type ResidentProfileController from '../src/index.ts'
 import { capabilityOfPlugin, expandCapabilityPermissions, KNOWN_AGENT_CAPABILITY_PLUGINS } from '../src/index.ts'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { agentJournalDomainSpec } from '../src/agent-journal.ts'
 import type { AgentRoster, CreateAgentResult, PluginCatalog, ResidentProfileView } from '../src/types.ts'
 import { boot, MCP, MEMORY, TODO } from './lifecycle-harness.ts'
@@ -139,7 +139,7 @@ describe('direct creation', () => {
   it.each([
     ['an unknown plugin', { pluginPermissions: { 'nobody/plugin': 'read' as const } }, 'resident-profile/invalid-agent'],
     ['a level the plugin does not offer', { pluginPermissions: { [TODO]: 'read' as const } }, 'resident-profile/invalid-agent'],
-    ['the intrinsic resident tools', { pluginPermissions: { '@moonweaveai/cantilune-experimental-tool-resident': 'read' as const } },
+    ['the intrinsic resident tools', { pluginPermissions: { '@moonweaveai/orsus-experimental-tool-resident': 'read' as const } },
       'resident-profile/invalid-agent'],
     ['an unconfigured model provider', { model: 'nowhere/model' }, 'resident-profile/invalid-agent'],
     ['a missing role', { roleId: 'no-such-role' }, 'resident-profile/role-unavailable'],
@@ -559,40 +559,40 @@ describe('agents as task executors', () => {
 })
 
 describe('capability-to-plugin mapping', () => {
-  it('expands capability aliases to attested @moonweaveai/cantilune-tool-* plugin IDs and maps them back', () => {
+  it('expands capability aliases to attested @moonweaveai/orsus-tool-* plugin IDs and maps them back', () => {
     const catalog: PluginCatalog = {
       presetId: 'resident',
       plugins: [
-        { id: '@moonweaveai/cantilune-tool-fs', kind: 'preset', label: 'Files', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
-        { id: '@moonweaveai/cantilune-tool-fs-search', kind: 'preset', label: 'Search', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
-        { id: '@moonweaveai/cantilune-tool-bash', kind: 'preset', label: 'Shell', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
-        { id: '@moonweaveai/cantilune-tool-web', kind: 'preset', label: 'Web', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/orsus-tool-fs', kind: 'preset', label: 'Files', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/orsus-tool-fs-search', kind: 'preset', label: 'Search', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/orsus-tool-bash', kind: 'preset', label: 'Shell', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/orsus-tool-web', kind: 'preset', label: 'Web', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
       ],
       unavailable: [],
       presets: [],
     }
     expect(expandCapabilityPermissions({ files: 'write', shell: 'ask', web: 'read' }, catalog)).toEqual({
-      '@moonweaveai/cantilune-tool-fs': 'write',
-      '@moonweaveai/cantilune-tool-fs-search': 'write',
-      '@moonweaveai/cantilune-tool-bash': 'ask',
-      '@moonweaveai/cantilune-tool-web': 'read',
+      '@moonweaveai/orsus-tool-fs': 'write',
+      '@moonweaveai/orsus-tool-fs-search': 'write',
+      '@moonweaveai/orsus-tool-bash': 'ask',
+      '@moonweaveai/orsus-tool-web': 'read',
     })
-    expect(capabilityOfPlugin('@moonweaveai/cantilune-tool-fs')).toBe('files')
-    expect(capabilityOfPlugin('@moonweaveai/cantilune-tool-bash')).toBe('shell')
-    expect(capabilityOfPlugin('@moonweaveai/cantilune-tool-web')).toBe('web')
-    expect(capabilityOfPlugin('@moonweaveai/cantilune-experimental-workspace-domain')).toBe('content')
+    expect(capabilityOfPlugin('@moonweaveai/orsus-tool-fs')).toBe('files')
+    expect(capabilityOfPlugin('@moonweaveai/orsus-tool-bash')).toBe('shell')
+    expect(capabilityOfPlugin('@moonweaveai/orsus-tool-web')).toBe('web')
+    expect(capabilityOfPlugin('@moonweaveai/orsus-experimental-workspace-domain')).toBe('content')
     expect(capabilityOfPlugin('unknown-plugin')).toBeUndefined()
     for (const pluginId of [
-      '@moonweaveai/cantilune-feed-collector',
-      '@moonweaveai/cantilune-tool-schedule',
-      '@moonweaveai/cantilune-tool-subagent',
-      '@moonweaveai/cantilune-tool-subagent-control',
-      '@moonweaveai/cantilune-tool-jobs',
-      '@moonweaveai/cantilune-tool-goal',
-      '@moonweaveai/cantilune-tool-present',
-      '@moonweaveai/cantilune-tool-working-directory',
-      '@moonweaveai/cantilune-mcp-resources',
-      '@moonweaveai/cantilune-experimental-workspace-domain',
+      '@moonweaveai/orsus-feed-collector',
+      '@moonweaveai/orsus-tool-schedule',
+      '@moonweaveai/orsus-tool-subagent',
+      '@moonweaveai/orsus-tool-subagent-control',
+      '@moonweaveai/orsus-tool-jobs',
+      '@moonweaveai/orsus-tool-goal',
+      '@moonweaveai/orsus-tool-present',
+      '@moonweaveai/orsus-tool-working-directory',
+      '@moonweaveai/orsus-mcp-resources',
+      '@moonweaveai/orsus-experimental-workspace-domain',
     ]) {
       expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has(pluginId)).toBe(true)
     }
@@ -601,7 +601,7 @@ describe('capability-to-plugin mapping', () => {
   it('allows granting a configured mcp:<serverName> connector even when not yet connected in the tool catalog', async () => {
     const host = await boot(await makeDisk())
     vi.spyOn(host.ctx.loader, 'entries').mockImplementation(function* () {
-      yield { disabled: false, options: { name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 'linear' } } } as never
+      yield { disabled: false, options: { name: '@moonweaveai/orsus-mcp-client', config: { serverName: 'linear' } } } as never
     })
     const created = await host.must<CreateAgentResult>('createAgent', host.creation({
       pluginPermissions: { [TODO]: 'write', 'mcp:linear': 'read' },

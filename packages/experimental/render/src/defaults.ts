@@ -1,7 +1,7 @@
 /**
  * Built-in renderer command lines, limits, and option defaults. They apply only through
  * `resolveSettings()` in `./config.ts`; every value can be replaced from `cordis.yml`.
- * @module @moonweaveai/cantilune-experimental-render/defaults
+ * @module @moonweaveai/orsus-experimental-render/defaults
  */
 
 import type { LookSettings, RenderCommandTemplate, RenderDefaults, RenderKind, RenderLimits, RendererSpec } from './types.ts'
@@ -42,13 +42,13 @@ const MIB = 1024 * 1024
 
 const chromium: RenderCommandTemplate = [
   'chromium', '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-  '--blink-settings=scriptEnabled=false', '--user-data-dir=/tmp/cantilune-render-chromium',
+  '--blink-settings=scriptEnabled=false', '--user-data-dir=/tmp/orsus-render-chromium',
   '--window-size={width},{height}', '--screenshot={output}', 'file://{input}',
 ]
 
 const mermaid: RenderCommandTemplate = [
   'mmdc', '-i', '{input}', '-o', '{output}', '-s', '{scale}', '-w', '{width}', '-H', '{height}', '-b', '{background}',
-  '-p', '/opt/cantilune/puppeteer-config.json',
+  '-p', '/opt/orsus/puppeteer-config.json',
 ]
 
 const pdftoppm = (source: string): RenderCommandTemplate => [
@@ -99,7 +99,7 @@ export const DEFAULT_OPTION_VALUES: RenderDefaults = {
 }
 
 /** Built-in output directory, relative to the Session workspace. */
-export const DEFAULT_OUTPUT_DIR = '.cantilune/render'
+export const DEFAULT_OUTPUT_DIR = '.orsus/render'
 
 /** Built-in termination grace in milliseconds. */
 export const DEFAULT_GRACE_MS = 2_000

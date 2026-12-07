@@ -1,7 +1,7 @@
 /**
  * Pack installation delegation through `capability_request`: validates catalog listing, digest pin, and target agent,
  * enforces agent-only scope, and translates approval denials or install failures into typed errors.
- * @module @moonweaveai/cantilune-experimental-plugin-market-bundle/install
+ * @module @moonweaveai/orsus-experimental-plugin-market-bundle/install
  */
 
 import { randomUUID } from 'node:crypto'

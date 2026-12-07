@@ -26,11 +26,11 @@ describe('desktop single-instance ownership', () => {
     } satisfies DesktopSingleInstanceApplication
 
     expect(claimDesktopSingleInstance(application, focus)).toBe(true)
-    secondInstance?.({}, ['cantilune', 'cantilune://auth/callback?code=abc&state=xyz'])
-    expect(focus).toHaveBeenCalledExactlyOnceWith(['cantilune', 'cantilune://auth/callback?code=abc&state=xyz'])
-    expect(extractDeepLinkUrl(['cantilune', '--flag', 'cantilune://auth/callback?code=abc&state=xyz'])).toBe('cantilune://auth/callback?code=abc&state=xyz')
-    expect(extractDeepLinkUrl(['cantilune', 'cantilune://open'])).toBe('cantilune://open')
-    expect(extractDeepLinkUrl(['cantilune', 'dsh://open'])).toBe('dsh://open')
-    expect(extractDeepLinkUrl(['cantilune', '--version'])).toBeUndefined()
+    secondInstance?.({}, ['orsus', 'orsus://auth/callback?code=abc&state=xyz'])
+    expect(focus).toHaveBeenCalledExactlyOnceWith(['orsus', 'orsus://auth/callback?code=abc&state=xyz'])
+    expect(extractDeepLinkUrl(['orsus', '--flag', 'orsus://auth/callback?code=abc&state=xyz'])).toBe('orsus://auth/callback?code=abc&state=xyz')
+    expect(extractDeepLinkUrl(['orsus', 'orsus://open'])).toBe('orsus://open')
+    expect(extractDeepLinkUrl(['orsus', 'orsus://open'])).toBe('orsus://open')
+    expect(extractDeepLinkUrl(['orsus', '--version'])).toBeUndefined()
   })
 })

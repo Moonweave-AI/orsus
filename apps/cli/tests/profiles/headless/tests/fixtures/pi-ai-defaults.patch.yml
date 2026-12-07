@@ -5,15 +5,15 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: llm-pi-ai
   config:
     providers:
-      cantilune:
-        apiKeyEnv: CANTILUNE_API_KEY
-        baseURL: !!js process.env.DSH_SNAPSHOT_BASE_URL
+      orsus:
+        apiKeyEnv: ORSUS_API_KEY
+        baseURL: !!js process.env.ORSUS_SNAPSHOT_BASE_URL
         reasoning: low
         modelOverrides:
           deepseek-flash:
@@ -24,7 +24,7 @@
   config:
     agents:
       - id: main
-        provider: cantilune
+        provider: orsus
         model: deepseek-flash
         cwd: !!js process.cwd()
 

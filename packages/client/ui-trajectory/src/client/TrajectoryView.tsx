@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AssistantBlock, AssistantMessageNode, ConvViewProps, MessageImageLoader,
   ToolCallBlock,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { JsonTreeProps } from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { InjectFace, PropsLocale, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { JsonTreeProps } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   TrajectoryTable,
   type TrajectoryRequestNumber,

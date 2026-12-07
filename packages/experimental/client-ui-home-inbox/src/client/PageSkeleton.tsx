@@ -1,6 +1,6 @@
 /** Row placeholders for the Inbox and Planner while their first read is pending. */
 import type { ReactNode } from 'react'
-import { Skeleton } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Skeleton } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './PageSkeleton.module.css'
 
 /**

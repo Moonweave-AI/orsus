@@ -2,8 +2,8 @@
 
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { Deque } from '@moonweaveai/cantilune-deque'
-import { RemoteError, remoteErrorOf, type PeerScope, type RemoteUplinkWindow } from '@moonweaveai/cantilune-typert-protocol'
+import { Deque } from '@moonweaveai/orsus-deque'
+import { RemoteError, remoteErrorOf, type PeerScope, type RemoteUplinkWindow } from '@moonweaveai/orsus-typert-protocol'
 import WebSocket, { WebSocketServer, type RawData } from 'ws'
 import {
   parseRemoteStreamClientMessage,

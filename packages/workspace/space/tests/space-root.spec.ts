@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import SpaceRegistry, { SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
 
 const disposers: (() => Promise<void>)[] = []
@@ -14,15 +14,15 @@ afterEach(async () => {
 })
 
 describe('SpaceRootService', () => {
-  it('auto-provisions and mounts one canonical directory under DSH_HOME/workspaces and deduplicates concurrent ensure()', async () => {
+  it('auto-provisions and mounts one canonical directory under ORSUS_HOME/workspaces and deduplicates concurrent ensure()', async () => {
     const tempHome = await mkdtemp(join(tmpdir(), 'dsh-space-root-home-'))
-    const prevDshHome = process.env['DSH_HOME']
-    process.env['DSH_HOME'] = tempHome
+    const prevDshHome = process.env['ORSUS_HOME']
+    process.env['ORSUS_HOME'] = tempHome
     const ctx = new Context()
     disposers.push(async () => {
       await ctx.fiber.dispose()
-      if (prevDshHome === undefined) delete process.env['DSH_HOME']
-      else process.env['DSH_HOME'] = prevDshHome
+      if (prevDshHome === undefined) delete process.env['ORSUS_HOME']
+      else process.env['ORSUS_HOME'] = prevDshHome
       await rm(tempHome, { recursive: true, force: true })
     })
 

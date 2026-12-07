@@ -23,9 +23,9 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
+import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
@@ -197,7 +197,7 @@ export async function removeProviderProfile(
  * @returns whether the row already belongs on the page.
  */
 export function providerAdded(row: ProviderRow): boolean {
-  if (row.entry.provider === 'cantilune-account') return row.configured
+  if (row.entry.provider === 'orsus-account') return row.configured
   if (row.entry.settingsPath.length === 0) return row.credential?.configured === true
   return row.configured
 }
@@ -212,7 +212,7 @@ export function providerAdded(row: ProviderRow): boolean {
  * @returns whether to render the setup card.
  */
 export function needsSetup(row: ProviderRow, anyUsable: boolean): boolean {
-  if (anyUsable || row.entry.provider === 'cantilune-account') return false
+  if (anyUsable || row.entry.provider === 'orsus-account') return false
   if (row.entry.settingsPath.length > 0) return false
   return row.credential?.configured !== true
 }
@@ -325,8 +325,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
 }): ReactNode {
   const { controller, operations, schema, t } = injected
   const snapshot = injected.useSnapshot(value => value)
-  const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'cantilune-account'
-    ? { ...row, entry: { ...row.entry, displayName: t('cantiluneAccount') } } : row) }
+  const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'orsus-account'
+    ? { ...row, entry: { ...row.entry, displayName: t('orsusAccount') } } : row) }
   /** A new or failed surface waits for a current snapshot; background refreshes preserve its drafts. */
   const [hasReadySnapshot, setHasReadySnapshot] = useState(state.status === 'ready')
   if (state.status === 'ready' && !hasReadySnapshot) setHasReadySnapshot(true)
@@ -482,7 +482,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
   const addable: AddableRow[] = state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
-    return namespace === undefined || providerAdded(row) || row.entry.provider === 'cantilune-account' ? [] : [{ row, namespace }]
+    return namespace === undefined || providerAdded(row) || row.entry.provider === 'orsus-account' ? [] : [{ row, namespace }]
   }).toSorted((left, right) => featuredAddableRank(left.row.entry.provider) - featuredAddableRank(right.row.entry.provider))
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
@@ -669,7 +669,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
           const credentialMissing = !credentialConfigured
             && row.apiKeyEnv !== undefined
             && row.credential?.configured === false
-          const accountRow = row.entry.provider === 'cantilune-account'
+          const accountRow = row.entry.provider === 'orsus-account'
           const unavailable = !providerUsable(row)
           const unavailableReason = !unavailable ? undefined
             : credentialMissing ? t('unavailableKeyMissing')
@@ -687,7 +687,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 density="lg"
                 className={styles['providerRow']}
                 leading={fullPage ? <span className={styles['providerMark']} aria-hidden="true"
-                  data-provider-kind={row.entry.provider === 'cantilune-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
+                  data-provider-kind={row.entry.provider === 'orsus-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
                   {Array.from(row.entry.displayName)[0]}
                 </span> : undefined}
                 title={
@@ -700,7 +700,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       ? <span className={styles['rowTag']}>{t('customTag')}</span>
                       : null}
                     {/* The store keeps the account row only while the account lists models. */}
-                    {row.entry.provider === 'cantilune-account'
+                    {row.entry.provider === 'orsus-account'
                       ? (
                         <span className={styles['accountStatus']}>
                           <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
@@ -745,7 +745,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       )
                       : null}
                     {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
-                    {row.entry.provider === 'cantilune-account'
+                    {row.entry.provider === 'orsus-account'
                       ? null
                       : (
                         <button

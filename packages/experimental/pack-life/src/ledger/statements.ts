@@ -1,7 +1,7 @@
 /**
  * Statement parsers: bank and card CSV, Alipay and WeChat Pay exports, and statement text extracted from a PDF.
  * Only charges become entries; income, refunds, failed payments, and totals count as skipped.
- * @module @moonweaveai/cantilune-experimental-pack-life/ledger/statements
+ * @module @moonweaveai/orsus-experimental-pack-life/ledger/statements
  */
 
 import { parseAmountMinor, parseDate } from '../money.ts'

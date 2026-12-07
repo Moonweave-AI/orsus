@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 /**
  * Host home reaches the browsing region through the assembled renderer, which
  * memoizes a root entry's inject result for the whole registration — so a home
@@ -9,11 +9,11 @@ import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
-import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { apply, inject } from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import { SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-workspace/client'
 
 usePinnedBrowserLanguages('zh-CN')
 

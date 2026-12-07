@@ -6,12 +6,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import BasicCompactionEngine from '@moonweaveai/cantilune-compaction-basic'
-import ToolResultPruner from '@moonweaveai/cantilune-compaction-tool-result-pruner'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import BasicCompactionEngine from '@moonweaveai/orsus-compaction-basic'
+import ToolResultPruner from '@moonweaveai/orsus-compaction-tool-result-pruner'
 
 let root: string | undefined
 let context: Context | undefined
@@ -33,12 +33,12 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-llm', LlmRuntime],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-token-meter', TokenMeter],
-    ['@moonweaveai/cantilune-compaction-tool-result-pruner', ToolResultPruner],
-    ['@moonweaveai/cantilune-compaction-basic', BasicCompactionEngine],
+    ['@moonweaveai/orsus-llm', LlmRuntime],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-token-meter', TokenMeter],
+    ['@moonweaveai/orsus-compaction-tool-result-pruner', ToolResultPruner],
+    ['@moonweaveai/orsus-compaction-basic', BasicCompactionEngine],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -58,16 +58,16 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
 describe('real Loader composition', () => {
   it('loads the shipped token-meter, pruning, and compaction-basic YAML order', async () => {
     const loaded = await loadYaml([
-      "- name: '@moonweaveai/cantilune-llm'",
-      "- name: '@moonweaveai/cantilune-session'",
-      "- name: '@moonweaveai/cantilune-session-projection'",
-      "- name: '@moonweaveai/cantilune-token-meter'",
-      "- name: '@moonweaveai/cantilune-compaction-tool-result-pruner'",
+      "- name: '@moonweaveai/orsus-llm'",
+      "- name: '@moonweaveai/orsus-session'",
+      "- name: '@moonweaveai/orsus-session-projection'",
+      "- name: '@moonweaveai/orsus-token-meter'",
+      "- name: '@moonweaveai/orsus-compaction-tool-result-pruner'",
       '  config:',
       '    thresholdChars: 100',
       '    headChars: 20',
       '    tailChars: 10',
-      "- name: '@moonweaveai/cantilune-compaction-basic'",
+      "- name: '@moonweaveai/orsus-compaction-basic'",
       '  config:',
       '    thresholdRatio: 0.5',
       '    headroomTokens: 4000',

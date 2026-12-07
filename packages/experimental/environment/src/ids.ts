@@ -1,11 +1,11 @@
 /**
  * Branded identifiers, lifecycle constants, and syntax checks shared by the service,
  * the durable schemas, and providers. Pure type vocabulary lives in `./types.ts`.
- * @module @moonweaveai/cantilune-experimental-environment/ids
+ * @module @moonweaveai/orsus-experimental-environment/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 
 /** Identifies one persistent or ephemeral environment record. */
 export type EnvironmentId = Branded<'EnvironmentId'>
@@ -56,7 +56,7 @@ export function EnvironmentInputLeaseToken(value: string): EnvironmentInputLease
 }
 
 /**
- * Digest-pinned OCI image reference (for example `cantilune/env-core@sha256:...`),
+ * Digest-pinned OCI image reference (for example `orsus/env-core@sha256:...`),
  * or {@link HOST_IMAGE_REF} for same-world `host` environments.
  */
 export type ImageRef = Branded<'ImageRef'>
@@ -124,9 +124,9 @@ export const ENVIRONMENT_OWNER_KINDS = ['resident', 'session', 'project', 'human
 
 /** Mount-path prefixes that belong to the helper, its stream sockets, and egress sockets inside an environment. */
 const RESERVED_MOUNT_PREFIXES: readonly string[] = [
-  '/opt/cantilune',
-  '/run/cantilune-helper',
-  '/run/cantilune-egress',
+  '/opt/orsus',
+  '/run/orsus-helper',
+  '/run/orsus-egress',
 ]
 
 /**
@@ -168,7 +168,7 @@ function hasControlCharacter(value: string): boolean {
  * @param mountPath - candidate absolute POSIX path inside the environment.
  * @returns a reason, or `undefined` when the path is absolute, normalized (no `.`, `..`, empty
  * segments, or trailing slash), contains no control characters, is not the root, and neither lies
- * inside nor shadows a reserved directory (`/opt/cantilune`, `/run/cantilune-helper`, `/run/cantilune-egress`).
+ * inside nor shadows a reserved directory (`/opt/orsus`, `/run/orsus-helper`, `/run/orsus-egress`).
  */
 export function volumeMountPathProblem(mountPath: string): string | undefined {
   if (!mountPath.startsWith('/')) return 'must be an absolute path starting with \'/\''

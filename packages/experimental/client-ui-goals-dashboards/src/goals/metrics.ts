@@ -2,17 +2,17 @@
  * The work metrics service `ctx.workMetrics`: one Host source of the pending-decision, due-task, running-agent, and
  * goal-progress counts that Home, Inbox, and Goals show. A caller passes the verified member, and every count covers
  * only what that member may read.
- * @module @moonweaveai/cantilune-experimental-client-ui-goals-dashboards/goals/metrics
+ * @module @moonweaveai/orsus-experimental-client-ui-goals-dashboards/goals/metrics
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import { DECISION_KINDS, isInboxDeferred, type HumanInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ObjectiveNode } from '@moonweaveai/cantilune-experimental-objectives'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type { VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
-import { type SpaceSnapshot } from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/orsus-agent'
+import { DECISION_KINDS, isInboxDeferred, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ObjectiveNode } from '@moonweaveai/orsus-experimental-objectives'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type { VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
+import { type SpaceSnapshot } from '@moonweaveai/orsus-space'
 import z from '@moonweaveai/schemastery'
 import type { WorkMetrics, WorkMetricsDue, WorkMetricsDueTask, WorkMetricsGoals } from './metrics-types.ts'
 import { LOCAL_SPACE } from '../local-space.ts'

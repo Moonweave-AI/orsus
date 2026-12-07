@@ -1,6 +1,6 @@
 /** Publisher-maintained popularity lists and Caixin's public article search. */
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import { publicArticleUrl } from '../../public-article-reader.ts'

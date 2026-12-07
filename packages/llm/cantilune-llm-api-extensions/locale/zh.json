@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Cantilune API 扩展",
-    "description": "允许其他插件向 Cantilune 模型请求添加扩展字段。"
-  }
-}

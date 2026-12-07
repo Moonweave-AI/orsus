@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import {
   FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular, lab, useEntitySurface,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { BodyState, DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { DIRECTIVE_BLOCK_TYPES, newBlockId, parseBlockPayload, parseBlocks, serializeBlocks, type Block as MarkdownBlock } from './markdown.ts'

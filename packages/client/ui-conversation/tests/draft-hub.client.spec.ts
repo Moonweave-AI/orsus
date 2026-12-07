@@ -2,10 +2,10 @@
 /** InputHub restores drafts before views and follows Session-owned lexicon subscriptions. */
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { makeTranslate, TestSessions } from '@moonweaveai/cantilune-client-test-runtime'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { makeTranslate, TestSessions } from '@moonweaveai/orsus-client-test-runtime'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { $nodesOfType } from 'lexical'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { DraftSnapshot } from '../src/client/contract/draft-editor.ts'
@@ -27,7 +27,7 @@ const saved: DraftSnapshot = {
 
 async function storedSession(draft: unknown) {
   const id = SessionId(`draft-hub-${randomUUID()}`)
-  const key = `cantilune.conversation.${id}`
+  const key = `orsus.conversation.${id}`
   const previous = localStorage.getItem(key)
   onTestFinished(() => {
     if (previous === null) localStorage.removeItem(key)

@@ -3,52 +3,52 @@
  * Admits core Space/research tools plus semantically matched Stage 2 and domain-pack tools
  * through `ctx.residentToolPolicy.admit(...)` for the duration of an active turn, releasing
  * all admission leases when the turn settles or the agent disposes.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/jit-provisioner
+ * @module @moonweaveai/orsus-experimental-workspace-comms/jit-provisioner
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 
 const ALWAYS_ON_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/cantilune-experimental-workspace-domain',
-  '@moonweaveai/cantilune-experimental-workspace-comms',
-  '@moonweaveai/cantilune-feed-collector',
-  '@moonweaveai/cantilune-experimental-scholar',
-  '@moonweaveai/cantilune-experimental-evidence',
-  '@moonweaveai/cantilune-experimental-capability-catalog',
-  '@moonweaveai/cantilune-tool-web',
-  '@moonweaveai/cantilune-tool-fs',
-  '@moonweaveai/cantilune-tool-fs-search',
-  '@moonweaveai/cantilune-tool-bash',
-  '@moonweaveai/cantilune-tool-pwsh',
-  '@moonweaveai/cantilune-tool-todo',
-  '@moonweaveai/cantilune-tool-jobs',
-  '@moonweaveai/cantilune-tool-schedule',
-  '@moonweaveai/cantilune-tool-goal',
-  '@moonweaveai/cantilune-tool-subagent',
-  '@moonweaveai/cantilune-tool-subagent-control',
-  '@moonweaveai/cantilune-tool-workflow',
-  '@moonweaveai/cantilune-tool-skill',
+  '@moonweaveai/orsus-experimental-workspace-domain',
+  '@moonweaveai/orsus-experimental-workspace-comms',
+  '@moonweaveai/orsus-feed-collector',
+  '@moonweaveai/orsus-experimental-scholar',
+  '@moonweaveai/orsus-experimental-evidence',
+  '@moonweaveai/orsus-experimental-capability-catalog',
+  '@moonweaveai/orsus-tool-web',
+  '@moonweaveai/orsus-tool-fs',
+  '@moonweaveai/orsus-tool-fs-search',
+  '@moonweaveai/orsus-tool-bash',
+  '@moonweaveai/orsus-tool-pwsh',
+  '@moonweaveai/orsus-tool-todo',
+  '@moonweaveai/orsus-tool-jobs',
+  '@moonweaveai/orsus-tool-schedule',
+  '@moonweaveai/orsus-tool-goal',
+  '@moonweaveai/orsus-tool-subagent',
+  '@moonweaveai/orsus-tool-subagent-control',
+  '@moonweaveai/orsus-tool-workflow',
+  '@moonweaveai/orsus-tool-skill',
 ])
 
 const DEMAND_PAGED_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/cantilune-cua',
-  '@moonweaveai/cantilune-experimental-computer-use-env',
-  '@moonweaveai/cantilune-experimental-deep-research',
-  '@moonweaveai/cantilune-experimental-research-loop',
-  '@moonweaveai/cantilune-experimental-evolve',
-  '@moonweaveai/cantilune-experimental-verify',
-  '@moonweaveai/cantilune-experimental-render',
-  '@moonweaveai/cantilune-experimental-browser-use-env',
-  '@moonweaveai/cantilune-experimental-tool-environment',
+  '@moonweaveai/orsus-cua',
+  '@moonweaveai/orsus-experimental-computer-use-env',
+  '@moonweaveai/orsus-experimental-deep-research',
+  '@moonweaveai/orsus-experimental-research-loop',
+  '@moonweaveai/orsus-experimental-evolve',
+  '@moonweaveai/orsus-experimental-verify',
+  '@moonweaveai/orsus-experimental-render',
+  '@moonweaveai/orsus-experimental-browser-use-env',
+  '@moonweaveai/orsus-experimental-tool-environment',
 ])
 
-const DOMAIN_PACK_PREFIX = '@moonweaveai/cantilune-experimental-pack-'
+const DOMAIN_PACK_PREFIX = '@moonweaveai/orsus-experimental-pack-'
 
 interface CapabilityCatalogFace {
   find?(query: { readonly text?: string; readonly limit?: number }): readonly {

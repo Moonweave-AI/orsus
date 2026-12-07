@@ -1,7 +1,7 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapters (`file`, `folder`) for the Files plugin,
  * backed by live `ctx.workspaceStore` snapshots and cached text bodies.
- * @module @moonweaveai/cantilune-experimental-client-ui-files/client/entity-adapters
+ * @module @moonweaveai/orsus-experimental-client-ui-files/client/entity-adapters
  */
 
 import { useEffect, type ReactNode } from 'react'
@@ -10,14 +10,14 @@ import {
   EntityHoverFrame,
   EntityPillShell,
   FileTypeIcon,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   EntityRegistryService,
   EntityRenderProps,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { k } from './cx.ts'
 import { fmtSize, fuzzy, pathStr, type FNode } from './data.ts'
 import type { Translate } from './runtime.tsx'

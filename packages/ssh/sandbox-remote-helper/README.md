@@ -3,7 +3,7 @@ description: "Remote file-effect confinement for compositions using remote-helpe
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-sandbox-remote-helper
+# @moonweaveai/orsus-sandbox-remote-helper
 
 English | [中文](README.zh.md)
 

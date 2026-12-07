@@ -4,17 +4,17 @@
  * collected stdio, and one terminal-process primitive. Command defaulting,
  * shell semantics, deadlines, protocol framing, terminal readiness, and
  * presentation belong to consumers. The local implementation lives in
- * `@moonweaveai/cantilune-subprocess-local`.
- * @module @moonweaveai/cantilune-subprocess
+ * `@moonweaveai/orsus-subprocess-local`.
+ * @module @moonweaveai/orsus-subprocess
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { proxyEnvironmentForChild } from '@moonweaveai/cantilune-http-proxy'
-import { DSH_ENV_PREFIX } from './types.ts'
+import { proxyEnvironmentForChild } from '@moonweaveai/orsus-http-proxy'
+import { ORSUS_ENV_PREFIX } from './types.ts'
 import type { SubprocessHandle, SubprocessSpawnSpec } from './types.ts'
 import type { SubprocessTerminalEnvironment, SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from './types.ts'
 
-export { DSH_ENV_PREFIX } from './types.ts'
+export { ORSUS_ENV_PREFIX } from './types.ts'
 export type {
   CollectedOutput,
   DshEnvironment,
@@ -39,25 +39,26 @@ export type {
 
 /**
  * Credential-shaped environment names are NOT forwarded to children (the
- * harness's own `CANTILUNE_API_KEY`/secrets must not leak into a spawned
+ * harness's own `ORSUS_API_KEY`/secrets must not leak into a spawned
  * process implicitly). One heuristic for every in-repo spawner; a
  * deliberately supplied entry survives because explicit env layers merge
  * after the scrub.
  */
 export const SENSITIVE_ENV_PATTERN = /KEY|PASSWORD|SECRET|TOKEN/i
 
-const CANTILUNE_ENV_PREFIX = 'CANTILUNE_'
-const PRESERVED_CANTILUNE_ENV = new Set(['CANTILUNE_BASE_URL', 'CANTILUNE_SEARCH_BASE_URL'])
+const LEGACY_DSH_ENV_PREFIX = 'DSH_'
+const LEGACY_CANTILUNE_ENV_PREFIX = 'CANTILUNE_'
+const PRESERVED_ORSUS_ENV = new Set(['ORSUS_BASE_URL', 'ORSUS_SEARCH_BASE_URL'])
 
 /**
  * The ambient parent environment minus credential-shaped names and minus all
- * `DSH_*` names — the canonical base every harness child starts from. `PATH`,
+ * `ORSUS_*` names — the canonical base every harness child starts from. `PATH`,
  * `HOME`, locale, and proxy variables survive, so child CLIs run normally;
  * harness identity never leaks implicitly (a deliberately forwarded
- * credential or current `DSH_*` fact goes through the spec's explicit `env`,
+ * credential or current `ORSUS_*` fact goes through the spec's explicit `env`,
  * which merges after this scrub). Both scrubs match case-insensitively:
  * Windows environment names are case-insensitive, so a parent `dsh_*` entry
- * would otherwise survive and read back as `$env:DSH_*` in the child;
+ * would otherwise survive and read back as `$env:ORSUS_*` in the child;
  * deliberate lowercase `dsh_*` names on POSIX are implausible. Exported as a plain function so spawners
  * that cannot route through the service (node-pty backends, SDK-managed
  * transports) share the one scrub definition.
@@ -73,8 +74,9 @@ export function scrubbedParentEnv(): Record<string, string> {
     if (
       value !== undefined
       && !SENSITIVE_ENV_PATTERN.test(key)
-      && !upper.startsWith(DSH_ENV_PREFIX)
-      && (!upper.startsWith(CANTILUNE_ENV_PREFIX) || PRESERVED_CANTILUNE_ENV.has(upper))
+      && !upper.startsWith(LEGACY_DSH_ENV_PREFIX)
+      && !upper.startsWith(LEGACY_CANTILUNE_ENV_PREFIX)
+      && (!upper.startsWith(ORSUS_ENV_PREFIX) || PRESERVED_ORSUS_ENV.has(upper))
     ) env[key] = value
   }
   // A child Node ignores the inherited proxy variables unless the flag this adds is set, so an MCP

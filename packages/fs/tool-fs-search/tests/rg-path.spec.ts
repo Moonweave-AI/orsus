@@ -8,9 +8,9 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { ToolExecution } from '@moonweaveai/cantilune-tools'
-import { resolveRgPath, runRipgrep } from '@moonweaveai/cantilune-tool-fs-search'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { ToolExecution } from '@moonweaveai/orsus-tools'
+import { resolveRgPath, runRipgrep } from '@moonweaveai/orsus-tool-fs-search'
 
 // Any access to the mocked module's surface throws — the shape a missing
 // platform package produces at module evaluation.

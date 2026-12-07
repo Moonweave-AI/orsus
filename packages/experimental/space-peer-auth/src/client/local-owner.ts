@@ -1,8 +1,8 @@
 /** Client lease of the Space owner member that the Host binds to this Connection without a sign-in. */
 
-import type { SpaceLocalOwnerBinding } from '@moonweaveai/cantilune-client-ui-space/src/client/member-peer.ts'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
+import type { SpaceLocalOwnerBinding } from '@moonweaveai/orsus-client-ui-space/src/client/member-peer.ts'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import type { ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
 import type { SpaceLocalOwnerResult } from '../protocol.ts'
 
 /** The `spaceMemberSearch.localOwner` Remote call. */

@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-orsus-account/README.md
+/:
+  en: f2a0ef9c594bb8de
+  zh: ec3de03f10ab42e0
+/moonweaveai-orsus-llm-orsus-account:
+  en: cf2f72987e51d506
+  zh: d2bf4957b17f16e8
+/moonweaveai-orsus-llm-orsus-account/summary:
+  en: b3e796dbeafdade3
+  zh: 58c296308d398aa5
+/moonweaveai-orsus-llm-orsus-account/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 4cf93c4bf17b3da2
+/moonweaveai-orsus-llm-orsus-account/use-this-package:
+  en: 36e01bf20ba86c9e
+  zh: 867724ce56e45123
+/moonweaveai-orsus-llm-orsus-account/understand-the-implementation:
+  en: 2709c67e79d838cb
+  zh: 7d41ef6b4f3456e6
+/moonweaveai-orsus-llm-orsus-account/further-exploration:
+  en: e2740441c424a2cf
+  zh: 158e6ef8dd17c032
+/moonweaveai-orsus-llm-orsus-account/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-llm-orsus-account/model-experience/authenticated-model-requests:
+  en: 5cf024f0d3370159
+  zh: ed480db8f348a42f
+/moonweaveai-orsus-llm-orsus-account/model-experience/authenticated-model-requests/what-the-model-sees:
+  en: 696b23dc0ca526ea
+  zh: edc3f0df1ceca094
+/moonweaveai-orsus-llm-orsus-account/model-experience/authenticated-model-requests/token-effect:
+  en: b0f531baf29daf52
+  zh: c89837e35981c318
+/moonweaveai-orsus-llm-orsus-account/model-experience/authenticated-model-requests/kv-cache-effect:
+  en: db6aea22ebba25e1
+  zh: caf4817596204df4
+/moonweaveai-orsus-llm-orsus-account/known-limitations-and-deferred-work:
+  en: ee8b7ff23c806e18
+  zh: bd26832c8d455012
+/moonweaveai-orsus-llm-orsus-account/known-limitations-and-deferred-work/dev-note:
+  en: 0525041e573e96b6
+  zh: b05ed8d852498e6b

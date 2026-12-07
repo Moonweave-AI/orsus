@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
-import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/cantilune-experimental-resident/src/schema.ts'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import { materializeProfilePatch } from '@moonweaveai/cantilune-session-snapshot'
-import { descriptorOf } from '@moonweaveai/cantilune-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident'
+import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/orsus-experimental-resident/src/schema.ts'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import { materializeProfilePatch } from '@moonweaveai/orsus-session-snapshot'
+import { descriptorOf } from '@moonweaveai/orsus-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import { expect, it } from 'vitest'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
@@ -86,11 +86,11 @@ async function runCharterTurn(cwd: string, configPath: string, task: string): Pr
     cwd, binScript, configPath, tsconfigPath, sourceImport: 'tsx/esm',
     binArgs: ['--profile', 'headless', '--patch', configPath, '--json', '--session-id', session, task],
     env: {
-      DSH_SNAPSHOT_FILE: replayFile,
-      DSH_SNAPSHOT_OVERRIDE: undefined,
-      DSH_SNAPSHOT_CHILD_FILES: undefined,
-      DSH_PERMISSION_MODE: 'workspace-write',
-      DSH_TELEMETRY_DISABLED: '1',
+      ORSUS_SNAPSHOT_FILE: replayFile,
+      ORSUS_SNAPSHOT_OVERRIDE: undefined,
+      ORSUS_SNAPSHOT_CHILD_FILES: undefined,
+      ORSUS_PERMISSION_MODE: 'workspace-write',
+      ORSUS_TELEMETRY_DISABLED: '1',
     },
   })
   const events = stdout.trimEnd().split('\n').map(

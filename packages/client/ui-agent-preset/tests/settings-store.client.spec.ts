@@ -7,10 +7,10 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { RemoteErrorCode } from '@moonweaveai/cantilune-api-remotes/client'
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { RemoteErrorCode } from '@moonweaveai/orsus-api-remotes/client'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController,
   writeDefaultPreset,

@@ -2,12 +2,12 @@
 import type { Context } from '@moonweaveai/cordis'
 // Type-only: the ctx.remote merge and the carrier's `connection/reset`
 // lifecycle event, all through the assembly package.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 // Type-only pair supplying `$on` and its key face without dragging a build
 // artifact into the Host graph (rationale beside the same pair in
 // config-form.ts).
-import type {} from '@moonweaveai/cantilune-api-remotes/types'
-import type {} from '@moonweaveai/cantilune-settings/types'
+import type {} from '@moonweaveai/orsus-api-remotes/types'
+import type {} from '@moonweaveai/orsus-settings/types'
 import { SettingsSchemaService } from './schema.ts'
 import { ConfigForms } from './config-form.ts'
 import { SettingsDescribeMirror } from './settings-mirror.ts'

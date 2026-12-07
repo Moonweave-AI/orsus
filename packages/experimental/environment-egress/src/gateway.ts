@@ -4,7 +4,7 @@
  * into the environment, and routes `/<service>/…` to configured HTTPS upstreams while injecting per-request
  * credentials from `ctx.credentials`. Configured git remotes are served on the same `/<name>/…` routes, restricted to
  * smart-HTTP requests and streamed in both directions.
- * @module @moonweaveai/cantilune-experimental-environment-egress/gateway
+ * @module @moonweaveai/orsus-experimental-environment-egress/gateway
  */
 
 import { rm } from 'node:fs/promises'
@@ -12,9 +12,9 @@ import { createServer, type ClientRequest, type IncomingMessage, type Server, ty
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { Server as NetServer, Socket } from 'node:net'
 import { Transform, type Readable } from 'node:stream'
-import type { CredentialProvider } from '@moonweaveai/cantilune-credentials'
-import type { EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
+import type { EgressPosture, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'

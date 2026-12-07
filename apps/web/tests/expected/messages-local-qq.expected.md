@@ -1,9 +1,9 @@
 - button "Back to Messages": Messages
-- heading "@moonweaveai/cantilune-experimental-messages" [level=3]
+- heading "@moonweaveai/orsus-experimental-messages" [level=3]
 - paragraph:
   - code: messages
 - paragraph:
-  - code: "@moonweaveai/cantilune-experimental-messages"
+  - code: "@moonweaveai/orsus-experimental-messages"
 - paragraph: "Experimental local message stream: authorized import, durable journal, and read-only query tools"
 - status: Configured WeChat text sources can run continuously after native key authorization. Local QQ capture requires the authorized QQ copy; media is unavailable.
 - paragraph:
@@ -121,12 +121,12 @@
   - button "Delete captured local data" [disabled]
   - text: Import text JSONL archive
   - button "Import text JSONL archive" [disabled]
-  - paragraph: Pause capture first. Import updates matching message identities. Only Cantilune version 1 text exports are supported; media and original-source completeness are not restored.
+  - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
 - region "Account data 10001":
   - heading "10001" [level=4]
   - button "Export captured messages" [disabled]
   - button "Delete captured local data" [disabled]
   - text: Import text JSONL archive
   - button "Import text JSONL archive" [disabled]
-  - paragraph: Pause capture first. Import updates matching message identities. Only Cantilune version 1 text exports are supported; media and original-source completeness are not restored.
+  - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
 - button "Save" [disabled]

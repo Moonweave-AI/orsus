@@ -1,24 +1,24 @@
 /**
  * Read isolation of resident Sessions: Harness secrets and state are unreadable
  * to a resident and its descendant Sessions.
- * @module @moonweaveai/cantilune-experimental-resident/src/read-isolation
+ * @module @moonweaveai/orsus-experimental-resident/src/read-isolation
  */
 
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-credentials'
-import { defaultCantiluneHome, legacyDshHome, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
-import type { SandboxReadDenyRequest } from '@moonweaveai/cantilune-sandbox'
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type { Session } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-credentials'
+import { defaultOrsusHome, legacyDshHome, resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import type { SandboxReadDenyRequest } from '@moonweaveai/orsus-sandbox'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type { Session } from '@moonweaveai/orsus-session'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 
 /** Harness-home entries a resident may read: installed runtimes, user skills, user instructions, and Space workspaces. */
-const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'workspaces']
+const READABLE_HOME_ENTRIES = ['orsus-runtimes', 'skills', 'AGENTS.md', 'workspaces']
 
 /**
  * Name what one resident Session must not read. The whole Harness home is
- * denied, including the default home when `DSH_HOME` moves it, because it holds
+ * denied, including the default home when `ORSUS_HOME` moves it, because it holds
  * the credential store, Session logs, and organization state. The credential
  * provider names its files, which stay denied even inside a readable entry or
  * workspace, as do the temporary siblings of files the provider rewrites. The
@@ -29,7 +29,7 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'workspace
  * @returns the uncanonicalized denial.
  */
 export function residentReadDeny(ctx: Context, session: Session): SandboxReadDenyRequest {
-  const homes = [...new Set([resolveDshHome(), defaultCantiluneHome(), legacyDshHome()])]
+  const homes = [...new Set([resolveDshHome(), defaultOrsusHome(), legacyDshHome()])]
   return {
     roots: homes,
     files: [...ctx.get('credentials')?.secretPaths() ?? []],

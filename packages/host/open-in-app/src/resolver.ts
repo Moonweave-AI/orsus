@@ -5,7 +5,7 @@
  * map the routes serve and launch from, so a click never re-runs detection.
  * PATH names resolve in-process through the injected subprocess capability;
  * the remaining host commands (`xcode-select`, `reg.exe`) run through
- * `@moonweaveai/cantilune-native-command` (argv, never a shell). Application
+ * `@moonweaveai/orsus-native-command` (argv, never a shell). Application
  * adapters spawn detached with a credential-scrubbed environment and their
  * declared Windows visibility policy ({@link launchDetachedApp}); `shell-open`
  * launches (the file managers) go through the same package's path opener —
@@ -18,8 +18,8 @@ import { homedir, platform as osPlatform } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import {
   canOpenNativePath, openNativePath, runNativeCommand, desktopEntryFields, desktopDataDirectories, type NativeCommandRunner,
-} from '@moonweaveai/cantilune-native-command'
-import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-native-command'
+import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 import {
   OPEN_IN_APP_CATALOG, PATH_TOKEN,
   type OpenInAppApp, type OpenInAppLaunch, type OpenInAppLocator, type OpenInAppPlatformSpec,

@@ -2,7 +2,7 @@
 /** Space lifecycle controls backed by the real registry. */
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceSettings } from '../src/client/SpaceSettings.tsx'
 import { SpaceTrash } from '../src/client/SpaceTrash.tsx'

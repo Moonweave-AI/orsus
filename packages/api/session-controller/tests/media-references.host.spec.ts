@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { FsError, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
-import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
+import { FsError, FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
+import { LocalFileSystem } from '@moonweaveai/orsus-fs-local'
 import { SessionMediaReferences } from '../src/media-references.ts'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])

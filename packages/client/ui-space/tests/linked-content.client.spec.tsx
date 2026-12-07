@@ -4,12 +4,12 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { afterEach, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
-import { proseBlock } from '@moonweaveai/cantilune-space/types'
+import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
+import { proseBlock } from '@moonweaveai/orsus-space/types'
 import { contentReferenceAccessKey } from '../src/client/reference-access.ts'
 import { SpaceLinkedContent, type ResolveLinkedContent } from '../src/client/SpaceLinkedContent.tsx'
 import type { SpaceBlock } from '../src/client/store.ts'
@@ -140,7 +140,7 @@ it('validates persisted reference targets and chart widths without accepting exe
 })
 
 it('expands the original directory inside a full reference and opens a deeply nested file without importing pages', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-linked-directory-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-linked-directory-'))
   disposers.push(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'source')
   await mkdir(join(directory, 'src', 'nested'), { recursive: true })

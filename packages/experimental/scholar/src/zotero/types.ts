@@ -1,11 +1,11 @@
 /**
  * Records, requests, the transport port, and the `ctx.zotero` service interface.
- * @module @moonweaveai/cantilune-experimental-scholar/zotero/types
+ * @module @moonweaveai/orsus-experimental-scholar/zotero/types
  */
 
 import type {} from '@moonweaveai/cordis'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { ZoteroCollectionKey, ZoteroItemKey } from './ids.ts'
 
 /** Metadata of one attachment; the file itself is never downloaded. */

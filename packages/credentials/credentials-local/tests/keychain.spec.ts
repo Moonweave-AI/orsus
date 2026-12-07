@@ -185,7 +185,7 @@ describe('Windows Credential Manager backend', () => {
     expect(command).toMatchObject({
       file: 'powershell.exe',
       input: Buffer.from(SECRET).toString('base64'),
-      env: { DSH_KEYCHAIN_OPERATION: 'write', DSH_KEYCHAIN_TARGET: 'svc/ref:KEY' },
+      env: { ORSUS_KEYCHAIN_OPERATION: 'write', ORSUS_KEYCHAIN_TARGET: 'svc/ref:KEY' },
     })
     expect(command!.args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-EncodedCommand'])
     expect(decodeScript(command!)).toContain('CredWrite')
@@ -211,7 +211,7 @@ describe('Windows Credential Manager backend', () => {
     expect(await backend.read('a')).toBe(SECRET)
     expect(await backend.read('a')).toBeUndefined()
     await expect(backend.read('a')).rejects.toMatchObject({ exitCode: 1 })
-    expect(seen[0]!.env).toMatchObject({ DSH_KEYCHAIN_OPERATION: 'read' })
+    expect(seen[0]!.env).toMatchObject({ ORSUS_KEYCHAIN_OPERATION: 'read' })
   })
 
   it('deletes, tolerates an absent credential, and fails otherwise', async () => {
@@ -228,18 +228,18 @@ describe('Windows Credential Manager backend', () => {
     expect(await backend.probe()).toBe(true)
     expect(await backend.probe()).toBe(false)
     expect(await backend.probe()).toBe(false)
-    expect(seen[0]!.env).toMatchObject({ DSH_KEYCHAIN_OPERATION: 'probe' })
+    expect(seen[0]!.env).toMatchObject({ ORSUS_KEYCHAIN_OPERATION: 'probe' })
   })
 })
 
 describe('runKeychainCommand', () => {
   it('feeds stdin, passes extra environment, and captures output and a non-zero exit', async () => {
-    const script = 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{process.stdout.write(d+process.env.DSH_T);process.stderr.write("err");process.exit(3)})'
+    const script = 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{process.stdout.write(d+process.env.ORSUS_T);process.stderr.write("err");process.exit(3)})'
     const result = await runKeychainCommand({
       file: process.execPath,
       args: ['-e', script],
       input: 'secret-in',
-      env: { DSH_T: '!' },
+      env: { ORSUS_T: '!' },
     })
     expect(result).toEqual({ exitCode: 3, stdout: 'secret-in!', stderr: 'err' })
   })

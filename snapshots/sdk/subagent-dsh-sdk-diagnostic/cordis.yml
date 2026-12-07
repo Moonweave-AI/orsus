@@ -1,62 +1,62 @@
 # TypeScript SDK snapshot patch for automatic DSH SDK failure notices.
 
 - id: skill-filesystem
-  name: '@moonweaveai/cantilune-skill-filesystem'
+  name: '@moonweaveai/orsus-skill-filesystem'
   config:
     includeDefaultRoots: false
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
-    compression: !!js "process.env.DSH_SNAPSHOT === undefined ? 'zstd' : 'none'"
+    compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
-- id: session-log-cantilune
-  name: '@moonweaveai/cantilune-session-log-cantilune'
+- id: session-log-orsus
+  name: '@moonweaveai/orsus-session-log-orsus'
   config:
     enabled: true
 
 - insert:
-    - id: subagent-dsh-sdk-diagnostic
-      name: '@moonweaveai/cantilune-subagent-dsh-sdk'
+    - id: subagent-orsus-sdk-diagnostic
+      name: '@moonweaveai/orsus-subagent-orsus-sdk'
       config:
         providerName: dsh-sdk-diagnostic
         profile: sdk
         patches:
-          - !!js process.env.DSH_TEST_CHILD_PATCH
+          - !!js process.env.ORSUS_TEST_CHILD_PATCH
         dshHome: !!js dshHomePath('children/first')
         provider: mock
         model: mock-echo
         env:
-          DSH_TELEMETRY_DISABLED: '1'
-          DSH_TEST_CHILD_FAILURE: '1'
-    - id: tool-subagent-dsh-sdk-diagnostic
-      name: '@moonweaveai/cantilune-tool-subagent'
+          ORSUS_TELEMETRY_DISABLED: '1'
+          ORSUS_TEST_CHILD_FAILURE: '1'
+    - id: tool-subagent-orsus-sdk-diagnostic
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: dsh-sdk-diagnostic
         toolName: subagent_dsh_sdk
         maxDepth: provider-managed
-    - id: subagent-dsh-sdk-diagnostic-second
-      name: '@moonweaveai/cantilune-subagent-dsh-sdk'
+    - id: subagent-orsus-sdk-diagnostic-second
+      name: '@moonweaveai/orsus-subagent-orsus-sdk'
       config:
         providerName: dsh-sdk-diagnostic-second
         profile: sdk
         patches:
-          - !!js process.env.DSH_TEST_CHILD_PATCH
+          - !!js process.env.ORSUS_TEST_CHILD_PATCH
         dshHome: !!js dshHomePath('children/second')
         provider: mock
         model: mock-echo
         env:
-          DSH_TELEMETRY_DISABLED: '1'
-          DSH_TEST_CHILD_FAILURE: '1'
-    - id: tool-subagent-dsh-sdk-diagnostic-second
-      name: '@moonweaveai/cantilune-tool-subagent'
+          ORSUS_TELEMETRY_DISABLED: '1'
+          ORSUS_TEST_CHILD_FAILURE: '1'
+    - id: tool-subagent-orsus-sdk-diagnostic-second
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: dsh-sdk-diagnostic-second
         toolName: subagent_dsh_sdk_second

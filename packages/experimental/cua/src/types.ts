@@ -1,6 +1,6 @@
 /** Native application objects independent of evaluator ownership and persistence. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { z } from 'zod'
 import type { ActionResult, CapabilitiesResult, FoundAppsResult, HoverResult, Request, ScreenshotResult, ShowResult, WindowsResult } from './protocol.ts'
 

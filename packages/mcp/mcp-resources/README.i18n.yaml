@@ -5,60 +5,60 @@
 /:
   en: 34b851d97ea0313e
   zh: 2fa00063647b6eee
-/moonweaveai-cantilune-mcp-resources:
-  en: 493c7b352d66cb67
-  zh: bb1f23a91229f453
-/moonweaveai-cantilune-mcp-resources/summary:
+/moonweaveai-orsus-mcp-resources:
+  en: 319621fc9e90a017
+  zh: 47aa399f4bdd74c2
+/moonweaveai-orsus-mcp-resources/summary:
   en: 03c61c0b7beab085
   zh: 4c5efe7fa7d8da36
-/moonweaveai-cantilune-mcp-resources/table-of-contents:
+/moonweaveai-orsus-mcp-resources/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-cantilune-mcp-resources/use-this-package:
+/moonweaveai-orsus-mcp-resources/use-this-package:
   en: 6df1a242b8679b3d
   zh: 9dd9363d22d8a660
-/moonweaveai-cantilune-mcp-resources/use-this-package/server-configuration:
+/moonweaveai-orsus-mcp-resources/use-this-package/server-configuration:
   en: ec0195a4ad06b3ab
   zh: 0b5c41a4f8ff511e
-/moonweaveai-cantilune-mcp-resources/use-this-package/discover-and-read:
+/moonweaveai-orsus-mcp-resources/use-this-package/discover-and-read:
   en: f7fb6597acd3c5dc
   zh: 9c59219fb4ab00d9
-/moonweaveai-cantilune-mcp-resources/understand-the-implementation:
+/moonweaveai-orsus-mcp-resources/understand-the-implementation:
   en: ab308dbe70e82838
   zh: 1eb73edc14c76516
-/moonweaveai-cantilune-mcp-resources/further-exploration:
+/moonweaveai-orsus-mcp-resources/further-exploration:
   en: 742e63ef8514fa7d
   zh: cdadb4baa5275eb0
-/moonweaveai-cantilune-mcp-resources/model-experience:
+/moonweaveai-orsus-mcp-resources/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-mcp-resources/model-experience/shared-resource-tools:
+/moonweaveai-orsus-mcp-resources/model-experience/shared-resource-tools:
   en: 520e0b6cb35e4285
   zh: 20a323f87e6d12fc
-/moonweaveai-cantilune-mcp-resources/model-experience/shared-resource-tools/what-the-model-sees:
-  en: 298ade12b4c7fae0
-  zh: af6c8d4ced4c8354
-/moonweaveai-cantilune-mcp-resources/model-experience/shared-resource-tools/token-effect:
+/moonweaveai-orsus-mcp-resources/model-experience/shared-resource-tools/what-the-model-sees:
+  en: 0d8d79096c7f4ce0
+  zh: 5b3c6ae32bbd4729
+/moonweaveai-orsus-mcp-resources/model-experience/shared-resource-tools/token-effect:
   en: 92682e15ca9e90a5
   zh: 3487ef2adb89c9e4
-/moonweaveai-cantilune-mcp-resources/model-experience/shared-resource-tools/kv-cache-effect:
+/moonweaveai-orsus-mcp-resources/model-experience/shared-resource-tools/kv-cache-effect:
   en: fdb450babcdf877b
   zh: f013ae46ce9e1125
-/moonweaveai-cantilune-mcp-resources/model-experience/resource-results:
+/moonweaveai-orsus-mcp-resources/model-experience/resource-results:
   en: f46ae3151a215b4d
   zh: 8d15019792d3fe61
-/moonweaveai-cantilune-mcp-resources/model-experience/resource-results/what-the-model-sees:
+/moonweaveai-orsus-mcp-resources/model-experience/resource-results/what-the-model-sees:
   en: 62d0a18c52283474
   zh: 70b2fbea70c98818
-/moonweaveai-cantilune-mcp-resources/model-experience/resource-results/token-effect:
+/moonweaveai-orsus-mcp-resources/model-experience/resource-results/token-effect:
   en: e6fb5043a1ccc6ff
   zh: d15d2e7b5986d614
-/moonweaveai-cantilune-mcp-resources/model-experience/resource-results/kv-cache-effect:
+/moonweaveai-orsus-mcp-resources/model-experience/resource-results/kv-cache-effect:
   en: ea0dfc069bf175c0
   zh: 3e1465e56ff79764
-/moonweaveai-cantilune-mcp-resources/known-limitations-and-deferred-work:
+/moonweaveai-orsus-mcp-resources/known-limitations-and-deferred-work:
   en: 58d13dc99946c11d
   zh: 4099c46a1ca60512
-/moonweaveai-cantilune-mcp-resources/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-mcp-resources/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

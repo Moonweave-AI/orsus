@@ -1,14 +1,14 @@
 /**
  * Stored-record schemas and the automation storage domains. Rules and runs live in separate domains,
  * and every table a run update touches shares the run domain so the update commits together.
- * @module @moonweaveai/cantilune-experimental-automations/schema
+ * @module @moonweaveai/orsus-experimental-automations/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { bindingSchema } from './binding.ts'
 import { cronProblem } from './next-fire.ts'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, OVERLAP_POLICIES, PROPERTY_OPS, TRIGGER_KINDS,
 } from './types.ts'

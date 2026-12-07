@@ -1,7 +1,7 @@
 /**
  * Suite `proactive-internal-policy`: the labelled scenario set decided by the intervention policy. Free; it needs
  * the dispatching runner of `createProactiveRunner` and makes no model call.
- * @module @moonweaveai/cantilune-experimental-bench/suites/proactive-internal-policy
+ * @module @moonweaveai/orsus-experimental-bench/suites/proactive-internal-policy
  */
 
 import { DecisionLedger } from './proactive.ts'

@@ -3,53 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/util/home-paths/README.md
 /:
-  en: 64b2b96befe97b4a
-  zh: f9fd5b1c0c3aea0a
-/moonweaveai-cantilune-home-paths:
-  en: 1b427469df90d24d
-  zh: 9bc2d6520148b0b5
-/moonweaveai-cantilune-home-paths/summary:
-  en: b5cec4c0fd9fab07
-  zh: 44821c1976cfb54e
-/moonweaveai-cantilune-home-paths/table-of-contents:
+  en: 3215fb493278a37e
+  zh: 010a4a875a57a9ab
+/moonweaveai-orsus-home-paths:
+  en: f05203338c6d9caa
+  zh: 0894e5a4a5eb5f22
+/moonweaveai-orsus-home-paths/summary:
+  en: 8f109a60270bd808
+  zh: 1e5dedce0fc4f158
+/moonweaveai-orsus-home-paths/table-of-contents:
   en: 80b31a934611cb4a
   zh: 05f3f7f9cb2fd881
-/moonweaveai-cantilune-home-paths/use-this-package:
+/moonweaveai-orsus-home-paths/use-this-package:
   en: 5322022224da2f27
   zh: d5cba67f4ea3e429
-/moonweaveai-cantilune-home-paths/use-this-package/resolving-the-home:
-  en: e681c83a7977404f
-  zh: 618c04e09385c417
-/moonweaveai-cantilune-home-paths/use-this-package/resolving-the-shared-agents-root:
-  en: 899c53a36b4a77cd
-  zh: 216532c8876d201d
-/moonweaveai-cantilune-home-paths/use-this-package/displaying-a-home:
-  en: 5296a54cce9be374
-  zh: e408ce14b8be4698
-/moonweaveai-cantilune-home-paths/use-this-package/expanding-user-paths:
+/moonweaveai-orsus-home-paths/use-this-package/resolving-the-home:
+  en: 2c5ae6b196ccd841
+  zh: 5f3049524ef967c0
+/moonweaveai-orsus-home-paths/use-this-package/resolving-the-shared-agents-root:
+  en: 2c066ae2d952e676
+  zh: 6476edd0efcb19ba
+/moonweaveai-orsus-home-paths/use-this-package/displaying-a-home:
+  en: 121a5d0edab4c351
+  zh: ecc7bf847d47f922
+/moonweaveai-orsus-home-paths/use-this-package/expanding-user-paths:
   en: 80bf5dead177c1d8
   zh: 6faf257afbb9c246
-/moonweaveai-cantilune-home-paths/use-this-package/canonicalizing-watch-paths:
+/moonweaveai-orsus-home-paths/use-this-package/canonicalizing-watch-paths:
   en: 55c5d8179de704c5
   zh: b86395e9605807cd
-/moonweaveai-cantilune-home-paths/understand-the-implementation:
+/moonweaveai-orsus-home-paths/understand-the-implementation:
   en: 3f97bd4606e12d4a
   zh: 8f09f108141a478e
-/moonweaveai-cantilune-home-paths/understand-the-implementation/source-map:
+/moonweaveai-orsus-home-paths/understand-the-implementation/source-map:
   en: 584610e67c4aa386
   zh: 766f77e35c65193d
-/moonweaveai-cantilune-home-paths/understand-the-implementation/resolution-rules:
-  en: 0315e0bd66f98ac6
-  zh: ba3a26a19e0bda5c
-/moonweaveai-cantilune-home-paths/understand-the-implementation/canonicalization-mechanics:
+/moonweaveai-orsus-home-paths/understand-the-implementation/resolution-rules:
+  en: 74a3d1ca35bb9c9a
+  zh: 4defee3331fd368f
+/moonweaveai-orsus-home-paths/understand-the-implementation/canonicalization-mechanics:
   en: a79aecd162317dc2
   zh: 342f9bae0231c3de
-/moonweaveai-cantilune-home-paths/further-exploration:
-  en: 20c1a7aad2c891e7
-  zh: 66977a9714e6eff8
-/moonweaveai-cantilune-home-paths/known-limitations-and-deferred-work:
+/moonweaveai-orsus-home-paths/further-exploration:
+  en: 8ec1ffa9ec3236ee
+  zh: 57e29f53ec32eefd
+/moonweaveai-orsus-home-paths/known-limitations-and-deferred-work:
   en: aa4aecf31a596da0
   zh: 22dea997610fae2d
-/moonweaveai-cantilune-home-paths/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-home-paths/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

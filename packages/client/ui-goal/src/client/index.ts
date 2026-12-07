@@ -9,24 +9,24 @@
  * This plugin does not create goals; deployments may expose /goal separately.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: pulls the generated Remote API and ctx.remote merge through the Client assembly boundary.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls the Session Controller service used for projected goal state.
-import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
 // Type-only: pulls the Chat node slot and its keyed data map.
-import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/orsus-client-ui-chat/client'
 // Type-only: pulls the Conversation service and input-dock slot.
-import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
 // Type-only: pulls the renderer-owned slots service.
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 // Type-only: pulls the Session standard useProjection seat.
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 // Type-only: the `goal` SessionProjectionMap key merge (single source, the domain's pure outlet).
-import type { GoalProjection, GoalRef } from '@moonweaveai/cantilune-goal/client'
+import type { GoalProjection, GoalRef } from '@moonweaveai/orsus-goal/client'
 import type { GoalActionResult, GoalBarInjected } from './slots.ts'
 import { createGoalActivationSource } from './activation-source.ts'
 import { GoalDock } from './GoalBar.tsx'
@@ -43,14 +43,14 @@ export type {
 } from './slots.ts'
 export type { GoalKey } from './locales.ts'
 
-declare module '@moonweaveai/cantilune-api-session-controller/client' {
+declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** A live goal read waiting for initial history and its RPC result. */
     goalActivation: unknown
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The goal strip's copy. */
     goal: GoalKey

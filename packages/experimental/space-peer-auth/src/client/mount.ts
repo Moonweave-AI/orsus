@@ -1,12 +1,12 @@
 /** Client lifecycle for the optional Space member peer and its generated Remote. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-experimental-space-peer-auth/remote'
-import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
-import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/cantilune-client-ui-space/src/client/member-peer.ts'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-experimental-space-peer-auth/remote'
+import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
+import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/orsus-client-ui-space/src/client/member-peer.ts'
 import { createLocalOwnerBinding } from './local-owner.ts'
-import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/cantilune-client-connection/client'
+import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/orsus-client-connection/client'
 import {
   spacePeerUnaryEndpoints,
   spacePeerBindRoute,

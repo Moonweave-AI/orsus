@@ -1,6 +1,6 @@
 /** Model and UI rendering for persistent terminal tool results. */
 
-import { TextRetainer } from '@moonweaveai/cantilune-output-retention'
+import { TextRetainer } from '@moonweaveai/orsus-output-retention'
 
 interface RenderedSessionStatusRunning {
   kind: 'running'

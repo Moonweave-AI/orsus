@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-config-editor",
+  "name": "@moonweaveai/orsus-config-editor",
   "description": "Persist plugin configuration through profile patches and Loader reconciliation",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/boot/config-editor"
   },
   "type": "module",
@@ -31,25 +31,25 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-hmr": "workspace:*",
+    "@moonweaveai/orsus-hmr": "workspace:*",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-app-boot": "workspace:*"
+    "@moonweaveai/orsus-app-boot": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/cantilune-atomic-write": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
     "yaml": "^2.8.1",
     "js-yaml": "^4.3.2"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-hmr": "workspace:*",
+    "@moonweaveai/orsus-hmr": "workspace:*",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@types/js-yaml": "^4.0.9",
-    "@moonweaveai/cantilune-app-boot": "workspace:*"
+    "@moonweaveai/orsus-app-boot": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/cantilune-hmr": {
+    "@moonweaveai/orsus-hmr": {
       "optional": true
     }
   }

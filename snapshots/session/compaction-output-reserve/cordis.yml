@@ -3,10 +3,10 @@
 - id: agent-instructions
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   config:
     models:
-      - id: cantilune-v4-flash
+      - id: orsus-v4-flash
         contextWindow: 8622
         maxTokens: 1000
 

@@ -1,8 +1,8 @@
 /** Test-only driver that selects another model after the first step's tool call. */
 
-import { installModelSelection } from '@moonweaveai/cantilune-agent'
+import { installModelSelection } from '@moonweaveai/orsus-agent'
 
-const SELECTED = { provider: 'cantilune-official', model: 'deepseek-v4-pro' }
+const SELECTED = { provider: 'orsus-official', model: 'deepseek-v4-pro' }
 const selections = new WeakMap()
 
 export const name = 'model-switch-driver'

@@ -5,19 +5,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import CantiluneToolRegistry from '@moonweaveai/cantilune-cantilune-tools'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import { createAssistantMessage, type TokenUsage } from '@moonweaveai/cantilune-llm'
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import SessionStore, { SessionId, type Session } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SqliteSessionQuery from '@moonweaveai/cantilune-session-query-sqlite'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import OrsusToolRegistry from '@moonweaveai/orsus-workspace-tools'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import { createAssistantMessage, type TokenUsage } from '@moonweaveai/orsus-llm'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import SessionStore, { SessionId, type Session } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SqliteSessionQuery from '@moonweaveai/orsus-session-query-sqlite'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import { afterEach, expect, it, vi } from 'vitest'
 import SpaceController from '../src/index.ts'
 
@@ -30,7 +30,7 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-run-metrics-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-run-metrics-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -44,7 +44,7 @@ async function setup() {
   await ctx.plugin(ProjectGraph)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   await ctx.plugin(SpaceController, { autoReview: false })
 
   const registry = ctx.spaceRegistry

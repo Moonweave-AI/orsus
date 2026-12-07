@@ -5,13 +5,13 @@
  * `./types` for host consumers and `./client/types` for client aggregates —
  * with zero content duplication.
  *
- * @module @moonweaveai/cantilune-session-title/types
+ * @module @moonweaveai/orsus-session-title/types
  */
 
 export {}
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { OptionalSessionSeq, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { OptionalSessionSeq, SessionSeq } from '@moonweaveai/orsus-session/types'
 
 /** Identifies one session-title provider registration. */
 export type SessionTitleProviderId = Branded<'SessionTitleProviderId'>
@@ -76,7 +76,7 @@ export interface TitleInputState {
   readonly lastSeq: OptionalSessionSeq
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Latest logged title text, or null. */
     title: string | null

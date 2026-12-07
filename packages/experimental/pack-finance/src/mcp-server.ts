@@ -1,7 +1,7 @@
 /**
- * Stdio entrypoint for the bundled `lib/mcp-server.js` started by `@moonweaveai/cantilune-mcp-client` inside
+ * Stdio entrypoint for the bundled `lib/mcp-server.js` started by `@moonweaveai/orsus-mcp-client` inside
  * finance environments. Configuration arrives via {@link FINANCE_MCP_CONFIG_ENV}.
- * @module @moonweaveai/cantilune-experimental-pack-finance/mcp-server
+ * @module @moonweaveai/orsus-experimental-pack-finance/mcp-server
  */
 
 import { FINANCE_MCP_CONFIG_ENV, startFinanceMcpServer } from './mcp.ts'

@@ -5,48 +5,48 @@
 /:
   en: e2ba45ca6f63f4be
   zh: 51613118197e226a
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards:
-  en: 41b887df55404b74
-  zh: 61665c6a7c0aa04a
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/summary:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards:
+  en: 73171f68108125ae
+  zh: 98aa1c5f95134052
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/summary:
   en: a878ed16d1915343
   zh: f50c10b2824cc001
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/table-of-contents:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package:
   en: 5347a24b542def76
   zh: 28e691fad10a3273
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package/work-metrics:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package/work-metrics:
   en: d537d9570bf7ffa8
   zh: 79d8d767d488f1d9
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package/automation-editor:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package/automation-editor:
   en: 8af934838c8adabe
   zh: 7cbc63d81837ecfd
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package/goals:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package/goals:
   en: 9a459993cda07667
   zh: 1e7b2dfc94dc9bdc
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package/app-center:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package/app-center:
   en: edae20bfb701de56
   zh: 0d58b296f7756eea
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/use-this-package/accessibility-and-responsive-behavior:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/use-this-package/accessibility-and-responsive-behavior:
   en: 9f003ab0f441ee33
   zh: 70f2ad6c0e72a2e4
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/understand-the-implementation:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/understand-the-implementation:
   en: 9ddd8d345cb24027
   zh: 8eaf2c1da763884c
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/further-exploration:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/further-exploration:
   en: 540aca91367f4f1a
   zh: ae52568c22cb32a9
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/model-experience:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 4e31442f903d9b1b
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 97d3eb3e79199354
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
   en: 65f3db5804536a48
   zh: c79ae4b11fc5ac9a
-/moonweaveai-cantilune-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
   en: 9f22d8ede5ac2ab3
   zh: 054bf459950e132e

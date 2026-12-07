@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedFlow } from '../../src/types.ts'
 import type { FeedInputAdapter } from '../../src/input-routes.ts'
 import { inputSources, publicRoutes } from '../../src/platform-batches/wave1/a13.ts'

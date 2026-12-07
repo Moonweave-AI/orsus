@@ -2,36 +2,36 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/architecture.md
-/cantilune-architecture:
-  en: 26e7160d8c124004
-  zh: 5338dbaaf422afd4
-/cantilune-architecture/cordis:
+/orsus-architecture:
+  en: 491b6b6950e94ee0
+  zh: 5176bfa9997148ed
+/orsus-architecture/cordis:
   en: a911f0ac3f9aad52
   zh: 4fb93b27313416da
-/cantilune-architecture/profiles-and-bundles:
+/orsus-architecture/profiles-and-bundles:
   en: 6210a5ff7eb3c20b
   zh: cfde1064a5a520df
-/cantilune-architecture/application-launch:
-  en: 80b228104b66088d
-  zh: f0e31060f04c101b
-/cantilune-architecture/desktop-application:
-  en: b9eeb18645121a8b
-  zh: 70d87a12c43e042a
-/cantilune-architecture/core-packages:
+/orsus-architecture/application-launch:
+  en: 3932cb178ad830b6
+  zh: 9f2460ab4508f68c
+/orsus-architecture/desktop-application:
+  en: 70f52fd8044c9266
+  zh: b9994c087e740d69
+/orsus-architecture/core-packages:
   en: 20ef882e44b06a10
   zh: c10c3934ed5570e9
-/cantilune-architecture/events:
+/orsus-architecture/events:
   en: 07936556f7889d00
   zh: a1db69b22e9b6969
-/cantilune-architecture/turn-flow:
+/orsus-architecture/turn-flow:
   en: 4ad6dda0e5bc37c1
   zh: 27ed41b4acad8e95
-/cantilune-architecture/session-log:
+/orsus-architecture/session-log:
   en: a2e35c43438fec6d
   zh: e27bdac8e9feff32
-/cantilune-architecture/capability-seams:
+/orsus-architecture/capability-seams:
   en: e18b6e77de155c6a
   zh: 32e424b6fff024ba
-/cantilune-architecture/where-new-behavior-goes:
+/orsus-architecture/where-new-behavior-goes:
   en: 547a327cb6e3a606
   zh: 490bfa49b0a3158a

@@ -12,14 +12,14 @@ import {
   ImageRef,
   openEnvironmentDomain,
   type EnvironmentRecord,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import {
   ResidentId,
   type ResidentControlService,
   type ResidentService,
   type ResidentState,
   type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident'
+} from '@moonweaveai/orsus-experimental-resident'
 import {
   credentialGrantDomainSpec,
   ResidentCredentialGrantLedger,
@@ -28,7 +28,7 @@ import {
   type WorkforceRecord,
   type WorkforceService,
   type WorkforceState,
-} from '@moonweaveai/cantilune-experimental-workforce'
+} from '@moonweaveai/orsus-experimental-workforce'
 import type { BootedEgressHarness } from './harness.ts'
 
 const APPROVAL: ApprovalRef = { kind: 'human', principal: 'owner', requestId: 'approval', at: new Date(1000) }

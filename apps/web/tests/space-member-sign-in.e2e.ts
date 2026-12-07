@@ -11,7 +11,7 @@ import { newEnglishPage } from './support.ts'
 const overlay = fileURLToPath(new URL('./space-member-sign-in.overlay.yml', import.meta.url))
 const installAnchor = fileURLToPath(new URL('../../../packages/experimental/space-peer-auth/package.json', import.meta.url))
 const fixturePassword = 'space-member-test-password'
-const screenshots = process.env['DSH_SPACE_SIGN_IN_SCREENSHOTS']
+const screenshots = process.env['ORSUS_SPACE_SIGN_IN_SCREENSHOTS']
 
 async function setup(options: Pick<LaunchOptions, 'publicMount' | 'remoteAuthority'> = {}): Promise<WebScaffold> {
   const host = await launchWebScaffold({

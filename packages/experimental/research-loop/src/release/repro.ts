@@ -2,7 +2,7 @@
  * Clean reproduction repository builder: copies only declared source/scripts/configs while strictly
  * excluding scratch checkpoints, spilled logs, and local credential files, and verifies presence of
  * a lockfile or Dockerfile, reproduction scripts, `LICENSE`, and model/dataset cards.
- * @module @moonweaveai/cantilune-experimental-research-loop/release/repro
+ * @module @moonweaveai/orsus-experimental-research-loop/release/repro
  */
 
 import { posix } from 'node:path'

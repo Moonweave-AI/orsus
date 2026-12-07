@@ -3,23 +3,23 @@
  * `schedule_delete` tools over the Host `ctx.schedule` service. Mounting the
  * plugin registers them in the mounting scope, so a preset decides which
  * agents receive them; every call acts on the calling Agent's Session.
- * @module @moonweaveai/cantilune-tool-schedule
+ * @module @moonweaveai/orsus-tool-schedule
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import { delegationDepthOf } from '@moonweaveai/cantilune-subagent'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import { delegationDepthOf } from '@moonweaveai/orsus-subagent'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { GenericCallView } from '@moonweaveai/orsus-tools'
 import {
   MAX_TITLE_LENGTH, MIN_EVERY_INTERVAL_SECONDS, REQUIRED_TITLE_MESSAGE, ScheduleId, ScheduleInputError, scheduleView,
-} from '@moonweaveai/cantilune-schedule'
+} from '@moonweaveai/orsus-schedule'
 import type {
   AtInput, CronInput, DailyInput, WeeklyInput, InternalScheduleError, ScheduleCreateValue, ScheduleDeleteValue,
   ScheduleListValue, ScheduleTimingChange, ScheduleToolError, ScheduleUpdateValue,
-} from '@moonweaveai/cantilune-schedule'
+} from '@moonweaveai/orsus-schedule'
 
 /** Plugin name registered with the Loader. */
 export const name = 'tool-schedule'
@@ -533,7 +533,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
     presentCall: args => present('Create reminder', 'other', args.prompt),
   })
   ctx.tools.register(createTool)
-  ctx.tools.attestEffect(createTool, { plugin: '@moonweaveai/cantilune-tool-schedule', effect: 'write' })
+  ctx.tools.attestEffect(createTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })
 
   if (reviewOnly) return
 
@@ -558,7 +558,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
     presentCall: () => present('List reminders', 'read'),
   })
   ctx.tools.register(listTool)
-  ctx.tools.attestEffect(listTool, { plugin: '@moonweaveai/cantilune-tool-schedule', effect: 'read' })
+  ctx.tools.attestEffect(listTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'read' })
 
   const deleteTool = defineTool({
     name: 'schedule_delete',
@@ -586,7 +586,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
     presentCall: args => present('Delete reminder', 'other', args.id),
   })
   ctx.tools.register(deleteTool)
-  ctx.tools.attestEffect(deleteTool, { plugin: '@moonweaveai/cantilune-tool-schedule', effect: 'write' })
+  ctx.tools.attestEffect(deleteTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })
 
   const updateTool = defineTool({
     name: 'schedule_update',
@@ -639,5 +639,5 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
     presentCall: args => present('Update reminder', 'other', args.id),
   })
   ctx.tools.register(updateTool)
-  ctx.tools.attestEffect(updateTool, { plugin: '@moonweaveai/cantilune-tool-schedule', effect: 'write' })
+  ctx.tools.attestEffect(updateTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })
 }

@@ -2,7 +2,7 @@
  * Host half of open-in-app: three routes on the composition's `webServer`
  * serving the resolved application catalog, per-application icons, and the
  * launch endpoint the browser split button
- * (`@moonweaveai/cantilune-client-ui-open-in-app`) posts to.
+ * (`@moonweaveai/orsus-client-ui-open-in-app`) posts to.
  *
  * Security has one home, here. Every route asks the composition's
  * `connection` service for a rejection first (`requestRejection`): its
@@ -24,9 +24,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isAbsolute } from 'node:path'
 import { stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-host-webserver'
-import type {} from '@moonweaveai/cantilune-subprocess'
-import { launchedThroughSsh, launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import type {} from '@moonweaveai/orsus-host-webserver'
+import type {} from '@moonweaveai/orsus-subprocess'
+import { launchedThroughSsh, launchEnvironmentOf } from '@moonweaveai/orsus-launch-environment'
 import z from '@moonweaveai/schemastery'
 import { OPEN_IN_APP_CATALOG, type OpenInAppApp } from './catalog.ts'
 import {

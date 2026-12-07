@@ -1,6 +1,6 @@
 /** Shared branded-identifier construction without assigning protocol ownership. */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** String branded with one Inspector identity role. */
 export type InspectorId<Role extends string> = Branded<Role>

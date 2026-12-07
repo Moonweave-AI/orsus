@@ -5,63 +5,63 @@
 /:
   en: 9ed7a84c51988fdb
   zh: 4df60a349c2be7dc
-/moonweaveai-cantilune-compaction-tool-result-pruner:
-  en: 10f160aa169f71eb
-  zh: 8a954559e6c4c9b8
-/moonweaveai-cantilune-compaction-tool-result-pruner/summary:
+/moonweaveai-orsus-compaction-tool-result-pruner:
+  en: 322b386325a0c674
+  zh: 0fbceb9fbc45bdf8
+/moonweaveai-orsus-compaction-tool-result-pruner/summary:
   en: a711510ce8293003
   zh: 0150d10c05bc2e59
-/moonweaveai-cantilune-compaction-tool-result-pruner/table-of-contents:
+/moonweaveai-orsus-compaction-tool-result-pruner/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-compaction-tool-result-pruner/use-this-package:
+/moonweaveai-orsus-compaction-tool-result-pruner/use-this-package:
   en: 03aed6a1e84dad5f
   zh: e9a62ff6294041a6
-/moonweaveai-cantilune-compaction-tool-result-pruner/use-this-package/smallest-working-composition:
+/moonweaveai-orsus-compaction-tool-result-pruner/use-this-package/smallest-working-composition:
   en: 55eadf840a54d2f8
   zh: cc6bf82f58058c7b
-/moonweaveai-cantilune-compaction-tool-result-pruner/use-this-package/what-gets-trimmed:
+/moonweaveai-orsus-compaction-tool-result-pruner/use-this-package/what-gets-trimmed:
   en: a5cb5c94edcd91e3
   zh: ed95adc91d11bbda
-/moonweaveai-cantilune-compaction-tool-result-pruner/use-this-package/setting-the-size-limits:
-  en: 77ece8b074fe04ca
-  zh: 5af4b398812a6d06
-/moonweaveai-cantilune-compaction-tool-result-pruner/use-this-package/when-trimming-runs:
+/moonweaveai-orsus-compaction-tool-result-pruner/use-this-package/setting-the-size-limits:
+  en: ae70c8205d921e77
+  zh: 7025814ab5a462fa
+/moonweaveai-orsus-compaction-tool-result-pruner/use-this-package/when-trimming-runs:
   en: d72e0074faebe148
   zh: dfb484a385a7ebbf
-/moonweaveai-cantilune-compaction-tool-result-pruner/understand-the-implementation:
+/moonweaveai-orsus-compaction-tool-result-pruner/understand-the-implementation:
   en: 57aaa53880042873
   zh: 667f54624411c37d
-/moonweaveai-cantilune-compaction-tool-result-pruner/understand-the-implementation/design-philosophy:
+/moonweaveai-orsus-compaction-tool-result-pruner/understand-the-implementation/design-philosophy:
   en: 5adff8207c6294e0
   zh: ccba42d804989abb
-/moonweaveai-cantilune-compaction-tool-result-pruner/understand-the-implementation/pruning-mechanics:
+/moonweaveai-orsus-compaction-tool-result-pruner/understand-the-implementation/pruning-mechanics:
   en: 9813749e4f016897
   zh: f2b2b5d6e5e8977a
-/moonweaveai-cantilune-compaction-tool-result-pruner/understand-the-implementation/source-map:
+/moonweaveai-orsus-compaction-tool-result-pruner/understand-the-implementation/source-map:
   en: 4544e91902960a0e
   zh: 0b07cb7e3d96267b
-/moonweaveai-cantilune-compaction-tool-result-pruner/further-exploration:
-  en: 11ce7474ae840153
-  zh: 4e6da41e6f55853f
-/moonweaveai-cantilune-compaction-tool-result-pruner/model-experience:
+/moonweaveai-orsus-compaction-tool-result-pruner/further-exploration:
+  en: ca39624c60a96c0b
+  zh: 3907d17f529f5c6e
+/moonweaveai-orsus-compaction-tool-result-pruner/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-compaction-tool-result-pruner/model-experience/pruned-tool-result:
+/moonweaveai-orsus-compaction-tool-result-pruner/model-experience/pruned-tool-result:
   en: 0b0dfb7ec1bf906f
   zh: 68f70bde796751cd
-/moonweaveai-cantilune-compaction-tool-result-pruner/model-experience/pruned-tool-result/what-the-model-sees:
+/moonweaveai-orsus-compaction-tool-result-pruner/model-experience/pruned-tool-result/what-the-model-sees:
   en: 8514b5a6586bd65d
   zh: 2a0648bea6cb81b6
-/moonweaveai-cantilune-compaction-tool-result-pruner/model-experience/pruned-tool-result/token-effect:
+/moonweaveai-orsus-compaction-tool-result-pruner/model-experience/pruned-tool-result/token-effect:
   en: 1b11d405468e8d5d
   zh: 06dc9aef281c776d
-/moonweaveai-cantilune-compaction-tool-result-pruner/model-experience/pruned-tool-result/kv-cache-effect:
+/moonweaveai-orsus-compaction-tool-result-pruner/model-experience/pruned-tool-result/kv-cache-effect:
   en: aac7de507412ba39
   zh: bdd8f391ad9c9a81
-/moonweaveai-cantilune-compaction-tool-result-pruner/known-limitations-and-deferred-work:
+/moonweaveai-orsus-compaction-tool-result-pruner/known-limitations-and-deferred-work:
   en: 2a7be98dc032e9bc
   zh: d6710b1130722d12
-/moonweaveai-cantilune-compaction-tool-result-pruner/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-compaction-tool-result-pruner/known-limitations-and-deferred-work/dev-note:
   en: 19120c19286532da
   zh: 49187f1e83b31007

@@ -6,14 +6,14 @@
   disabled: true
 - insert:
     - id: product-telemetry-otel
-      name: '@moonweaveai/cantilune-host-product-telemetry-otel'
+      name: '@moonweaveai/orsus-host-product-telemetry-otel'
       config:
-        endpoint: !!js process.env.DSH_PRODUCT_TELEMETRY_TEST_ENDPOINT
+        endpoint: !!js process.env.ORSUS_PRODUCT_TELEMETRY_TEST_ENDPOINT
         serviceName: dsh-environment-test
         serviceVersion: synthetic-release
         compression: none
     - id: product-analytics
-      name: '@moonweaveai/cantilune-client-product-analytics'
+      name: '@moonweaveai/orsus-client-product-analytics'
       config:
         enabled: true
         appVersion: synthetic-release

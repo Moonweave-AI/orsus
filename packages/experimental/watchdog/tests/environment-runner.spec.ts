@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { WatchdogRunner, type WatchdogEnvironmentOptions, type WatchdogRunnerOptions } from '../src/runner.ts'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import {
   WatchdogIncidentId,
   type EnforcementAck, type NotifyParams, type SuspendEnvironmentParams, type WatchdogEnforcementMethod,

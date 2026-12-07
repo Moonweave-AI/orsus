@@ -4,11 +4,11 @@
  * methods filter items through `allows()`; every Peer reads its own access
  * snapshot, first from the index and then from `follow()`. Business packages
  * register one policy per non-owner principal kind.
- * @module @moonweaveai/cantilune-api-remote-access
+ * @module @moonweaveai/orsus-api-remote-access
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/orsus-host-webserver'
 import {
   Remote,
   TypertRemoteService,
@@ -16,7 +16,7 @@ import {
   type Principal,
   type PrincipalMap,
   type RemoteAccessResource,
-} from '@moonweaveai/cantilune-typert-protocol'
+} from '@moonweaveai/orsus-typert-protocol'
 import { REMOTE_ACCESS_SNAPSHOT_KEY } from './snapshot.ts'
 import type {
   RemoteAccessAction,

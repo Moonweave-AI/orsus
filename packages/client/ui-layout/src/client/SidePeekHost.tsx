@@ -3,8 +3,8 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconFullscreenOutlineRegular, lab, SidePeekContext, Tooltip,
   useModalLayer,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { PeekTarget, SidePeekView } from './side-peek.ts'
 import css from './SidePeek.module.css'
 

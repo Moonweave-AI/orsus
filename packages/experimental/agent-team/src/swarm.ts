@@ -2,9 +2,9 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import { errorMessage, TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
 import type { TeamRuntimeLifecycle } from './lifecycle.ts'

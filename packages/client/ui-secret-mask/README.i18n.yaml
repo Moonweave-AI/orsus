@@ -5,36 +5,36 @@
 /:
   en: 1dc6c25906eed342
   zh: 6d2502e37189d576
-/moonweaveai-cantilune-client-ui-secret-mask:
-  en: 699ca5b675ea0250
-  zh: cd03519109ae3896
-/moonweaveai-cantilune-client-ui-secret-mask/summary:
+/moonweaveai-orsus-client-ui-secret-mask:
+  en: e5ce225c48f99877
+  zh: 5819e7a379a59107
+/moonweaveai-orsus-client-ui-secret-mask/summary:
   en: 2a509a8ec34675b3
   zh: e0afbb185bde0c57
-/moonweaveai-cantilune-client-ui-secret-mask/table-of-contents:
+/moonweaveai-orsus-client-ui-secret-mask/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-secret-mask/use-this-package:
+/moonweaveai-orsus-client-ui-secret-mask/use-this-package:
   en: b0381650c2b15970
   zh: a30982f630ea71f1
-/moonweaveai-cantilune-client-ui-secret-mask/use-this-package/what-is-masked:
+/moonweaveai-orsus-client-ui-secret-mask/use-this-package/what-is-masked:
   en: 445a9c788955600d
   zh: b36ebee0735f5c48
-/moonweaveai-cantilune-client-ui-secret-mask/understand-the-implementation:
+/moonweaveai-orsus-client-ui-secret-mask/understand-the-implementation:
   en: 6d51c32ed0187492
   zh: 43cf79bbe45ee90b
-/moonweaveai-cantilune-client-ui-secret-mask/further-exploration:
+/moonweaveai-orsus-client-ui-secret-mask/further-exploration:
   en: 7549b5b4c03132f4
   zh: 50516120cf5d0c25
-/moonweaveai-cantilune-client-ui-secret-mask/model-experience:
+/moonweaveai-orsus-client-ui-secret-mask/model-experience:
   en: 9a362b8fa90e0d5a
   zh: 65c22dcf8f352782
-/moonweaveai-cantilune-client-ui-secret-mask/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-secret-mask/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: c2241315dc0c89c9
-/moonweaveai-cantilune-client-ui-secret-mask/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-secret-mask/known-limitations-and-deferred-work:
   en: 14c6e5817a106972
   zh: 13082b68474b5a6f
-/moonweaveai-cantilune-client-ui-secret-mask/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-secret-mask/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

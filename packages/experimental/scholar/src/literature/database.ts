@@ -1,10 +1,10 @@
 /**
  * Writes one Space database row per paper through the workspace action service.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/database
+ * @module @moonweaveai/orsus-experimental-scholar/literature/database
  */
 
 import { createHash } from 'node:crypto'
-import { EntityId, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { LiteratureError } from './errors.ts'
 import type { Candidate, ExtractionRoute, PaperAnalysis } from './types.ts'
 

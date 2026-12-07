@@ -1,0 +1,92 @@
+{
+  "name": "@moonweaveai/orsus-workspace-tools",
+  "description": "Scoped semantic Orsus space, content, work, and native agency tools over trusted application services.",
+  "version": "0.1.0-beta.1",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./space": {
+      "types": "./lib/types/space-plugin.d.ts",
+      "default": "./lib/types/space-plugin.js"
+    },
+    "./content": {
+      "types": "./lib/types/content-plugin.d.ts",
+      "default": "./lib/types/content-plugin.js"
+    },
+    "./work": {
+      "types": "./lib/types/work-plugin.d.ts",
+      "default": "./lib/types/work-plugin.js"
+    },
+    "./agency": {
+      "types": "./lib/types/agency-plugin.d.ts",
+      "default": "./lib/types/agency-plugin.js"
+    },
+    "./space/icon": "./icons/space.svg",
+    "./content/icon": "./icons/content.svg",
+    "./work/icon": "./icons/work.svg",
+    "./agency/icon": "./icons/agency.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./space/locale/*.json": "./locale/space/*.json",
+    "./content/locale/*.json": "./locale/content/*.json",
+    "./work/locale/*.json": "./locale/work/*.json",
+    "./agency/locale/*.json": "./locale/agency/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "icons/space.svg",
+    "icons/content.svg",
+    "icons/work.svg",
+    "icons/agency.svg",
+    "locale/*.json",
+    "locale/agency/*.json",
+    "locale/content/*.json",
+    "locale/space/*.json",
+    "locale/work/*.json",
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
+  },
+  "dependencies": {
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-data-tree": "workspace:*",
+    "@moonweaveai/orsus-project-graph": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/orsus-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/orsus-app-boot": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-scope": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/workspace/workspace-tools"
+  }
+}

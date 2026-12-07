@@ -1,7 +1,7 @@
 import type {
   SessionAssistantSettlementEntry, SessionEventLikeEntry, SessionTransientEventEntry,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { LlmAttemptId } from '@moonweaveai/orsus-llm/brand'
 import type {
   ConversationContextReader, ConversationLocationData, ConversationMatch, ConversationMatchResult,
   ConversationNodeContext, ConversationNodeDefinition, ConversationPreviousContext,

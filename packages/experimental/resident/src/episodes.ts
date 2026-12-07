@@ -2,18 +2,18 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
-import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
-import { ExtractionId, FactId, MemoryError } from '@moonweaveai/cantilune-experimental-memory'
-import type { MemoryExtraction, Trust } from '@moonweaveai/cantilune-experimental-memory'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/cantilune-llm'
-import { pluginRecordOf, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { PreToolDecision } from '@moonweaveai/cantilune-tools'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { ExtractionId, FactId, MemoryError } from '@moonweaveai/orsus-experimental-memory'
+import type { MemoryExtraction, Trust } from '@moonweaveai/orsus-experimental-memory'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/orsus-llm'
+import { pluginRecordOf, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { PreToolDecision } from '@moonweaveai/orsus-tools'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import type { ExtractionJob } from './episodes-schema.ts'
 import { omitPriorMaintenanceTurns } from './maintenance-history.ts'
@@ -22,7 +22,7 @@ import type { residentDomainSpec } from './schema.ts'
 import type { ResidentThreads } from './threads.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'resident-extraction': { kind: 'resident-extraction' }
   }

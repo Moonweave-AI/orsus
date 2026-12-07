@@ -5,30 +5,30 @@
 /:
   en: aa49ff99ef11a495
   zh: f84909651e2f37a7
-/moonweaveai-cantilune-experimental-inspector-profile:
-  en: b848e87cfb9e3373
-  zh: 27b7fbead1ea2e66
-/moonweaveai-cantilune-experimental-inspector-profile/summary:
+/moonweaveai-orsus-experimental-inspector-profile:
+  en: 9cba2d523893c6bd
+  zh: 3e9a6809c3017ccb
+/moonweaveai-orsus-experimental-inspector-profile/summary:
   en: 959f9bb18e5e99ad
   zh: f0b00539b5ab40fd
-/moonweaveai-cantilune-experimental-inspector-profile/table-of-contents:
+/moonweaveai-orsus-experimental-inspector-profile/table-of-contents:
   en: 76368b6b1da79c80
   zh: 52384aee991ac542
-/moonweaveai-cantilune-experimental-inspector-profile/use-this-package:
-  en: e589c67349615c33
-  zh: 975c268ae8f64bc1
-/moonweaveai-cantilune-experimental-inspector-profile/understand-the-implementation:
+/moonweaveai-orsus-experimental-inspector-profile/use-this-package:
+  en: 3058e72daf459c01
+  zh: 1c708456dc1df077
+/moonweaveai-orsus-experimental-inspector-profile/understand-the-implementation:
   en: c9afee7b01eff431
   zh: c2d1209c14a42088
-/moonweaveai-cantilune-experimental-inspector-profile/model-experience:
+/moonweaveai-orsus-experimental-inspector-profile/model-experience:
   en: 315bc90149039d2d
   zh: 047edcb035f61b74
-/moonweaveai-cantilune-experimental-inspector-profile/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-inspector-profile/model-experience/kv-cache-effect:
   en: 5204b2605806c13d
   zh: b6a76f5152f7f503
-/moonweaveai-cantilune-experimental-inspector-profile/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-inspector-profile/known-limitations-and-deferred-work:
   en: 309c542ad0a9de41
   zh: d2a3ac173d11afa6
-/moonweaveai-cantilune-experimental-inspector-profile/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-inspector-profile/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

@@ -10,32 +10,32 @@
 
 - insert:
     - id: sdk-app-startup
-      name: '@moonweaveai/cantilune-sdk-app'
+      name: '@moonweaveai/orsus-sdk-app'
       config:
         profile: sdk
 
     - id: sdk-jsonrpc-server
-      name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
+      name: '@moonweaveai/orsus-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
       config:
-        maxTokensAsSuccess: !!js "(process.env.CANTILUNE_MAX_TOKENS_AS_SUCCESS ?? process.env.DSH_MAX_TOKENS_AS_SUCCESS) === undefined ? true : JSON.parse(process.env.CANTILUNE_MAX_TOKENS_AS_SUCCESS ?? process.env.DSH_MAX_TOKENS_AS_SUCCESS)"
+        maxTokensAsSuccess: !!js "(process.env.ORSUS_MAX_TOKENS_AS_SUCCESS ?? process.env.ORSUS_MAX_TOKENS_AS_SUCCESS) === undefined ? true : JSON.parse(process.env.ORSUS_MAX_TOKENS_AS_SUCCESS ?? process.env.ORSUS_MAX_TOKENS_AS_SUCCESS)"
 
 - id: hmr
   disabled: true
 
-# The packaged carrier supplies a default; CANTILUNE_PRIMARY_RUNTIME / DSH_PRIMARY_RUNTIME overrides it,
+# The packaged carrier supplies a default; ORSUS_PRIMARY_RUNTIME / ORSUS_PRIMARY_RUNTIME overrides it,
 # including an empty-string opt-out. Each row can be patched independently.
 - insert:
     - id: workspace-dependencies
-      name: '@moonweaveai/cantilune-tool-workspace-dependencies'
-      disabled: !!js "!(process.env.CANTILUNE_PRIMARY_RUNTIME ?? process.env.DSH_PRIMARY_RUNTIME ?? process.env.DSH_BUNDLED_PRIMARY_RUNTIME)"
+      name: '@moonweaveai/orsus-tool-workspace-dependencies'
+      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME)"
       config:
-        source: !!js "process.getBuiltinModule('node:path').resolve(process.env.CANTILUNE_PRIMARY_RUNTIME ?? process.env.DSH_PRIMARY_RUNTIME ?? process.env.DSH_BUNDLED_PRIMARY_RUNTIME ?? '')"
+        source: !!js "process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '')"
 
     - id: skill-office
-      name: '@moonweaveai/cantilune-skill-office'
-      disabled: !!js "!(process.env.CANTILUNE_PRIMARY_RUNTIME ?? process.env.DSH_PRIMARY_RUNTIME ?? process.env.DSH_BUNDLED_PRIMARY_RUNTIME) && !process.env.DSH_BUNDLED_OFFICE_CLI"
+      name: '@moonweaveai/orsus-skill-office'
+      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME) && !process.env.ORSUS_BUNDLED_OFFICE_CLI"
       config:
-        assetRoot: !!js "process.env.DSH_BUNDLED_OFFICE_SKILLS ?? process.getBuiltinModule('node:path').resolve(process.env.CANTILUNE_PRIMARY_RUNTIME ?? process.env.DSH_PRIMARY_RUNTIME ?? process.env.DSH_BUNDLED_PRIMARY_RUNTIME ?? '', '..', 'office-skills')"
-        cli: !!js "process.env.DSH_BUNDLED_OFFICE_CLI === '' ? false : process.env.DSH_BUNDLED_OFFICE_CLI"
-        node: !!js "process.env.DSH_BUNDLED_OFFICE_NODE ?? process.getBuiltinModule('node:path').resolve(process.env.CANTILUNE_PRIMARY_RUNTIME ?? process.env.DSH_PRIMARY_RUNTIME ?? process.env.DSH_BUNDLED_PRIMARY_RUNTIME ?? '', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')"
+        assetRoot: !!js "process.env.ORSUS_BUNDLED_OFFICE_SKILLS ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', '..', 'office-skills')"
+        cli: !!js "process.env.ORSUS_BUNDLED_OFFICE_CLI === '' ? false : process.env.ORSUS_BUNDLED_OFFICE_CLI"
+        node: !!js "process.env.ORSUS_BUNDLED_OFFICE_NODE ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')"

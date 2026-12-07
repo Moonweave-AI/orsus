@@ -4,26 +4,26 @@
 
 - insert:
     - id: pack-design
-      name: '@moonweaveai/cantilune-experimental-pack-design'
+      name: '@moonweaveai/orsus-experimental-pack-design'
       config:
         cssVariablePrefix: ds
         defaultWcagLevel: AA
         enableFigmaMcp: false
 
     - id: design-media
-      name: '@moonweaveai/cantilune-experimental-media'
-      disabled: !!js "Boolean(ctx.get('media')) || !process.env.DSH_MEDIA_PROVIDER"
+      name: '@moonweaveai/orsus-experimental-media'
+      disabled: !!js "Boolean(ctx.get('media')) || !process.env.ORSUS_MEDIA_PROVIDER"
       config:
-        provider: !!js "process.env.DSH_MEDIA_PROVIDER || 'cloud'"
+        provider: !!js "process.env.ORSUS_MEDIA_PROVIDER || 'cloud'"
 
     - id: design-render
-      name: '@moonweaveai/cantilune-experimental-render'
+      name: '@moonweaveai/orsus-experimental-render'
       disabled: !!js "Boolean(ctx.get('render'))"
 
     # Self-hostable Penpot MCP server (pin the server container image by sha256 digest in deployment).
     # Runs inside the Agent's bound environment so design exports stay isolated from the Host.
     - id: design-mcp-penpot
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         serverName: penpot
         transport: streamable-http
@@ -34,7 +34,7 @@
     # Figma MCP server — gated behind D10 owner Dev-seat confirmation; disabled by default.
     # Enable only after the owner confirms Dev seats and configures a Figma token credential.
     - id: design-mcp-figma
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       disabled: true
       config:
         serverName: figma

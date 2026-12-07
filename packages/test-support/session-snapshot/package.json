@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-session-snapshot",
+  "name": "@moonweaveai/orsus-session-snapshot",
   "description": "Session-log snapshot core with an ACP protocol adapter, expected-output normalization, and fixture invariants",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/test-support/session-snapshot"
   },
   "type": "module",
@@ -29,32 +29,32 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cantilune-llm-replay": "workspace:*",
-    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
-    "@moonweaveai/cantilune-session-format": "workspace:*",
+    "@moonweaveai/orsus-llm-replay": "workspace:*",
+    "@moonweaveai/orsus-loader-smoke": "workspace:*",
+    "@moonweaveai/orsus-session-format": "workspace:*",
     "js-yaml": "^4.3.2",
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-agent-loop": "workspace:*",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-compaction": "workspace:*",
-    "@moonweaveai/cantilune-fs": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-subagent": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subagent": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
     "@types/js-yaml": "^4.0.9",
-    "@moonweaveai/cantilune-http-proxy": "workspace:*"
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   }
 }

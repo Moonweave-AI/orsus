@@ -83,15 +83,15 @@ export async function runArtifactDriver(config: string, report: string, sandbox:
  */
 export function artifactComposition(connection: { id: string; name: string; config: object }, workspace: string): string {
   const rows = [
-    { id: 'projections', name: '@moonweaveai/cantilune-session-projection' },
-    { id: 'policy', name: '@moonweaveai/cantilune-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
+    { id: 'projections', name: '@moonweaveai/orsus-session-projection' },
+    { id: 'policy', name: '@moonweaveai/orsus-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
     connection,
-    { id: 'fs', name: '@moonweaveai/cantilune-fs-remote-helper' },
-    { id: 'subprocess', name: '@moonweaveai/cantilune-subprocess-remote-helper' },
-    { id: 'sandbox', name: '@moonweaveai/cantilune-sandbox-remote-helper' },
+    { id: 'fs', name: '@moonweaveai/orsus-fs-remote-helper' },
+    { id: 'subprocess', name: '@moonweaveai/orsus-subprocess-remote-helper' },
+    { id: 'sandbox', name: '@moonweaveai/orsus-sandbox-remote-helper' },
   ]
   return rows.map(row => `- ${JSON.stringify(row)}`).join('\n')
-    + '\n- id: ptc\n  name: "@moonweaveai/cantilune-ptc-runtime-node"\n  inject: [ssh]\n  config:\n    launch: !!js ctx.ssh.ptcLaunch\n'
+    + '\n- id: ptc\n  name: "@moonweaveai/orsus-ptc-runtime-node"\n  inject: [ssh]\n  config:\n    launch: !!js ctx.ssh.ptcLaunch\n'
 }
 
 /**
@@ -132,9 +132,9 @@ export async function verifySshHelper(argv: string[]): Promise<void> {
     const executable = join(installed, 'dsh-ssh-helper')
     const helperHash = await fileDigest(executable)
     const environment = {
-      HOME: home, PATH: process.env.PATH, DSH_HOME: join(home, 'dsh'),
-      TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), DSH_TELEMETRY_DISABLED: '1',
-      ...(values.backend === undefined ? {} : { DSH_EXPECT_SANDBOX_RUNNER: values.backend }),
+      HOME: home, PATH: process.env.PATH, ORSUS_HOME: join(home, 'dsh'),
+      TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), ORSUS_TELEMETRY_DISABLED: '1',
+      ...(values.backend === undefined ? {} : { ORSUS_EXPECT_SANDBOX_RUNNER: values.backend }),
     }
     const runs = await Promise.allSettled([0, 1].map(async (index) => {
       const cwd = join(workspace, String(index))

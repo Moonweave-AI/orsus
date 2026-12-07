@@ -1,19 +1,19 @@
 /**
  * Resident tool authorization and inbox drafts.
- * @module @moonweaveai/cantilune-experimental-autonomy
+ * @module @moonweaveai/orsus-experimental-autonomy
  */
 
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-api-session-controller/types'
-import { HumanInboxProvider, organizationApprovers, wakeAfterApproval } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type { PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-working-directory'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-api-session-controller/types'
+import { HumanInboxProvider, organizationApprovers, wakeAfterApproval } from '@moonweaveai/orsus-experimental-human-inbox'
+import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { createContinuationWaker } from './continuation-wake.ts'
 import { AllowanceController } from './allowance-controller.ts'
 import { AutonomyAllowances, matcherCovers } from './allowances.ts'

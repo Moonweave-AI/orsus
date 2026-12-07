@@ -5,15 +5,15 @@
  * explicit act of widening what features may do to the sessions domain.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { AgentContext } from '../scope.ts'
 import type { SessionSearchResultItem } from '../sessions/manager.ts'
 import type { SessionBinding, SessionListState } from '../sessions/service.ts'
 import type { SessionFace } from './session.ts'
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SessionReferenceSource } from '../index.ts'
 
 export type { AgentContext } from '../scope.ts'

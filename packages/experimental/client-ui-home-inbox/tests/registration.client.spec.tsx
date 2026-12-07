@@ -2,18 +2,18 @@
 /** Browser registration of the Home main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import type { HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
 import { inject as homeInject, PANEL_ID, REFRESH_MS, registerHome } from '../src/home/mount.ts'
-import { BreadcrumbRegistry } from '@moonweaveai/cantilune-client-ui-layout/src/client/breadcrumbs.ts'
-import { SidePeekController } from '@moonweaveai/cantilune-client-ui-layout/src/client/side-peek.ts'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { MainPanelId, PanelInfo } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { BreadcrumbRegistry } from '@moonweaveai/orsus-client-ui-layout/src/client/breadcrumbs.ts'
+import { SidePeekController } from '@moonweaveai/orsus-client-ui-layout/src/client/side-peek.ts'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { MainPanelId, PanelInfo } from '@moonweaveai/orsus-client-ui-layout/client'
 import { peekId, peekPaths, registerPagePath, type PeekPaths, type ShowDetailCrumb } from '../src/client/paths.ts'
 import { home } from './home.support.client.ts'
 import { workspaceStoreStub } from './workspace-store.support.client.ts'
@@ -444,22 +444,22 @@ describe('header paths', () => {
             {
               id: 'n-chan', title: 'Approve dispatch_swarm_wave', kind: 'approval',
               from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
-              channelId: 'ch-swarm', sessionId: 'ses-sub-ch', targetHref: 'cantilune://group/ch-swarm#approval=n-chan',
+              channelId: 'ch-swarm', sessionId: 'ses-sub-ch', targetHref: 'orsus://group/ch-swarm#approval=n-chan',
             },
             {
               id: 'n-cold', title: 'Approve write_file', kind: 'approval',
               from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
-              sessionId: 'ses-cold', targetHref: 'cantilune://session/ses-cold#approval=n-cold',
+              sessionId: 'ses-cold', targetHref: 'orsus://session/ses-cold#approval=n-cold',
             },
             {
               id: 'n-sub', title: 'Approve subagent tool', kind: 'approval',
               from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
-              sessionId: 'ses-sub', targetHref: 'cantilune://session/ses-sub#approval=n-sub',
+              sessionId: 'ses-sub', targetHref: 'orsus://session/ses-sub#approval=n-sub',
             },
             {
               id: 'n-domain', title: 'Review task', kind: 'review',
               from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: true,
-              targetHref: 'cantilune://inbox/n-domain',
+              targetHref: 'orsus://inbox/n-domain',
             },
           ],
         }),

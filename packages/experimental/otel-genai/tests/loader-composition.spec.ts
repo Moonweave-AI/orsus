@@ -8,8 +8,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import * as GenAi from '../src/index.ts'
 import { MemoryOTel, ToolCallId, fakeOf, resetExporters } from './support.ts'
 
@@ -26,15 +26,15 @@ afterEach(async () => {
 async function load(pluginConfig: string[]): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-otel-genai-loader-'))
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-otel', MemoryOTel],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-tools', ToolRuntime],
-    ['@moonweaveai/cantilune-experimental-otel-genai', GenAi],
+    ['@moonweaveai/orsus-otel', MemoryOTel],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-tools', ToolRuntime],
+    ['@moonweaveai/orsus-experimental-otel-genai', GenAi],
   ])
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
-    ...name === '@moonweaveai/cantilune-experimental-otel-genai' ? ['  config:', ...pluginConfig.map(line => `    ${line}`)] : [],
+    ...name === '@moonweaveai/orsus-experimental-otel-genai' ? ['  config:', ...pluginConfig.map(line => `    ${line}`)] : [],
   ]).join('\n') + '\n')
   const context = ctx = new Context()
   context.baseUrl = pathToFileURL(root).href + '/'

@@ -3,7 +3,7 @@ description: "The human-facing /goal slash command for users and maintainers cho
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-command-goal
+# @moonweaveai/orsus-command-goal
 
 English | [中文](README.zh.md)
 
@@ -54,11 +54,11 @@ The command injects the commands registry and the goal service. A custom app mou
 
 ```yaml
 - id: commands
-  name: '@moonweaveai/cantilune-commands'
+  name: '@moonweaveai/orsus-commands'
 - id: goal
-  name: '@moonweaveai/cantilune-goal'
+  name: '@moonweaveai/orsus-goal'
 - id: command-goal
-  name: '@moonweaveai/cantilune-command-goal'
+  name: '@moonweaveai/orsus-command-goal'
 ```
 
 The shipped `dsh` base enables the persisted-goal stack and this command. The Web bundle keeps the goal service and driver on the Host, disables the base command producer, and mounts the producer in the `standard`, `code`, and `cordis` agent presets; `minimal` omits it. The ACP automation app enables the domain and model tools without a command adapter. The standalone `sdk-minimal` profile omits the complete goal stack so its result API still settles one correlated physical turn.

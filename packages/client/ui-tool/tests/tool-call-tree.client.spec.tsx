@@ -2,16 +2,16 @@
 /** ToolCallTree-owned root/subcall markers and keyed Tool dispatch. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindDisclosure, useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
-import type { SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindDisclosure, useDisclosure } from '@moonweaveai/orsus-client-ui-chat/src/client/chat/use-disclosure.ts'
+import type { SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
+import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { ToolCallOwnerProps, ToolTreeProps } from '../src/client/contract/slots.ts'
 import { ToolCallTree } from '../src/client/tool/ToolCallTree.tsx'
-import { zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import { zh } from '@moonweaveai/orsus-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 
 afterEach(cleanup)
 

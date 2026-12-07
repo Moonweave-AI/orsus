@@ -3,7 +3,7 @@ description: "供 Host 和浏览器包使用的环形双端队列，提供摊销
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-deque
+# @moonweaveai/orsus-deque
 
 [English](README.md) | 中文
 
@@ -34,7 +34,7 @@ kind: "package-library"
 导入双端队列，在尾部追加条目；当条目类型可能包含 `undefined` 时，在移除前检查 `size`：
 
 ```ts
-import { Deque } from '@moonweaveai/cantilune-deque'
+import { Deque } from '@moonweaveai/orsus-deque'
 
 const frames = new Deque<string>()
 frames.pushBack('first')

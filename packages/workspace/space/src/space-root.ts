@@ -1,7 +1,7 @@
 /**
  * Single authoritative Space filesystem root resolver (`ctx.spaceRoot`) and bi-directional filesystem touch bus
  * (`space-fs/touched`). Unifies directory resolution across workspace-knowledge, workspace-work, tool-fs, and shell tools.
- * @module @moonweaveai/cantilune-space/space-root
+ * @module @moonweaveai/orsus-space/space-root
  */
 
 import { mkdirSync, realpathSync, watch, type FSWatcher } from 'node:fs'
@@ -9,7 +9,7 @@ import { mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 
 /** Resolved host directory binding for one Space. */
@@ -48,7 +48,7 @@ export interface SpaceRootPathMatch {
 
 /** Options controlling synchronous Space directory resolution. */
 export interface ResolveSpaceDirSyncOptions {
-  /** When true, synchronously create `$DSH_HOME/workspaces/<spaceId>` if the Space has no mount yet. */
+  /** When true, synchronously create `$ORSUS_HOME/workspaces/<spaceId>` if the Space has no mount yet. */
   readonly createIfMissing?: boolean
 }
 
@@ -138,7 +138,7 @@ const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '.dsh-trash', '.DS_Sto
 const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh', 'shell', 'run_command'])
 
 /**
- * Sanitize a Space identifier into one safe directory segment under `$DSH_HOME/workspaces`.
+ * Sanitize a Space identifier into one safe directory segment under `$ORSUS_HOME/workspaces`.
  * @param spaceId - raw Space identifier.
  * @returns normalized single-segment directory name.
  */
@@ -148,8 +148,8 @@ export function sanitizeSpaceRootSegment(spaceId: string): string {
 }
 
 function defaultDshHome(): string {
-  const envHome = process.env['CANTILUNE_HOME']?.trim() || process.env['DSH_HOME']?.trim()
-  return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.cantilune')
+  const envHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.orsus')
 }
 
 function readContextService(ctx: Context, key: string): unknown {
@@ -445,7 +445,7 @@ export class SpaceRootService {
   /**
    * Synchronously resolve a Space's root directory.
    * Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under
-   * `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
+   * `$ORSUS_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
    * @param spaceId - Space identifier.
    * @param options - optional fallback creation flag.
    * @returns canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.

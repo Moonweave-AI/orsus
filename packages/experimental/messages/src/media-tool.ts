@@ -1,9 +1,9 @@
-/** Promotes verified native media bytes to durable Cantilune attachments before returning tool content. */
+/** Promotes verified native media bytes to durable Orsus attachments before returning tool content. */
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
-import type { AttachmentStore, ImageAttachmentRef, FileAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
-import type { ToolOutputDefinition } from '@moonweaveai/cantilune-tools'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { AttachmentStore, ImageAttachmentRef, FileAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
+import type { ToolOutputDefinition } from '@moonweaveai/orsus-tools'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { ServiceCall } from './service.ts'
 import { MessageError } from './errors.ts'
 

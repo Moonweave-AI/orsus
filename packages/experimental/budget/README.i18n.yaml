@@ -5,51 +5,51 @@
 /:
   en: 0035ca24f801d171
   zh: 6df1ad7a0bc3e3e8
-/moonweaveai-cantilune-experimental-budget:
-  en: 2294fbb3d02b3946
-  zh: 6673bae48a28b35f
-/moonweaveai-cantilune-experimental-budget/summary:
+/moonweaveai-orsus-experimental-budget:
+  en: 8849d8035d4dad67
+  zh: 2ab9f29a39dc516d
+/moonweaveai-orsus-experimental-budget/summary:
   en: f3cf903cd72dac25
   zh: 9afc9df12222f440
-/moonweaveai-cantilune-experimental-budget/table-of-contents:
+/moonweaveai-orsus-experimental-budget/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-cantilune-experimental-budget/use-this-package:
+/moonweaveai-orsus-experimental-budget/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-budget/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-experimental-budget/use-this-package/when-to-choose-it:
   en: 4d9275da38723654
   zh: f4131298a346b7cd
-/moonweaveai-cantilune-experimental-budget/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-budget/use-this-package/minimal-configuration:
   en: 804d846b8e5865c0
   zh: 37a1c9299cbc0f59
-/moonweaveai-cantilune-experimental-budget/use-this-package/using-the-service:
+/moonweaveai-orsus-experimental-budget/use-this-package/using-the-service:
   en: 6eb82d9b26807432
   zh: a652513685ee87f9
-/moonweaveai-cantilune-experimental-budget/understand-the-implementation:
+/moonweaveai-orsus-experimental-budget/understand-the-implementation:
   en: cdffe92d2aa763c1
   zh: 89e4155c34d4a6af
-/moonweaveai-cantilune-experimental-budget/further-exploration:
+/moonweaveai-orsus-experimental-budget/further-exploration:
   en: 955e64e8b6a3f548
   zh: 909c138fd50e598c
-/moonweaveai-cantilune-experimental-budget/model-experience:
+/moonweaveai-orsus-experimental-budget/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-budget/model-experience/ledger-recording:
+/moonweaveai-orsus-experimental-budget/model-experience/ledger-recording:
   en: 3402d099cced8d66
   zh: 02d4d7d3bcf5e55a
-/moonweaveai-cantilune-experimental-budget/model-experience/ledger-recording/what-the-model-sees:
+/moonweaveai-orsus-experimental-budget/model-experience/ledger-recording/what-the-model-sees:
   en: a1870cfcd7af77d9
   zh: 32bcafa5e57670b4
-/moonweaveai-cantilune-experimental-budget/model-experience/ledger-recording/token-effect:
+/moonweaveai-orsus-experimental-budget/model-experience/ledger-recording/token-effect:
   en: 736a687b595197a1
   zh: b4e82f445f736cde
-/moonweaveai-cantilune-experimental-budget/model-experience/ledger-recording/kv-cache-effect:
+/moonweaveai-orsus-experimental-budget/model-experience/ledger-recording/kv-cache-effect:
   en: 14cfc52a065d7144
   zh: 78afb3adcd430d90
-/moonweaveai-cantilune-experimental-budget/known-limitations-and-deferred-work:
-  en: 4b42bda63a0e3e14
-  zh: 2e289bba5fa319eb
-/moonweaveai-cantilune-experimental-budget/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-budget/known-limitations-and-deferred-work:
+  en: 2b4b28893413322d
+  zh: 9af0ef4373529a9c
+/moonweaveai-orsus-experimental-budget/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

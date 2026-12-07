@@ -3,7 +3,7 @@ description: "为 agent-loop 与常驻 Agent 测试提供先决依赖挂载、�
 kind: "package-library"
 ---
 
-# @moonweaveai/cantilune-agent-loop-testkit
+# @moonweaveai/orsus-agent-loop-testkit
 
 [English](README.md) | 中文
 
@@ -35,11 +35,11 @@ kind: "package-library"
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type UserMessage } from '@moonweaveai/cantilune-session'
+import { SessionId, type UserMessage } from '@moonweaveai/orsus-session'
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
+} from '@moonweaveai/orsus-agent-loop-testkit'
 
 const ctx = new Context()
 
@@ -60,7 +60,7 @@ const admitted = harness.claim(agent, 'next-turn', 1)
 当测试对象需要可变的待处理列表，但不测试持久性、投影校验、实时 Inbox 通知或驱动的认领策略时，使用 `createInboxStub()`。该桩通过两个进程内数组实现公开队列操作，且绝不会写入 Session。当测试对象不应访问待处理输入时，使用 `unsupportedInbox()`；每次变更都会在首个意外依赖处抛错。
 
 ```ts
-import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createInboxStub } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const agent = {
   // ...
@@ -70,10 +70,10 @@ const agent = {
 
 ### 伪造时钟
 
-`createFakeClock(start)` 返回一个时钟，其时间只在测试调用 `advance(ms)` 或 `runUntilIdle()` 时前进。被测代码通过该时钟的 `setTimeout` 与 `setInterval` 调度；定时器按到期时间顺序触发，创建顺序决定同刻次序，每个回调看到的 `now()` 是它自己的到期时刻。该伪时钟实现 `@moonweaveai/cantilune-util-time` 的 `Clock` 端口，平台实现是其中的 `systemClock`。被测代码接收 `clock: Clock` 选项（默认 `systemClock`），并调用它的方法而不是全局定时器；测试传入伪时钟。时钟不修改任何全局对象。
+`createFakeClock(start)` 返回一个时钟，其时间只在测试调用 `advance(ms)` 或 `runUntilIdle()` 时前进。被测代码通过该时钟的 `setTimeout` 与 `setInterval` 调度；定时器按到期时间顺序触发，创建顺序决定同刻次序，每个回调看到的 `now()` 是它自己的到期时刻。该伪时钟实现 `@moonweaveai/orsus-util-time` 的 `Clock` 端口，平台实现是其中的 `systemClock`。被测代码接收 `clock: Clock` 选项（默认 `systemClock`），并调用它的方法而不是全局定时器；测试传入伪时钟。时钟不修改任何全局对象。
 
 ```ts
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
 clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
@@ -88,7 +88,7 @@ await clock.advance(120 * 60_000)
 `createFakeTriggerSource(kind)` 实现常驻 Note 中的 `TriggerSource` 记录：`start(emit)` 返回停止函数，`emit(event)` 把事件交给每个已启动的订阅。`event(overrides)` 构造带有确定性 id 和时钟时间的完整事件。在来源启动前发出事件，或发出其他 kind 的事件，会抛出 `FakeTriggerSourceError`。
 
 ```ts
-import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/orsus-agent-loop-testkit'
 
 const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
 const source = createFakeTriggerSource('webhook', { clock })
@@ -104,8 +104,8 @@ stop()
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 
 const spec = defineDomain({
@@ -137,7 +137,7 @@ try {
 
 ### 脚本化分诊与抽取响应
 
-需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-dsh-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
+需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-orsus-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
 
 ### 何时使用
 

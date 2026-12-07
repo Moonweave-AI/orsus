@@ -1,11 +1,11 @@
 /**
  * Owner-scoped persistent PTY registry. Backends own terminal mechanics while
  * this service owns ids, publication, authorization, and awaited cleanup.
- * @module @moonweaveai/cantilune-terminal
+ * @module @moonweaveai/orsus-terminal
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { TerminalBackendCleanupError } from './types.ts'
 import type {
   TerminalBackend,

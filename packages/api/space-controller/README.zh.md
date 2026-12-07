@@ -3,7 +3,7 @@ description: "通过 Host Remote 管理工作空间页面、文件、任务运�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-api-space-controller
+# @moonweaveai/orsus-api-space-controller
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 
 通过 `updateSettings` 保存 Space 受信任的 SAML 元数据 URL。[Space Peer 授权适配器](../../experimental/space-peer-auth/README.zh.md#enterprise-browser-sign-in)处理企业浏览器登录和断言验证。
 
-随附的 Web 和桌面组合通过 `cordis.yml` 挂载此控制器。客户端调用 `space` Remote，服务端使用 `ctx.spaceController`。可用字段及默认值见[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-api-space-controller)。
+随附的 Web 和桌面组合通过 `cordis.yml` 挂载此控制器。客户端调用 `space` Remote，服务端使用 `ctx.spaceController`。可用字段及默认值见[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-api-space-controller)。
 
 逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求可以指定 `actorId`，该成员必须不低于空间的 `projectMinRole`（访客始终被拒绝），带操作人的项目操作还包括 `adoptProjectPlan`、`startProjectPlanning`、`getProjectPlanningSession` 和 `startTaskPlanning`。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。新增的项目团队或目标关联，在所属服务不认识该 ID 时返回 `space-project-link/unknown`，在该服务未挂载时返回 `space-project-link/unverifiable`；两者都带有 `link` 和 `linkId`。
 
@@ -186,7 +186,7 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 
 `createProjectFile` 根据 `spaceId`、`mountId`、`actorId`、`relativePath` 和 `text` 创建一个新文件，返回与保存相同的 `digest` 和 `byteSize`，该摘要可直接作为下一次 `expectedDigest`。它沿用 `saveProject` 的授权和 `maxInlineBytes` 限制，但文本规则比保存更严格。`saveProject` 仅因 NUL 拒绝新文本；创建则在以下情况返回 `space-project/not-text`：含制表符、换行符、换页符和回车符以外的任何低于 U+0020 的控制字符；含未配对的代理项（保存会将其写为 U+FFFD）；以及与保存此类文件一致，名称属于按原始字节展示的媒体类型（图片、音频、视频、字体、PDF 和 Office 文档）。`relativePath` 使用 `/` 分隔；绝对路径、反斜杠、NUL、未配对的代理项、空段、`.` 与 `..` 段、`.git` 条目及其 Windows 和 HFS+ 别名（HFS+ 在名称中忽略的码位）、父路径中的符号链接（包括读取和保存会跟随的挂载内链接）以及非目录父级返回 `space-project/invalid-path`；`.git` 拒绝附带 `details.reason: 'repository-metadata'`。不会创建父目录：父目录缺失返回 `space-project/missing-parent`。目标处已有任何文件、目录或链接（包括悬空链接或文件系统视为同名的名称）时返回 `space-project/exists`，原条目保持不变。`space-project/create-failed` 在文件系统拒绝创建时报告 `outcome: 'absent'`，例如权限、剩余空间或硬链接支持不足；当文件可能存在（可能位于挂载之外）时报告 `outcome: 'unknown'`，重试前需要检查项目。不创建页面或修订。
 
-创建过程先将完整内容写入以独占方式打开的临时同级文件 `.cantilune-create-*.tmp`，再通过硬链接发布。发布无法替换任何条目（包括其他进程写入的条目），读取方也看不到不完整的文件。新文件采用主机 umask 决定的默认权限。暂存打开前后、写入内容前、发布前和发布后都会复查目录标识，发布前一刻还会复查授权。Node 没有相对目录的系统调用，因此能够改写项目树的进程仍可在某次复查与下一次调用之间替换目录：可能在挂载外创建空的临时文件，空的或完整的临时文件可能留在被移动的目录中；落在被移动目录中的发布结果若仍可访问会被删除，否则报告 `unknown`。删除本身分两次调用：先核对文件标识，再解除链接。这类进程或项目内任何并发写入方还可能在发布前原地修改临时文件。返回的 `digest` 描述请求的内容，因此创建可能报告成功而摘要已与磁盘不一致；之后用该摘要调用 `saveProject` 会返回 `space-project/conflict`。无法删除的临时文件会记录到日志，供人工删除；创建期间主机崩溃也可能留下临时文件。
+创建过程先将完整内容写入以独占方式打开的临时同级文件 `.orsus-create-*.tmp`，再通过硬链接发布。发布无法替换任何条目（包括其他进程写入的条目），读取方也看不到不完整的文件。新文件采用主机 umask 决定的默认权限。暂存打开前后、写入内容前、发布前和发布后都会复查目录标识，发布前一刻还会复查授权。Node 没有相对目录的系统调用，因此能够改写项目树的进程仍可在某次复查与下一次调用之间替换目录：可能在挂载外创建空的临时文件，空的或完整的临时文件可能留在被移动的目录中；落在被移动目录中的发布结果若仍可访问会被删除，否则报告 `unknown`。删除本身分两次调用：先核对文件标识，再解除链接。这类进程或项目内任何并发写入方还可能在发布前原地修改临时文件。返回的 `digest` 描述请求的内容，因此创建可能报告成功而摘要已与磁盘不一致；之后用该摘要调用 `saveProject` 会返回 `space-project/conflict`。无法删除的临时文件会记录到日志，供人工删除；创建期间主机崩溃也可能留下临时文件。
 
 Office 预览请求的默认超时为 90 秒，可通过配置调整。离开预览会取消尚未完成的读取和转换。
 
@@ -249,7 +249,7 @@ Space 控制器卸载时停止接纳自动回复，结束待处理的尝试，�
 
 #### 模型所见
 
-每个已授权 Agent 除已配置的原生工具外，还获得空间、内容、工作和执行四组中已启用的 [`canti_` 工具](../../../docs/tool-catalog.zh.md#moonweaveaidsh-cantilune-tools)。原生工具注册表跟随四个 Loader 插件；禁用一组会从现有 Agent 撤销该组工具，重新启用后恢复各 Agent 已选择的工具组。应用回调捕获实际授权人、Session 和当前工作集。模型参数不能选择操作人或评审权限。内容读取返回稳定节点身份、正文修订身份及不透明的页面状态修订；修改要求持久请求标识。原生任务提交仅请求评审，不授予验收。观察返回有界的真实尝试事件和结果。
+每个已授权 Agent 除已配置的原生工具外，还获得空间、内容、工作和执行四组中已启用的 [`canti_` 工具](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-workspace-tools)。原生工具注册表跟随四个 Loader 插件；禁用一组会从现有 Agent 撤销该组工具，重新启用后恢复各 Agent 已选择的工具组。应用回调捕获实际授权人、Session 和当前工作集。模型参数不能选择操作人或评审权限。内容读取返回稳定节点身份、正文修订身份及不透明的页面状态修订；修改要求持久请求标识。原生任务提交仅请求评审，不授予验收。观察返回有界的真实尝试事件和结果。
 
 #### Token 影响
 

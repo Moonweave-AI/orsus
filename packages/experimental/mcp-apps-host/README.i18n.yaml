@@ -5,33 +5,33 @@
 /:
   en: 01fbe0dcd49960ff
   zh: 54f3213538a83c7d
-/moonweaveai-cantilune-experimental-mcp-apps-host:
-  en: f13d3a750ab6f7f4
-  zh: 193cd65d745bca57
-/moonweaveai-cantilune-experimental-mcp-apps-host/summary:
+/moonweaveai-orsus-experimental-mcp-apps-host:
+  en: 187ebbef90f00550
+  zh: 9ac99a79154d445a
+/moonweaveai-orsus-experimental-mcp-apps-host/summary:
   en: 70f6332e6871296b
   zh: cc620c932c27a7cf
-/moonweaveai-cantilune-experimental-mcp-apps-host/table-of-contents:
+/moonweaveai-orsus-experimental-mcp-apps-host/table-of-contents:
   en: d152484eb41ac6b4
   zh: ce40cab8e7534137
-/moonweaveai-cantilune-experimental-mcp-apps-host/use-this-package:
+/moonweaveai-orsus-experimental-mcp-apps-host/use-this-package:
   en: 2c13033b9a827c54
   zh: 55b54e397e9ff654
-/moonweaveai-cantilune-experimental-mcp-apps-host/understand-the-implementation:
+/moonweaveai-orsus-experimental-mcp-apps-host/understand-the-implementation:
   en: a34008cffd8266b9
   zh: 2e922a7dd9bbad8e
-/moonweaveai-cantilune-experimental-mcp-apps-host/further-exploration:
+/moonweaveai-orsus-experimental-mcp-apps-host/further-exploration:
   en: 43caf6513e8fd16d
   zh: fb71ce15e82d08f2
-/moonweaveai-cantilune-experimental-mcp-apps-host/model-experience:
+/moonweaveai-orsus-experimental-mcp-apps-host/model-experience:
   en: 88aaa35098ec5ecb
   zh: 9c1cc6d6e17ac80a
-/moonweaveai-cantilune-experimental-mcp-apps-host/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-mcp-apps-host/model-experience/kv-cache-effect:
   en: f3c76f8e22528d0e
   zh: 8d1e63d0f102e111
-/moonweaveai-cantilune-experimental-mcp-apps-host/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-mcp-apps-host/known-limitations-and-deferred-work:
   en: 490d09b70d9a89f1
   zh: c8885beab097a433
-/moonweaveai-cantilune-experimental-mcp-apps-host/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-mcp-apps-host/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 0400e21a2683a23c

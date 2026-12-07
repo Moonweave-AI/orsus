@@ -1,6 +1,6 @@
 /**
  * Read-only view of the ledger subset one export covers, with identifiers for linked nodes.
- * @module @moonweaveai/cantilune-experimental-evidence/snapshot
+ * @module @moonweaveai/orsus-experimental-evidence/snapshot
  */
 
 import { EvidenceError } from './errors.ts'
@@ -20,7 +20,7 @@ export interface LedgerSnapshot {
 }
 
 /** Namespace of the evidence vocabulary and node identifiers. */
-export const EVIDENCE_NAMESPACE = 'urn:cantilune:evidence'
+export const EVIDENCE_NAMESPACE = 'urn:orsus:evidence'
 
 /**
  * Build the IRI of one ledger node.

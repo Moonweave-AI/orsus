@@ -1,4 +1,4 @@
-import type { TypertContext, TypertLookup } from '@moonweaveai/cantilune-typert-protocol'
+import type { TypertContext, TypertLookup } from '@moonweaveai/orsus-typert-protocol'
 import type { AgentId } from './types.ts'
 
 /** Host-only live Agent object. */
@@ -6,7 +6,7 @@ export class Agent {
   constructor(readonly id: AgentId) {}
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertLookupMap {
     agent: TypertLookup<Agent, AgentId>
   }

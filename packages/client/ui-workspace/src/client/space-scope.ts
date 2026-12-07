@@ -1,10 +1,10 @@
 /** Domain-agnostic Space isolation scope seam and pure Workspace/Session filters for `ui-workspace`. */
 
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Active Space isolation projection contributed by a domain plugin without coupling `ui-workspace` to `ui-space`. */
 export interface WorkspaceSpaceScope {

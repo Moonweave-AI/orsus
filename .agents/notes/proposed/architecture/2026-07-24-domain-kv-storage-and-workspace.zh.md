@@ -21,11 +21,11 @@ host 侧唯一的持久化面是 session 事件日志（`packages/session/sessio
 
 | 包 | 路径 | ctx 面 | 本期 |
 | --- | --- | --- | --- |
-| `@moonweaveai/cantilune-storage` | `packages/storage/storage/` | `ctx.storage`（枢纽） | ✓ |
-| `@moonweaveai/cantilune-storage-json` | `packages/storage/storage-json/` | 注册后端 `json` | ✓ |
-| `@moonweaveai/cantilune-storage-sqlite` | `packages/storage/storage-sqlite/` | 注册后端 `sqlite` | ✓ |
-| `@moonweaveai/cantilune-storage-domain` | `packages/storage/storage-domain/` | 挂载 `ctx.storage.domain` | ✓ |
-| `@moonweaveai/cantilune-workspace` | `packages/workspace/workspace/` | `ctx.workspaceRegistry` | ✓ |
+| `@moonweaveai/orsus-storage` | `packages/storage/storage/` | `ctx.storage`（枢纽） | ✓ |
+| `@moonweaveai/orsus-storage-json` | `packages/storage/storage-json/` | 注册后端 `json` | ✓ |
+| `@moonweaveai/orsus-storage-sqlite` | `packages/storage/storage-sqlite/` | 注册后端 `sqlite` | ✓ |
+| `@moonweaveai/orsus-storage-domain` | `packages/storage/storage-domain/` | 挂载 `ctx.storage.domain` | ✓ |
+| `@moonweaveai/orsus-workspace` | `packages/workspace/workspace/` | `ctx.workspaceRegistry` | ✓ |
 | `SessionPersistence.delete` 扩面 + 级联删编排 | `packages/session/*` | 既有 seam 新方法 | ✗ future work（本期不动 session 侧） |
 | `workspace.*` / `session.delete` RPC、GUI 接线、boot 组装 | — | — | ✗ 下期 |
 

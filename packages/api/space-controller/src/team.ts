@@ -1,20 +1,20 @@
 /** Teams Remote over the space ledger and native task execution. @module dsh-api-space-controller/team */
 
 import { Context } from '@moonweaveai/cordis'
-import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-agent'
-import { ApprovalRequestId } from '@moonweaveai/cantilune-user-approval/types'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-agent'
+import { ApprovalRequestId } from '@moonweaveai/orsus-user-approval/types'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import { z } from 'zod'
-import type {} from '@moonweaveai/cantilune-user-questions'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { FileUploadReceiptId } from '@moonweaveai/cantilune-client-file-upload/types'
-import type {} from '@moonweaveai/cantilune-attachment'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
-import { teamMembers, teamTasks, teamTaskPage } from '@moonweaveai/cantilune-space/types'
-import type { TeamMessageRequest, TeamDispatchRecord, TeamOverview, TeamTaskPage, TeamTaskGroup, TeamTask, TeamActivityPage, AgentRecord, SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
+import type {} from '@moonweaveai/orsus-user-questions'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { FileUploadReceiptId } from '@moonweaveai/orsus-client-file-upload/types'
+import type {} from '@moonweaveai/orsus-attachment'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { teamMembers, teamTasks, teamTaskPage } from '@moonweaveai/orsus-space/types'
+import type { TeamMessageRequest, TeamDispatchRecord, TeamOverview, TeamTaskPage, TeamTaskGroup, TeamTask, TeamActivityPage, AgentRecord, SpaceSnapshot } from '@moonweaveai/orsus-space/types'
 import { mediaTypeFor } from './mount.ts'
 import { intersectPreset } from './gates.ts'
 import type {} from './index.ts'
@@ -60,7 +60,7 @@ const teamAttentionProjection = {
   },
 } satisfies ProjectionDefinition<'teamsAttention', TeamAttentionState>
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Native approvals, pending question calls, and retained question-call times for Teams attention. */
     teamsAttention: TeamAttentionState

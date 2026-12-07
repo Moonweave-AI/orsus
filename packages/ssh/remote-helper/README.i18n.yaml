@@ -5,33 +5,33 @@
 /:
   en: 5d5883db8dcd0da8
   zh: 9310d0d66ee9563a
-/moonweaveai-cantilune-remote-helper:
-  en: 8319e6eb8ed0106d
-  zh: fbffe9e3478f8801
-/moonweaveai-cantilune-remote-helper/summary:
-  en: f36132829e3501a8
-  zh: b3f2f25d657d70a3
-/moonweaveai-cantilune-remote-helper/table-of-contents:
+/moonweaveai-orsus-remote-helper:
+  en: a7b9896aebbe4ed4
+  zh: acf8febba8068834
+/moonweaveai-orsus-remote-helper/summary:
+  en: f19593edef0df376
+  zh: 0332e56ee012670f
+/moonweaveai-orsus-remote-helper/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-cantilune-remote-helper/use-this-package:
-  en: 6870991bd082d217
-  zh: 70c7a84a11c07156
-/moonweaveai-cantilune-remote-helper/understand-the-implementation:
+/moonweaveai-orsus-remote-helper/use-this-package:
+  en: 8077411ba7792457
+  zh: bd543858b4528282
+/moonweaveai-orsus-remote-helper/understand-the-implementation:
   en: 20cbd9bcf377461b
   zh: 7572b8d51e0b6361
-/moonweaveai-cantilune-remote-helper/further-exploration:
+/moonweaveai-orsus-remote-helper/further-exploration:
   en: 88a4f79dd41e1be0
   zh: a3c504b09f94c109
-/moonweaveai-cantilune-remote-helper/model-experience:
+/moonweaveai-orsus-remote-helper/model-experience:
   en: 4d88a0669ab98c53
   zh: 201ea4048ca76eb0
-/moonweaveai-cantilune-remote-helper/model-experience/kv-cache-effect:
+/moonweaveai-orsus-remote-helper/model-experience/kv-cache-effect:
   en: bb2b4cae7d430d5b
   zh: daa6f01fe6d15444
-/moonweaveai-cantilune-remote-helper/known-limitations-and-deferred-work:
-  en: 0625f2fb9c2b5968
-  zh: ece07b34120b69c8
-/moonweaveai-cantilune-remote-helper/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-remote-helper/known-limitations-and-deferred-work:
+  en: 1546dbf7806053c4
+  zh: bc0e006623ef8b53
+/moonweaveai-orsus-remote-helper/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

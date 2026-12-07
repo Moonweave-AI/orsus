@@ -18,8 +18,8 @@
  * succeeded after the tab appeared cannot resolve. Only the task's Session and id are stored; its name, instruction, and
  * deliveries are not.
  */
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { ScheduleId } from '@moonweaveai/cantilune-schedule/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ScheduleId } from '@moonweaveai/orsus-schedule/client'
 
 /** The Sidebar fields that identify one task tab page across a reload. */
 export interface TaskTabPage {

@@ -7,11 +7,11 @@ import type {
   SessionReference,
   SessionRetainInfo,
   SessionSnapshot,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import { MutableSessionEventSource } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import { MutableSessionEventSource } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,

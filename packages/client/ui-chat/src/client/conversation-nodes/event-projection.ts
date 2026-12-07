@@ -1,9 +1,9 @@
 /** Chat-owned conversion from durable Session events to Chat view data. */
 
-import type { ContentBlock, StreamChunk } from '@moonweaveai/cantilune-llm/types'
+import type { ContentBlock, StreamChunk } from '@moonweaveai/orsus-llm/types'
 import type {
   AssistantBlock, ContextProducerView, KnownContextForm,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 /* jscpd:ignore-start -- Chat and Trajectory own independent event-to-view projections. */
 

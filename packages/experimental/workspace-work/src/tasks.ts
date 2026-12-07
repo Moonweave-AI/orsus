@@ -1,14 +1,14 @@
 /**
  * The `task` kind and its actions: create, update, move, delete, restore, cancel, archive, merge, and purge.
- * @module @moonweaveai/cantilune-experimental-workspace-work/tasks
+ * @module @moonweaveai/orsus-experimental-workspace-work/tasks
  */
 
 import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceDomainService,
   type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedKey, scopedTable } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedKey, scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { freshId, slug } from './ids.ts'
 import { liveBlocks, PROJECT_KIND } from './projects.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
@@ -41,7 +41,7 @@ function summarizeTask(entity: WorkspaceEntity): EntitySummary {
     ...(status === undefined ? {} : { subtitle: status }),
     icon: TASK_KIND,
     ...(statusTone === undefined ? {} : { statusTone }),
-    href: `cantilune://${TASK_KIND}/${String(entity.id)}`,
+    href: `orsus://${TASK_KIND}/${String(entity.id)}`,
   }
 }
 

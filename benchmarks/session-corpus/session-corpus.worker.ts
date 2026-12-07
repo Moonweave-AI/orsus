@@ -5,26 +5,26 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { agentPresetProjectionDefinition } from '@moonweaveai/cantilune-agent-preset-registry'
-import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
-import SessionController from '@moonweaveai/cantilune-api-session-controller'
-import { currentSessionMessageProjections } from '@moonweaveai/cantilune-session-format-catalog/message-projections'
-import { Session, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
-import type { CheckpointRecord } from '@moonweaveai/cantilune-session-projection-cache'
-import SqliteSessionQueryEngine from '@moonweaveai/cantilune-session-query-sqlite'
-import * as SessionStatsPlugin from '@moonweaveai/cantilune-session-stats'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
-import * as StorageJson from '@moonweaveai/cantilune-storage-json'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { agentPresetProjectionDefinition } from '@moonweaveai/orsus-agent-preset-registry'
+import RemoteAccessService from '@moonweaveai/orsus-api-remote-access'
+import SessionController from '@moonweaveai/orsus-api-session-controller'
+import { currentSessionMessageProjections } from '@moonweaveai/orsus-session-format-catalog/message-projections'
+import { Session, SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/orsus-session-projection-cache'
+import type { CheckpointRecord } from '@moonweaveai/orsus-session-projection-cache'
+import SqliteSessionQueryEngine from '@moonweaveai/orsus-session-query-sqlite'
+import * as SessionStatsPlugin from '@moonweaveai/orsus-session-stats'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/orsus-session-turn-outline'
+import Storage from '@moonweaveai/orsus-storage'
+import * as StorageDomain from '@moonweaveai/orsus-storage-domain'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
+import * as StorageJson from '@moonweaveai/orsus-storage-json'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { serializeRecord } from '../../packages/storage/storage-json/src/format.ts'
 import { ANCHOR_COUNT } from './corpus-shape.ts'
@@ -359,10 +359,10 @@ async function measureFork(root: string, ranks: readonly number[]): Promise<Fork
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@moonweaveai/cantilune-api-session-controller',
-  '@moonweaveai/cantilune-session-persistence-jsonl',
-  '@moonweaveai/cantilune-session-query-sqlite',
-  '@moonweaveai/cantilune-session-projection-cache',
+  '@moonweaveai/orsus-api-session-controller',
+  '@moonweaveai/orsus-session-persistence-jsonl',
+  '@moonweaveai/orsus-session-query-sqlite',
+  '@moonweaveai/orsus-session-projection-cache',
 ].map(name => [name, import.meta.resolve(name)])))
 
 const USAGE = 'usage: session-corpus.worker.js <root> <anchors anchors...|seed name count|list count|search|fork ranks...>'

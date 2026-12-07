@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
-import type {} from '@moonweaveai/cantilune-workspace-changes'
-import type { ChangesSummary } from '@moonweaveai/cantilune-client-ui-deliverables/src/changes.ts'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
-import { PartialArguments } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-workspace-changes'
+import type { ChangesSummary } from '@moonweaveai/orsus-client-ui-deliverables/src/changes.ts'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/orsus-llm-replay'
+import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import {
   assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria, compareOrRefreshGolden,
   fixtureUserPrompts, launchFilesystemReplay, recordFixture, selectedSessionFixture, watchConsole,
@@ -826,7 +826,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const note = review.getByRole('checkbox', { name: '将 notes.txt 标为已审查' })
     const bulk = review.getByRole('button', { name: '全部接受', exact: true })
     const expectProgress = (reviewed: number) => review.getByRole('status').getByText(`已审查 ${reviewed}/4`, { exact: true }).waitFor()
-    const screenshots = process.env['DSH_ALIGNMENT_SCREENSHOTS']
+    const screenshots = process.env['ORSUS_ALIGNMENT_SCREENSHOTS']
     if (screenshots) {
       await card.scrollIntoViewIfNeeded()
       await reviewPage.screenshot({ path: join(screenshots, 'D3-01-changed-files.png'), animations: 'disabled' })

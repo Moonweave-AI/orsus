@@ -8,8 +8,8 @@ import { useId, useState, useSyncExternalStore, type JSX } from 'react'
 import {
   Button, ConfirmDialog, Switch, SegmentedControl, lab,
   IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   APPEARANCE_DENSITIES, APPEARANCE_MODES, BASE_SIZE_MAX, BASE_SIZE_MIN, LINE_SPACINGS, MESSAGE_DISPLAYS, MOTIONS, SHAPES, UI_FONTS,
   type AppearancePrefs,

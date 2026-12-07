@@ -1,8 +1,8 @@
 /** Inject the owner's verified user model items into the first request of the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { InMemoryMemory } from '../../../packages/experimental/memory/tests/in-memory-memory.ts'
 import * as UserModel from '../../../packages/experimental/user-model/src/index.ts'
 

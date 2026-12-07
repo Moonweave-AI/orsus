@@ -4,12 +4,12 @@
  * A-share and Hong Kong data, credential-gateway Tushare/Polygon/Databento queries, and CCXT public
  * market-data endpoints only. Every tool requires and enforces `asOf` (or fails loud with
  * `CUTOFF_VIOLATION` / `FINANCE_AS_OF_UNSUPPORTED`), and refuses trading credentials at load.
- * @module @moonweaveai/cantilune-experimental-pack-finance/mcp
+ * @module @moonweaveai/orsus-experimental-pack-finance/mcp
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { resolveFinanceConfig } from './config.ts'
@@ -19,7 +19,7 @@ import { MarketDataServiceImpl } from './market-data/service.ts'
 import type { FinanceTransport, MarketDataService } from './market-data/types.ts'
 
 /** Environment variable carrying JSON configuration validated by {@link resolveFinanceConfig}. */
-export const FINANCE_MCP_CONFIG_ENV = 'DSH_FINANCE_MCP_CONFIG'
+export const FINANCE_MCP_CONFIG_ENV = 'ORSUS_FINANCE_MCP_CONFIG'
 
 /** All read-only point-in-time MCP tool names registered by {@link createFinanceMcpServer}. */
 export const FINANCE_MCP_TOOL_NAMES = [

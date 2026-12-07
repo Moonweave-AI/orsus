@@ -1,10 +1,10 @@
 /**
  * Pure client-safe subagent projection vocabulary.
  *
- * @module @moonweaveai/cantilune-subagent/projection-types
+ * @module @moonweaveai/orsus-subagent/projection-types
  */
 
-import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 
 /** One current direct-child discovery row materialized from parent facts. */
 export type SubagentCatalogEntry =
@@ -66,7 +66,7 @@ export type SubagentIdentityProjection =
     seq: SessionSeq
   }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Direct children in parent catalog event order, excluding fork-inherited facts. */
     subagentCatalog: SubagentCatalogEntry[]

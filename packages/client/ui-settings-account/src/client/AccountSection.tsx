@@ -1,9 +1,9 @@
 /** Account settings renders safe Host state and explicit login actions. */
 import { useState } from 'react'
-import { Button, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
-import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
+import { Button, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
 import type { PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -104,7 +104,7 @@ export interface AccountSectionInjected extends AccountOAuthActions {
   /** @returns local usage for the account charts. */
   loadUsage: () => Promise<UsageReport>
   /**
-   * Change the name or picture shown in Cantilune. The bound provider account is not changed.
+   * Change the name or picture shown in Orsus. The bound provider account is not changed.
    * @param change - fields to write. Null restores the provider value.
    */
   updateProfile?: (change: { name?: string | null; avatar?: string | null }) => Promise<void>

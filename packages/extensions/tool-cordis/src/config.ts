@@ -3,8 +3,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { Entry } from '@moonweaveai/cordis-plugin-loader'
 // Declares `Context.pluginPackages`, the profile package lookup that resolves an entry's package directory.
-import { createConfigProjector, isNativeConfigSchema, LOADER_EXPRESSION_SCHEMA, type NativeConfigSchema } from '@moonweaveai/cantilune-app-boot'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { createConfigProjector, isNativeConfigSchema, LOADER_EXPRESSION_SCHEMA, type NativeConfigSchema } from '@moonweaveai/orsus-app-boot'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /**
  * `schema`: the running plugin declares a native Schemastery Config. `absent`: it runs without one.

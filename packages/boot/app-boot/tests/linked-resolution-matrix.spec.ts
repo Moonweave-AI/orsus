@@ -102,7 +102,7 @@ const loader = loaderModule.getOrInitializeCascadedLoader()
 const methods: readonly Method[] = ['esm-resolve', 'esm-meta-resolve', 'esm-import', 'cjs-resolve', 'cjs-require', 'cjs-paths', 'metadata']
 const layouts: readonly Layout[] = ['single-flat', 'single-pnpm', 'pnpm-monorepo']
 // These are real request spellings; each fixture supplies its own package implementations.
-const names = ['@moonweaveai/cantilune-tools', 'react'] as const
+const names = ['@moonweaveai/orsus-tools', 'react'] as const
 const copyBits: readonly [Source, number][] = [
   ['local', 1], ['parent', 2], ['profile', 4], ['private', 8], ['workspace', 16],
 ]
@@ -319,7 +319,7 @@ class MatrixFixture {
   setup(): void {
     const value = this.scenario
     manifest(this.installDir, {
-      name: '@moonweaveai/cantilune', version: '1.0.0',
+      name: '@moonweaveai/orsus', version: '1.0.0',
       dependencies: value.inRuntime ? { [value.name]: '*' } : {},
     })
     if (value.inRuntime) this.package(this.runtimeDir, 'runtime')
@@ -577,7 +577,7 @@ function writeNodeComparison(output: string, selected: readonly MatrixRow[]): vo
 }
 
 afterAll(() => {
-  const parent = process.env.DSH_RESOLUTION_MATRIX_REPORT_DIR
+  const parent = process.env.ORSUS_RESOLUTION_MATRIX_REPORT_DIR
   if (parent === undefined) return
   mkdirSync(parent, { recursive: true })
   const output = mkdtempSync(join(resolve(parent), 'run-'))

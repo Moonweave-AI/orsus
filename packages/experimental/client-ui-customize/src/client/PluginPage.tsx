@@ -2,12 +2,12 @@
 /** Plugin & connector detail page: 48×48 squircle header, contextual "Try asking" prompts, sub-tabs (Overview, Tools, Agents, Settings), and metadata sidebar. */
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Check, Copy, Sparkles } from 'lucide-react'
-import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconChevronLeftOutlineRegular, IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
   IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
@@ -19,7 +19,7 @@ import css from './Customize.module.css'
 
 const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = lab
 
-const MESSAGES_BUNDLE_ID = '@moonweaveai/cantilune-experimental-messages-profile'
+const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 
 const ACRONYMS: Readonly<Record<string, string>> = {
   ai: 'AI',
@@ -48,14 +48,14 @@ const CATEGORY_KEYS: Readonly<Record<PluginCategory, CustomizeKey>> = {
 }
 
 /**
- * Convert an internal `@moonweaveai/cantilune-*` package or module identifier into a human-readable display label.
+ * Convert an internal `@moonweaveai/orsus-*` package or module identifier into a human-readable display label.
  * @param raw - package name, module name, or plain label.
- * @returns readable title without raw `@moonweaveai/cantilune-*` prefixes.
+ * @returns readable title without raw `@moonweaveai/orsus-*` prefixes.
  */
 export function humanizePluginName(raw: string): string {
-  if (!raw.startsWith('@moonweaveai/cantilune-')) return raw
+  if (!raw.startsWith('@moonweaveai/orsus-')) return raw
   const stripped = raw
-    .slice('@moonweaveai/cantilune-'.length)
+    .slice('@moonweaveai/orsus-'.length)
     .replace(/^experimental-/, '')
     .replace(/-profile$/, '')
   const words = stripped.split('-').filter(Boolean)
@@ -95,7 +95,7 @@ export function itemSlotKeyOf(item: PluginEntity): string | undefined {
 }
 
 /**
- * Resolve localized display name and description of a plugin entity for the active locale, ensuring raw `@moonweaveai/cantilune-*` identifiers never appear.
+ * Resolve localized display name and description of a plugin entity for the active locale, ensuring raw `@moonweaveai/orsus-*` identifiers never appear.
  * @param item - plugin or connector entity.
  * @param t - locale-bound translator.
  * @returns localized `{ name, desc }` pair.

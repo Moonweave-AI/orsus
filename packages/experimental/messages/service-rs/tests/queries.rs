@@ -1,4 +1,4 @@
-use cantilune_message_store::{Error, Message, Store};
+use orsus_message_store::{Error, Message, Store};
 
 #[test]
 fn queries_and_context_keep_account_and_conversation_grants() {

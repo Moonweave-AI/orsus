@@ -1,6 +1,6 @@
 /**
  * Authenticated file mutation handler for `POST /api/workbench.file`, strictly confined to Session `cwd`.
- * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/files
+ * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/files
  */
 
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'

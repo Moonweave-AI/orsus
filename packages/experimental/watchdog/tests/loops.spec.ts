@@ -3,9 +3,9 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentBusService } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { EnvelopeId, ThreadId } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { AgentBusService } from '@moonweaveai/orsus-experimental-agent-bus'
+import { EnvelopeId, ThreadId } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { WatchdogConfigError } from '../src/errors.ts'
 import * as root from '../src/index.ts'
 import {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Test driver: one delegation turn through a headless Loader composition. */
 
-import { resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
-import { runFixtureTurn } from '@moonweaveai/cantilune-loader-smoke'
+import { resolveConfigPath } from '@moonweaveai/orsus-app-boot'
+import { runFixtureTurn } from '@moonweaveai/orsus-loader-smoke'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

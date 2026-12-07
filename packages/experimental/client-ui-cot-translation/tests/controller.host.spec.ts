@@ -1,10 +1,10 @@
 /** Remote translation enforces accepted routing and sanitizes provider failures. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { TranslationError } from '@moonweaveai/cantilune-experimental-translator'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { TranslationProvider, TranslationRequest } from '@moonweaveai/cantilune-experimental-translator/types'
+import { TranslationError } from '@moonweaveai/orsus-experimental-translator'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { TranslationProvider, TranslationRequest } from '@moonweaveai/orsus-experimental-translator/types'
 import type { CotTranslationPreferences } from '../src/preferences.ts'
 import CotTranslationController from '../src/index.ts'
 
@@ -131,10 +131,10 @@ it('does not dispatch after activation resolves at the same time as cancellation
 it.each([
   { accepted: 'bing' as const, requested: 'google' as const },
   { accepted: 'google' as const, requested: 'bing' as const },
-  { accepted: 'bing' as const, requested: 'cantilune-account' as const },
-  { accepted: 'bing' as const, requested: 'cantilune-official' as const },
-  { accepted: 'cantilune-account' as const, requested: 'cantilune-official' as const },
-  { accepted: 'cantilune-official' as const, requested: 'bing' as const },
+  { accepted: 'bing' as const, requested: 'orsus-account' as const },
+  { accepted: 'bing' as const, requested: 'orsus-official' as const },
+  { accepted: 'orsus-account' as const, requested: 'orsus-official' as const },
+  { accepted: 'orsus-official' as const, requested: 'bing' as const },
 ])('rejects $requested when the accepted provider is $accepted before lookup or dispatch', async ({ accepted, requested }) => {
   const b = fixture({ provider: accepted })
   await expect(b.controller.translate({ text: 'private original', targetLanguage: 'ja', provider: requested }, new AbortController().signal))
@@ -182,7 +182,7 @@ it('reports accepted Host preferences and uses them when a request omits its pro
   await expect(b.controller.limits(AbortSignal.abort(new Error('cancelled query')))).rejects.toThrow('cancelled query')
 })
 
-it.each(['cantilune-account', 'cantilune-official'] as const)('keeps accepted %s cache lookup available when new requests are ineligible', async (provider) => {
+it.each(['orsus-account', 'orsus-official'] as const)('keeps accepted %s cache lookup available when new requests are ineligible', async (provider) => {
   const b = fixture({ provider }), signal = new AbortController().signal
   expect(await b.controller.limits(signal)).toEqual({ maxTextChars: 32,
     preferences: { provider, targetLanguage: 'auto' }, availableProviders: ['bing', 'google'] })

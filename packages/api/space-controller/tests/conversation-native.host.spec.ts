@@ -1,51 +1,51 @@
-import ProjectGraph from '@moonweaveai/cantilune-project-graph'
-import DataTree from '@moonweaveai/cantilune-data-tree'
-import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
+import ProjectGraph from '@moonweaveai/orsus-project-graph'
+import DataTree from '@moonweaveai/orsus-data-tree'
+import { spaceAdapter } from '@moonweaveai/orsus-data-sources/src/space.ts'
 /** Ordinary native tools retain local RPC ownership and current Session permissions. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry, { pageMutationRevision } from '@moonweaveai/cantilune-space'
-import { structuredPlan } from '@moonweaveai/cantilune-space/types'
-import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { StreamChunk, UserMessage } from '@moonweaveai/cantilune-llm'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
-import CantiluneToolRegistry, { ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
-import type { ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
-import * as Space from '@moonweaveai/cantilune-cantilune-tools/space'
-import * as Content from '@moonweaveai/cantilune-cantilune-tools/content'
-import * as Work from '@moonweaveai/cantilune-cantilune-tools/work'
-import * as Agency from '@moonweaveai/cantilune-cantilune-tools/agency'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry, { pageMutationRevision } from '@moonweaveai/orsus-space'
+import { structuredPlan } from '@moonweaveai/orsus-space/types'
+import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import type { StreamChunk, UserMessage } from '@moonweaveai/orsus-llm'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { createScope } from '@moonweaveai/orsus-scope'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import PermissionPresets from '@moonweaveai/orsus-permission-presets'
+import OrsusToolRegistry, { ProjectRunId } from '@moonweaveai/orsus-workspace-tools'
+import type { ProjectRunRecord } from '@moonweaveai/orsus-workspace-tools'
+import * as Space from '@moonweaveai/orsus-workspace-tools/space'
+import * as Content from '@moonweaveai/orsus-workspace-tools/content'
+import * as Work from '@moonweaveai/orsus-workspace-tools/work'
+import * as Agency from '@moonweaveai/orsus-workspace-tools/agency'
 import SpaceController from '../src/index.ts'
 import { assertHelperScope } from '../src/delegation.ts'
 import { recordNativeDispatch } from '../src/native-conversation-context.ts'
 import { notifyProjectRun } from '../src/project-run-notify.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
-import { GoalService } from '@moonweaveai/cantilune-goal'
+import { GoalService } from '@moonweaveai/orsus-goal'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Remote caller with no local-owner native access. */
     'native-conversation-test-guest': { readonly kind: 'native-conversation-test-guest' }
   }
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /** Trusted runtime context following a direct user prompt. */
     'native-conversation-test-context': { kind: 'native-conversation-test-context'; form: 'snapshot' | 'instructions' | 'catalog'; sections: { name: string; text: string }[] }
@@ -66,7 +66,7 @@ class MetadataOnlyAdapter extends LlmAdapter {
 }
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-native-conversation-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-native-conversation-'))
   const ctx = new Context(); resources.push({ ctx, root })
   await ctx.plugin(Storage)
   await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
@@ -82,7 +82,7 @@ async function fixture() {
   ctx.llm.registerAdapter(['fixture'], new MetadataOnlyAdapter())
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(OrsusToolRegistry)
   for (const provider of [Space, Content, Work, Agency]) await ctx.plugin(provider)
   await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
   ctx.provide('shell', { sandboxMode: 'workspace-write' })
@@ -509,7 +509,7 @@ it('logs an explicit product selection before the first prompt without granting 
   expect(JSON.stringify(current)).toContain(space.id)
   expect(ctx.spaceRegistry.getSessionWorkSet(String(agent.id))?.spaceId).toBe(space.id)
   const context = (await ctx.systemPrompt.assemble({ scope: agent, agent })).contexts
-    .find(item => item.name === 'cantilune:product-context')?.text
+    .find(item => item.name === 'orsus:product-context')?.text
   expect(context).toContain('Selected product space')
   expect(context).toContain('Selected research project')
   expect(context).toContain(JSON.stringify({ tool: 'project_graph_overview', arguments: { spaceId: space.id, projectId: project.projectId } }))
@@ -887,7 +887,7 @@ it('logs a terminal project notice with actual execution identity while preservi
   const source = test.followed[0]?.source
   if (source?.kind !== 'native-context') throw new Error('project notice needs logged native context')
   expect(source).toMatchObject({ spaceId: record.spaceId, projectId: selected.projectId, pageId: selected.projectId })
-  expect(source.sections[0]?.name).toBe('cantilune:project-execution')
+  expect(source.sections[0]?.name).toBe('orsus:project-execution')
   expect(source.sections[0]?.text).toContain(record.projectId)
   expect(test.ctx.sessionProjections.stateOf(test.session, 'nativeConversationAuthorization')).toMatchObject({
     localOwner: true, continuationAllowed: true, requestId: record.initiatorRequestId, projectId: selected.projectId,
@@ -927,7 +927,7 @@ it('injects blocked project facts in read-only mode and contains inbox delivery 
   expect(test.injected).toHaveLength(before + 1)
   const source = test.injected.at(-1)?.source
   if (source?.kind !== 'native-context') throw new Error('blocked project notice needs logged native context')
-  expect(source.sections[0]?.name).toBe('cantilune:project-execution')
+  expect(source.sections[0]?.name).toBe('orsus:project-execution')
   expect(source.sections[0]?.text).toContain('contradict')
   test.ctx.permissionPresets.set(test.session, 'workspace-write')
   const fail = vi.spyOn(test.agent, 'followup').mockImplementation(() => { throw new Error('fixture inbox unavailable') })
@@ -1036,7 +1036,7 @@ it('falls back to v7 workspaceDomain entities when legacy canti query tools retu
   prompt()
   const store: Record<string, readonly Record<string, unknown>[]> = {
     task: [{ id: 't1', rev: 1, title: 'Ship v7 workspace tools', status: 'in-progress', priority: 'high', who: 'atlas' }],
-    project: [{ id: 'p1', rev: 1, name: 'Cantilune v7', summary: 'Unified workspace', status: 'active', lead: 'owner' }],
+    project: [{ id: 'p1', rev: 1, name: 'Orsus v7', summary: 'Unified workspace', status: 'active', lead: 'owner' }],
     person: [{ id: 'atlas', rev: 1, kind: 'agent', name: 'Atlas', status: 'active', title: 'Engineering lead', model: 'openai/gpt-5' }],
     doc: [{ id: 'd1', rev: 1, title: 'Architecture spec', body: 'Workspace domain unifies v7 kinds.' }],
   }
@@ -1056,7 +1056,7 @@ it('falls back to v7 workspaceDomain entities when legacy canti query tools retu
   })
   expect(parse(await run('canti_project_query', { spaceId: space.id, view: 'list' }))).toMatchObject({
     total: 1,
-    items: [expect.objectContaining({ projectId: 'p1', title: 'Cantilune v7', source: 'workspace-domain' })],
+    items: [expect.objectContaining({ projectId: 'p1', title: 'Orsus v7', source: 'workspace-domain' })],
   })
   expect(parse(await run('canti_team_query', { spaceId: space.id, view: 'list' }))).toMatchObject({
     total: 1,

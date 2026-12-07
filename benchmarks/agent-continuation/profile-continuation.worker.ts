@@ -3,7 +3,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { CantiluneHarness } from '@moonweaveai/cantilune-sdk-client'
+import { OrsusHarness } from '@moonweaveai/orsus-sdk-client'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { PARENT_ID, resultText, WORKLOAD } from './workload.ts'
 
@@ -25,19 +25,19 @@ async function run(root: string): Promise<ProfileReport> {
   await writeFile(join(cwd, 'synthetic.txt'), resultText(0))
   const patch = join(root, 'profile.patch.yml')
   await writeFile(patch, [
-    '- id: llm-cantilune', '  disabled: true',
+    '- id: llm-orsus', '  disabled: true',
     '- id: sessions', '  config:', '    root: ' + JSON.stringify(join(root, 'profile-sessions')), '    compression: zstd',
     '- insert:',
-    '    - id: fs-local', "      name: '@moonweaveai/cantilune-fs-local'",
-    '    - id: str-replace-editor', "      name: '@moonweaveai/cantilune-tool-str-replace-editor'",
+    '    - id: fs-local', "      name: '@moonweaveai/orsus-fs-local'",
+    '    - id: str-replace-editor', "      name: '@moonweaveai/orsus-tool-str-replace-editor'",
     '    - id: benchmark-model', '      name: ' + JSON.stringify(join(import.meta.dirname, 'profile-adapter.js')),
     '',
   ].join('\n'))
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: home, USERPROFILE: home,
-    DSH_AGENTS_HOME: join(home, 'agents'),
+    ORSUS_AGENTS_HOME: join(home, 'agents'),
   }
-  const harness = new CantiluneHarness({
+  const harness = new OrsusHarness({
     dshBin: join(import.meta.dirname, '..', '..', '..', 'apps', 'cli', 'lib', 'bin.js'),
     profile: 'sdk-minimal', dshHome: home, processCwd: cwd, cwd,
     provider: 'bench', model: 'bench', patches: [patch], env,
@@ -82,7 +82,7 @@ async function run(root: string): Promise<ProfileReport> {
   }
 }
 
-assertBuiltBenchmarkRuntime(import.meta.url, { '@moonweaveai/cantilune-sdk-client': import.meta.resolve('@moonweaveai/cantilune-sdk-client') })
+assertBuiltBenchmarkRuntime(import.meta.url, { '@moonweaveai/orsus-sdk-client': import.meta.resolve('@moonweaveai/orsus-sdk-client') })
 const [root] = process.argv.slice(2)
 if (root === undefined) throw new Error('usage: profile-continuation.worker.js <root>')
 process.stdout.write(JSON.stringify(await run(root)) + '\n')

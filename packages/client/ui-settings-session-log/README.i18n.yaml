@@ -5,33 +5,33 @@
 /:
   en: 71cee35d4ba9ca79
   zh: c2aec2b4d3d7bd54
-/moonweaveai-cantilune-client-ui-settings-session-log:
-  en: 0233720a688f335e
-  zh: 5a445a707040e12a
-/moonweaveai-cantilune-client-ui-settings-session-log/summary:
+/moonweaveai-orsus-client-ui-settings-session-log:
+  en: 0972588590fd0275
+  zh: c7ffbb7fb8fde084
+/moonweaveai-orsus-client-ui-settings-session-log/summary:
   en: 39c3846ca9dfd3e4
   zh: 8a745b54482403f8
-/moonweaveai-cantilune-client-ui-settings-session-log/table-of-contents:
+/moonweaveai-orsus-client-ui-settings-session-log/table-of-contents:
   en: d152484eb41ac6b4
   zh: bda879a892f240f0
-/moonweaveai-cantilune-client-ui-settings-session-log/use-this-package:
-  en: b8263f5fc0e746cd
-  zh: 26ea9b04243176c0
-/moonweaveai-cantilune-client-ui-settings-session-log/understand-the-implementation:
-  en: 8150cd9d58be1945
-  zh: 6e84ee8d45253f1a
-/moonweaveai-cantilune-client-ui-settings-session-log/further-exploration:
-  en: 16be41766a0d563b
-  zh: ee12b60630b312da
-/moonweaveai-cantilune-client-ui-settings-session-log/model-experience:
+/moonweaveai-orsus-client-ui-settings-session-log/use-this-package:
+  en: b37c30bb79351be4
+  zh: b3951b742eb8d896
+/moonweaveai-orsus-client-ui-settings-session-log/understand-the-implementation:
+  en: c2c11af12bbdc264
+  zh: f51fae1015f4f25d
+/moonweaveai-orsus-client-ui-settings-session-log/further-exploration:
+  en: 9be6f3a630c2eaad
+  zh: 0a95869c030888d9
+/moonweaveai-orsus-client-ui-settings-session-log/model-experience:
   en: dd26d7193f9ca4ce
   zh: 954a7085b03beb8a
-/moonweaveai-cantilune-client-ui-settings-session-log/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-settings-session-log/model-experience/kv-cache-effect:
   en: c8b5628ff5370218
   zh: 5ebb7ff0959a3a69
-/moonweaveai-cantilune-client-ui-settings-session-log/known-limitations-and-deferred-work:
-  en: c1ade9bbef751c28
-  zh: 97533b3e820f9b56
-/moonweaveai-cantilune-client-ui-settings-session-log/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-settings-session-log/known-limitations-and-deferred-work:
+  en: f35ec4197a153219
+  zh: 604900fc5d74dd5f
+/moonweaveai-orsus-client-ui-settings-session-log/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

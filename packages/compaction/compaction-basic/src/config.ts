@@ -1,11 +1,11 @@
 /**
  * Load-time validation and routed-model policy resolution for compaction-basic.
  *
- * @module @moonweaveai/cantilune-compaction-basic/config
+ * @module @moonweaveai/orsus-compaction-basic/config
  */
 
-import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
-import { deepFreeze } from '@moonweaveai/cantilune-util-values'
+import type { LlmCallConfig } from '@moonweaveai/orsus-llm'
+import { deepFreeze } from '@moonweaveai/orsus-util-values'
 import type {
   BasicCompactionConfig,
   CompactionPolicyConfig,

@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
 
 export const name = 'in-history-prompt-update'
 export const inject = ['systemPrompt']

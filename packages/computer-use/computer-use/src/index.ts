@@ -1,6 +1,6 @@
 /**
  * Exclusive named registration for the computer-use capability.
- * @module @moonweaveai/cantilune-computer-use
+ * @module @moonweaveai/orsus-computer-use
  */
 
 import { Context, Service } from '@moonweaveai/cordis'

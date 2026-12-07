@@ -2,24 +2,24 @@
  * Cross-session snapshot preparation. Hosts adapt mentions into structured
  * references; this service owns exact reads, projection, budgets, and durable context.
  *
- * @module @moonweaveai/cantilune-session-reference
+ * @module @moonweaveai/orsus-session-reference
  */
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import { createUserMessage, freezeMessage, LlmError } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock, LlmResolvedModelInfo, UserMessage } from '@moonweaveai/cantilune-llm'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import { createUserMessage, freezeMessage, LlmError } from '@moonweaveai/orsus-llm'
+import type { ContentBlock, LlmResolvedModelInfo, UserMessage } from '@moonweaveai/orsus-llm'
+import type { SessionId } from '@moonweaveai/orsus-session'
 // Type-only: the `title` projection key plus the live registry and durable
 // cache Context merges — the two projection faces discovery labels from.
-import type { ProjectionSnapshot } from '@moonweaveai/cantilune-session-projection'
-import type {} from '@moonweaveai/cantilune-session-projection-cache'
-import type {} from '@moonweaveai/cantilune-session-title'
-import type {} from '@moonweaveai/cantilune-subagent'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type { SessionRecord, SessionSurfaceSnapshot } from '@moonweaveai/cantilune-session-query'
+import type { ProjectionSnapshot } from '@moonweaveai/orsus-session-projection'
+import type {} from '@moonweaveai/orsus-session-projection-cache'
+import type {} from '@moonweaveai/orsus-session-title'
+import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type { SessionRecord, SessionSurfaceSnapshot } from '@moonweaveai/orsus-session-query'
 import { prepareReferenceOmission, REFERENCE_WARNING } from './spill.ts'
 import {
   DEFAULT_CANDIDATE_LIMIT,

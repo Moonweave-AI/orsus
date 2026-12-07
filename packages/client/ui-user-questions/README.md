@@ -3,7 +3,7 @@ description: "Web ask_user_question feature for the dsh web client: the attached
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-user-questions
+# @moonweaveai/orsus-client-ui-user-questions
 
 English | [中文](README.zh.md)
 

@@ -3,7 +3,7 @@ description: "Deep research workflow engine and citation verifier: sub-question 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-deep-research
+# @moonweaveai/orsus-experimental-deep-research
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Runs structured deep research over `ctx.web`, `ctx.scholar`, browser readers, an
 
 ### When to choose it
 
-Choose this package when a research answer must be backed by verbatim source excerpts, verified across independent origins, and checked by a citation verifier before presentation. Mount `@moonweaveai/cantilune-experimental-evidence` before loading the plugin; mount `@moonweaveai/cantilune-experimental-verify`, `@moonweaveai/cantilune-web`, and `@moonweaveai/cantilune-experimental-scholar` as needed so `ctx.deepResearch` uses live search, fetch, and verifier registration. When `ctx.verifiers` is mounted before or after this plugin, the `'citation'` verifier registers automatically and withdraws cleanly on disposal.
+Choose this package when a research answer must be backed by verbatim source excerpts, verified across independent origins, and checked by a citation verifier before presentation. Mount `@moonweaveai/orsus-experimental-evidence` before loading the plugin; mount `@moonweaveai/orsus-experimental-verify`, `@moonweaveai/orsus-web`, and `@moonweaveai/orsus-experimental-scholar` as needed so `ctx.deepResearch` uses live search, fetch, and verifier registration. When `ctx.verifiers` is mounted before or after this plugin, the `'citation'` verifier registers automatically and withdraws cleanly on disposal.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-deep-research'
+- name: '@moonweaveai/orsus-experimental-deep-research'
   config:
     maxSubQuestions: 6
     maxDepth: 2
@@ -65,9 +65,9 @@ An unknown key, a non-positive limit, a duplicate or unsearchable `scholarSource
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-experimental-deep-research'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-experimental-deep-research'
 
 declare const ctx: Context
 

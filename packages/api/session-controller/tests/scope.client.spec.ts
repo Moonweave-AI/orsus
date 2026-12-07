@@ -8,7 +8,7 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
 import { createScope, scopeOf } from '../src/client/scope.ts'
 
 const sid = (k: string): SessionId => k as SessionId

@@ -1,10 +1,10 @@
 /**
  * Probation spawner: runs one candidate's evaluation work inside a fresh ephemeral environment and destroys the
  * environment, with its volumes, when the work ends, fails, times out, or is cancelled.
- * @module @moonweaveai/cantilune-experimental-workforce/probation
+ * @module @moonweaveai/orsus-experimental-workforce/probation
  */
 
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import {
   openEphemeral,
   type EnvironmentId,
@@ -12,10 +12,10 @@ import {
   type EnvironmentRecord,
   type EnvironmentRequest,
   type EnvironmentService,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
 import { WorkforceError } from './errors.ts'
 import type { ProbationConfig } from './probation-config.ts'
 import type { WorkforceService } from './types.ts'

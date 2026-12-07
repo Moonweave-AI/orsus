@@ -38,7 +38,7 @@ library = Path({str(library)!r})
 if hashlib.sha256(library.read_bytes()).hexdigest() != {digest!r}:
     raise SystemExit("reader_library_hash_mismatch")
 
-scan = ctypes.CDLL(str(library)).cantilune_wechat_stream
+scan = ctypes.CDLL(str(library)).orsus_wechat_stream
 scan.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
 scan.restype = ctypes.c_int
 config = sys.argv[2].encode("utf-8")

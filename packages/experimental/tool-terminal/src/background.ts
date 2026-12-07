@@ -2,11 +2,11 @@
  * Generic-job adaptation for background terminal sends: the registry pull
  * source over the backend's consuming send reader.
  *
- * @module @moonweaveai/cantilune-tool-terminal/background
+ * @module @moonweaveai/orsus-tool-terminal/background
  */
 
-import type { JobOutputSource } from '@moonweaveai/cantilune-jobs'
-import type { TerminalSendOperation } from '@moonweaveai/cantilune-terminal'
+import type { JobOutputSource } from '@moonweaveai/orsus-jobs'
+import type { TerminalSendOperation } from '@moonweaveai/orsus-terminal'
 import { renderSendRead } from './render.ts'
 
 /**

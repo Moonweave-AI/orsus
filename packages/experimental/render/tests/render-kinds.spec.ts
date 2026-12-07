@@ -8,13 +8,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
 import { RenderServiceImpl, resolveSettings } from '../src/index.ts'
 import type { RenderKind, RenderOptions, RenderResult } from '../src/index.ts'
 import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { MemoryFileSystem } from './support.ts'
 
-const DIR = `${WORKSPACE}/.cantilune/render`
+const DIR = `${WORKSPACE}/.orsus/render`
 const SVG_OUTPUT = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script><rect width="10" height="10" onclick="x()"/></svg>'
 
 interface Case {
@@ -31,7 +31,7 @@ interface Case {
 const CASES: readonly Case[] = [
   {
     kind: 'mermaid', source: 'graph TD\n  A-->B', options: { name: 'fixture', width: 800, height: 600, scale: 2, background: 'transparent' },
-    argv: [['mmdc', '-i', `${DIR}/fixture.mmd`, '-o', `${DIR}/fixture.png`, '-s', '2', '-w', '800', '-H', '600', '-b', 'transparent', '-p', '/opt/cantilune/puppeteer-config.json']],
+    argv: [['mmdc', '-i', `${DIR}/fixture.mmd`, '-o', `${DIR}/fixture.png`, '-s', '2', '-w', '800', '-H', '600', '-b', 'transparent', '-p', '/opt/orsus/puppeteer-config.json']],
     sourceFile: { name: 'fixture.mmd', content: 'graph TD\n  A-->B' },
   },
   {
@@ -63,7 +63,7 @@ const CASES: readonly Case[] = [
     kind: 'html', source: '<h1>Hello</h1>', options: { name: 'fixture', width: 640, height: 480 },
     argv: [[
       'chromium', '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--blink-settings=scriptEnabled=false',
-      '--user-data-dir=/tmp/cantilune-render-chromium', '--window-size=640,480', `--screenshot=${DIR}/fixture.png`, `file://${DIR}/fixture.html`,
+      '--user-data-dir=/tmp/orsus-render-chromium', '--window-size=640,480', `--screenshot=${DIR}/fixture.png`, `file://${DIR}/fixture.html`,
     ]],
     sourceFile: { name: 'fixture.html', content: '<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Hello</h1></body></html>\n' },
   },
@@ -155,11 +155,11 @@ describe('every kind renders a fixture through the environment process seam', ()
       }
       expect(fixture.fs.text(`${DIR}/${testCase.sourceFile?.name ?? ''}`)).toBe(testCase.sourceFile?.content)
       expect(result.kind).toBe(testCase.kind)
-      expect(result.sourcePath).toBe(`.cantilune/render/${testCase.sourceFile?.name ?? ''}`)
+      expect(result.sourcePath).toBe(`.orsus/render/${testCase.sourceFile?.name ?? ''}`)
       expect(result.outputs).toHaveLength(1)
       const [output] = result.outputs
       expect(output?.format).toBe('png')
-      expect(output?.path).toMatch(/^\.cantilune\/render\/fixture(?:-p1)?\.png$/u)
+      expect(output?.path).toMatch(/^\.orsus\/render\/fixture(?:-p1)?\.png$/u)
       expect(output?.bytes).toBe(PNG_1X1.byteLength)
       expect(output?.attachment.kind).toBe('image')
       if (output?.attachment.kind !== 'image') throw new Error('expected an image attachment')
@@ -182,8 +182,8 @@ describe('every kind renders a fixture through the environment process seam', ()
     ])
     expect(result.sourcePath).toBe('paper.pdf')
     expect(result.outputs.map(output => [output.path, output.page])).toEqual([
-      ['.cantilune/render/fixture-p2.png', 2],
-      ['.cantilune/render/fixture-p5.png', 5],
+      ['.orsus/render/fixture-p2.png', 2],
+      ['.orsus/render/fixture-p5.png', 5],
     ])
     expect(fixture.fs.files.has(`${DIR}/fixture.pdf`)).toBe(false)
   })

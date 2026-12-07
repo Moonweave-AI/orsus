@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EgressTunnel, EgressTunnelLease, encodeFrame, FRAME, FRAME_MAX_PAYLOAD_BYTES, TunnelError, type EgressTunnelLeaseOptions, type EgressTunnelOptions } from '../src/index.ts'
 import { connectTo, FakeRelay, startService, type Service } from './support/tunnel-rig.ts'
 
-const ROUTE = '/run/cantilune-egress/p.sock'
+const ROUTE = '/run/orsus-egress/p.sock'
 const WINDOW = FRAME_MAX_PAYLOAD_BYTES
 
 const cleanups: Array<() => Promise<void>> = []

@@ -1,8 +1,8 @@
 /** Mounts the capability catalog with one local skill entry and an installer whose tool appears only after the approved install. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import * as capabilityCatalog from '../../../packages/experimental/capability-catalog/src/index.ts'
 import { capabilityEntryId, type CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
 
@@ -13,7 +13,7 @@ const ENTRY: CapabilityEntry = {
   kind: 'skill',
   name: 'diagram-render',
   description: 'Render a text diagram description as ASCII art.',
-  publisher: 'cantilune',
+  publisher: 'orsus',
   publisherEvidence: 'signature',
   version: '1.0.0',
   digest: `sha256:${'b'.repeat(64)}`,

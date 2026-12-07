@@ -1,7 +1,7 @@
 /** Browser harness: mounts the real app card in a chat page so a hostile app document runs in the real frame. */
 import { createRoot } from 'react-dom/client'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import type {} from './harness-types.ts'
 import { McpApp, type McpAppActions } from '../../src/client/McpApp.tsx'
 import { en } from '../../src/client/locales.ts'

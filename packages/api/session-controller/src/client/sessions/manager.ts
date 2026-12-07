@@ -1,9 +1,9 @@
 /** Host catalog, durable projection caches, and explicitly retained Client instances. */
 
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import { SessionSeq, type SessionId, type SessionSeqCursor } from '@moonweaveai/cantilune-session/types'
-import type { SessionProjectionMap } from '@moonweaveai/cantilune-session-projection/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import { SessionSeq, type SessionId, type SessionSeqCursor } from '@moonweaveai/orsus-session/types'
+import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import type {
   SessionControlBaseline,
   SessionControlFrame,
@@ -12,15 +12,15 @@ import type {
   SessionSummary,
 } from '../../types.ts'
 import { mergeOrderedBaseline } from '../ordered-baseline.ts'
-import { isRemoteFailure } from '@moonweaveai/cantilune-api-gateway/client'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { isRemoteFailure } from '@moonweaveai/orsus-api-gateway/client'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionListEntry, TitledSessionSummary } from './lineage.ts'
 import { flattenLineage } from './lineage.ts'
 // Type-only merge edge: the title domain's client-namespace outlet declares
 // the 'title' projection key this manager projects into list rows (and any
 // useProjection('title') consumer reads). Zero value imports by construction.
-import type {} from '@moonweaveai/cantilune-session-title/client'
+import type {} from '@moonweaveai/orsus-session-title/client'
 import { Notifier } from './notifier.ts'
 import { ProjectionValueStore } from './projection-store.ts'
 import { Session } from './session.ts'

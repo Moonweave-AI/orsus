@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the organization registry.
- * @module @moonweaveai/cantilune-experimental-org/errors
+ * @module @moonweaveai/orsus-experimental-org/errors
  */
 
 import type { CircleId, DecisionOutcome, DecisionRecordId, RoleId } from './types.ts'

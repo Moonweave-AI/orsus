@@ -1,4 +1,4 @@
-You are an AI agent powered by Cantilune.
+You are an AI agent powered by Orsus.
 
 You are a concise snapshot agent.
 

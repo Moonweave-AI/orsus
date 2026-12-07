@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { APP_IDENTITY, attributionHeaders, userAgent } from '@moonweaveai/cantilune-llm'
-import type { AppIdentity } from '@moonweaveai/cantilune-llm'
+import { APP_IDENTITY, attributionHeaders, userAgent } from '@moonweaveai/orsus-llm'
+import type { AppIdentity } from '@moonweaveai/orsus-llm'
 
 const manifest = createRequire(import.meta.url)('../package.json') as { version: string }
 
@@ -19,9 +19,9 @@ describe('APP_IDENTITY', () => {
 
   it('carries only static public product facts', () => {
     expect(APP_IDENTITY).toEqual({
-      product: 'cantilune',
+      product: 'orsus',
       version: manifest.version,
-      url: 'https://github.com/Moonweave-AI/cantilune',
+      url: 'https://github.com/Moonweave-AI/orsus',
     })
   })
 })
@@ -29,7 +29,7 @@ describe('APP_IDENTITY', () => {
 describe('userAgent', () => {
   it('renders product/version with the +url comment', () => {
     expect(userAgent()).toBe(
-      `cantilune/${manifest.version} (+https://github.com/Moonweave-AI/cantilune)`,
+      `orsus/${manifest.version} (+https://github.com/Moonweave-AI/orsus)`,
     )
   })
 

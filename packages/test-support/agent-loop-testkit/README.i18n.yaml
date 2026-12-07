@@ -5,60 +5,60 @@
 /:
   en: 476f63d216f6ba11
   zh: 84ac3da2b270d78b
-/moonweaveai-cantilune-agent-loop-testkit:
-  en: a41dc26dbd630082
-  zh: ec8c2c6a03ff1d24
-/moonweaveai-cantilune-agent-loop-testkit/summary:
+/moonweaveai-orsus-agent-loop-testkit:
+  en: f806b1723033a30b
+  zh: 26c86e7497357a3f
+/moonweaveai-orsus-agent-loop-testkit/summary:
   en: 00e3fd762686cbff
   zh: 1226fcfba2fe70e3
-/moonweaveai-cantilune-agent-loop-testkit/table-of-contents:
+/moonweaveai-orsus-agent-loop-testkit/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package:
   en: 6286160c69aaf1d2
   zh: 79571cbf96335b02
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/drive-a-production-agent:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/drive-a-production-agent:
   en: 55af6e8dcc16bf46
   zh: 9e1a6a7f70fde817
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/build-a-structural-agent-stub:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/build-a-structural-agent-stub:
   en: 0b80eeb902e129d0
   zh: 93352ffbc3154bef
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/fake-the-clock:
-  en: 444d5c8a599e2650
-  zh: 1a2485b717faab30
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/emit-trigger-events-by-hand:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/fake-the-clock:
+  en: 8ec694be777c3a5e
+  zh: 5715168d52c0e578
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/emit-trigger-events-by-hand:
   en: 73abf863528f284b
   zh: a2d877e927b9e325
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/use-storage-without-a-disk:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/use-storage-without-a-disk:
   en: 65de5bb29565a27d
   zh: cd12ed78b460b119
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/script-triage-and-extraction-responses:
-  en: 4e5e8be7c5be522b
-  zh: 2e39dc73c13026bc
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/when-to-use-it:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/script-triage-and-extraction-responses:
+  en: d22e9a73b417c8ab
+  zh: 299d70473f4134f6
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/when-to-use-it:
   en: 7afa2a3c8ff17664
   zh: 6c8cad1daf3a5df3
-/moonweaveai-cantilune-agent-loop-testkit/use-this-package/what-can-go-wrong:
+/moonweaveai-orsus-agent-loop-testkit/use-this-package/what-can-go-wrong:
   en: 41914c28f6796ea8
   zh: 52d8f4bf3e4f447a
-/moonweaveai-cantilune-agent-loop-testkit/understand-the-implementation:
+/moonweaveai-orsus-agent-loop-testkit/understand-the-implementation:
   en: b2297e57abf5258a
   zh: 4595256c059896ce
-/moonweaveai-cantilune-agent-loop-testkit/understand-the-implementation/design:
+/moonweaveai-orsus-agent-loop-testkit/understand-the-implementation/design:
   en: d016a22529bf6b7d
   zh: 7a32aebbd5fc254c
-/moonweaveai-cantilune-agent-loop-testkit/further-exploration:
+/moonweaveai-orsus-agent-loop-testkit/further-exploration:
   en: 60f39b14b0ccbcf6
   zh: f193710189d3cc10
-/moonweaveai-cantilune-agent-loop-testkit/model-experience:
+/moonweaveai-orsus-agent-loop-testkit/model-experience:
   en: c21ad81372e78a7c
   zh: 09aff9564389400b
-/moonweaveai-cantilune-agent-loop-testkit/model-experience/kv-cache-effect:
+/moonweaveai-orsus-agent-loop-testkit/model-experience/kv-cache-effect:
   en: be3fa044c8f27bf0
   zh: bf187c9c93627193
-/moonweaveai-cantilune-agent-loop-testkit/known-limitations-and-deferred-work:
+/moonweaveai-orsus-agent-loop-testkit/known-limitations-and-deferred-work:
   en: f7f1eca6921fdd4c
   zh: c47bdfd741d57603
-/moonweaveai-cantilune-agent-loop-testkit/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-agent-loop-testkit/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

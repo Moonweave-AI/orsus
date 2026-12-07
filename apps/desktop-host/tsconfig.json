@@ -30,7 +30,7 @@
       "path": "../../packages/host/webserver"
     },
     {
-      "path": "../../packages/credentials/cantilune-account"
+      "path": "../../packages/credentials/orsus-account"
     }
   ]
 }

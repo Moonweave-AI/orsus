@@ -8,19 +8,19 @@
  * `--json` record parsing, per-line preview retention, match retention,
  * grouping, and formatting; process concerns stay behind `ctx.subprocess`.
  *
- * @module @moonweaveai/cantilune-tool-fs-search/grep
+ * @module @moonweaveai/orsus-tool-fs-search/grep
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import type { GenericCallView, SearchResultView, ToolResult } from '@moonweaveai/cantilune-tools'
-import type { RetainedItems } from '@moonweaveai/cantilune-output-retention'
-import type { SpillRef } from '@moonweaveai/cantilune-spill'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import type { GenericCallView, SearchResultView, ToolResult } from '@moonweaveai/orsus-tools'
+import type { RetainedItems } from '@moonweaveai/orsus-output-retention'
+import type { SpillRef } from '@moonweaveai/orsus-spill'
 import type { GrepMatch } from './search-core.ts'
 import { SearchError, previewLine, retainGrepMatches, runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
 import { grepSearchMeta, searchViewFromMeta } from './presentation.ts'
 import { registerSearchTool } from './direct-call.ts'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /**
  * Default cap on flat matches retained inline by one `grep` call (the

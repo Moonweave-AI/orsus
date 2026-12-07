@@ -11,12 +11,12 @@
  * Nodes also carry durable attachment occurrences and their structural prices,
  * so `measure()` can price the request representation sent to the model.
  *
- * @module @moonweaveai/cantilune-token-meter/surface-fold
+ * @module @moonweaveai/orsus-token-meter/surface-fold
  */
 
-import { deriveEventMessage } from '@moonweaveai/cantilune-session'
-import type { SessionSeq, SurfaceEvent } from '@moonweaveai/cantilune-session'
-import type { ContentBlock, ImageBlock, Message } from '@moonweaveai/cantilune-llm'
+import { deriveEventMessage } from '@moonweaveai/orsus-session'
+import type { SessionSeq, SurfaceEvent } from '@moonweaveai/orsus-session'
+import type { ContentBlock, ImageBlock, Message } from '@moonweaveai/orsus-llm'
 import { estimateMessage, estimateStructuralBlock } from './estimate.ts'
 
 type FileAttachmentRef = Extract<ContentBlock, { type: 'file' }>['attachment']

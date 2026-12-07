@@ -1,4 +1,4 @@
-import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedAccountError } from '../src/account-errors.ts'
 import { MaimaiNativeAccount } from '../src/maimai-native-account.ts'
@@ -15,7 +15,7 @@ function requestAddress(input: RequestInfo | URL | undefined): string {
   return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
 }
 
-const client: MaimaiNativeClient = { userAgent: 'Cantilune/fixture', channel: 'fixture', system: 'macOS fixture', device: 'Cantilune Desktop',
+const client: MaimaiNativeClient = { userAgent: 'Orsus/fixture', channel: 'fixture', system: 'macOS fixture', device: 'Orsus Desktop',
   network: 'wifi', openType: 'icon', density: 1, screenWidth: 1280, screenHeight: 720, isEmulator: true,
   launchId: '10000000-0000-4000-8000-000000000001', sessionId: '20000000-0000-4000-8000-000000000002',
   launchCount: 1, loginCount: 0, maxResponseBytes: 1_048_576 }
@@ -37,7 +37,7 @@ function fixture() {
     expect(url.origin).toBe('https://open.taou.com')
     expect(init?.redirect).toBe('error')
     expect(new Headers(init?.headers).get('X-Maimai-Reqid')).toMatch(/^[a-f0-9]{32}$/)
-    expect(new Headers(init?.headers).get('user-agent')).toBe('Cantilune/fixture')
+    expect(new Headers(init?.headers).get('user-agent')).toBe('Orsus/fixture')
     requests.push({ url, init })
     const reply = replies.shift()
     if (!reply) throw new Error('Missing mocked provider response')
@@ -56,10 +56,10 @@ afterEach(() => vi.restoreAllMocks())
 
 it('derives Desktop metadata without an Android identity, caller token or user SDK configuration', () => {
   const resolved = resolveMaimaiNativeClient({ width: 1280, height: 720, scaleFactor: 2 }, 1_048_576)
-  expect(resolved).toMatchObject({ channel: 'Cantilune', openType: 'icon', isEmulator: true, network: 'unknown', screenWidth: 1280,
+  expect(resolved).toMatchObject({ channel: 'Orsus', openType: 'icon', isEmulator: true, network: 'unknown', screenWidth: 1280,
     screenHeight: 720, density: 2, maxResponseBytes: 1_048_576 })
-  expect(resolved.userAgent).toContain('Cantilune Desktop')
-  expect(resolved.device).toContain('Cantilune Desktop')
+  expect(resolved.userAgent).toContain('Orsus Desktop')
+  expect(resolved.device).toContain('Orsus Desktop')
   expect(resolveMaimaiNativeClient(undefined, 1_048_576)).toMatchObject({ screenWidth: 0, screenHeight: 0 })
   expect(() => resolveMaimaiNativeClient({ width: -1, height: 720, scaleFactor: 2 }, 1_048_576)).toThrow()
 })
@@ -75,7 +75,7 @@ it('issues a native credential from OTP and uses the same identity and installat
   expect(send.url.pathname).toBe('/maimai/account/v5/send_reg_login_code_v3')
   expect(send.init?.method).toBe('GET')
   expect(Object.fromEntries(send.url.searchParams)).toMatchObject({ mobile: '+86-13800000000', refresh_captcha: '0', yidun_error_code: '0',
-    voice: '0', appid: '3', version: '6.7.66', ver_code: 'android_60766', isEmulator: '1', device: 'Cantilune Desktop', android_id: '' })
+    voice: '0', appid: '3', version: '6.7.66', ver_code: 'android_60766', isEmulator: '1', device: 'Orsus Desktop', android_id: '' })
   f.granted()
   expect(await account.finish(attempt.state, '123456')).toEqual({ kind: 'connected', connection: { account: 'Fixture owner' } })
   const verify = f.requests[1]!

@@ -1,10 +1,10 @@
 /**
  * Minimal Chrome DevTools Protocol client for one Agent's browser endpoint: it follows the newest page of the Agent's
  * browser context, streams its screencast, and applies human input to it.
- * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/cdp
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/cdp
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import { WebSocket, type RawData } from 'ws'
 import { z } from 'zod'
 import { EnvironmentViewError } from './errors.ts'
@@ -87,7 +87,7 @@ const STANDBY_BROWSER_HTML = [
   '.hint{margin-top:16px;padding:12px 14px;border-radius:10px;background:rgba(30,41,59,.8);',
   'border:1px solid rgba(148,163,184,.18);font-size:12px;color:#94a3b8}',
   '</style></head><body><div class="card">',
-  '<div class="badge"><span class="dot"></span>CANTILUNE MANAGED BROWSER · LIVE</div>',
+  '<div class="badge"><span class="dot"></span>ORSUS MANAGED BROWSER · LIVE</div>',
   '<h1>受管浏览器已就绪</h1>',
   '<p>当智能体调用浏览器工具访问网页时，实时画面会在此自动更新；你也可以随时点击右上角「接管」亲自操作登录或交互。</p>',
   '<div class="hint">Managed Chromium CDP Screencast · 1280 × 900 · Ready for navigation</div>',

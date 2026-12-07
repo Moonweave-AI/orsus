@@ -1,4 +1,4 @@
-import { contentReferenceLink, parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import { contentReferenceLink, parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import { SpaceProjectMentions, type ProjectMentionProps } from './SpaceProjectMentions.tsx'
 import { parseProjectLink } from './project.ts'
 /** Inline document editing. Lexical owns selection, composition, history, and native clipboard semantics. */
@@ -95,7 +95,7 @@ import type { ElementTransformer, TextMatchTransformer, MultilineElementTransfor
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { math } from 'micromark-extension-math'
 import { mathFromMarkdown } from 'mdast-util-math'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import {
   Button,
   renderTexToReact,
@@ -123,8 +123,8 @@ import {
   IconDataOutlineRegular,
   IconPanelLeftOutlineRegular,
   IconChevronRightOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import { proseBlock } from '@moonweaveai/cantilune-space/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import { proseBlock } from '@moonweaveai/orsus-space/types'
 import type { SpaceBlock, SpaceDocumentDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceDocumentEditor.module.css'

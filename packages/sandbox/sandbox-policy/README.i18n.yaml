@@ -5,78 +5,78 @@
 /:
   en: abf71058974a6f37
   zh: 45c76c1d645a0e67
-/moonweaveai-cantilune-sandbox-policy:
-  en: 79f5ee2b841fbe7d
-  zh: 7369727443319a5f
-/moonweaveai-cantilune-sandbox-policy/summary:
+/moonweaveai-orsus-sandbox-policy:
+  en: e7780289b9f2303c
+  zh: 9864ab5db37190be
+/moonweaveai-orsus-sandbox-policy/summary:
   en: 62e1a0a017d6bc07
   zh: 1d9f86eb54f51b8e
-/moonweaveai-cantilune-sandbox-policy/table-of-contents:
+/moonweaveai-orsus-sandbox-policy/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-sandbox-policy/use-this-package:
+/moonweaveai-orsus-sandbox-policy/use-this-package:
   en: a75f214ba848bbd1
   zh: 8ad35e2513b53bd1
-/moonweaveai-cantilune-sandbox-policy/use-this-package/when-to-choose-it:
+/moonweaveai-orsus-sandbox-policy/use-this-package/when-to-choose-it:
   en: 6704447e52ec295b
   zh: 9ed812d9e29d5533
-/moonweaveai-cantilune-sandbox-policy/use-this-package/minimal-configuration:
-  en: fa737f43f3b9c4f9
-  zh: 31aefb958950ad28
-/moonweaveai-cantilune-sandbox-policy/use-this-package/switching-a-session-s-mode:
+/moonweaveai-orsus-sandbox-policy/use-this-package/minimal-configuration:
+  en: d7fdf7d869d477cd
+  zh: a4d987b419b8eb61
+/moonweaveai-orsus-sandbox-policy/use-this-package/switching-a-session-s-mode:
   en: 957d72691e470e5c
   zh: c22a3a750af0e4a3
-/moonweaveai-cantilune-sandbox-policy/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-sandbox-policy/use-this-package/failures-and-recovery:
   en: 9cef5f64a050f468
   zh: 5dc42c148b2c902d
-/moonweaveai-cantilune-sandbox-policy/understand-the-implementation:
+/moonweaveai-orsus-sandbox-policy/understand-the-implementation:
   en: 2d560aa6681fcfb8
   zh: e1c6361a6fa40c63
-/moonweaveai-cantilune-sandbox-policy/understand-the-implementation/resolution-precedence:
-  en: 21316ce81e6379a0
-  zh: 8b8344b9ef500cab
-/moonweaveai-cantilune-sandbox-policy/understand-the-implementation/the-per-session-store:
+/moonweaveai-orsus-sandbox-policy/understand-the-implementation/resolution-precedence:
+  en: bb48d48d9891998d
+  zh: fe871c1fa5d0d66c
+/moonweaveai-orsus-sandbox-policy/understand-the-implementation/the-per-session-store:
   en: d13dabff02f2acfd
   zh: f593888b4ffddf36
-/moonweaveai-cantilune-sandbox-policy/understand-the-implementation/model-visible-text:
+/moonweaveai-orsus-sandbox-policy/understand-the-implementation/model-visible-text:
   en: 4f86fe5dabbc7f48
   zh: 7e5f97a1b21be041
-/moonweaveai-cantilune-sandbox-policy/understand-the-implementation/source-map:
+/moonweaveai-orsus-sandbox-policy/understand-the-implementation/source-map:
   en: cc7dd675c9915f7d
   zh: d719c4f9de39873a
-/moonweaveai-cantilune-sandbox-policy/further-exploration:
+/moonweaveai-orsus-sandbox-policy/further-exploration:
   en: 7b110e18967f2754
   zh: 823c261edeae750a
-/moonweaveai-cantilune-sandbox-policy/model-experience:
+/moonweaveai-orsus-sandbox-policy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy:
   en: 593b59dbbb02bc8c
   zh: 38fa746346e9bc06
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees:
   en: 7d3a3cf68b264803
   zh: bdee2852bb175ee6
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/read-only:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/read-only:
   en: 36f15579c9444eb9
   zh: 289f3c4ce040bfe9
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/workspace-write:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/workspace-write:
   en: 269d494ad304638d
   zh: a879c1d7cc03e6ac
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/danger-full-access:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/danger-full-access:
   en: 4e28324a011422a1
   zh: bf31ffce30f06a09
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/absent-host-secret-protection:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/absent-host-secret-protection:
   en: 755d63db4f5e4bc7
   zh: a9a95a20e1865c0d
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/token-effect:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/token-effect:
   en: e3387fb6eeba1239
   zh: 06a47393057d3e9b
-/moonweaveai-cantilune-sandbox-policy/model-experience/current-file-sandbox-policy/kv-cache-effect:
+/moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/kv-cache-effect:
   en: a16a657e0e5145fb
   zh: 4b19263a728990dc
-/moonweaveai-cantilune-sandbox-policy/known-limitations-and-deferred-work:
+/moonweaveai-orsus-sandbox-policy/known-limitations-and-deferred-work:
   en: ef2f4f9df4b4f52d
   zh: 3cdd659505f16751
-/moonweaveai-cantilune-sandbox-policy/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-sandbox-policy/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

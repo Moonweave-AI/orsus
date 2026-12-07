@@ -1,8 +1,8 @@
 /**
  * Opt-in acceptance: the RO-Crate 1.2 export passes the published `roc-validator` (PyPI, CLI `rocrate-validator`).
  * The validator runs through `uvx` in a throwaway tool environment, never a host-wide install, and fetches the
- * published context over the network on first use. Skips cleanly when `uvx` is missing or `DSH_ROC_VALIDATOR=skip`.
- * `DSH_ROC_VALIDATOR_SPEC` overrides the pinned requirement, for example `roc-validator==0.14.0`.
+ * published context over the network on first use. Skips cleanly when `uvx` is missing or `ORSUS_ROC_VALIDATOR=skip`.
+ * `ORSUS_ROC_VALIDATOR_SPEC` overrides the pinned requirement, for example `roc-validator==0.14.0`.
  */
 
 import { execFile, spawnSync } from 'node:child_process'
@@ -16,10 +16,10 @@ import { bootEvidence, type BootedEvidence } from './support/harness.ts'
 import { seedLedger } from './support/ledger-fixture.ts'
 
 const run = promisify(execFile)
-const spec = process.env.DSH_ROC_VALIDATOR_SPEC ?? 'roc-validator==0.14.0'
+const spec = process.env.ORSUS_ROC_VALIDATOR_SPEC ?? 'roc-validator==0.14.0'
 
 function uvxAvailable(): boolean {
-  if (process.env.DSH_ROC_VALIDATOR === 'skip') return false
+  if (process.env.ORSUS_ROC_VALIDATOR === 'skip') return false
   return spawnSync('uvx', ['--version'], { stdio: 'ignore', timeout: 10_000 }).status === 0
 }
 

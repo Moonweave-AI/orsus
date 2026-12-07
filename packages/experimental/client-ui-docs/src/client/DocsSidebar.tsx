@@ -1,14 +1,14 @@
 /**
  * Docs sidebar navigation replacing legacy SpaceSidebar: Space section, Favorites, recursive doc/database tree,
  * row hover actions, and Trash entry.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/DocsSidebar
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/DocsSidebar
  */
 
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
-import type { PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type { PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { isDocsPanelId } from './Topbar.tsx'

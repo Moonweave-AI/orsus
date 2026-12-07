@@ -1,8 +1,8 @@
 /** Browser signals are submitted only after the owner explicitly requests an SMS from the active attempt. */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { BeRealNativeAuthorizationState } from '@moonweaveai/cantilune-feed-collector/types'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { BeRealNativeAuthorizationState } from '@moonweaveai/orsus-feed-collector/types'
 
 interface Props extends PropsLocale<'feed'> {
   state: BeRealNativeAuthorizationState
@@ -12,7 +12,7 @@ interface Props extends PropsLocale<'feed'> {
   onFailure: () => void
 }
 
-const ORIGIN = 'cantilune-app://bereal-widget'
+const ORIGIN = 'orsus-app://bereal-widget'
 
 function ActiveChallenge({ state, sdkKey, disabled, onVerified, onFailure, t }: Props) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -48,7 +48,7 @@ function ActiveChallenge({ state, sdkKey, disabled, onVerified, onFailure, t }: 
     window.addEventListener('message', receive)
     return () => { window.removeEventListener('message', receive) }
   }, [state, sdkKey])
-  if (location.protocol !== 'cantilune-app:' || location.hostname !== 'app') return <p role="alert">{t('beRealWidgetUnavailable')}</p>
+  if (location.protocol !== 'orsus-app:' || location.hostname !== 'app') return <p role="alert">{t('beRealWidgetUnavailable')}</p>
   return <div>
     {active && <iframe ref={frame} hidden sandbox="allow-scripts allow-same-origin" title={t('beRealWidget')}
       src={`${ORIGIN}/challenge?state=${encodeURIComponent(state)}`} onError={() => { accepted.current = true; setActive(false); callbacks.current.onFailure() }} />}

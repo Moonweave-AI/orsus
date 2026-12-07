@@ -3,7 +3,7 @@ description: "Render and look service and tools: mermaid, graphviz, d2, vega-lit
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-render
+# @moonweaveai/orsus-experimental-render
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this plugin where Agents use isolated environments with the required rende
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-render'
+- name: '@moonweaveai/orsus-experimental-render'
   config:
     world: binding
 ```
@@ -40,7 +40,7 @@ Mount this plugin where Agents use isolated environments with the required rende
 | Field | Default | Meaning |
 |---|---|---|
 | `world` | `binding` | `binding` uses the calling Agent’s mounted isolated environment and its workspace. `realm` uses the plugin realm’s services and requires the deployment to isolate that realm. When no world answers, the call fails with `RENDER_ENVIRONMENT_UNAVAILABLE`. |
-| `outputDir` | `.cantilune/render` | Workspace-relative directory for sources and outputs. |
+| `outputDir` | `.orsus/render` | Workspace-relative directory for sources and outputs. |
 | `graceMs` | `2000` | Time a finished renderer's process range gets to end before it is terminated. |
 | `diagnosticBytes` | `32768` | Bytes of renderer stdout and stderr kept for diagnostics. |
 | `limits` | `maxDimension` 4096, `maxDpi` 600, `maxScale` 4, `maxPages` 8 | Largest `width` or `height`, `dpi`, `scale`, and page count one request may ask for. |
@@ -56,8 +56,8 @@ Unknown keys, a malformed or escaping `outputDir`, a template with an unknown pl
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-render'
-import type { RenderWorld } from '@moonweaveai/cantilune-experimental-render'
+import type {} from '@moonweaveai/orsus-experimental-render'
+import type { RenderWorld } from '@moonweaveai/orsus-experimental-render'
 
 declare const ctx: Context
 declare function environmentSeams(): RenderWorld
@@ -104,7 +104,7 @@ Register a custom provider when the deployment supplies its own isolated environ
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-render) defines `render`. The model receives output paths, formats, byte sizes, page numbers where applicable, and the source path. PNGs appear as image blocks and sanitized SVGs appear as file references. A failed render reports its error code and the source location when available.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-render) defines `render`. The model receives output paths, formats, byte sizes, page numbers where applicable, and the source path. PNGs appear as image blocks and sanitized SVGs appear as file references. A failed render reports its error code and the source location when available.
 
 #### Token effect
 
@@ -118,7 +118,7 @@ An unchanged schema keeps its request prefix. Results append after earlier histo
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-render) defines `look`. The result is one line naming the target kind, the target (a URL without its query), the pixel size shown, and the full-size pixel size, then the image block. A crop is stated in pixels of the full-size image, so a second call can zoom into a region the first call showed. A refused call returns the error code and the fix: `LOOK_SERVICE_UNAVAILABLE` names the plugin that serves the target kind, and `LOOK_CROP_INVALID` states the image dimensions. The skill `check-your-visual-work` lists the loop and stops after `look.maxRounds` rounds.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-render) defines `look`. The result is one line naming the target kind, the target (a URL without its query), the pixel size shown, and the full-size pixel size, then the image block. A crop is stated in pixels of the full-size image, so a second call can zoom into a region the first call showed. A refused call returns the error code and the fix: `LOOK_SERVICE_UNAVAILABLE` names the plugin that serves the target kind, and `LOOK_CROP_INVALID` states the image dimensions. The skill `check-your-visual-work` lists the loop and stops after `look.maxRounds` rounds.
 
 #### Token effect
 
@@ -135,7 +135,7 @@ An unchanged schema keeps its request prefix. The skill body enters the request 
 - **Realm mode trusts the deployment.** Mount `world: realm` only with isolated filesystem and subprocess services. The binding mode checks the calling Agent’s live environment.
 - **Autonomy.** `look` uses the routine read class. An undeclared `render` call receives the default `external-send` classification.
 - **The environment must ship the renderers.** None of the default commands is installed by this package; a missing binary fails with `RENDER_RENDERER_MISSING`.
-- **Most error fixtures are not recorded from real renderers.** The Python and json5 fixtures are recorded; the Mermaid, Graphviz, D2, vega-lite, SVG, LaTeX, Excalidraw, and PDF fixtures reproduce the documented message format. The real-renderer e2e re-checks them where a container runtime and `DSH_RENDER_E2E_IMAGE` exist.
+- **Most error fixtures are not recorded from real renderers.** The Python and json5 fixtures are recorded; the Mermaid, Graphviz, D2, vega-lite, SVG, LaTeX, Excalidraw, and PDF fixtures reproduce the documented message format. The real-renderer e2e re-checks them where a container runtime and `ORSUS_RENDER_E2E_IMAGE` exist.
 - **`html` is a screenshot of a local file.** Scripting is disabled in the default command line, so pages that need a script cannot be rendered.
 - **Remote targets need an isolated binding.** A URL needs the environment browser. A window needs the environment computer-use provider. When the taint plugin is mounted, a successful URL screenshot marks the Session’s input untrusted.
 - **URL targets are recorded in the call arguments.** Use URLs that can be stored in Session history. A screenshot shows the viewport after the load event and configured wait.
@@ -149,6 +149,6 @@ An unchanged schema keeps its request prefix. The skill body enters the request 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`tests/support.ts` holds the in-memory filesystem and scripted process seam used by the fixtures; `tests/composition.ts` boots a test-only `cordis.yml` through the Loader. `tests/look-support.ts` generates test images and scripts a DevTools endpoint for URL targets. `tests/render.e2e.ts` runs graphviz and matplotlib in `docker run` containers and skips without a container engine and `DSH_RENDER_E2E_IMAGE`.
+`tests/support.ts` holds the in-memory filesystem and scripted process seam used by the fixtures; `tests/composition.ts` boots a test-only `cordis.yml` through the Loader. `tests/look-support.ts` generates test images and scripts a DevTools endpoint for URL targets. `tests/render.e2e.ts` runs graphviz and matplotlib in `docker run` containers and skips without a container engine and `ORSUS_RENDER_E2E_IMAGE`.
 
 </details>

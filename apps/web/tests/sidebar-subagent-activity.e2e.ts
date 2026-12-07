@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { AgentHandle } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, LlmAdapter } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId, type SessionId as SessionIdValue } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-subagent'
-import type {} from '@moonweaveai/cantilune-workspace'
+import type { AgentHandle } from '@moonweaveai/orsus-agent'
+import { createUserMessage, LlmAdapter } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId, type SessionId as SessionIdValue } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-workspace'
 import {
   assertFixtureInventory,
   captureStableAria,

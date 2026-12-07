@@ -1,6 +1,6 @@
 /** Keeps Electron's private Platform credentials bound to the active account provider. */
 import type { Context } from '@moonweaveai/cordis'
-import type { PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
+import type { PlatformSession } from '@moonweaveai/orsus-account'
 
 /**
  * Publish account sessions for each provider lifetime, clearing them on removal or stream termination.
@@ -8,8 +8,8 @@ import type { PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
  * @param publish - Synchronous private IPC delivery; never forwards credentials to the renderer.
  */
 export function installPlatformSessionPublisher(ctx: Context, publish: (session: PlatformSession | null) => void): void {
-  ctx.inject(['cantiluneAccount'], (accountCtx) => {
-    const account = accountCtx.cantiluneAccount
+  ctx.inject(['orsusAccount'], (accountCtx) => {
+    const account = accountCtx.orsusAccount
     accountCtx.effect(() => {
       const lifetime = new AbortController()
       const updates = (async () => {

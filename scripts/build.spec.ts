@@ -76,9 +76,10 @@ describe('repository build steps', () => {
     try {
       vi.stubEnv('NODE_OPTIONS', '--trace-warnings')
       expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).toContain('--max-old-space-size=6144')
-      expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).toContain('--max-old-space-size=4096')
+      expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).toContain('--max-old-space-size=8192')
       vi.stubEnv('NODE_OPTIONS', '--trace-warnings --max-old-space-size=5632')
       expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
+      expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).not.toContain('--max-old-space-size=8192')
       vi.stubEnv('NODE_OPTIONS', '"--max_old_space_size=5632"')
       expect(buildGates(root, 'typecheck').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
     } finally {
@@ -111,7 +112,7 @@ describe('repository build steps', () => {
   })
 
   it('applies the environment overlay to every step', () => {
-    const environment = { DSH_CLIENT_TITLE: 'Title', DSH_BUILD_CLIENT_PROFILE: undefined }
+    const environment = { ORSUS_CLIENT_TITLE: 'Title', ORSUS_BUILD_CLIENT_PROFILE: undefined }
     for (const gate of buildGates(root, 'complete', environment)) expect(gate.env).toEqual(environment)
   })
 })

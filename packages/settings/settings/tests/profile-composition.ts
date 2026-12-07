@@ -6,9 +6,9 @@ import type { Context } from '@moonweaveai/cordis'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import Timer from '@moonweaveai/cordis-plugin-timer'
-import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import Hmr from '@moonweaveai/cantilune-hmr'
-import ConfigEditor from '@moonweaveai/cantilune-config-editor'
+import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import Hmr from '@moonweaveai/orsus-hmr'
+import ConfigEditor from '@moonweaveai/orsus-config-editor'
 import Settings from '../src/index.ts'
 
 /** Attach the profile runtime to an initialized Loader with a source-module importer. */
@@ -20,7 +20,7 @@ export async function profileComposition(ctx: Context, home: string, baseFile: s
   await writeFile(join(home, 'package.json'), '{"name":"test-installation"}\n')
   await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: 'test-profile-bundle', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
   const rows = yaml.load(await readFile(baseFile, 'utf8'), { schema: entryListSchema }) as EntryOptions[]
-  for (const row of rows) row.id ??= row.name.replace('@moonweaveai/cantilune-', '')
+  for (const row of rows) row.id ??= row.name.replace('@moonweaveai/orsus-', '')
   await writeFile(join(bundle, 'cordis.patch.yml'), yaml.dump([{ insert: rows }], { schema: entryListSchema }))
   await writeFile(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = {

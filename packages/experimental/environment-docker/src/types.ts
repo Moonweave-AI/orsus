@@ -1,11 +1,11 @@
 /**
  * Types shared by the Docker-compatible environment provider: resolved settings, Host facts,
  * Engine API results, and the egress attachment seam.
- * @module @moonweaveai/cantilune-experimental-environment-docker/types
+ * @module @moonweaveai/orsus-experimental-environment-docker/types
  */
 
 import type { Duplex } from 'node:stream'
-import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 
 /** Platforms the Engine can be asked to pull and run. */
 export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
@@ -35,7 +35,7 @@ export interface DockerSpec {
   readonly socketPath: string
   /** Engine API version prefix, for example `1.44`; empty negotiates the Engine's own newest version. */
   readonly apiVersion: string
-  /** Prefix of container, network, and volume names and the `cantilune.prefix` label. */
+  /** Prefix of container, network, and volume names and the `orsus.prefix` label. */
   readonly namePrefix: string
   /** How helper data streams reach the Host: Unix sockets in a bind-mounted directory, or not at all. */
   readonly dataStreams: DataStreams
@@ -206,7 +206,7 @@ export interface EgressRequest {
 export interface EgressAttachment {
   /** Variables added to the container environment, for example proxy settings. */
   readonly env: Readonly<Record<string, string>>
-  /** `host:ip` entries added to the container hosts file, for example `gateway.cantilune.internal`. */
+  /** `host:ip` entries added to the container hosts file, for example `gateway.orsus.internal`. */
   readonly extraHosts: readonly string[]
   /** Bind mounts added to the container, for example the directory of the egress Unix sockets. */
   readonly mounts: readonly EgressMount[]

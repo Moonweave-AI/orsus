@@ -18,16 +18,16 @@ import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
   IconPaperclipOutlineRegular, IconWarningOutlineRegular, Toast, Tooltip,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
-import type {} from '@moonweaveai/cantilune-plan-mode/client'
+import type {} from '@moonweaveai/orsus-plan-mode/client'
 // Type-only: the `goal` projection key merge (hint disambiguation).
-import type {} from '@moonweaveai/cantilune-goal/client'
+import type {} from '@moonweaveai/orsus-goal/client'
 // The `imageLimits` projection key merge (intake pre-check) arrives with the
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
-import type { Translate } from '@moonweaveai/cantilune-client-ui-slots'
+import type { Translate } from '@moonweaveai/orsus-client-ui-slots'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {

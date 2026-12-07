@@ -9,100 +9,100 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
-import type { ToolSchema } from '@moonweaveai/cantilune-llm'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import LlmRuntime from '@moonweaveai/orsus-llm'
+import type { ToolSchema } from '@moonweaveai/orsus-llm'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
 import { installFeedTools } from '../packages/workspace/feed-collector/src/model-tools.ts'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createScope } from '@moonweaveai/cantilune-scope'
-import { installCantiluneTools, type CantiluneExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SqliteSessionQueryEngine from '@moonweaveai/cantilune-session-query-sqlite'
-import GoalService from '@moonweaveai/cantilune-goal'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type Config as ToolsConfig } from '@moonweaveai/cantilune-tools'
-import LocalBashExecutor from '@moonweaveai/cantilune-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
-import { PwshLocalExecutor } from '@moonweaveai/cantilune-pwsh-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
-import * as ToolWorkingDirectory from '@moonweaveai/cantilune-tool-working-directory'
-import * as ToolWorktree from '@moonweaveai/cantilune-experimental-tool-worktree'
-import { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
-import { ResidentMemoryLink } from '@moonweaveai/cantilune-experimental-resident'
-import * as ToolMemory from '@moonweaveai/cantilune-experimental-tool-memory'
-import { createNotifyTool } from '@moonweaveai/cantilune-experimental-intervention'
-import * as ToolResident from '@moonweaveai/cantilune-experimental-tool-resident'
-import { ApprovalLedger, createFindTool, createRequestTool, type CapabilityCatalogService, type CapabilityInstallService } from '@moonweaveai/cantilune-experimental-capability-catalog'
-import * as ToolEnvironment from '@moonweaveai/cantilune-experimental-tool-environment'
-import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
-import * as ToolAgentBus from '@moonweaveai/cantilune-experimental-tool-agent-bus'
-import * as PackLife from '@moonweaveai/cantilune-experimental-pack-life'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { WorkspaceDomainService } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type { AgentBusService } from '@moonweaveai/cantilune-experimental-agent-bus'
-import type { ResidentCharterService } from '@moonweaveai/cantilune-experimental-resident'
-import { AttachmentStore } from '@moonweaveai/cantilune-attachment'
-import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/cantilune-attachment'
-import UserQuestionService from '@moonweaveai/cantilune-user-questions'
-import PlanModeController from '@moonweaveai/cantilune-plan-mode'
-import WebRuntime from '@moonweaveai/cantilune-web'
-import * as WebSearchExa from '@moonweaveai/cantilune-web-search-exa'
-import * as WebFetchLocal from '@moonweaveai/cantilune-web-fetch-http'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import type { SubagentProvider } from '@moonweaveai/cantilune-subagent'
-import * as ToolSubagentControl from '@moonweaveai/cantilune-tool-subagent-control'
-import * as ToolSubagentListAgents from '@moonweaveai/cantilune-tool-subagent-control/list-agents'
-import SkillRegistry from '@moonweaveai/cantilune-skill'
-import * as SkillFileSystem from '@moonweaveai/cantilune-skill-filesystem'
-import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
-import * as ToolAskUser from '@moonweaveai/cantilune-tool-ask-user'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as ToolPwsh from '@moonweaveai/cantilune-tool-pwsh'
-import * as ToolBashPersistent from '@moonweaveai/cantilune-tool-bash-persistent'
-import * as ToolPwshPersistent from '@moonweaveai/cantilune-tool-pwsh-persistent'
-import CordisHostRunner from '@moonweaveai/cantilune-cordis-host-runner'
-import * as ToolCordis from '@moonweaveai/cantilune-tool-cordis'
-import * as ToolPresent from '@moonweaveai/cantilune-tool-present'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import * as ToolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
-import * as ToolStrReplaceEditor from '@moonweaveai/cantilune-tool-str-replace-editor'
-import TerminalSessionService from '@moonweaveai/cantilune-terminal'
-import * as ToolPty from '@moonweaveai/cantilune-tool-terminal'
-import * as ToolGoal from '@moonweaveai/cantilune-tool-goal'
-import * as ToolSchedule from '@moonweaveai/cantilune-tool-schedule'
-import type ScheduleService from '@moonweaveai/cantilune-schedule'
-import Lsp from '@moonweaveai/cantilune-lsp'
-import * as ToolLsp from '@moonweaveai/cantilune-tool-lsp'
-import * as ToolSkill from '@moonweaveai/cantilune-tool-skill'
-import * as ToolSessionQuery from '@moonweaveai/cantilune-tool-session-query'
-import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
-import BrowserUseRegistry from '@moonweaveai/cantilune-browser-use'
-import * as StagehandBrowserTools from '@moonweaveai/cantilune-experimental-browser-use-stagehand-native'
-import type TeamService from '@moonweaveai/cantilune-experimental-agent-team'
-import * as ToolTeam from '@moonweaveai/cantilune-experimental-tool-agent-team'
-import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
-import type PluginManager from '@moonweaveai/cantilune-plugin-manager'
-import * as PluginManagerTools from '@moonweaveai/cantilune-plugin-manager/tools'
-import type PluginMarket from '@moonweaveai/cantilune-plugin-market'
-import * as PluginMarketTools from '@moonweaveai/cantilune-plugin-market/tools'
-import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
-import McpResources from '@moonweaveai/cantilune-mcp-resources'
-import * as ToolSubagent from '@moonweaveai/cantilune-tool-subagent'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createScope } from '@moonweaveai/orsus-scope'
+import { installOrsusTools, type OrsusExecution } from '@moonweaveai/orsus-workspace-tools'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SqliteSessionQueryEngine from '@moonweaveai/orsus-session-query-sqlite'
+import GoalService from '@moonweaveai/orsus-goal'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type Config as ToolsConfig } from '@moonweaveai/orsus-tools'
+import LocalBashExecutor from '@moonweaveai/orsus-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/orsus-shell-env'
+import { PwshLocalExecutor } from '@moonweaveai/orsus-pwsh-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
+import * as ToolWorkingDirectory from '@moonweaveai/orsus-tool-working-directory'
+import * as ToolWorktree from '@moonweaveai/orsus-experimental-tool-worktree'
+import { MemoryService } from '@moonweaveai/orsus-experimental-memory'
+import { ResidentMemoryLink } from '@moonweaveai/orsus-experimental-resident'
+import * as ToolMemory from '@moonweaveai/orsus-experimental-tool-memory'
+import { createNotifyTool } from '@moonweaveai/orsus-experimental-intervention'
+import * as ToolResident from '@moonweaveai/orsus-experimental-tool-resident'
+import { ApprovalLedger, createFindTool, createRequestTool, type CapabilityCatalogService, type CapabilityInstallService } from '@moonweaveai/orsus-experimental-capability-catalog'
+import * as ToolEnvironment from '@moonweaveai/orsus-experimental-tool-environment'
+import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/orsus-experimental-environment'
+import * as ToolAgentBus from '@moonweaveai/orsus-experimental-tool-agent-bus'
+import * as PackLife from '@moonweaveai/orsus-experimental-pack-life'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { WorkspaceDomainService } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { AgentBusService } from '@moonweaveai/orsus-experimental-agent-bus'
+import type { ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
+import { AttachmentStore } from '@moonweaveai/orsus-attachment'
+import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/orsus-attachment'
+import UserQuestionService from '@moonweaveai/orsus-user-questions'
+import PlanModeController from '@moonweaveai/orsus-plan-mode'
+import WebRuntime from '@moonweaveai/orsus-web'
+import * as WebSearchExa from '@moonweaveai/orsus-web-search-exa'
+import * as WebFetchLocal from '@moonweaveai/orsus-web-fetch-http'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import type { SubagentProvider } from '@moonweaveai/orsus-subagent'
+import * as ToolSubagentControl from '@moonweaveai/orsus-tool-subagent-control'
+import * as ToolSubagentListAgents from '@moonweaveai/orsus-tool-subagent-control/list-agents'
+import SkillRegistry from '@moonweaveai/orsus-skill'
+import * as SkillFileSystem from '@moonweaveai/orsus-skill-filesystem'
+import LocalJobRegistry from '@moonweaveai/orsus-jobs-local'
+import * as ToolAskUser from '@moonweaveai/orsus-tool-ask-user'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as ToolPwsh from '@moonweaveai/orsus-tool-pwsh'
+import * as ToolBashPersistent from '@moonweaveai/orsus-tool-bash-persistent'
+import * as ToolPwshPersistent from '@moonweaveai/orsus-tool-pwsh-persistent'
+import CordisHostRunner from '@moonweaveai/orsus-cordis-host-runner'
+import * as ToolCordis from '@moonweaveai/orsus-tool-cordis'
+import * as ToolPresent from '@moonweaveai/orsus-tool-present'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import * as ToolFsSearch from '@moonweaveai/orsus-tool-fs-search'
+import * as ToolStrReplaceEditor from '@moonweaveai/orsus-tool-str-replace-editor'
+import TerminalSessionService from '@moonweaveai/orsus-terminal'
+import * as ToolPty from '@moonweaveai/orsus-tool-terminal'
+import * as ToolGoal from '@moonweaveai/orsus-tool-goal'
+import * as ToolSchedule from '@moonweaveai/orsus-tool-schedule'
+import type ScheduleService from '@moonweaveai/orsus-schedule'
+import Lsp from '@moonweaveai/orsus-lsp'
+import * as ToolLsp from '@moonweaveai/orsus-tool-lsp'
+import * as ToolSkill from '@moonweaveai/orsus-tool-skill'
+import * as ToolSessionQuery from '@moonweaveai/orsus-tool-session-query'
+import * as ToolJobs from '@moonweaveai/orsus-tool-jobs'
+import BrowserUseRegistry from '@moonweaveai/orsus-browser-use'
+import * as StagehandBrowserTools from '@moonweaveai/orsus-experimental-browser-use-stagehand-native'
+import type TeamService from '@moonweaveai/orsus-experimental-agent-team'
+import * as ToolTeam from '@moonweaveai/orsus-experimental-tool-agent-team'
+import * as ToolTodo from '@moonweaveai/orsus-tool-todo'
+import type PluginManager from '@moonweaveai/orsus-plugin-manager'
+import * as PluginManagerTools from '@moonweaveai/orsus-plugin-manager/tools'
+import type PluginMarket from '@moonweaveai/orsus-plugin-market'
+import * as PluginMarketTools from '@moonweaveai/orsus-plugin-market/tools'
+import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
+import McpResources from '@moonweaveai/orsus-mcp-resources'
+import * as ToolSubagent from '@moonweaveai/orsus-tool-subagent'
 import { registerListSubagentModels } from '../packages/subagent/tool-subagent/src/list-models.ts'
-import * as ToolWeb from '@moonweaveai/cantilune-tool-web'
-import WorkflowEngine from '@moonweaveai/cantilune-workflow'
-import type { WorkflowRun, WorkflowStartRequest } from '@moonweaveai/cantilune-workflow'
-import * as ToolRalph from '@moonweaveai/cantilune-tool-ralph'
-import * as ToolRecall from '@moonweaveai/cantilune-tool-recall'
-import * as Render from '@moonweaveai/cantilune-experimental-render'
-import * as Evidence from '@moonweaveai/cantilune-experimental-evidence'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import * as ToolWorkflow from '@moonweaveai/cantilune-tool-workflow'
-import * as ToolWorkspaceDependencies from '@moonweaveai/cantilune-tool-workspace-dependencies'
+import * as ToolWeb from '@moonweaveai/orsus-tool-web'
+import WorkflowEngine from '@moonweaveai/orsus-workflow'
+import type { WorkflowRun, WorkflowStartRequest } from '@moonweaveai/orsus-workflow'
+import * as ToolRalph from '@moonweaveai/orsus-tool-ralph'
+import * as ToolRecall from '@moonweaveai/orsus-tool-recall'
+import * as Render from '@moonweaveai/orsus-experimental-render'
+import * as Evidence from '@moonweaveai/orsus-experimental-evidence'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as ToolWorkflow from '@moonweaveai/orsus-tool-workflow'
+import * as ToolWorkspaceDependencies from '@moonweaveai/orsus-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
 
 /** Attachment seam marker that makes the attachments-conditional `read_image` schema harvestable. */
@@ -253,14 +253,14 @@ export interface ToolPackage {
  */
 const TOOL_PACKAGES: ToolPackage[] = [
   {
-    pkg: '@moonweaveai/cantilune-cantilune-tools',
-    dir: 'cantilune-tools',
-    source: 'packages/workspace/cantilune-tools/src/index.ts',
-    requires: ['ctx.tools', 'ctx.systemPrompt', 'trusted Cantilune application operations', 'owning Agent'],
-    writes: ['tool/call', 'tool/result', 'authorized Cantilune aggregates and native execution references'],
+    pkg: '@moonweaveai/orsus-workspace-tools',
+    dir: 'workspace-tools',
+    source: 'packages/workspace/workspace-tools/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'trusted Orsus application operations', 'owning Agent'],
+    writes: ['tool/call', 'tool/result', 'authorized Orsus aggregates and native execution references'],
     async mount(ctx) {
-      const unavailable = (): Promise<never> => Promise.reject(new Error('Cantilune operations cannot execute during schema harvest'))
-      const execution: CantiluneExecution = {
+      const unavailable = (): Promise<never> => Promise.reject(new Error('Orsus operations cannot execute during schema harvest'))
+      const execution: OrsusExecution = {
         projectGraphOverview: unavailable,
         projectGraphExpand: unavailable,
         projectGraphPath: unavailable,
@@ -279,9 +279,9 @@ const TOOL_PACKAGES: ToolPackage[] = [
         dataHistoryQuery: unavailable, dataSnapshotCreate: unavailable, dataChangeObserve: unavailable, activityUndo: unavailable,
       }
       await ctx.plugin(Object.assign((inner: Context) => {
-        const agent = { id: SessionId('cantilune-tool-catalog') } as Agent
+        const agent = { id: SessionId('orsus-tool-catalog') } as Agent
         Object.assign(agent, { ctx: createScope(inner, agent).ctx })
-        installCantiluneTools(inner, agent, execution)
+        installOrsusTools(inner, agent, execution)
         catalogChildScopes.set(ctx, agent)
       }, { inject: ['tools', 'systemPrompt'] }))
     },
@@ -289,7 +289,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Four Agent-scoped groups expose semantic operations and native workflow guidance. The Host supplies authenticated, live ACL-checked application operations. Mutation request identities and revisions belong to their domain aggregates; tools never accept a model-supplied actor or role.',
   },
   {
-    pkg: '@moonweaveai/cantilune-feed-collector',
+    pkg: '@moonweaveai/orsus-feed-collector',
     dir: 'feed-collector',
     source: 'packages/workspace/feed-collector/src/model-tools.ts',
     requires: ['ctx.tools', 'ctx.agents', 'ctx.sessionProjections', 'ctx.approval', 'owner-authored conversation'],
@@ -305,7 +305,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Protected content requires one-time owner approval. The collector checks the account and conversation again before returning content.',
   },
   {
-    pkg: '@moonweaveai/cantilune-plugin-manager',
+    pkg: '@moonweaveai/orsus-plugin-manager',
     dir: 'plugin-manager',
     source: 'packages/boot/plugin-manager/src/tools.ts',
     requires: ['ctx.tools', 'ctx.pluginManager', 'ctx.sandboxPolicy'],
@@ -318,7 +318,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-plugin-market',
+    pkg: '@moonweaveai/orsus-plugin-market',
     dir: 'plugin-market',
     source: 'packages/boot/plugin-market/src/tools.ts',
     requires: ['ctx.tools', 'ctx.pluginMarket'],
@@ -330,7 +330,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-mcp-resources',
+    pkg: '@moonweaveai/orsus-mcp-resources',
     dir: 'mcp-resources',
     source: 'packages/mcp/mcp-resources/src/tools.ts',
     requires: ['ctx.tools', 'ctx.mcpResources'],
@@ -343,7 +343,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
+    pkg: '@moonweaveai/orsus-experimental-browser-use-stagehand-native',
     dir: 'browser-use-stagehand-native',
     source: 'packages/experimental/browser-use-stagehand-native/src/index.ts',
     requires: ['ctx.browserUse', 'ctx.agents', 'ctx.tools', 'ctx.systemPrompt'],
@@ -357,7 +357,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-ask-user',
+    pkg: '@moonweaveai/orsus-tool-ask-user',
     dir: 'tool-ask-user',
     source: 'packages/interaction/tool-ask-user/src/index.ts',
     requires: ['ctx.tools', 'ctx.userQuestions'],
@@ -370,7 +370,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'ask_user_question keeps the original blocking behavior by default; set `mode: timed` to opt into a foreground timeout and pending result while the question remains answerable. In timed mode, `timeout: -1` keeps that call blocking indefinitely.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tools',
+    pkg: '@moonweaveai/orsus-tools',
     dir: 'tools',
     source: 'packages/core/tools/src/ptc.ts',
     requires: ['ctx.workingDirectory (Agent executions)', 'ctx.tools', 'ctx.ptcRuntime (execution time)', 'ctx.systemPrompt'],
@@ -384,7 +384,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'Owned by the tool registry as a reserved transport outside filterable capability layers under `mode: ptc` (see the PTC mode Agent Note). Under `ptc` it is the registry\'s only wire contribution; the other visible capabilities are declared in a generated SDK section in the loaded runtime\'s language, and a program calls them through bindings scheduled under the native concurrency contract (submission-ordered starts and policy; concurrency-safe bodies overlap up to `maxParallelSubCalls`) that re-enter the complete guarded tool pipeline and link each nested execution to this outer result.',
   },
   {
-    pkg: '@moonweaveai/cantilune-plan-mode',
+    pkg: '@moonweaveai/orsus-plan-mode',
     dir: 'plan-mode',
     source: 'packages/plan/plan-mode/src/index.ts',
     requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.userQuestions (execution time, opportunistic)'],
@@ -396,7 +396,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'exit_plan_mode stays in the model-facing schema while planning is inactive so transitions add no tool-catalog churn on top of the plan-policy change. Its execute path rejects calls outside plan mode; in plan mode it presents the plan over the user-questions seam (approve / keep planning with feedback), and approval logs plan mode inactive at the step boundary.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-bash',
+    pkg: '@moonweaveai/orsus-tool-bash',
     dir: 'tool-bash',
     source: 'packages/shell/tool-bash/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.shell', 'ctx.systemPrompt', 'ctx.shellEnv', 'ctx.jobs for run_in_background and the job-backed foreground path'],
@@ -411,10 +411,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolBash)
     },
     note:
-      'The bash tool is the model-facing consumer of the bash executor seam. With a job registry composed every call registers with the generic `ctx.jobs` runtime as it starts, collected/stopped through the `job_*` tools from `@moonweaveai/cantilune-tool-jobs`; without one, or with `enableRunInBackground: false`, the tool registers a foreground-only schema without the `run_in_background` parameter.',
+      'The bash tool is the model-facing consumer of the bash executor seam. With a job registry composed every call registers with the generic `ctx.jobs` runtime as it starts, collected/stopped through the `job_*` tools from `@moonweaveai/orsus-tool-jobs`; without one, or with `enableRunInBackground: false`, the tool registers a foreground-only schema without the `run_in_background` parameter.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-present',
+    pkg: '@moonweaveai/orsus-tool-present',
     dir: 'tool-present',
     source: 'packages/deliverables/tool-present/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.fs', 'ctx.sessionProjections'],
@@ -425,7 +425,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Deliveries belong to the calling Session; Web ui-deliverables supplies source-file opening and cards.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-pwsh',
+    pkg: '@moonweaveai/orsus-tool-pwsh',
     dir: 'tool-pwsh',
     source: 'packages/shell/tool-pwsh/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.shell', 'ctx.systemPrompt', 'ctx.shellEnv', 'ctx.jobs for run_in_background and the job-backed foreground path'],
@@ -442,10 +442,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolPwsh)
     },
     note:
-      'The pwsh tool is the PowerShell-dialect consumer of the bash executor seam for Windows compositions (a PowerShell executor such as `@moonweaveai/cantilune-pwsh-local` backs `ctx.shell`); it mirrors the bash tool call-for-call minus sandbox controls — `run_in_background` runs register with the generic `ctx.jobs` runtime and are collected/stopped through the `job_*` tools, and the managed `DSH_*` environment comes from `@moonweaveai/cantilune-shell-env`. Each call runs in a fresh process (no persistent PTY session), with native `C:\\...` paths and `$env:NAME` variables.',
+      'The pwsh tool is the PowerShell-dialect consumer of the bash executor seam for Windows compositions (a PowerShell executor such as `@moonweaveai/orsus-pwsh-local` backs `ctx.shell`); it mirrors the bash tool call-for-call minus sandbox controls — `run_in_background` runs register with the generic `ctx.jobs` runtime and are collected/stopped through the `job_*` tools, and the managed `ORSUS_*` environment comes from `@moonweaveai/orsus-shell-env`. Each call runs in a fresh process (no persistent PTY session), with native `C:\\...` paths and `$env:NAME` variables.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-cordis',
+    pkg: '@moonweaveai/orsus-tool-cordis',
     dir: 'tool-cordis',
     source: 'packages/extensions/tool-cordis/src/index.ts',
     requires: ['ctx.tools', 'ctx.cordisInspect'],
@@ -458,7 +458,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'Creator mode provides two read-only runtime inspection tools. The Cordis host runner supplies the inspection registry; Client queries require a connected page. Author persistent changes as bundles and install them with plugin_manager.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-bash-persistent',
+    pkg: '@moonweaveai/orsus-tool-bash-persistent',
     dir: 'tool-bash-persistent',
     source: 'packages/shell/tool-bash-persistent/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.terminals', 'an owning Agent at execution time'],
@@ -471,7 +471,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'One owner-isolated persistent bash tool; deployment composition supplies the PTY backend and may override the model-facing environment description.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-pwsh-persistent',
+    pkg: '@moonweaveai/orsus-tool-pwsh-persistent',
     dir: 'tool-pwsh-persistent',
     source: 'packages/shell/tool-pwsh-persistent/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.terminals', 'an owning Agent at execution time'],
@@ -484,7 +484,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'One owner-isolated persistent pwsh tool, the Windows counterpart of the persistent bash tool; deployment composition supplies a pwsh-dialect PTY backend and may override the model-facing environment description.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-str-replace-editor',
+    pkg: '@moonweaveai/orsus-tool-str-replace-editor',
     dir: 'tool-str-replace-editor',
     source: 'packages/fs/tool-str-replace-editor/src/index.ts',
     requires: ['ctx.tools', 'ctx.fs'],
@@ -496,7 +496,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'Standalone view/create/unique literal replace/line insert tool over the filesystem seam; it composes with any shell or terminal API.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-fs',
+    pkg: '@moonweaveai/orsus-tool-fs',
     dir: 'tool-fs',
     source: 'packages/fs/tool-fs/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.fs', 'ctx.systemPrompt', 'ctx.attachments (image-tool registration)', 'ctx.llm + an image-capable route (image-tool execution)'],
@@ -508,10 +508,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolFs)
     },
     note:
-      'The read-before-write/edit policy is added by `@moonweaveai/cantilune-fs-observation-policy` (an `fs/*` event-gate plugin, no schema change); a deployment that loads these tools is expected to also load it. The image tool is not registered without `ctx.attachments`; its schema is route-independent, and execution refuses unless the exact routed model declares image input.',
+      'The read-before-write/edit policy is added by `@moonweaveai/orsus-fs-observation-policy` (an `fs/*` event-gate plugin, no schema change); a deployment that loads these tools is expected to also load it. The image tool is not registered without `ctx.attachments`; its schema is route-independent, and execution refuses unless the exact routed model declares image input.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-fs-search',
+    pkg: '@moonweaveai/orsus-tool-fs-search',
     dir: 'tool-fs-search',
     source: 'packages/fs/tool-fs-search/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.subprocess', 'ctx.systemPrompt'],
@@ -529,7 +529,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-terminal',
+    pkg: '@moonweaveai/orsus-tool-terminal',
     dir: 'tool-terminal',
     source: 'packages/experimental/tool-terminal/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.terminals', 'ctx.systemPrompt', 'ctx.jobs at call time for run_in_background'],
@@ -542,7 +542,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The six terminal tools are opt-in and complement one-shot shell/filesystem tools. `terminal_send(run_in_background: true)` registers with `ctx.jobs`; TUI, named key sequences, BEL, resize, auto-start, and cross-agent sharing are absent from the schema.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-goal',
+    pkg: '@moonweaveai/orsus-tool-goal',
     dir: 'tool-goal',
     source: 'packages/goal/tool-goal/src/index.ts',
     requires: ['ctx.tools', 'ctx.agents', 'ctx.goals', 'ctx.systemPrompt', 'a calling Agent in an authorized open turn'],
@@ -556,7 +556,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'create, edit, pause, and resume require direct-human root authority; complete and blocked also accept the exact current goal round. The default blocked lower bound is three admitted rounds.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-schedule',
+    pkg: '@moonweaveai/orsus-tool-schedule',
     dir: 'tool-schedule',
     source: 'packages/schedule/tool-schedule/src/index.ts',
     requires: ['ctx.tools', 'ctx.schedule'],
@@ -575,7 +575,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       + 'Management uses the Host storage domain; due messages resume the original Session.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-lsp',
+    pkg: '@moonweaveai/orsus-tool-lsp',
     dir: 'tool-lsp',
     source: 'packages/lsp/tool-lsp/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.lsp', 'ctx.systemPrompt'],
@@ -586,10 +586,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolLsp)
     },
     note:
-      'The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@moonweaveai/cantilune-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema.',
+      'The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@moonweaveai/orsus-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-ralph',
+    pkg: '@moonweaveai/orsus-tool-ralph',
     dir: 'tool-ralph',
     source: 'packages/experimental/tool-ralph/src/index.ts',
     requires: ['ctx.tools', 'ctx.workflowEngine', 'ctx.subagents', 'ctx.systemPrompt', 'a calling Agent (exec.agent parents every fresh round)'],
@@ -604,7 +604,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-skill',
+    pkg: '@moonweaveai/orsus-tool-skill',
     dir: 'tool-skill',
     source: 'packages/skill/tool-skill/src/index.ts',
     requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.agents', 'ctx.skills'],
@@ -620,7 +620,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-session-query',
+    pkg: '@moonweaveai/orsus-tool-session-query',
     dir: 'tool-session-query',
     source: 'packages/experimental/tool-session-query/src/index.ts',
     requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.sessionQuery', 'a calling Agent for workspace authority'],
@@ -634,7 +634,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The five read-only tools hide provider cursors and authorize every result from the immutable calling agent session. The package is opt-in; compositions that need enforced deadlines or bounded inline output also mount the generic timeout or spill policies.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-subagent',
+    pkg: '@moonweaveai/orsus-tool-subagent',
     dir: 'tool-subagent',
     source: {
       list_subagent_models: 'packages/subagent/tool-subagent/src/list-models.ts',
@@ -654,7 +654,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The registered delegation name is the load-time `toolName` config (default `subagent`); the default schema above has model selection off, while the discovery schema is shown as the fixed companion available in an enabled Session. Web presets sample the Plugins preference for each new top-level Session and preserve that decision for its child Sessions; `subagent_fork` remains fixed-route. Each instance selects its backend through `provider` and reads model-selection settings through `modelSelectionSettings`. Every delegation returns a child id promptly; local children accept follow-ups, while external backends report their single execution automatically.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-subagent-control',
+    pkg: '@moonweaveai/orsus-tool-subagent-control',
     dir: 'tool-subagent-control',
     source: {
       interrupt_agent: 'packages/subagent/tool-subagent-control/src/index.ts',
@@ -675,7 +675,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The globally named discovery, interruption, and local-message tools over managed subagents: provider-bound `tool-subagent` instances register distinct delegation tools, while this package registers `send_message` and `interrupt_agent` once, plus `list_agents` from its separately loaded `/list-agents` plugin (whose catalog rows use the sessionProjections and live Agent registries).',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-jobs',
+    pkg: '@moonweaveai/orsus-tool-jobs',
     dir: 'tool-jobs',
     source: 'packages/jobs/tool-jobs/src/index.ts',
     requires: ['ctx.tools', 'ctx.jobs', 'ctx.systemPrompt'],
@@ -688,7 +688,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers\' `ctx.jobs.start()`.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-agent-team',
+    pkg: '@moonweaveai/orsus-experimental-tool-agent-team',
     dir: 'tool-agent-team',
     source: 'packages/experimental/tool-agent-team/src/index.ts',
     requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'an exact live Team member Agent'],
@@ -726,7 +726,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'All thirteen tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-todo',
+    pkg: '@moonweaveai/orsus-tool-todo',
     dir: 'tool-todo',
     source: 'packages/todo/tool-todo/src/index.ts',
     requires: ['ctx.tools', 'owning Agent session'],
@@ -738,7 +738,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-working-directory',
+    pkg: '@moonweaveai/orsus-tool-working-directory',
     dir: 'tool-working-directory',
     source: 'packages/session/tool-working-directory/src/index.ts',
     requires: ['ctx.tools', 'ctx.workingDirectory'],
@@ -749,7 +749,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-worktree',
+    pkg: '@moonweaveai/orsus-experimental-tool-worktree',
     dir: 'tool-worktree',
     source: 'packages/experimental/tool-worktree/src/index.ts',
     requires: ['ctx.tools', 'ctx.worktrees', 'a calling Agent'],
@@ -763,7 +763,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-memory',
+    pkg: '@moonweaveai/orsus-experimental-tool-memory',
     dir: 'tool-memory',
     source: 'packages/experimental/tool-memory/src/index.ts',
     requires: ['ctx.tools', 'ctx.memory', 'ctx.residentMemory', 'a calling Agent whose Session a resident owns'],
@@ -776,7 +776,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at the least trusted of the turn\'s admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-intervention',
+    pkg: '@moonweaveai/orsus-experimental-intervention',
     dir: 'intervention',
     source: 'packages/experimental/intervention/src/tool.ts',
     requires: ['ctx.tools', 'ctx.residentCharters', 'ctx.intervention', 'a calling Agent whose Session a resident owns'],
@@ -789,7 +789,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. `notify` sends a proactive message through the intervention policy, which delivers it to the inbox now, holds it for a digest, or drops it; the autonomy gate classifies a call to the owner as `message-human` and a call to another member as `external-send`.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-resident',
+    pkg: '@moonweaveai/orsus-experimental-tool-resident',
     dir: 'tool-resident',
     source: 'packages/experimental/tool-resident/src/index.ts',
     requires: ['ctx.tools', 'ctx.residentCharters', 'a calling Agent whose Session a resident owns'],
@@ -805,7 +805,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. Reads the calling resident’s applied charter.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-capability-catalog',
+    pkg: '@moonweaveai/orsus-experimental-capability-catalog',
     dir: 'capability-catalog',
     source: 'packages/experimental/capability-catalog/src/tools.ts',
     requires: ['ctx.tools', 'ctx.capabilities', 'ctx.capabilityInstalls', 'ctx.approval and an approval answerer, or a resident human inbox', 'ctx.pluginManager and ctx.agentPresets for plugin installs'],
@@ -822,7 +822,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. `capability_find` ranks catalog entries and changes nothing. `capability_request` is a `capability-install` call that always asks for approval with the exact install diff (kind, version, publisher, agent, preset, environment, scope, permissions, network domains, credentials, content pin); a resident\'s request waits in its human inbox. On approval the package is installed into the requesting agent\'s own composition and its tools appear at the next step; a denial or failed install leaves the tool set unchanged. The `deployment` scope needs the owner\'s `install.allowDeploymentScope` setting.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-environment',
+    pkg: '@moonweaveai/orsus-experimental-tool-environment',
     dir: 'tool-environment',
     source: 'packages/experimental/tool-environment/src/index.ts',
     requires: ['ctx.tools', 'ctx.environments', 'ctx.environmentBindings', 'a calling Agent bound to an environment', 'ctx.approval for restore and request_change', 'ctx.egress for widen_network', 'ctx.mcpPlacement for forward_port'],
@@ -836,7 +836,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-tool-agent-bus',
+    pkg: '@moonweaveai/orsus-experimental-tool-agent-bus',
     dir: 'tool-agent-bus',
     source: 'packages/experimental/tool-agent-bus/src/index.ts',
     requires: ['ctx.tools', 'ctx.agentBus', 'ctx.residentBindings', 'a calling Agent whose Session a resident owns'],
@@ -856,7 +856,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-pack-life',
+    pkg: '@moonweaveai/orsus-experimental-pack-life',
     dir: 'pack-life',
     source: {
       ledger_import: 'packages/experimental/pack-life/src/ledger/tools.ts',
@@ -876,7 +876,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. The ledger tools write the Bills and Subscriptions database of the resident’s Space. `commerce_checkout` asks the owner for approval and moves no money; the commerce guard on the tool pipeline refuses a click on a control that completes a purchase or a binding confirmation as `purchase-confirm`.',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-recall',
+    pkg: '@moonweaveai/orsus-tool-recall',
     dir: 'tool-recall',
     source: 'packages/compaction/tool-recall/src/index.ts',
     requires: ['ctx.tools', 'ctx.sessionQuery', 'a calling Agent (exec.agent selects the Session log)'],
@@ -888,7 +888,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-render',
+    pkg: '@moonweaveai/orsus-experimental-render',
     dir: 'render',
     source: 'packages/experimental/render/src/tool.ts',
     requires: [
@@ -905,7 +905,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE.',
   },
   {
-    pkg: '@moonweaveai/cantilune-experimental-evidence',
+    pkg: '@moonweaveai/orsus-experimental-evidence',
     dir: 'evidence',
     source: 'packages/experimental/evidence/src/tools.ts',
     requires: ['ctx.tools', 'ctx.evidence', 'ctx.fs and ctx.workingDirectory for file re-fetch', 'ctx.web for URL re-fetch', 'ctx.evidenceRerunner for experiment-run reruns', 'a calling Agent'],
@@ -917,7 +917,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     note: 'Explicit experimental composition only. `evidence_verify` fails with `EVIDENCE_VERIFY_UNAVAILABLE`, naming the missing service, when a URL, file, or experiment-run source needs a service that is not mounted (`web`, `fs`, or `evidenceRerunner`); nothing is recorded then. Run commands are stored with credential-like values replaced by [REDACTED].',
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-workflow',
+    pkg: '@moonweaveai/orsus-tool-workflow',
     dir: 'tool-workflow',
     source: 'packages/workflow/tool-workflow/src/index.ts',
     requires: ['ctx.tools', 'ctx.workflowEngine', 'ctx.systemPrompt', 'a calling Agent (exec.agent parents the script children)'],
@@ -930,7 +930,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-workspace-dependencies',
+    pkg: '@moonweaveai/orsus-tool-workspace-dependencies',
     dir: 'tool-workspace-dependencies',
     source: 'packages/skill/tool-workspace-dependencies/src/index.ts',
     requires: ['ctx.tools'],
@@ -941,7 +941,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
   },
   {
-    pkg: '@moonweaveai/cantilune-tool-web',
+    pkg: '@moonweaveai/orsus-tool-web',
     dir: 'tool-web',
     source: 'packages/web/tool-web/src/index.ts',
     requires: ['ctx.tools', 'ctx.web', 'ctx.systemPrompt'],

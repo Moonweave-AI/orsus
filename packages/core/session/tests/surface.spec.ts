@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionEvent, SurfaceEvent, SurfaceEventType } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SurfaceEvent, SurfaceEventType } from '@moonweaveai/orsus-session'
 import {
   Session,
   SessionId,
@@ -11,8 +11,8 @@ import {
   isReplacementSurfaceEvent,
   isSurfaceEligibleType,
   isSurfaceEvent,
-} from '@moonweaveai/cantilune-session'
-import { SurfaceManager } from '@moonweaveai/cantilune-session/surface'
+} from '@moonweaveai/orsus-session'
+import { SurfaceManager } from '@moonweaveai/orsus-session/surface'
 import {
   MessageId,
   ToolCallId,
@@ -22,10 +22,10 @@ import {
   createToolResultMessage,
   createUserMessage,
   freezeMessage,
-} from '@moonweaveai/cantilune-llm'
-import type { ContextFormed, MessageSource } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-llm'
+import type { ContextFormed, MessageSource } from '@moonweaveai/orsus-llm'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
     'watcher': { kind: 'watcher' } & ContextFormed

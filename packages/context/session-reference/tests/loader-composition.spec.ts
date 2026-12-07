@@ -8,20 +8,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import * as systemPromptPlugin from '@moonweaveai/cantilune-system-prompt'
-import * as toolsPlugin from '@moonweaveai/cantilune-tools'
-import * as fsPlugin from '@moonweaveai/cantilune-fs-local'
-import * as toolFsPlugin from '@moonweaveai/cantilune-tool-fs'
-import * as sessionPlugin from '@moonweaveai/cantilune-session'
-import * as sessionProjectionPlugin from '@moonweaveai/cantilune-session-projection'
-import * as workingDirectoryPlugin from '@moonweaveai/cantilune-working-directory'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import * as queryPlugin from '@moonweaveai/cantilune-session-query-sqlite'
-import * as referencePlugin from '@moonweaveai/cantilune-session-reference'
-import * as spillPlugin from '@moonweaveai/cantilune-spill-local'
-import { sessionDir } from '@moonweaveai/cantilune-spill-local'
+import { agentEvents, type Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import * as systemPromptPlugin from '@moonweaveai/orsus-system-prompt'
+import * as toolsPlugin from '@moonweaveai/orsus-tools'
+import * as fsPlugin from '@moonweaveai/orsus-fs-local'
+import * as toolFsPlugin from '@moonweaveai/orsus-tool-fs'
+import * as sessionPlugin from '@moonweaveai/orsus-session'
+import * as sessionProjectionPlugin from '@moonweaveai/orsus-session-projection'
+import * as workingDirectoryPlugin from '@moonweaveai/orsus-working-directory'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import * as queryPlugin from '@moonweaveai/orsus-session-query-sqlite'
+import * as referencePlugin from '@moonweaveai/orsus-session-reference'
+import * as spillPlugin from '@moonweaveai/orsus-spill-local'
+import { sessionDir } from '@moonweaveai/orsus-spill-local'
 import * as sourcePlugin from './fixtures/source-session.ts'
 
 let context: Context | undefined
@@ -46,16 +46,16 @@ describe('session-reference real Loader composition', () => {
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/cantilune-session', sessionPlugin],
-      ['@moonweaveai/cantilune-session-projection', sessionProjectionPlugin],
-      ['@moonweaveai/cantilune-working-directory', workingDirectoryPlugin],
-      ['@moonweaveai/cantilune-system-prompt', systemPromptPlugin],
-      ['@moonweaveai/cantilune-tools', toolsPlugin],
-      ['@moonweaveai/cantilune-fs-local', fsPlugin],
-      ['@moonweaveai/cantilune-tool-fs', toolFsPlugin],
-      ['@moonweaveai/cantilune-session-query-sqlite', queryPlugin],
-      ['@moonweaveai/cantilune-session-reference', referencePlugin],
-      ['@moonweaveai/cantilune-spill-local', spillPlugin],
+      ['@moonweaveai/orsus-session', sessionPlugin],
+      ['@moonweaveai/orsus-session-projection', sessionProjectionPlugin],
+      ['@moonweaveai/orsus-working-directory', workingDirectoryPlugin],
+      ['@moonweaveai/orsus-system-prompt', systemPromptPlugin],
+      ['@moonweaveai/orsus-tools', toolsPlugin],
+      ['@moonweaveai/orsus-fs-local', fsPlugin],
+      ['@moonweaveai/orsus-tool-fs', toolFsPlugin],
+      ['@moonweaveai/orsus-session-query-sqlite', queryPlugin],
+      ['@moonweaveai/orsus-session-reference', referencePlugin],
+      ['@moonweaveai/orsus-spill-local', spillPlugin],
       ['./source-session.ts', sourcePlugin],
     ])
     ctx.loader.internal = {

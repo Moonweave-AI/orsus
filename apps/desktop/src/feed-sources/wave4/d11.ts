@@ -100,7 +100,7 @@ function listing(sort: 'best-selling' | 'subscription' | 'updates'): LocalFeedRe
       const item = product(node, store.origin, ranked ? 'publishedAt' : 'updatedAt')
       if (!item) return []
       const label = ranked ? `#${index + 1} · ${shop} best sellers`
-        : sort === 'subscription' ? `Cantilune store subscription · ${shop}` : `${shop} product updates`
+        : sort === 'subscription' ? `Orsus store subscription · ${shop}` : `${shop} product updates`
       const { id, title, url, publishedAt } = item
       return [{ id, title, url, publishedAt, summary: label }]
     })

@@ -5,63 +5,63 @@
 /:
   en: f83c75aa73ae21dd
   zh: e8873aafd23a8038
-/moonweaveai-cantilune-api-workspace-files:
-  en: 4a1e95d93d4df147
-  zh: 40b6e81600a2eddb
-/moonweaveai-cantilune-api-workspace-files/summary:
+/moonweaveai-orsus-api-workspace-files:
+  en: a2a6fb76cda1068a
+  zh: a7bb5329bab6b974
+/moonweaveai-orsus-api-workspace-files/summary:
   en: 27c562441286bdbf
   zh: 205dfac32c96873b
-/moonweaveai-cantilune-api-workspace-files/table-of-contents:
+/moonweaveai-orsus-api-workspace-files/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-api-workspace-files/use-this-package:
+/moonweaveai-orsus-api-workspace-files/use-this-package:
   en: 874054ed5e950973
   zh: e8b55d62939c4c2f
-/moonweaveai-cantilune-api-workspace-files/use-this-package/addressing-and-paths:
+/moonweaveai-orsus-api-workspace-files/use-this-package/addressing-and-paths:
   en: b9565cfa7a1da451
   zh: fc4078a58322fc7f
-/moonweaveai-cantilune-api-workspace-files/use-this-package/pages:
+/moonweaveai-orsus-api-workspace-files/use-this-package/pages:
   en: 9cd68b8be3390c80
   zh: 26049ce447f00452
-/moonweaveai-cantilune-api-workspace-files/use-this-package/binary-reads:
+/moonweaveai-orsus-api-workspace-files/use-this-package/binary-reads:
   en: 93ca9e832fbfd632
   zh: 69412adba259c6f8
-/moonweaveai-cantilune-api-workspace-files/use-this-package/file-read-and-directory-checks:
+/moonweaveai-orsus-api-workspace-files/use-this-package/file-read-and-directory-checks:
   en: aa85c7754557a22f
   zh: c576d06749fbe0a5
-/moonweaveai-cantilune-api-workspace-files/use-this-package/the-change-feed:
+/moonweaveai-orsus-api-workspace-files/use-this-package/the-change-feed:
   en: 8bd2d820a512d461
   zh: 0614ddd842ae7526
-/moonweaveai-cantilune-api-workspace-files/use-this-package/configuration:
-  en: 1282d0a933ea4655
-  zh: 3eeedb5b2800a1a9
-/moonweaveai-cantilune-api-workspace-files/use-this-package/failures:
+/moonweaveai-orsus-api-workspace-files/use-this-package/configuration:
+  en: 6d3a2067a4b5bd6c
+  zh: f47ccb8730c03808
+/moonweaveai-orsus-api-workspace-files/use-this-package/failures:
   en: c53d597c8f255e69
   zh: 1e00318f9a34f3bb
-/moonweaveai-cantilune-api-workspace-files/use-this-package/client-file-resources:
+/moonweaveai-orsus-api-workspace-files/use-this-package/client-file-resources:
   en: 9b4bf7a30016f856
   zh: 30127a6ada65e715
-/moonweaveai-cantilune-api-workspace-files/understand-the-implementation:
+/moonweaveai-orsus-api-workspace-files/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: ce1d25bffb6948cd
-/moonweaveai-cantilune-api-workspace-files/understand-the-implementation/design-concept:
+/moonweaveai-orsus-api-workspace-files/understand-the-implementation/design-concept:
   en: c3a8852c33dcc0e9
   zh: d24fd47da7faaa29
-/moonweaveai-cantilune-api-workspace-files/understand-the-implementation/source-map:
+/moonweaveai-orsus-api-workspace-files/understand-the-implementation/source-map:
   en: 596a75f43bfafda3
   zh: 3cb267a0946cd75e
-/moonweaveai-cantilune-api-workspace-files/further-exploration:
+/moonweaveai-orsus-api-workspace-files/further-exploration:
   en: 71f00fb919d12181
   zh: 1e3819cd90dfca31
-/moonweaveai-cantilune-api-workspace-files/model-experience:
+/moonweaveai-orsus-api-workspace-files/model-experience:
   en: 37b4264c8301323f
   zh: 74ea89b3383ff7da
-/moonweaveai-cantilune-api-workspace-files/model-experience/kv-cache-effect:
+/moonweaveai-orsus-api-workspace-files/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 03126f3b1aac5859
-/moonweaveai-cantilune-api-workspace-files/known-limitations-and-deferred-work:
+/moonweaveai-orsus-api-workspace-files/known-limitations-and-deferred-work:
   en: ee05e55f5d16f253
   zh: 0c937eeac8fa3f08
-/moonweaveai-cantilune-api-workspace-files/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-api-workspace-files/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

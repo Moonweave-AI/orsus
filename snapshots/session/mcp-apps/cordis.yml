@@ -1,19 +1,19 @@
 - insert:
     - id: mcp-app-catalog
-      name: '@moonweaveai/cantilune-mcp-client'
+      name: '@moonweaveai/orsus-mcp-client'
       config:
         transport: stdio
         serverName: apps
         command: !!js process.execPath
-        args: !!js "[process.env.DSH_SNAPSHOT_FILE.replace(/\\/snapshots\\/session\\/[^/]+\\/[^/]+$/, '/packages/experimental/mcp-apps-host/tests/fixtures/app-server.ts')]"
+        args: !!js "[process.env.ORSUS_SNAPSHOT_FILE.replace(/\\/snapshots\\/session\\/[^/]+\\/[^/]+$/, '/packages/experimental/mcp-apps-host/tests/fixtures/app-server.ts')]"
         failOnStartupError: true
         reconnect:
           enabled: false
     - id: mcp-apps-host
-      name: '@moonweaveai/cantilune-experimental-mcp-apps-host'
+      name: '@moonweaveai/orsus-experimental-mcp-apps-host'
     - id: session-controller
-      name: '@moonweaveai/cantilune-api-session-controller'
+      name: '@moonweaveai/orsus-api-session-controller'
     - id: workspace
-      name: '@moonweaveai/cantilune-workspace'
+      name: '@moonweaveai/orsus-workspace'
     - id: file-uploads-stand-in
       name: '../../../packages/experimental/mcp-apps-host/tests/fixtures/file-uploads-stand-in.ts'

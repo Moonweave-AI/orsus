@@ -11,7 +11,7 @@ import {
   readProfileManifest,
   resolveProfileDir,
   writeProfileManifest,
-} from '@moonweaveai/cantilune-app-boot'
+} from '@moonweaveai/orsus-app-boot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execa } from 'execa'
 import { initializeProfileFromDefault } from '../src/profile-boot.ts'
@@ -73,7 +73,7 @@ describe('initializeProfileFromDefault', () => {
           name: 'dsh-profile-custom',
           private: true,
           dependencies: {},
-          cantilune: { profile: { bundles: [...template.bundles] } },
+          orsus: { profile: { bundles: [...template.bundles] } },
         })
         expect(readFileSync(join(dir, PROFILE_PATCH_FILENAME), 'utf8')).toContain('[]')
         expect(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8')).toContain('nodeLinker: hoisted')
@@ -95,7 +95,7 @@ describe('initializeProfileFromDefault', () => {
       const targetDir = resolveProfileDir('rescue', home)
       const target = readProfileManifest('test', targetDir)
       expect(target.dependencies).toEqual({})
-      expect((target.cantilune ?? target.dsh)?.profile).toEqual({
+      expect((target.orsus ?? target.dsh)?.profile).toEqual({
         bundles: [...PROFILE_TEMPLATES.web!.bundles],
       })
       expect(readFileSync(join(targetDir, PROFILE_PATCH_FILENAME), 'utf8')).not.toContain('local-only')
@@ -118,7 +118,7 @@ describe('initializeProfileFromDefault', () => {
         name: 'dsh-profile-rescue',
         private: true,
         dependencies: {},
-        cantilune: { profile: { bundles: [...PROFILE_TEMPLATES.web!.bundles] } },
+        orsus: { profile: { bundles: [...PROFILE_TEMPLATES.web!.bundles] } },
       })
       expect(readFileSync(join(dir, PROFILE_PATCH_FILENAME), 'utf8')).not.toContain('existing')
       expect(existsSync(join(dir, 'node_modules'))).toBe(false)
@@ -136,7 +136,7 @@ describe('initializeProfileFromDefault', () => {
 
       expect(existsSync(join(dir, 'residual'))).toBe(false)
       const manifest = readProfileManifest('test', dir)
-      expect((manifest.cantilune ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
+      expect((manifest.orsus ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
     })
   })
 
@@ -199,7 +199,7 @@ describe('initializeProfileFromDefault', () => {
         initializeProfileFromDefault('rescue', 'web', home)
       }).toThrow('profile "rescue" was recreated concurrently')
       const recreated = readProfileManifest('test', dir)
-      expect((recreated.cantilune ?? recreated.dsh)?.profile).toEqual({ bundles: ['concurrent-bundle'] })
+      expect((recreated.orsus ?? recreated.dsh)?.profile).toEqual({ bundles: ['concurrent-bundle'] })
       expect(readdirSync(dirname(dir))).toEqual(['rescue'])
     })
   })
@@ -256,7 +256,7 @@ describe('initializeProfileFromDefault', () => {
       }
       const dir = resolveProfileDir('rescue', home)
       const manifest = readProfileManifest('test', dir)
-      expect((manifest.cantilune ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
+      expect((manifest.orsus ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
       expect(readdirSync(dirname(dir))).toEqual(['rescue'])
     } finally {
       for (const child of children) child.kill('SIGKILL')

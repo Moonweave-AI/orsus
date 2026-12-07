@@ -1,6 +1,6 @@
 /**
  * Path canonicalization for workspace identity.
- * @module @moonweaveai/cantilune-workspace/src/paths
+ * @module @moonweaveai/orsus-workspace/src/paths
  */
 
 import { realpath } from 'node:fs/promises'

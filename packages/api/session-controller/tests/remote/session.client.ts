@@ -6,10 +6,10 @@
  * derives them from its log, and builders for the attachment references
  * the Host's log carries.
  */
-import { AttachmentId, type FileAttachmentRef, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import { ok, type RemoteMock, type RemoteTable, type StreamScript, type UnaryRuleFn } from '@moonweaveai/cantilune-remote-mock'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { AttachmentId, type FileAttachmentRef, type ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import { ok, type RemoteMock, type RemoteTable, type StreamScript, type UnaryRuleFn } from '@moonweaveai/orsus-remote-mock'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type {
   SessionAssistantStreamBaseline, SessionFollowFrame, SessionFollowRequest,
   SessionPage, SessionPageRequest,

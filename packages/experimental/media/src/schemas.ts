@@ -1,6 +1,6 @@
 /**
  * Parameter and result schemas of the media tools.
- * @module @moonweaveai/cantilune-experimental-media/schemas
+ * @module @moonweaveai/orsus-experimental-media/schemas
  */
 
 const pixelSize = {

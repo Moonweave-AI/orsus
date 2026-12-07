@@ -3,13 +3,13 @@ description: "Placement provider that starts MCP servers inside the environment 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-mcp-environment
+# @moonweaveai/orsus-experimental-mcp-environment
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.mcpPlacement`, the provider of the placement seam that `@moonweaveai/cantilune-mcp-client` consumes. An MCP server configured with `placement: environment` runs inside the environment bound to its Agent instead of on the Host: stdio servers start through the environment's subprocess runtime, and HTTP servers that listen on loopback inside the environment are reached through a relay process, with no listener on the Host. The server process is visible only inside the environment.
+Provides `ctx.mcpPlacement`, the provider of the placement seam that `@moonweaveai/orsus-mcp-client` consumes. An MCP server configured with `placement: environment` runs inside the environment bound to its Agent instead of on the Host: stdio servers start through the environment's subprocess runtime, and HTTP servers that listen on loopback inside the environment are reached through a relay process, with no listener on the Host. The server process is visible only inside the environment.
 
 ## Table of Contents
 
@@ -27,14 +27,14 @@ Provides `ctx.mcpPlacement`, the provider of the placement seam that `@moonweave
 
 ### When to choose it
 
-Choose this package when an Agent works inside a bound environment and its MCP servers must run next to that environment's files and tools, or must not run on the Host. Mount it in the same Agent-scoped composition as the MCP client entries and after `@moonweaveai/cantilune-experimental-environment`; it has no configuration fields.
+Choose this package when an Agent works inside a bound environment and its MCP servers must run next to that environment's files and tools, or must not run on the Host. Mount it in the same Agent-scoped composition as the MCP client entries and after `@moonweaveai/orsus-experimental-environment`; it has no configuration fields.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-mcp-environment'
+- name: '@moonweaveai/orsus-experimental-mcp-environment'
 
-- name: '@moonweaveai/cantilune-mcp-client'
+- name: '@moonweaveai/orsus-mcp-client'
   config:
     serverName: files
     transport: stdio
@@ -42,7 +42,7 @@ Choose this package when an Agent works inside a bound environment and its MCP s
     placement: environment
 ```
 
-An HTTP server uses `transport: streamable-http`, a loopback `url` such as `http://127.0.0.1:8123/mcp`, and `placement: environment`. The server must already listen on that address inside the environment; the client does not start it. The placement fields of `@moonweaveai/cantilune-mcp-client` (`terminateGraceMs`, `relayCommand`, `maxForwardedConnections`) are described in its README. A client entry with `placement: environment` fails at load when this package is not mounted, when the entry is not Agent-scoped, or when its settings cannot work inside an environment.
+An HTTP server uses `transport: streamable-http`, a loopback `url` such as `http://127.0.0.1:8123/mcp`, and `placement: environment`. The server must already listen on that address inside the environment; the client does not start it. The placement fields of `@moonweaveai/orsus-mcp-client` (`terminateGraceMs`, `relayCommand`, `maxForwardedConnections`) are described in its README. A client entry with `placement: environment` fails at load when this package is not mounted, when the entry is not Agent-scoped, or when its settings cannot work inside an environment.
 
 An Agent must be bound to an environment (`/environment`) before its environment-placed servers can connect. Until then the connection fails with `MCP_PLACEMENT_NOT_BOUND` and the client's reconnect budget applies. Rebinding the Agent ends the running servers and the client reconnects them inside the new environment.
 

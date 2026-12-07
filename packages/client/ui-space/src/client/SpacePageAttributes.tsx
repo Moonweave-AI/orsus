@@ -1,7 +1,7 @@
 /** Per-page fields and inherited database fields share their value editors and explicit schema owner. */
 import { useState } from 'react'
-import { Button, Input, Menu, MenuItemButton, IconPlusOutlineRegular, IconEllipsisOutlineRegular, IconChevronDownOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SpaceSnapshot, PageRecord } from '@moonweaveai/cantilune-api-space-controller/types'
+import { Button, Input, Menu, MenuItemButton, IconPlusOutlineRegular, IconEllipsisOutlineRegular, IconChevronDownOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SpaceSnapshot, PageRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpacePageProperties, PropertyIcon } from './SpaceDatabaseView.tsx'

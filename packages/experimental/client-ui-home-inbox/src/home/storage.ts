@@ -1,10 +1,10 @@
 /**
  * Storage domain for per-member Home onboarding checklist dismissal state.
- * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox/home/storage
+ * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/storage
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 
 /** Storage domain of the Home checklist state. */
 export const homeChecklistDomain = defineDomain({

@@ -10,27 +10,27 @@
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge and its fixed Host facts.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
 // Type-only: pulls the ctx.modules merge.
-import type {} from '@moonweaveai/cantilune-client-modules/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { Crumb, MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import { closeTopModal } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-modules/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { Crumb, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import { closeTopModal } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
 // merge. Cross-plugin collaboration goes through the service, never a value
 // import (client bundle purity gate).
-import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 // Type-only: pulls ctx.locale into this program.
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {
   SettingsOnboardingStep, SettingsRootInjected, SettingsSectionRow,
 } from './shell-contract.ts'
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsPageOutlet, SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
@@ -76,7 +76,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Shell chrome + shell-owned General section copy. */
     settings: SettingsKey
@@ -120,7 +120,9 @@ export function apply(ctx: ClientContext): void {
   }, DeveloperToolsRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
-  const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
+  const carrier = (
+    globalThis as typeof globalThis & { orsusDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }
+  ).orsusDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({

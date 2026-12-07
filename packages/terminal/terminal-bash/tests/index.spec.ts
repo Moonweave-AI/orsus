@@ -1,29 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/orsus-agent-loop-testkit'
 import { PassThrough } from 'node:stream'
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
-import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
-import SandboxProvider from '@moonweaveai/cantilune-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import SandboxPolicyService, { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '@moonweaveai/cantilune-terminal'
-import type { TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/cantilune-terminal'
-import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '@moonweaveai/cantilune-terminal-bash'
-import { ENCODING_PREAMBLE } from '@moonweaveai/cantilune-pwsh-local'
-import * as ptyLocal from '@moonweaveai/cantilune-terminal-bash'
-import type { ResolvedConfig } from '@moonweaveai/cantilune-terminal-bash/src/config.ts'
-import type { LocalPtySession } from '@moonweaveai/cantilune-terminal-bash/src/session.ts'
-import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
+import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
+import SandboxProvider from '@moonweaveai/orsus-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import SandboxPolicyService, { setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '@moonweaveai/orsus-terminal'
+import type { TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/orsus-terminal'
+import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '@moonweaveai/orsus-terminal-bash'
+import { ENCODING_PREAMBLE } from '@moonweaveai/orsus-pwsh-local'
+import * as ptyLocal from '@moonweaveai/orsus-terminal-bash'
+import type { ResolvedConfig } from '@moonweaveai/orsus-terminal-bash/src/config.ts'
+import type { LocalPtySession } from '@moonweaveai/orsus-terminal-bash/src/session.ts'
+import { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type {
   SubprocessHandle,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalSpawnSpec,
-} from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-subprocess'
 
 class EmptySandbox extends SandboxProvider {
   async confine(_argv: readonly string[], _policy: SandboxPolicy): Promise<ConfinedArgv> {
@@ -288,7 +288,7 @@ describe('BashTerminalBackend startup rollback', () => {
       env: {
         TERM: 'dumb', PAGER: 'cat', GIT_PAGER: 'cat', PS1: 'dsh> ', BASH_SILENCE_DEPRECATION_WARNING: '1',
         PROMPT_COMMAND: 'printf "\\033]133;D;%s\\007" "$?"; PS1=\'dsh> \'',
-        DSH_SHELL: '1', DSH_SESSION_ID: 'agent', DSH_PTY_SESSION_ID: 'pty-1',
+        ORSUS_SHELL: '1', ORSUS_SESSION_ID: 'agent', ORSUS_PTY_SESSION_ID: 'pty-1',
       },
     })
     expect(spawned?.env?.PTY_TEST_SECRET).toBeUndefined()
@@ -469,7 +469,7 @@ describe('BashTerminalBackend startup rollback', () => {
     expect(sent).toMatchObject({ text: ENCODING_PREAMBLE + PWSH_PROMPT_SETUP, submit: true })
     expect(session.motd).toBe('setup-echo dsh> ')
     expect(spawned?.env).toMatchObject({
-      TERM: 'dumb', NO_COLOR: '1', DSH_SHELL: '1', DSH_SESSION_ID: 'agent', DSH_PTY_SESSION_ID: 'pty-1',
+      TERM: 'dumb', NO_COLOR: '1', ORSUS_SHELL: '1', ORSUS_SESSION_ID: 'agent', ORSUS_PTY_SESSION_ID: 'pty-1',
     })
     expect(spawned?.env?.PS1).toBeUndefined()
     expect(spawned?.env?.PROMPT_COMMAND).toBeUndefined()

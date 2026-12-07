@@ -2,9 +2,9 @@
 
 import { Context, FiberState } from '@moonweaveai/cordis'
 import type { Message } from '@moonweaveai/cordis'
-import type { IndexInjection, WebServer } from '@moonweaveai/cantilune-host-webserver'
-import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
-import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
+import type { IndexInjection, WebServer } from '@moonweaveai/orsus-host-webserver'
+import { HostConnectionService } from '@moonweaveai/orsus-client-connection'
+import type { BrowserAuth } from '@moonweaveai/orsus-client-connection/src/browser-auth.ts'
 import open from 'open'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply, Config, inject, name } from '../src/index.ts'
@@ -75,7 +75,7 @@ describe('experimental Inspector Host bootstrap route', () => {
     const injected = () => {
       const rows: IndexInjection[] = []
       context!.emit('webserver/index-inject', rows)
-      return rows.find(row => row.kind === 'global' && row.name === '__DSH_INSPECTOR__')
+      return rows.find(row => row.kind === 'global' && row.name === '__ORSUS_INSPECTOR__')
     }
     return { fiber, bootstrap, injected, register, registerUpgrade, messages, log }
   }
@@ -97,7 +97,7 @@ describe('experimental Inspector Host bootstrap route', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
     const value = injected()
-    expect(value).toMatchObject({ kind: 'global', name: '__DSH_INSPECTOR__' })
+    expect(value).toMatchObject({ kind: 'global', name: '__ORSUS_INSPECTOR__' })
     expect(await response.json()).toEqual(value?.kind === 'global' ? value.value : undefined)
     expect(register).toHaveBeenCalledWith(expect.objectContaining({ path: '/inspector/devtools' }))
     expect(registerUpgrade).toHaveBeenCalledWith(expect.objectContaining({ path: '/inspector/devtools/cdp' }))

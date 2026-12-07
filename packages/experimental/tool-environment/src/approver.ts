@@ -1,12 +1,12 @@
 /**
  * Finds who approved an `environment` call, from the `approval/asked` and `approval/decided` pair the approval
  * service logs, so audit records name the approving principal instead of this package.
- * @module @moonweaveai/cantilune-experimental-tool-environment/approver
+ * @module @moonweaveai/orsus-experimental-tool-environment/approver
  */
 
-import type { EgressPolicyApprover } from '@moonweaveai/cantilune-experimental-environment-egress'
-import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
-import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { EgressPolicyApprover } from '@moonweaveai/orsus-experimental-environment-egress'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import type { ToolRunContext } from '@moonweaveai/orsus-tools'
 
 type CallId = ToolRunContext['callId']
 type RequestId = Extract<SessionEvent, { type: 'approval/asked' }>['data']['id']

@@ -91,7 +91,7 @@ The market reuses npm's package names, versions, ranges, distribution tags, and 
 }
 ```
 
-`LocalizedText` below is the `LocalizedText` type of [`dsh-package-manifest`](../../../../packages/util/package-manifest/src/types.ts), a string or an object of strings that contains `en`, with two additional rules: object keys are lowercase language ids matching `^[a-z]{2,8}(-[a-z0-9]{1,8})*$`, and every string contains at least one non-whitespace character.
+`LocalizedText` below is the `LocalizedText` type of [`orsus-package-manifest`](../../../../packages/util/package-manifest/src/types.ts), a string or an object of strings that contains `en`, with two additional rules: object keys are lowercase language ids matching `^[a-z]{2,8}(-[a-z0-9]{1,8})*$`, and every string contains at least one non-whitespace character.
 
 ### Root fields
 
@@ -229,8 +229,8 @@ The initial channel is `latest`. Its exact target is the publisher- or market-se
 ## Risks
 
 - An index is unsigned. Titles, authors, labels, and scores are market claims; an `official` label is not DSH verification. Clients must show the index URL and each version's `source`.
-- A Git version's `name`, `version`, and `engines.dsh` are claims about the repository. A repository can claim any name, including an `@moonweaveai/cantilune-` name, and the installed manifest decides what is actually installed.
-- An npm version's `source.registry` is equally a claim: it directs the install of any `name`, including an `@moonweaveai/cantilune-` name, to a registry the market chooses, and that registry decides what is installed.
+- A Git version's `name`, `version`, and `engines.dsh` are claims about the repository. A repository can claim any name, including an `@moonweaveai/orsus-` name, and the installed manifest decides what is actually installed.
+- An npm version's `source.registry` is equally a claim: it directs the install of any `name`, including an `@moonweaveai/orsus-` name, to a registry the market chooses, and that registry decides what is installed.
 - URL icons disclose the user's IP address to image hosts.
 - Pinned versions and distribution tags stay stale until the index is regenerated.
 - Market text reaches users, and models through any client tool that lists plugins, without review by DSH.

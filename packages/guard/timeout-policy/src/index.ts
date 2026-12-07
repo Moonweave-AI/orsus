@@ -3,17 +3,17 @@
  * promises to honor `exec.signal`; this wrapper arms that deadline and maps its
  * own expiry to `TOOL_TIMEOUT` without racing or abandoning the tool promise.
  *
- * FIXME: settle the intended `@moonweaveai/cantilune-timeout-guard` rename before the
+ * FIXME: settle the intended `@moonweaveai/orsus-timeout-guard` rename before the
  * first tagged release — suggestion only, aligning the name with its `guard/`
  * home; decide at resolution time
  * ([regrouping Agent Note](../../../../.agents/notes/archived/architecture/2026-07-29-package-regrouping.md)).
  *
- * @module @moonweaveai/cantilune-tool-call-timeout-policy
+ * @module @moonweaveai/orsus-tool-call-timeout-policy
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
-import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
+import type { ToolExecutionResult } from '@moonweaveai/orsus-tools'
 
 /**
  * The code owned by this plugin, used BOTH as the internal {@link deadline}

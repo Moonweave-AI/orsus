@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { SessionSearchCursor, type SessionQueryErrorCode } from '@moonweaveai/cantilune-session-query'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { SessionSearchCursor, type SessionQueryErrorCode } from '@moonweaveai/orsus-session-query'
 import {
   buildEventWhere,
   buildSessionWhere,

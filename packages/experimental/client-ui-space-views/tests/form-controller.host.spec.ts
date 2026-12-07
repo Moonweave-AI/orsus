@@ -1,13 +1,13 @@
 /** Form submission authorizes the signed-in member and returns an exact response receipt. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import {
   AutomationClosed, AutomationId, AutomationInvalid, AutomationRunId, type AutomationRuleView, type AutomationRun,
-} from '@moonweaveai/cantilune-experimental-automations'
+} from '@moonweaveai/orsus-experimental-automations'
 import { spacePeerUnaryEndpoints } from '../../space-peer-auth/src/protocol.ts'
-import { NativeCommandError, SpaceStateError } from '@moonweaveai/cantilune-space'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { NativeCommandError, SpaceStateError } from '@moonweaveai/orsus-space'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { api } from '../../../client/ui-space/tests/space-api.ts'
 import * as plugin from '../src/index.ts'
 import { FormController, type FormConfig } from '../src/form/controller.ts'
@@ -590,7 +590,7 @@ describe('Space ledger', () => {
       const propertyId = defined.database.properties[0]?.id
       if (propertyId === undefined) throw new Error('no property')
       const agent = await host.space.upsertAgent({
-        spaceId: space.id, name: 'Agent', duty: '', instructions: '', modelId: 'cantilune/default',
+        spaceId: space.id, name: 'Agent', duty: '', instructions: '', modelId: 'orsus/default',
         toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
       })
       await host.space.addTrigger(space.id, database.page.id, propertyId, agent.id, triggerEditor.principalId)

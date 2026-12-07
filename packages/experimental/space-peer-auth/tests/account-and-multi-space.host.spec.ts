@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import * as Connection from '@moonweaveai/cantilune-client-connection'
-import Space, { accountOwnerPrincipalId, type AccountSpaceOwnerIdentity } from '@moonweaveai/cantilune-space'
-import Storage from '@moonweaveai/cantilune-storage'
-import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import * as Connection from '@moonweaveai/orsus-client-connection'
+import Space, { accountOwnerPrincipalId, type AccountSpaceOwnerIdentity } from '@moonweaveai/orsus-space'
+import Storage from '@moonweaveai/orsus-storage'
+import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
@@ -43,11 +43,11 @@ async function bootOrgHost(options: { initialAccount?: AccountSpaceOwnerIdentity
       account.identity = next
       if (registered !== undefined) account.registered = registered
       else if (next !== null) account.registered = true
-      ;(ctx as Context & { emit(event: 'cantilune-account/identity-changed', identity: AccountSpaceOwnerIdentity | null): void })
-        .emit('cantilune-account/identity-changed', next)
+      ;(ctx as Context & { emit(event: 'orsus-account/identity-changed', identity: AccountSpaceOwnerIdentity | null): void })
+        .emit('orsus-account/identity-changed', next)
     },
   }
-  ctx.provide('cantiluneAccount' as never, {
+  ctx.provide('orsusAccount' as never, {
     getActiveIdentity: async () => account.identity,
     hasRegisteredAccounts: async () => account.registered,
   } as never)

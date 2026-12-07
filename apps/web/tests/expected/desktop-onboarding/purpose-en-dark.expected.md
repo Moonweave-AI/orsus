@@ -1,19 +1,19 @@
-- region "What would you like Cantilune to help with?":
+- region "What would you like Orsus to help with?":
   - complementary:
-    - strong: Cantilune
+    - strong: Orsus
     - list:
       - listitem: Welcome
       - listitem: Credits
       - listitem: Purpose
       - listitem: Detail
       - listitem: Review
-    - heading "Set up Cantilune in a minute" [level=2]
+    - heading "Set up Orsus in a minute" [level=2]
     - paragraph: Choose how agents work with you. You can change these settings later.
-  - progressbar "What would you like Cantilune to help with?"
+  - progressbar "What would you like Orsus to help with?"
   - text: 3 / 5
-  - heading "What would you like Cantilune to help with?" [level=1]:
+  - heading "What would you like Orsus to help with?" [level=1]:
     - text: What would you like
-    - emphasis: Cantilune
+    - emphasis: Orsus
     - text: to help with?
   - paragraph: We’ll tailor the interface and tools to fit the way you work.
   - checkbox "Office & creative work"

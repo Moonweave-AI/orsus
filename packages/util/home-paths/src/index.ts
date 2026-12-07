@@ -1,7 +1,7 @@
 /**
- * Shared filesystem path helpers for Cantilune user data.
+ * Shared filesystem path helpers for Orsus user data.
  *
- * @module @moonweaveai/cantilune-home-paths
+ * @module @moonweaveai/orsus-home-paths
  */
 
 import { existsSync } from 'node:fs'
@@ -9,32 +9,26 @@ import { opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
-/** Directory name for the default Cantilune home under the OS home. */
-export const CANTILUNE_HOME_DIR_NAME = '.cantilune'
-
-/** Compatibility alias for {@link CANTILUNE_HOME_DIR_NAME}. */
-export const DSH_HOME_DIR_NAME = CANTILUNE_HOME_DIR_NAME
+/** Directory name for the default Orsus home under the OS home. */
+export const ORSUS_HOME_DIR_NAME = '.orsus'
 
 /** Legacy directory name for an existing pre-rename home under the OS home. */
-export const LEGACY_DSH_HOME_DIR_NAME = '.dsh'
+export const LEGACY_ORSUS_HOME_DIR_NAME = '.dsh'
 
-/** Stable user-facing display form for the default Cantilune home. */
-export const DEFAULT_CANTILUNE_HOME_DISPLAY = `~/${CANTILUNE_HOME_DIR_NAME}`
+/** Legacy Cantilune directory name accepted as a fallback when `.orsus` is absent. */
+export const LEGACY_CANTILUNE_HOME_DIR_NAME = '.cantilune'
 
-/** Compatibility alias for {@link DEFAULT_CANTILUNE_HOME_DISPLAY}. */
-export const DEFAULT_DSH_HOME_DISPLAY = DEFAULT_CANTILUNE_HOME_DISPLAY
+/** Stable user-facing display form for the default Orsus home. */
+export const DEFAULT_ORSUS_HOME_DISPLAY = `~/${ORSUS_HOME_DIR_NAME}`
 
 /** Stable user-facing display form for the legacy `~/.dsh` home. */
-export const LEGACY_DSH_HOME_DISPLAY = `~/${LEGACY_DSH_HOME_DIR_NAME}`
+export const LEGACY_ORSUS_HOME_DISPLAY = `~/${LEGACY_ORSUS_HOME_DIR_NAME}`
 
-/** Environment variable that overrides the default Cantilune home. */
-export const CANTILUNE_HOME_ENV = 'CANTILUNE_HOME'
+/** Environment variable that overrides the default Orsus home. */
+export const ORSUS_HOME_ENV = 'ORSUS_HOME'
 
-/** Compatibility alias for {@link CANTILUNE_HOME_ENV}. */
-export const DSH_HOME_ENV = CANTILUNE_HOME_ENV
-
-/** Legacy environment variable accepted as a fallback for {@link CANTILUNE_HOME_ENV}. */
-export const LEGACY_DSH_HOME_ENV = 'DSH_HOME'
+/** Legacy environment variable accepted as a fallback for {@link ORSUS_HOME_ENV}. */
+export const LEGACY_ORSUS_HOME_ENV = 'DSH_HOME'
 
 /** Directory name for the default shared agent configuration root under the OS home. */
 export const AGENTS_HOME_DIR_NAME = '.agents'
@@ -43,12 +37,12 @@ export const AGENTS_HOME_DIR_NAME = '.agents'
 export const DEFAULT_AGENTS_HOME_DISPLAY = `~/${AGENTS_HOME_DIR_NAME}`
 
 /** Environment variable that overrides the default shared agent configuration root. */
-export const CANTILUNE_AGENTS_HOME_ENV = 'CANTILUNE_AGENTS_HOME'
+export const ORSUS_AGENTS_HOME_ENV = 'ORSUS_AGENTS_HOME'
 
-/** Compatibility alias for {@link CANTILUNE_AGENTS_HOME_ENV}. */
-export const AGENTS_HOME_ENV = CANTILUNE_AGENTS_HOME_ENV
+/** Compatibility alias for {@link ORSUS_AGENTS_HOME_ENV}. */
+export const AGENTS_HOME_ENV = ORSUS_AGENTS_HOME_ENV
 
-/** Legacy environment variable accepted as a fallback for {@link CANTILUNE_AGENTS_HOME_ENV}. */
+/** Legacy environment variable accepted as a fallback for {@link ORSUS_AGENTS_HOME_ENV}. */
 export const LEGACY_AGENTS_HOME_ENV = 'DSH_AGENTS_HOME'
 
 /**
@@ -89,12 +83,12 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
 }
 
 /**
- * Resolve the default Cantilune home (`~/.cantilune`) under `homeDir`.
+ * Resolve the default Orsus home (`~/.orsus`) under `homeDir`.
  * @param homeDir - operating-system home directory; defaults to `os.homedir()`.
- * @returns the absolute default Cantilune home path.
+ * @returns the absolute default Orsus home path.
  */
-export function defaultCantiluneHome(homeDir: string = homedir()): string {
-  return join(homeDir, CANTILUNE_HOME_DIR_NAME)
+export function defaultOrsusHome(homeDir: string = homedir()): string {
+  return join(homeDir, ORSUS_HOME_DIR_NAME)
 }
 
 /**
@@ -103,15 +97,15 @@ export function defaultCantiluneHome(homeDir: string = homedir()): string {
  * @returns the absolute legacy home path.
  */
 export function legacyDshHome(homeDir: string = homedir()): string {
-  return join(homeDir, LEGACY_DSH_HOME_DIR_NAME)
+  return join(homeDir, LEGACY_ORSUS_HOME_DIR_NAME)
 }
 
 /**
- * Resolve the default Cantilune home using Node's platform path rules.
+ * Resolve the default Orsus home using Node's platform path rules.
  * @returns the absolute default harness home path.
  */
 export function defaultDshHome(): string {
-  return defaultCantiluneHome()
+  return defaultOrsusHome()
 }
 
 /**
@@ -159,51 +153,51 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
 }
 
 /**
- * Resolve the single-root Cantilune home.
+ * Resolve the single-root Orsus home.
  *
- * Precedence, highest first: an explicit configured path, `$CANTILUNE_HOME`,
- * `$DSH_HOME`, then `~/.cantilune` — falling back to `~/.dsh` when
- * `~/.cantilune` does not exist and `~/.dsh` does. Empty or whitespace-only
+ * Precedence, highest first: an explicit configured path, `$ORSUS_HOME`,
+ * `$ORSUS_HOME`, then `~/.orsus` — falling back to `~/.dsh` when
+ * `~/.orsus` does not exist and `~/.dsh` does. Empty or whitespace-only
  * overrides are treated as unset, so a blank override never resolves the home
  * to the current working directory.
  * @param configured - explicit harness-home override, which has highest precedence.
- * @param env - environment mapping used to read `CANTILUNE_HOME`, `DSH_HOME`, and the OS home.
+ * @param env - environment mapping used to read `ORSUS_HOME`, `ORSUS_HOME`, and the OS home.
  * @returns the normalized absolute harness home path.
  */
 export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
-  const explicit = configured ?? nonBlank(env[CANTILUNE_HOME_ENV]) ?? nonBlank(env[LEGACY_DSH_HOME_ENV])
+  const explicit = configured ?? nonBlank(env[ORSUS_HOME_ENV]) ?? nonBlank(env[LEGACY_ORSUS_HOME_ENV])
   if (explicit !== undefined) return resolve(expandHomePath(explicit))
   const osHome = envHomeDir(env)
-  const primary = defaultCantiluneHome(osHome)
+  const primary = defaultOrsusHome(osHome)
   const legacy = legacyDshHome(osHome)
   return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
 }
 
 /** Compatibility alias for {@link resolveDshHome}. */
-export const resolveCantiluneHome = resolveDshHome
+export const resolveOrsusHome = resolveDshHome
 
 /**
  * Resolve the shared agent configuration root.
  *
- * Precedence, highest first: an explicit configured path, `$CANTILUNE_AGENTS_HOME`,
- * `$DSH_AGENTS_HOME`, then `~/.agents`. The root holds configuration shared with
- * other agent tools, so it stays independent of the Cantilune home. Empty or
+ * Precedence, highest first: an explicit configured path, `$ORSUS_AGENTS_HOME`,
+ * `$ORSUS_AGENTS_HOME`, then `~/.agents`. The root holds configuration shared with
+ * other agent tools, so it stays independent of the Orsus home. Empty or
  * whitespace-only overrides are treated as unset, so a blank override never
  * resolves the root to the current working directory.
  * @param configured - explicit shared-root override, which has highest precedence.
- * @param env - environment mapping used to read `CANTILUNE_AGENTS_HOME` and `DSH_AGENTS_HOME`.
+ * @param env - environment mapping used to read `ORSUS_AGENTS_HOME` and `ORSUS_AGENTS_HOME`.
  * @returns the normalized absolute shared agent configuration root.
  */
 export function resolveAgentsHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
   const selected = configured
-    ?? nonBlank(env[CANTILUNE_AGENTS_HOME_ENV])
+    ?? nonBlank(env[ORSUS_AGENTS_HOME_ENV])
     ?? nonBlank(env[LEGACY_AGENTS_HOME_ENV])
     ?? defaultAgentsHome()
   return resolve(expandHomePath(selected))
 }
 
 /**
- * Join path segments onto the resolved Cantilune home.
+ * Join path segments onto the resolved Orsus home.
  * @param segments - path segments appended to the Harness home; an empty list returns the home itself.
  * @returns the normalized absolute joined path.
  */
@@ -212,7 +206,7 @@ export function dshHomePath(...segments: string[]): string {
 }
 
 /** Compatibility alias for {@link dshHomePath}. */
-export const cantiluneHomePath = dshHomePath
+export const orsusHomePath = dshHomePath
 
 /**
  * Join path segments onto the resolved Harness home's `cache` directory without creating it; no arguments returns the directory itself.
@@ -226,34 +220,34 @@ export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {
 }
 
 /** Compatibility alias for {@link dshCachePath}. */
-export const cantiluneCachePath = dshCachePath
+export const orsusCachePath = dshCachePath
 
 /**
  * Describe a resolved harness home symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default home is labelled
- * `~/.cantilune`, the legacy home is labelled `~/.dsh`, and any configured home
- * is labelled `$CANTILUNE_HOME`.
+ * `~/.orsus`, the legacy home is labelled `~/.dsh`, and any configured home
+ * is labelled `$ORSUS_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
- * @returns `~/.cantilune` for the default home, `~/.dsh` for the legacy home, otherwise `$CANTILUNE_HOME`.
+ * @returns `~/.orsus` for the default home, `~/.dsh` for the legacy home, otherwise `$ORSUS_HOME`.
  */
 export function dshHomeDisplay(resolvedHome: string): string {
-  if (resolvedHome === resolve(defaultCantiluneHome())) return DEFAULT_CANTILUNE_HOME_DISPLAY
-  if (resolvedHome === resolve(legacyDshHome())) return LEGACY_DSH_HOME_DISPLAY
-  return `$${CANTILUNE_HOME_ENV}`
+  if (resolvedHome === resolve(defaultOrsusHome())) return DEFAULT_ORSUS_HOME_DISPLAY
+  if (resolvedHome === resolve(legacyDshHome())) return LEGACY_ORSUS_HOME_DISPLAY
+  return `$${ORSUS_HOME_ENV}`
 }
 
 /** Compatibility alias for {@link dshHomeDisplay}. */
-export const cantiluneHomeDisplay = dshHomeDisplay
+export const orsusHomeDisplay = dshHomeDisplay
 
 /**
  * Describe a resolved shared agent configuration root symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default root is labelled
- * `~/.agents`, and any configured root is labelled `$CANTILUNE_AGENTS_HOME`.
+ * `~/.agents`, and any configured root is labelled `$ORSUS_AGENTS_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveAgentsHome}.
- * @returns `~/.agents` for the default root, otherwise `$CANTILUNE_AGENTS_HOME`.
+ * @returns `~/.agents` for the default root, otherwise `$ORSUS_AGENTS_HOME`.
  */
 export function agentsHomeDisplay(resolvedHome: string): string {
-  return rootDisplay(resolvedHome, defaultAgentsHome(), DEFAULT_AGENTS_HOME_DISPLAY, CANTILUNE_AGENTS_HOME_ENV)
+  return rootDisplay(resolvedHome, defaultAgentsHome(), DEFAULT_AGENTS_HOME_DISPLAY, ORSUS_AGENTS_HOME_ENV)
 }

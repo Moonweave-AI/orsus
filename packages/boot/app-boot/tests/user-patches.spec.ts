@@ -35,7 +35,7 @@ const tmp = (): string => {
 
 describe('loadOptionalPatches', () => {
   afterEach(() => {
-    delete process.env.DSH_HOME
+    delete process.env.ORSUS_HOME
   })
 
   it('returns undefined when no user patch file exists', () => {
@@ -46,19 +46,19 @@ describe('loadOptionalPatches', () => {
     const dir = tmp()
     writeFileSync(join(dir, PROFILE_PATCH_FILENAME), [
       '- id: agent-loop',
-      "  name: '@moonweaveai/cantilune-agent-loop'",
+      "  name: '@moonweaveai/orsus-agent-loop'",
       '  config:',
-      '    model: !!js process.env.DSH_SPEC_MODEL',
+      '    model: !!js process.env.ORSUS_SPEC_MODEL',
       '- insert:',
       '    - id: llm',
-      "      name: '@moonweaveai/cantilune-llm-pi-ai'",
+      "      name: '@moonweaveai/orsus-llm-pi-ai'",
       '',
     ].join('\n'))
     const patches = loadOptionalPatches(NAME, join(dir, PROFILE_PATCH_FILENAME))
     expect(patches).toHaveLength(2)
     expect(patches?.[0]).toMatchObject({
       id: 'agent-loop',
-      config: { model: { __jsExpr: 'process.env.DSH_SPEC_MODEL' } },
+      config: { model: { __jsExpr: 'process.env.ORSUS_SPEC_MODEL' } },
     })
     expect(patches?.[1]?.insert).toHaveLength(1)
   })
@@ -77,7 +77,7 @@ describe('loadOptionalPatches', () => {
       { insert: [
         { id: 'absolute', name: pluginPath },
         { id: 'url', name: pluginUrl },
-        { id: 'bare', name: '@moonweaveai/cantilune-system-prompt' },
+        { id: 'bare', name: '@moonweaveai/orsus-system-prompt' },
         { id: 'nested', name: 'cordis:group', group: true, config: [
           { id: 'child', name: pluginPath },
         ] },
@@ -86,7 +86,7 @@ describe('loadOptionalPatches', () => {
     const patches = load(NAME, patchPath)!
     expect(patches[0]?.name).toBe(pluginPath)
     expect(patches[1]?.insert?.map(entry => entry.name)).toEqual([
-      pluginUrl, pluginUrl, '@moonweaveai/cantilune-system-prompt', 'cordis:group',
+      pluginUrl, pluginUrl, '@moonweaveai/orsus-system-prompt', 'cordis:group',
     ])
     expect((patches[1]?.insert?.[3]?.config as { name: string }[])[0]?.name).toBe(pluginUrl)
 
@@ -440,13 +440,13 @@ describe('boot with user patches', () => {
       '- id: noop',
       '  name: ./noop.mjs',
       '  config:',
-      '    value: !!js process.env.DSH_APP_BOOT_USER_SPEC',
+      '    value: !!js process.env.ORSUS_APP_BOOT_USER_SPEC',
       '- insert:',
       '    - id: user-extra',
       '      name: ./noop.mjs',
       '',
     ].join('\n'))
-    process.env['DSH_APP_BOOT_USER_SPEC'] = 'user-value'
+    process.env['ORSUS_APP_BOOT_USER_SPEC'] = 'user-value'
     const ctx = await boot(NAME, writeTree(dir), loadOptionalPatches(NAME, join(userDir, PROFILE_PATCH_FILENAME)))
     try {
       const noop = [...ctx.loader.entries()].find(entry => entry.options.id === 'noop')
@@ -455,7 +455,7 @@ describe('boot with user patches', () => {
       expect([...ctx.loader.entries()].some(entry => entry.options.id === 'user-extra')).toBe(true)
     } finally {
       await ctx.fiber.dispose()
-      delete process.env['DSH_APP_BOOT_USER_SPEC']
+      delete process.env['ORSUS_APP_BOOT_USER_SPEC']
     }
   })
 

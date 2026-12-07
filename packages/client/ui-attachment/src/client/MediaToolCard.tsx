@@ -1,8 +1,8 @@
 /** Attachment cards for media tool calls, built from recorded result blocks. */
 import { useMemo } from 'react'
-import { Button, DisclosureRow, IconInspectOutlineRegular, IconSparkleRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsLocale, PropsRenderFactories } from '@moonweaveai/cantilune-client-ui-slots'
-import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+import { Button, DisclosureRow, IconInspectOutlineRegular, IconSparkleRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsLocale, PropsRenderFactories } from '@moonweaveai/orsus-client-ui-slots'
+import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import type { AttachmentGalleryKey, NS } from './locales.ts'
 import css from './MediaToolCard.module.css'
 

@@ -1,6 +1,6 @@
 /** Browser-safe formatting and recognition of persisted spill-policy notices. */
-import { describeOmitted, type Omitted } from '@moonweaveai/cantilune-output-retention'
-import type { SpillRef } from '@moonweaveai/cantilune-spill'
+import { describeOmitted, type Omitted } from '@moonweaveai/orsus-output-retention'
+import type { SpillRef } from '@moonweaveai/orsus-spill'
 
 const OPEN = '('
 const CLOSE = ')'

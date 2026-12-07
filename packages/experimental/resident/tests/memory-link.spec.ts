@@ -1,7 +1,7 @@
 /** Durable resident ownership and the pending forget-request queue. */
 import { expect, it, vi } from 'vitest'
-import { FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { FactId } from '@moonweaveai/orsus-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { TopicKey } from '../src/index.ts'
 import { approval, provisionRequest } from './harness.ts'

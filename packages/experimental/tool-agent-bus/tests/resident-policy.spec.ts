@@ -2,20 +2,20 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { ActionClass, AutonomyLevel, Charter, PluginPermission } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/orsus-experimental-agent-bus'
+import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { ActionClass, AutonomyLevel, Charter, PluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
 import { agentOf, boot, charter, turnToken, type Host } from '../../autonomy/tests/harness.ts'
 import { readPluginCatalog } from '../../resident-profile-controller/src/plugin-catalog.ts'
 import * as ToolAgentBus from '../src/index.ts'
 
-const PLUGIN = '@moonweaveai/cantilune-experimental-tool-agent-bus'
+const PLUGIN = '@moonweaveai/orsus-experimental-tool-agent-bus'
 const SEND = { to: { kind: 'agent', id: 'ben' }, act: 'request', content: 'hello' }
 const alice = { kind: 'human', principal: 'alice' } as const
 

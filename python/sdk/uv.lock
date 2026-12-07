@@ -21,16 +21,16 @@ wheels = [
 ]
 
 [[package]]
-name = "cantilune-runtime-bin"
+name = "orsus-runtime-bin"
 version = "0.0.0.dev0"
 source = { editable = "../sdk-runtime" }
 
 [[package]]
-name = "cantilune-sdk"
+name = "orsus-sdk"
 version = "0.0.0.dev0"
 source = { editable = "." }
 dependencies = [
-    { name = "cantilune-runtime-bin" },
+    { name = "orsus-runtime-bin" },
     { name = "pydantic" },
 ]
 
@@ -42,7 +42,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cantilune-runtime-bin", editable = "../sdk-runtime" },
+    { name = "orsus-runtime-bin", editable = "../sdk-runtime" },
     { name = "pydantic", specifier = ">=2.12,<3" },
 ]
 

@@ -1,7 +1,7 @@
 /** Immutable task evidence selections, independent of mutable working-page heads. @module dsh-space/task-candidate */
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import { currentRunArtifacts, runArtifactRecord } from './run-resources.ts'
 import { TaskEvidenceReadId } from './task-evidence-read.ts'
 

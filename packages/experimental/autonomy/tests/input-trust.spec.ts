@@ -1,7 +1,7 @@
 /** Input trust of duty triggers: only an explicit `verified` or an unlabeled workspace trigger verifies. */
 
 import { describe, expect, it } from 'vitest'
-import { createUserMessage, type MessageSource } from '@moonweaveai/cantilune-llm'
+import { createUserMessage, type MessageSource } from '@moonweaveai/orsus-llm'
 import { inputTrustOf } from '../src/input-trust.ts'
 
 function trigger(fields: Record<string, string | undefined>) {

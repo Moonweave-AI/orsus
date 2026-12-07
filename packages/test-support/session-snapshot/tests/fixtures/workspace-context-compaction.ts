@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import { CompactionId, compactCheckpointSource } from '@moonweaveai/cantilune-compaction'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-agent'
+import { CompactionId, compactCheckpointSource } from '@moonweaveai/orsus-compaction'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-tools'
 
 export const name = 'workspace-context-compaction'
 

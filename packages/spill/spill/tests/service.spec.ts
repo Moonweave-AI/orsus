@@ -2,15 +2,15 @@
  * Tests for the spill Service Definition: a minimal concrete subclass registers as
  * `ctx.spillStore`, a second load throws (duplicate service), and disposal
  * releases the service. The storage behavior is the implementation's concern
- * (`@moonweaveai/cantilune-spill-local`); here we only pin the seam contract.
+ * (`@moonweaveai/orsus-spill-local`); here we only pin the seam contract.
  */
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { SpillLocator, SpillStore } from '@moonweaveai/cantilune-spill'
-import type { SaveTextSpill, SpillRef } from '@moonweaveai/cantilune-spill'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { SpillLocator, SpillStore } from '@moonweaveai/orsus-spill'
+import type { SaveTextSpill, SpillRef } from '@moonweaveai/orsus-spill'
 
 /** Minimal concrete backend: records the last request, returns a fixed ref. */
 class StubStore extends SpillStore {

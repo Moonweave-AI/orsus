@@ -1,11 +1,11 @@
 /**
  * Durable schemas for the product space ledger.
- * @module @moonweaveai/cantilune-space/src/spec
+ * @module @moonweaveai/orsus-space/src/spec
  */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { runExecutionResource, runArtifactRecord } from './run-resources.ts'
 import { taskEvidenceCandidateRecord, taskEvidenceInputPin, taskEvidenceInputBinding, TaskEvidenceCandidateId,
   type TaskEvidenceCandidateRecord } from './task-candidate.ts'

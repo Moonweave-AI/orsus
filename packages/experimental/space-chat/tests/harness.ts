@@ -1,18 +1,18 @@
 /** In-memory host for space-chat tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
-import type { AgentBusService } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty/types'
-import type { ResidentChangeListener, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/orsus-experimental-agent-bus'
+import type { AgentBusService } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/orsus-experimental-duty/types'
+import type { ResidentChangeListener, ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentThreadRecord, type ResidentView,
-} from '@moonweaveai/cantilune-experimental-resident/types'
-import type { UserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-resident/types'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { Config, createSpaceChatPlugin, type ChatTaskStore, type SpaceChatService } from '../src/index.ts'
 
 /** Test host with bus, chat, and optional task store. */

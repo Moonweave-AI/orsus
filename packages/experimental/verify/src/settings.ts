@@ -1,7 +1,7 @@
 /**
  * Resolved deployment settings of the verifier registry. `resolveSettings` is the one place where configuration
  * becomes the values verifiers read, and it rejects incomplete settings when the plugin loads.
- * @module @moonweaveai/cantilune-experimental-verify/settings
+ * @module @moonweaveai/orsus-experimental-verify/settings
  */
 
 import type { Command, ModelRoute } from './ports.ts'

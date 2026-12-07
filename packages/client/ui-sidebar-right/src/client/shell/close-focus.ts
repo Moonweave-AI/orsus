@@ -1,7 +1,7 @@
 /** Focus continuity after page operations replace docked or floating pane elements. */
 import { flushSync } from 'react-dom'
-import type { PaneId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { PaneId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { visibleSidebarPane } from '../focus.ts'
 
 /**

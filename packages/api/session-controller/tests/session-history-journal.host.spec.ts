@@ -2,13 +2,13 @@
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { type Agent, type AssistantStreamFrame } from '@moonweaveai/cantilune-agent'
-import SessionStore from '@moonweaveai/cantilune-session'
-import { LlmAttemptId, ToolCallId, createMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
-import type { MessageSource } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import { SessionHistoryController } from '@moonweaveai/cantilune-api-session-controller/src/history.ts'
-import type { SessionFollowFrame, SessionPage, SessionWireEvent } from '@moonweaveai/cantilune-api-session-controller/types'
+import AgentRegistry, { type Agent, type AssistantStreamFrame } from '@moonweaveai/orsus-agent'
+import SessionStore from '@moonweaveai/orsus-session'
+import { LlmAttemptId, ToolCallId, createMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import type { MessageSource } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import { SessionHistoryController } from '@moonweaveai/orsus-api-session-controller/src/history.ts'
+import type { SessionFollowFrame, SessionPage, SessionWireEvent } from '@moonweaveai/orsus-api-session-controller/types'
 import { createSessionTestRemote, installSessionReadTestServices } from './test-remote.ts'
 
 type CheckpointSource = Extract<MessageSource, { readonly kind: 'compact-checkpoint' }>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { hashContent, sourceIdOf, type EvidenceService, type SourceInput, type SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { hashContent, sourceIdOf, type EvidenceService, type SourceInput, type SourceRecord } from '@moonweaveai/orsus-experimental-evidence'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import {
   createFetchScienceTransport,
   PackScienceError,

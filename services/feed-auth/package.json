@@ -1,5 +1,5 @@
 {
-  "name": "cantilune-feed-auth-worker",
+  "name": "orsus-feed-auth-worker",
   "private": true,
   "type": "module",
   "scripts": {

@@ -10,14 +10,14 @@ import {
   type SessionHeader,
   type SessionLogOffset as SessionLogOffsetType,
   type SessionSeq as SessionSeqType,
-} from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-session'
 import {
   eventLines, generationLogFilename, projectKey, toHeaderLine,
-} from '@moonweaveai/cantilune-session-persistence-jsonl/src/format.ts'
-import { projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
-import { scheduleDomain } from '@moonweaveai/cantilune-schedule'
-import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
-import { SUBAGENT_CATALOG_VERSION } from '@moonweaveai/cantilune-subagent/src/catalog.ts'
+} from '@moonweaveai/orsus-session-persistence-jsonl/src/format.ts'
+import { projectionCacheDomainSpec } from '@moonweaveai/orsus-session-projection-cache'
+import { scheduleDomain } from '@moonweaveai/orsus-schedule'
+import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/orsus-subagent'
+import { SUBAGENT_CATALOG_VERSION } from '@moonweaveai/orsus-subagent/src/catalog.ts'
 
 /** Root copied by the preview image's repository adapter. */
 export const VFS_EXAMPLE_ROOT = fileURLToPath(new URL('./fixtures/vfs-example', import.meta.url))
@@ -47,7 +47,7 @@ export const VFS_EXAMPLE_REASONING = [
 /** Authored long command and a second line for wrapping and status-dot acceptance. */
 export const VFS_EXAMPLE_WRAPPED_COMMAND = `printf 'preview command fixture\\n' # ${'wrapped-argument-'.repeat(28)}\nprintf 'wrap complete\\n'\n`
 
-/** Durable task ids for the Host Schedule rows seeded into the preview's `DSH_HOME`. */
+/** Durable task ids for the Host Schedule rows seeded into the preview's `ORSUS_HOME`. */
 export const VFS_EXAMPLE_SCHEDULE_IDS = {
   daily: 'preview-daily-digest',
   once: 'preview-release-window',
@@ -468,7 +468,7 @@ function renderLog(
 }
 
 /**
- * Host Schedule task rows the preview's `DSH_HOME` carries, keyed by durable
+ * Host Schedule task rows the preview's `ORSUS_HOME` carries, keyed by durable
  * task id.
  *
  * The schedule domain opens this whole-unit document at Host startup and

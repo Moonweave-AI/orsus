@@ -2,12 +2,12 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import LlmRuntime, { ToolCallId } from '@moonweaveai/cantilune-llm'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import LlmRuntime, { ToolCallId } from '@moonweaveai/orsus-llm'
+import SessionStore from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import { createLookTool } from '../src/tool.ts'
 import type { LookRequest, LookResult, LookScope } from '../src/index.ts'
 

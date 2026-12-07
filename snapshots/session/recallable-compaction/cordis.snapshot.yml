@@ -1,17 +1,17 @@
 # Keyless context-overflow replay composition with the compacted-history recall tool mounted.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: compaction-basic
-  name: '@moonweaveai/cantilune-compaction-basic'
+  name: '@moonweaveai/orsus-compaction-basic'
   config:
     thresholdRatio: 0.99
     retainTokens: 20
@@ -19,17 +19,17 @@
 
 - insert:
     - id: tool-recall
-      name: '@moonweaveai/cantilune-tool-recall'
+      name: '@moonweaveai/orsus-tool-recall'
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/cantilune-llm-replay'
+      name: '@moonweaveai/orsus-llm-replay'
       config:
         providers:
-          - id: cantilune-official
-            name: Cantilune
+          - id: orsus-official
+            name: Orsus
             models:
-              - id: cantilune-v4-flash
+              - id: orsus-v4-flash
                 contextWindow: 128000
           - id: deepseek-official
             name: DeepSeek

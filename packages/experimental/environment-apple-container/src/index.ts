@@ -1,12 +1,12 @@
 /**
  * Apple container environment provider: runs one Linux VM per container on macOS 26+
  * Apple silicon (`isolation: 'vm'`) and connects over `vsock` or `exec-stdio`.
- * @module @moonweaveai/cantilune-experimental-environment-apple-container
+ * @module @moonweaveai/orsus-experimental-environment-apple-container
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { hydrateProviderRecords } from '@moonweaveai/cantilune-experimental-environment'
-import type { HelperLaunch } from '@moonweaveai/cantilune-remote-helper'
+import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
+import type { HelperLaunch } from '@moonweaveai/orsus-remote-helper'
 import z from '@moonweaveai/schemastery'
 import { NodeAppleContainerCliRunner } from './cli.ts'
 import { MAX_TIMER_MS, MAX_VSOCK_PORT, readHostInfo, resolveAppleContainerConfig } from './config.ts'
@@ -28,7 +28,7 @@ export const name = 'environment-apple-container'
 /** Services required before the provider registers. */
 export const inject = ['environments']
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-apple-container`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-apple-container`. */
 export interface Config {
   /** Path or command name of the Apple `container` CLI executable. */
   binaryPath: string
@@ -54,7 +54,7 @@ export interface Config {
   readOnlyRootfs: boolean
   /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
   volumesDirectory?: string
-  /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
+  /** Short host directory storing per-environment `/run/orsus-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
   socketDirectory?: string
   /** Default virtual CPU count applied when creating containers. */
   defaultCpus: number
@@ -68,7 +68,7 @@ export interface Config {
   killGraceMs: number
   /** Maximum bytes captured from stdout or stderr of one control CLI invocation. */
   maxOutputBytes: number
-  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/cantilune-remote-helper`. */
+  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/orsus-remote-helper`. */
   requestTimeoutMs: number
   /** Maximum JSON payload bytes per helper request or response. */
   maxFrameBytes: number
@@ -98,8 +98,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   transport: z.union([z.const('auto'), z.const('vsock'), z.const('exec-stdio')]).default('auto'),
   vsockAdminPort: z.number().step(1).min(1).max(MAX_VSOCK_PORT).default(5252),
   vsockHandshakeTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(5_000),
-  helperPath: z.string().default('/opt/cantilune/helper'),
-  helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
+  helperPath: z.string().default('/opt/orsus/helper'),
+  helperIntegrityPath: z.string().default('/opt/orsus/helper.sha256'),
   helperHash: z.string(),
   helperLaunch: helperLaunchSchema.default({ kind: 'executable' }),
   workspace: z.string().default('/workspace'),

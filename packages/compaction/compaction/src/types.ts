@@ -4,17 +4,17 @@
  * surface events; a separate replacement `user/message` carries the summary.
  * Backend packages own configuration and retention policy; see the
  * [compaction reference](../README.md#understand-the-implementation).
- * @module @moonweaveai/cantilune-compaction/types
+ * @module @moonweaveai/orsus-compaction/types
  */
 
-import type { ContentBlock, TokenUsage } from '@moonweaveai/cantilune-llm'
-import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { ContentBlock, TokenUsage } from '@moonweaveai/orsus-llm'
+import type { CommandId } from '@moonweaveai/orsus-commands/brand'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { CompactionId } from './brand.ts'
 
 export type { CompactionId }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Marks the start of a compaction — log-only, holds the lock until

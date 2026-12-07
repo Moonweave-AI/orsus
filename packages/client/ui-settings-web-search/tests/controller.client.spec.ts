@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SettingsPathOpView } from '@moonweaveai/cantilune-api-remotes/client'
-import { stubConfigForm, type StubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SettingsPathOpView } from '@moonweaveai/orsus-api-remotes/client'
+import { stubConfigForm, type StubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
 import { WebSearchCardController, type WebSearchSettings } from '../src/client/web-search-card-controller.ts'
 
 /** Make the stub behave like a Host that accepts every write. */

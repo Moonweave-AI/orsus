@@ -1,6 +1,6 @@
 /** `secretMask` dictionaries for the per-credential reveal control. */
 
-import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-slots'
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'secretMask'
@@ -14,7 +14,7 @@ export const zh = {
 /** The secretMask namespace key union. */
 export type SecretMaskKey = keyof typeof zh
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Accessible names of the control that reveals one masked credential. */
     secretMask: SecretMaskKey

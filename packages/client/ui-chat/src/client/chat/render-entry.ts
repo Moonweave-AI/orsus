@@ -1,6 +1,6 @@
 /** Stable React identities for the two grouping reference kinds. */
-import type { RenderEntry } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { RenderEntry } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 
 /**
  * Identify a rendering position independently of presentation mode.

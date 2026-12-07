@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
 import {
   agentEvents,
   installModelSelection,
@@ -13,8 +13,8 @@ import {
   ReasoningEffortId,
   type LlmCallConfig,
   type UserMessage,
-} from '@moonweaveai/cantilune-llm'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-llm'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 
 const SIGNAL = new AbortController().signal
 const INPUT = createUserMessage({

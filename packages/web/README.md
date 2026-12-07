@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The `web/` packages let models search the public web and fetch HTTP(S) pages through the `web_search` and `web_fetch` tools. The shipped search backend is a SearXNG instance; deployments can instead choose Exa, Perplexity, or Cantilune, and can fetch through anonymous HTTP(S) or Cantilune. Availability and resource limits depend on the configured provider. Use this family for search and page retrieval, not interactive browsing, content extraction, or per-URL policy enforcement. Models receive consistent tool behavior, cancellation, and error reporting when providers change.
+The `web/` packages let models search the public web and fetch HTTP(S) pages through the `web_search` and `web_fetch` tools. The shipped search backend is a SearXNG instance; deployments can instead choose Exa, Perplexity, or Orsus, and can fetch through anonymous HTTP(S) or Orsus. Availability and resource limits depend on the configured provider. Use this family for search and page retrieval, not interactive browsing, content extraction, or per-URL policy enforcement. Models receive consistent tool behavior, cancellation, and error reporting when providers change.
 
 ## Table of Contents
 
@@ -30,8 +30,8 @@ Seven packages play the web roles; the subsystem reference owns the exhaustive v
 | [`web-search-exa/`](web-search-exa/README.md) | Searches the web through Exa | registers on `ctx.web` |
 | [`web-search-perplexity/`](web-search-perplexity/README.md) | Searches the web through Perplexity | registers on `ctx.web` |
 | [`web-search-searxng/`](web-search-searxng/README.md) | Searches through a SearXNG instance; this is the shipped search backend | registers on `ctx.web` |
-| [`web-search-cantilune/`](web-search-cantilune/README.md) | Searches through Cantilune Messages | registers on `ctx.web` |
-| [`web-cantilune-api/`](web-cantilune-api/README.md) | Searches and fetches pages through the Cantilune Search and Fetch APIs | registers on `ctx.web` |
+| [`web-search-orsus/`](web-search-orsus/README.md) | Searches through Orsus Messages | registers on `ctx.web` |
+| [`web-orsus-api/`](web-orsus-api/README.md) | Searches and fetches pages through the Orsus Search and Fetch APIs | registers on `ctx.web` |
 | [`web-fetch-http/`](web-fetch-http/README.md) | Fetches public HTTP(S) pages anonymously | registers on `ctx.web` |
 | [`tool-web/`](tool-web/README.md) | Exposes `web_search` and `web_fetch` to the model | registers on `ctx.tools` |
 

@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { SettingsSchemaService } from '@moonweaveai/cantilune-client-ui-settings/src/client/schema.ts'
+import { SettingsSchemaService } from '@moonweaveai/orsus-client-ui-settings/src/client/schema.ts'
 import { createSettingsSchemaOperations } from '../src/client/schema-operations.ts'
 
 /** Stateless schema operations used by settings-model component fixtures. */

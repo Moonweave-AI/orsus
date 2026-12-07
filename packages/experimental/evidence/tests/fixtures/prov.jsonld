@@ -2,7 +2,7 @@
   "@context": {
     "prov": "http://www.w3.org/ns/prov#",
     "xsd": "http://www.w3.org/2001/XMLSchema#",
-    "ev": "urn:cantilune:evidence#",
+    "ev": "urn:orsus:evidence#",
     "Entity": "prov:Entity",
     "Activity": "prov:Activity",
     "Agent": "prov:Agent",
@@ -70,19 +70,19 @@
   },
   "@graph": [
     {
-      "@id": "urn:cantilune:evidence:agent:human%3Aowner",
+      "@id": "urn:orsus:evidence:agent:human%3Aowner",
       "@type": "Agent"
     },
     {
-      "@id": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "@id": "urn:orsus:evidence:agent:resident%3Aresearcher-1",
       "@type": "Agent"
     },
     {
-      "@id": "urn:cantilune:evidence:agent:session%3Asession-evidence-1",
+      "@id": "urn:orsus:evidence:agent:session%3Asession-evidence-1",
       "@type": "Agent"
     },
     {
-      "@id": "urn:cantilune:evidence:claim:claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03",
+      "@id": "urn:orsus:evidence:claim:claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03",
       "@type": [
         "Entity",
         "Claim"
@@ -94,14 +94,14 @@
       "session": "session-evidence-1",
       "seq": 12,
       "generatedAtTime": "2023-11-14T22:16:20.000Z",
-      "wasAttributedTo": "urn:cantilune:evidence:agent:session%3Asession-evidence-1",
+      "wasAttributedTo": "urn:orsus:evidence:agent:session%3Asession-evidence-1",
       "wasDerivedFrom": [
-        "urn:cantilune:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
-        "urn:cantilune:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe"
+        "urn:orsus:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
+        "urn:orsus:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe"
       ]
     },
     {
-      "@id": "urn:cantilune:evidence:claim:claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3",
+      "@id": "urn:orsus:evidence:claim:claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3",
       "@type": [
         "Entity",
         "Claim"
@@ -113,11 +113,11 @@
       "session": "session-evidence-1",
       "seq": 7,
       "generatedAtTime": "2023-11-14T22:17:20.000Z",
-      "wasAttributedTo": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "wasAttributedTo": "urn:orsus:evidence:agent:resident%3Aresearcher-1",
       "verifier": "owner-review"
     },
     {
-      "@id": "urn:cantilune:evidence:claim:claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0",
+      "@id": "urn:orsus:evidence:claim:claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0",
       "@type": [
         "Entity",
         "Claim"
@@ -129,15 +129,15 @@
       "session": "session-evidence-1",
       "seq": 7,
       "generatedAtTime": "2023-11-14T22:14:20.000Z",
-      "wasAttributedTo": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "wasAttributedTo": "urn:orsus:evidence:agent:resident%3Aresearcher-1",
       "verifier": "excerpt-check",
       "wasDerivedFrom": [
-        "urn:cantilune:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
-        "urn:cantilune:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b"
+        "urn:orsus:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
+        "urn:orsus:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b"
       ]
     },
     {
-      "@id": "urn:cantilune:evidence:claim:claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4",
+      "@id": "urn:orsus:evidence:claim:claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4",
       "@type": [
         "Entity",
         "Claim"
@@ -149,17 +149,17 @@
       "session": "session-evidence-1",
       "seq": 9,
       "generatedAtTime": "2023-11-14T22:15:20.000Z",
-      "wasAttributedTo": "urn:cantilune:evidence:agent:human%3Aowner",
+      "wasAttributedTo": "urn:orsus:evidence:agent:human%3Aowner",
       "wasDerivedFrom": [
-        "urn:cantilune:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
-        "urn:cantilune:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199"
+        "urn:orsus:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
+        "urn:orsus:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199"
       ],
       "contradictedBy": [
-        "urn:cantilune:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83"
+        "urn:orsus:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83"
       ]
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
+      "@id": "urn:orsus:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
       "@type": [
         "Entity",
         "Source"
@@ -170,7 +170,7 @@
       "generatedAtTime": "2023-11-14T22:23:20.000Z"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
+      "@id": "urn:orsus:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
       "@type": [
         "Entity",
         "Source"
@@ -185,7 +185,7 @@
       "figure": "Table 3"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
+      "@id": "urn:orsus:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
       "@type": [
         "Entity",
         "Source"
@@ -196,7 +196,7 @@
       "generatedAtTime": "2023-11-14T22:21:40.000Z"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83",
+      "@id": "urn:orsus:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83",
       "@type": [
         "Entity",
         "Source"
@@ -207,7 +207,7 @@
       "generatedAtTime": "2023-11-14T22:18:20.000Z"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe",
+      "@id": "urn:orsus:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe",
       "@type": [
         "Entity",
         "Source"
@@ -216,10 +216,10 @@
       "locator": "run-1",
       "contentHash": "acba25512100f80b56fc3ccd14c65be55d94800cda77585c5f41a887e398f9be",
       "generatedAtTime": "2023-11-14T22:25:00.000Z",
-      "wasGeneratedBy": "urn:cantilune:evidence:run:run-1"
+      "wasGeneratedBy": "urn:orsus:evidence:run:run-1"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b",
+      "@id": "urn:orsus:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b",
       "@type": [
         "Entity",
         "Source"
@@ -230,7 +230,7 @@
       "generatedAtTime": "2023-11-14T22:16:40.000Z"
     },
     {
-      "@id": "urn:cantilune:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199",
+      "@id": "urn:orsus:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199",
       "@type": [
         "Entity",
         "Source"
@@ -241,7 +241,7 @@
       "generatedAtTime": "2023-11-14T22:20:00.000Z"
     },
     {
-      "@id": "urn:cantilune:evidence:run:run-1",
+      "@id": "urn:orsus:evidence:run:run-1",
       "@type": "Activity",
       "startedAtTime": "2023-11-14T22:13:20.000Z",
       "endedAtTime": "2023-11-14T22:14:20.000Z",

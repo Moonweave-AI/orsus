@@ -30,7 +30,7 @@ function declaration(
   fields: Partial<Omit<ClientDeclaration, 'name' | 'manifest'>> = {},
 ): ClientDeclaration {
   return {
-    name: short.startsWith('@') ? short : '@moonweaveai/cantilune-client-' + short,
+    name: short.startsWith('@') ? short : '@moonweaveai/orsus-client-' + short,
     manifest: 'packages/client/' + short.replace(/^.*\//, '') + '/package.json',
     dynamic: true,
     external: [],
@@ -96,34 +96,34 @@ describe('source package uses', () => {
 
   it('counts type imports, module augmentations, dynamic imports, and JSX', () => {
     const uses = collectSourcePackageUses('feature.tsx', [
-      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
-      "declare module '@moonweaveai/cantilune-client-ui-slots' {}",
-      "const load = () => import('@moonweaveai/cantilune-b/remote')",
+      "import type { A } from '@moonweaveai/orsus-a/subpath'",
+      "declare module '@moonweaveai/orsus-client-ui-slots' {}",
+      "const load = () => import('@moonweaveai/orsus-b/remote')",
       'export const view = <div />',
       "export type { Local } from './local.ts'",
     ].join('\n'))
 
     expect([...uses].sort()).toEqual([
-      '@moonweaveai/cantilune-a',
-      '@moonweaveai/cantilune-b',
-      '@moonweaveai/cantilune-client-ui-slots',
+      '@moonweaveai/orsus-a',
+      '@moonweaveai/orsus-b',
+      '@moonweaveai/orsus-client-ui-slots',
       'react',
     ])
     expect([...collectRuntimeSourcePackageUses('feature.tsx', [
-      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
-      "declare module '@moonweaveai/cantilune-client-ui-slots' {}",
-      "const load = () => import('@moonweaveai/cantilune-b')",
+      "import type { A } from '@moonweaveai/orsus-a/subpath'",
+      "declare module '@moonweaveai/orsus-client-ui-slots' {}",
+      "const load = () => import('@moonweaveai/orsus-b')",
       'export const view = <div />',
     ].join('\n'))].sort()).toEqual([
-      '@moonweaveai/cantilune-b',
+      '@moonweaveai/orsus-b',
       'react',
     ])
     expect([...collectRuntimeSourceSpecifiers('feature.tsx', [
-      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
-      "const load = () => import('@moonweaveai/cantilune-b/remote')",
+      "import type { A } from '@moonweaveai/orsus-a/subpath'",
+      "const load = () => import('@moonweaveai/orsus-b/remote')",
       'export const view = <div />',
     ].join('\n'))].sort()).toEqual([
-      '@moonweaveai/cantilune-b/remote',
+      '@moonweaveai/orsus-b/remote',
       'react',
     ])
     expect([...collectLocalSourceSpecifiers('feature.ts', [
@@ -132,7 +132,7 @@ describe('source package uses', () => {
       "const load = () => import('./lazy.ts')",
       "const legacy = require('./legacy.ts')",
       "declare module './augmentation.ts' {}",
-      "import '@moonweaveai/cantilune-a'",
+      "import '@moonweaveai/orsus-a'",
     ].join('\n'))].sort()).toEqual([
       './lazy.ts',
       './legacy.ts',
@@ -179,7 +179,7 @@ describe('package modes', () => {
       parserPreloadIds: [],
     }))).toEqual([
       'packages/client/web/src/platform.ts: parser-preloaded external '
-      + '"@moonweaveai/cantilune-client-bootstrap/client" has no matching PARSER_PRELOAD_IDS row in '
+      + '"@moonweaveai/orsus-client-bootstrap/client" has no matching PARSER_PRELOAD_IDS row in '
       + 'packages/client/modules/src/index.ts',
     ])
   })
@@ -188,57 +188,57 @@ describe('package modes', () => {
 describe('module requests', () => {
   it('rejects runtime requests from one client feature package to another dynamic row', () => {
     const ui = declaration('ui', {
-      external: ['@moonweaveai/cantilune-client-slots/client'],
+      external: ['@moonweaveai/orsus-client-slots/client'],
       runtimeSourceUses: {
-        '@moonweaveai/cantilune-client-slots': ['packages/client/ui/src/client/index.ts'],
+        '@moonweaveai/orsus-client-slots': ['packages/client/ui/src/client/index.ts'],
       },
     })
     const slots = declaration('slots')
     expect(collectClientPackageViolations(facts([], { declarations: [ui, slots] }))).toEqual([
       ui.manifest + ': client feature package requests runtime external '
-      + '"@moonweaveai/cantilune-client-slots/client"; import shared types only or call an injected Cordis service',
+      + '"@moonweaveai/orsus-client-slots/client"; import shared types only or call an injected Cordis service',
     ])
   })
 
   it('rejects stale externals and accepts a runtime import outside client feature packages', () => {
     const gateway = {
-      ...declaration('@moonweaveai/cantilune-api-gateway'), manifest: 'packages/api/gateway/package.json',
+      ...declaration('@moonweaveai/orsus-api-gateway'), manifest: 'packages/api/gateway/package.json',
     }
-    const stale = { ...declaration('@moonweaveai/cantilune-api-stale', {
-      external: ['@moonweaveai/cantilune-api-gateway/client'],
+    const stale = { ...declaration('@moonweaveai/orsus-api-stale', {
+      external: ['@moonweaveai/orsus-api-gateway/client'],
     }), manifest: 'packages/api/stale/package.json' }
-    const live = { ...declaration('@moonweaveai/cantilune-api-live', {
-      external: ['@moonweaveai/cantilune-api-gateway/client'],
+    const live = { ...declaration('@moonweaveai/orsus-api-live', {
+      external: ['@moonweaveai/orsus-api-gateway/client'],
       runtimeSourceUses: {
-        '@moonweaveai/cantilune-api-gateway': ['packages/api/live/src/client/index.ts'],
+        '@moonweaveai/orsus-api-gateway': ['packages/api/live/src/client/index.ts'],
       },
       runtimeSourceSpecifiers: {
-        '@moonweaveai/cantilune-api-gateway/client': ['packages/api/live/src/client/index.ts'],
+        '@moonweaveai/orsus-api-gateway/client': ['packages/api/live/src/client/index.ts'],
       },
     }), manifest: 'packages/api/live/package.json' }
     expect(collectClientPackageViolations(facts([], {
       declarations: [gateway, stale, live],
     }))).toEqual([
-      stale.manifest + ': dsh.client.external "@moonweaveai/cantilune-api-gateway/client"'
+      stale.manifest + ': dsh.client.external "@moonweaveai/orsus-api-gateway/client"'
       + ' has no runtime import or re-export in production source; remove the stale declaration',
     ])
   })
 
   it('requires the exact external subpath to be imported at runtime', () => {
     const gateway = {
-      ...declaration('@moonweaveai/cantilune-api-gateway'), manifest: 'packages/api/gateway/package.json',
+      ...declaration('@moonweaveai/orsus-api-gateway'), manifest: 'packages/api/gateway/package.json',
     }
-    const subject = { ...declaration('@moonweaveai/cantilune-api-session-controller', {
-      external: ['@moonweaveai/cantilune-api-gateway/client'],
+    const subject = { ...declaration('@moonweaveai/orsus-api-session-controller', {
+      external: ['@moonweaveai/orsus-api-gateway/client'],
       runtimeSourceUses: {
-        '@moonweaveai/cantilune-api-gateway': ['packages/api/session-controller/src/client/index.ts'],
+        '@moonweaveai/orsus-api-gateway': ['packages/api/session-controller/src/client/index.ts'],
       },
       runtimeSourceSpecifiers: {
-        '@moonweaveai/cantilune-api-gateway/remote': ['packages/api/session-controller/src/client/index.ts'],
+        '@moonweaveai/orsus-api-gateway/remote': ['packages/api/session-controller/src/client/index.ts'],
       },
     }), manifest: 'packages/api/session-controller/package.json' }
     expect(collectClientPackageViolations(facts([], { declarations: [gateway, subject] }))).toEqual([
-      subject.manifest + ': dsh.client.external "@moonweaveai/cantilune-api-gateway/client"'
+      subject.manifest + ': dsh.client.external "@moonweaveai/orsus-api-gateway/client"'
       + ' has no runtime import or re-export in production source; remove the stale declaration',
     ])
   })
@@ -255,8 +255,8 @@ describe('module requests', () => {
 
   it('rejects duplicates, empty values, self-requests, and missing suppliers', () => {
     const ui = declaration('ui', {
-      external: ['', '@moonweaveai/cantilune-client-ui', '@moonweaveai/cantilune-missing', '@moonweaveai/cantilune-missing'],
-      inject: ['', '@moonweaveai/cantilune-a', '@moonweaveai/cantilune-a'],
+      external: ['', '@moonweaveai/orsus-client-ui', '@moonweaveai/orsus-missing', '@moonweaveai/orsus-missing'],
+      inject: ['', '@moonweaveai/orsus-a', '@moonweaveai/orsus-a'],
     })
     const found = collectClientPackageViolations(facts([], { declarations: [ui] }))
     expect(found).toHaveLength(6)
@@ -267,17 +267,17 @@ describe('module requests', () => {
   })
 
   it('rejects synchronous module-request cycles but ignores inject cycles', () => {
-    const a = { ...declaration('@moonweaveai/cantilune-api-a', {
-      external: ['@moonweaveai/cantilune-api-b'],
-      inject: ['@moonweaveai/cantilune-api-b'],
-      runtimeSourceUses: { '@moonweaveai/cantilune-api-b': ['packages/api/a/src/client.ts'] },
-      runtimeSourceSpecifiers: { '@moonweaveai/cantilune-api-b': ['packages/api/a/src/client.ts'] },
+    const a = { ...declaration('@moonweaveai/orsus-api-a', {
+      external: ['@moonweaveai/orsus-api-b'],
+      inject: ['@moonweaveai/orsus-api-b'],
+      runtimeSourceUses: { '@moonweaveai/orsus-api-b': ['packages/api/a/src/client.ts'] },
+      runtimeSourceSpecifiers: { '@moonweaveai/orsus-api-b': ['packages/api/a/src/client.ts'] },
     }), manifest: 'packages/api/a/package.json' }
-    const b = { ...declaration('@moonweaveai/cantilune-api-b', {
-      external: ['@moonweaveai/cantilune-api-a'],
-      inject: ['@moonweaveai/cantilune-api-a'],
-      runtimeSourceUses: { '@moonweaveai/cantilune-api-a': ['packages/client/b/src/client.ts'] },
-      runtimeSourceSpecifiers: { '@moonweaveai/cantilune-api-a': ['packages/client/b/src/client.ts'] },
+    const b = { ...declaration('@moonweaveai/orsus-api-b', {
+      external: ['@moonweaveai/orsus-api-a'],
+      inject: ['@moonweaveai/orsus-api-a'],
+      runtimeSourceUses: { '@moonweaveai/orsus-api-a': ['packages/client/b/src/client.ts'] },
+      runtimeSourceSpecifiers: { '@moonweaveai/orsus-api-a': ['packages/client/b/src/client.ts'] },
     }), manifest: 'packages/api/b/package.json' }
     const found = collectClientPackageViolations(facts([], { declarations: [a, b] }))
     expect(found).toHaveLength(1)
@@ -312,18 +312,18 @@ describe('manifest declarations', () => {
     const root = mkdtempSync(join(tmpdir(), 'client-packages-fix-'))
     roots.push(root)
     const subject = pkg('feature', {
-      external: ['', 'react', '@moonweaveai/cantilune-client-feature', '@moonweaveai/cantilune-missing'],
-      inject: ['', '@moonweaveai/cantilune-agent', '@moonweaveai/cantilune-agent'],
+      external: ['', 'react', '@moonweaveai/orsus-client-feature', '@moonweaveai/orsus-missing'],
+      inject: ['', '@moonweaveai/orsus-agent', '@moonweaveai/orsus-agent'],
       sourceUses: {
-        '@moonweaveai/cantilune-agent': ['packages/client/feature/src/index.ts'],
-        '@moonweaveai/cantilune-client-ui-slots': ['packages/client/feature/src/view.tsx'],
+        '@moonweaveai/orsus-agent': ['packages/client/feature/src/index.ts'],
+        '@moonweaveai/orsus-client-ui-slots': ['packages/client/feature/src/view.tsx'],
       },
       dependencies: {
         [CORDIS]: 'workspace:^',
-        '@moonweaveai/cantilune-agent': 'workspace:*',
+        '@moonweaveai/orsus-agent': 'workspace:*',
       },
       peerDependencies: {
-        '@moonweaveai/cantilune-client-ui-slots': 'workspace:^',
+        '@moonweaveai/orsus-client-ui-slots': 'workspace:^',
         '@moonweaveai/cordis-plugin-loader': 'workspace:^',
       },
       devDependencies: {},
@@ -353,8 +353,8 @@ describe('manifest declarations', () => {
       devDependencies: Record<string, string>
     }
     expect(fixed.dsh.client).toMatchObject({
-      external: ['@moonweaveai/cantilune-missing'],
-      inject: ['@moonweaveai/cantilune-agent'],
+      external: ['@moonweaveai/orsus-missing'],
+      inject: ['@moonweaveai/orsus-agent'],
     })
     expect(fixed.dependencies).toEqual(subject.dependencies)
     expect(fixed.peerDependencies).toEqual(subject.peerDependencies)

@@ -1,11 +1,11 @@
-import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/orsus-agent-loop-testkit'
 /** The Node compatibility matrix runs this complete source-entry smoke. */
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SubagentRuntime from '@moonweaveai/cantilune-subagent'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import SubagentRuntime from '@moonweaveai/orsus-subagent'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
 import PtcWorkflowEngine from '../src/index.ts'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 

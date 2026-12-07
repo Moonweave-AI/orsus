@@ -1,7 +1,7 @@
 /**
  * Model text rendering and generic tool-call presentation.
  *
- * @module @moonweaveai/cantilune-tool-session-query/presentation
+ * @module @moonweaveai/orsus-tool-session-query/presentation
  */
 
 import {
@@ -12,12 +12,12 @@ import {
   type SessionLineageTrace,
   type SessionRecord,
   type SessionSearchHit,
-} from '@moonweaveai/cantilune-session-query'
+} from '@moonweaveai/orsus-session-query'
 import type {
   SessionEvent,
   SessionId,
-} from '@moonweaveai/cantilune-session'
-import type { GenericCallView } from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-session'
+import type { GenericCallView } from '@moonweaveai/orsus-tools'
 import { workspaceAccess } from './workspace-access.ts'
 
 type TitleView = Awaited<ReturnType<typeof workspaceAccess.readTitle>>

@@ -2,7 +2,7 @@
  * directory components are checked before and after I/O. Portable Node does not
  * provide directory-relative rename, so external parent replacement remains an
  * observable uncertainty rather than a strict conditional-write guarantee.
- * @module @moonweaveai/cantilune-data-files/disk
+ * @module @moonweaveai/orsus-data-files/disk
  */
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
@@ -23,7 +23,7 @@ export class FileSourceError extends Error {
 export function relativeName(path: string, privateTrash = false): string {
   if (isAbsolute(path) || path.includes('\\') || path.includes('\0')
     || path.split('/').some(part => part === '..' || part === '.' || (part === '' && path !== '')
-      || (!privateTrash && part.startsWith('.cantilune-data-trash-')))) {
+      || (!privateTrash && part.startsWith('.orsus-data-trash-')))) {
     throw new FileSourceError('invalid_request', 'The path must stay within the linked project and avoid reserved trash names.')
   }
   return path

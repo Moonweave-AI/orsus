@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-settings-general",
+  "name": "@moonweaveai/orsus-client-ui-settings-general",
   "description": "Settings ownerless-copy and product onboarding plugin: the General section, shell trigger/header chrome content, settings dictionaries, and the versioned welcome notice",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-settings-general"
   },
   "type": "module",
@@ -29,17 +29,17 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-client-ui-settings",
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-connection",
-        "@moonweaveai/cantilune-api-remotes",
-        "@moonweaveai/cantilune-client-ui-sidebar",
-        "@moonweaveai/cantilune-client-shortcuts",
-        "@moonweaveai/cantilune-client-modules",
-        "@moonweaveai/cantilune-client-ui-layout"
+        "@moonweaveai/orsus-client-ui-settings",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-connection",
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-client-ui-sidebar",
+        "@moonweaveai/orsus-client-shortcuts",
+        "@moonweaveai/orsus-client-modules",
+        "@moonweaveai/orsus-client-ui-layout"
       ],
       "platform": "web"
     }
@@ -57,25 +57,25 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-modules": "workspace:*",
-    "@moonweaveai/cantilune-client-store": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-settings": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-sidebar": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
-    "@moonweaveai/cantilune-remote-mock": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-modules": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-layout": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-remote-mock": "workspace:*",
     "clsx": "^2.0.0",
     "react": "^18.2.0",
-    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/orsus-settings": "workspace:*",
     "react-dom": "^18.2.0",
-    "@moonweaveai/cantilune-client-shortcuts": "workspace:*",
+    "@moonweaveai/orsus-client-shortcuts": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "files": [

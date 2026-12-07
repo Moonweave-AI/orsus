@@ -1,10 +1,10 @@
 /**
  * Turn usage folded from provider reports and the token meter's cumulative
  * provider-usage projection.
- * @module @moonweaveai/cantilune-experimental-budget/usage
+ * @module @moonweaveai/orsus-experimental-budget/usage
  */
 
-import type { TokenUsage } from '@moonweaveai/cantilune-llm'
+import type { TokenUsage } from '@moonweaveai/orsus-llm'
 
 /** Cumulative provider token counts from the token meter's `tokenUsage` projection. */
 export interface UsageTotals {

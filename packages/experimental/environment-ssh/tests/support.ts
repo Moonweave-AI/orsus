@@ -1,4 +1,4 @@
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { z } from 'zod'
 import type { SshAliasConfig, SshAliasConnectionConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
 
@@ -6,7 +6,7 @@ export const GPU_ALIAS = 'gpu-box'
 
 export const GPU_CONFIG: SshAliasConfig = {
   launch: { kind: 'executable' },
-  helper: '/opt/cantilune/helper',
+  helper: '/opt/orsus/helper',
   helperHash: 'a'.repeat(64),
   workspace: '/srv/work',
 }
@@ -65,11 +65,11 @@ export function createFakeLinks(): FakeLinks {
               kind: 'executable',
               platform: 'linux',
               nodeVersion: 'v22.0.0',
-              executable: '/opt/cantilune/helper',
-              root: '/run/cantilune-helper',
+              executable: '/opt/orsus/helper',
+              root: '/run/orsus-helper',
               workspace: '/srv/work',
             }),
-            ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+            ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
             request: <T>(method: string, params: unknown, result: z.ZodType<T>): Promise<T> => {
               link.requests.push({ method, params })
               return Promise.resolve(result.parse({ method, params }))

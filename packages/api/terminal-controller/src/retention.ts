@@ -1,6 +1,6 @@
 /** Window holds and conservative idle reclamation for one terminal owner. */
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { SubprocessTerminalActivity } from '@moonweaveai/cantilune-subprocess'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { SubprocessTerminalActivity } from '@moonweaveai/orsus-subprocess'
 import type { TerminalRetentionFrame } from './types.ts'
 
 /** Validated Host timing policy for unattended terminal cleanup. */

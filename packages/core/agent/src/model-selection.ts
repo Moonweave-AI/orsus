@@ -1,6 +1,6 @@
 /**
  * Agent-scoped model selection shared by runtime entry points.
- * @module @moonweaveai/cantilune-agent/model-selection
+ * @module @moonweaveai/orsus-agent/model-selection
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -9,10 +9,10 @@ import {
   createUserMessage,
   type LlmCallConfig,
   type ReasoningEffortId,
-} from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-llm'
 import type { PreStepDecision } from './runtime-types.ts'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
-declare module '@moonweaveai/cantilune-llm' {
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'model-selection': { kind: 'model-selection' } & ContextFormed
   }

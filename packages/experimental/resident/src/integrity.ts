@@ -1,10 +1,10 @@
 /**
  * Load-time check that stored resident records reference only stored records.
- * @module @moonweaveai/cantilune-experimental-resident/src/integrity
+ * @module @moonweaveai/orsus-experimental-resident/src/integrity
  */
 
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import type { KvTable } from '@moonweaveai/orsus-storage-domain'
 import { ResidentStoreInvalid, type ResidentStoreIssue } from './errors.ts'
 import { charterProposalKey } from './charter-proposal.ts'
 import { charterRevisionKey } from './schema.ts'

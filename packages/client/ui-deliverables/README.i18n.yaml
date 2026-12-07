@@ -5,60 +5,60 @@
 /:
   en: 91a4da87e2e078ed
   zh: 8d489c6cdf208c4d
-/moonweaveai-cantilune-client-ui-deliverables:
-  en: 0c46125928838a46
-  zh: f6074a2359273e32
-/moonweaveai-cantilune-client-ui-deliverables/summary:
+/moonweaveai-orsus-client-ui-deliverables:
+  en: 2d6fd8592faf6f00
+  zh: 70a1219e7ec61a10
+/moonweaveai-orsus-client-ui-deliverables/summary:
   en: a17b97d16803f911
   zh: ad80cf4bcb5a8018
-/moonweaveai-cantilune-client-ui-deliverables/table-of-contents:
+/moonweaveai-orsus-client-ui-deliverables/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package:
   en: 4a2fcdcf13276fef
   zh: 8bde03bbbf15840c
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/explicit-deliveries:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/explicit-deliveries:
   en: d0067b629d505b02
   zh: 15fa0cb869014314
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/the-changed-files-card:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/the-changed-files-card:
   en: a1ddf53ad7338714
   zh: 83731f5ca7d4df16
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/generated-images:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/generated-images:
   en: 05418ffb87bd1387
   zh: f0efd55ff238be2c
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/the-review-tab:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/the-review-tab:
   en: 2e6e7d3093ba6b38
   zh: b0bca2f9739cffb7
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/session-tools:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/session-tools:
   en: 2e73d9c5069ad9c0
   zh: 5cb87e62c1e5c9fd
-/moonweaveai-cantilune-client-ui-deliverables/use-this-package/inline-code-links:
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/inline-code-links:
   en: ef13aac8ac36a5c3
   zh: 1e2ae4b3eaf98818
-/moonweaveai-cantilune-client-ui-deliverables/understand-the-implementation:
+/moonweaveai-orsus-client-ui-deliverables/understand-the-implementation:
   en: 13e06395a2c447bf
   zh: c2c29bbfbfabe756
-/moonweaveai-cantilune-client-ui-deliverables/further-exploration:
+/moonweaveai-orsus-client-ui-deliverables/further-exploration:
   en: 476b59e8671db982
   zh: b3d0495a03e8940a
-/moonweaveai-cantilune-client-ui-deliverables/model-experience:
+/moonweaveai-orsus-client-ui-deliverables/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-client-ui-deliverables/model-experience/clickable-file-reference-guidance:
+/moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance:
   en: eb244aa21a4e5210
   zh: e3450addfa19cea5
-/moonweaveai-cantilune-client-ui-deliverables/model-experience/clickable-file-reference-guidance/what-the-model-sees:
+/moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance/what-the-model-sees:
   en: 78339e353ae47a53
   zh: 582efa623a5dfd72
-/moonweaveai-cantilune-client-ui-deliverables/model-experience/clickable-file-reference-guidance/token-effect:
+/moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance/token-effect:
   en: 66bd094b37a29c22
   zh: e657d66ac6f95a22
-/moonweaveai-cantilune-client-ui-deliverables/model-experience/clickable-file-reference-guidance/kv-cache-effect:
+/moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance/kv-cache-effect:
   en: 52626a05acc8b320
   zh: 6a8e62b0d47d5297
-/moonweaveai-cantilune-client-ui-deliverables/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-deliverables/known-limitations-and-deferred-work:
   en: dcebaf6fd7885452
   zh: 017ef058d4dcdc25
-/moonweaveai-cantilune-client-ui-deliverables/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-deliverables/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

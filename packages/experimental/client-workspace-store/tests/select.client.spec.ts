@@ -1,6 +1,6 @@
 /** Derived sources keep their reference until the selection changes. */
 import { describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { deriveSource, sameElements } from '../src/client/select.ts'
 
 describe('deriveSource', () => {

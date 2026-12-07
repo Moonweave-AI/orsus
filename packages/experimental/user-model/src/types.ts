@@ -1,9 +1,9 @@
 /** User model requests, items, and the service surface. Types only. */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { FactId, MemorySource, ResidentId, Trust } from '@moonweaveai/cantilune-experimental-memory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { FactId, MemorySource, ResidentId, Trust } from '@moonweaveai/orsus-experimental-memory'
 
-export type { FactId, MemorySource, ResidentId, Trust } from '@moonweaveai/cantilune-experimental-memory'
+export type { FactId, MemorySource, ResidentId, Trust } from '@moonweaveai/orsus-experimental-memory'
 
 /** The three kinds of item the user model keeps, in listing order. */
 export type UserModelKind = 'preference' | 'routine' | 'boundary'

@@ -1,10 +1,10 @@
 /**
  * Thresholds of the trace graders: the loader schema and the `resolveTraceSettings` step that checks the relations
  * between fields when the plugin loads.
- * @module @moonweaveai/cantilune-experimental-bench/traces/config
+ * @module @moonweaveai/orsus-experimental-bench/traces/config
  */
 
-import type { FeedbackVerdict } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { FeedbackVerdict } from '@moonweaveai/orsus-experimental-intervention/types'
 import z from '@moonweaveai/schemastery'
 
 /** Thresholds the deterministic graders compare a Session against. */

@@ -21,13 +21,13 @@ import {
   StateDot,
   Tooltip,
   writeClipboard,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { JsonTreeLabels, JsonTreeProps, MarkdownLabels } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { JsonTreeLabels, JsonTreeProps, MarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import { structuredPatch } from 'diff'
 import type {
   AssistantRequestConfig, ConversationPromptSnapshot, MessageImageLoader,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   AssistantMetricDetail, TrajectoryCellKind, TrajectoryCellProps, TrajectorySourceBlock,
 } from './trajectory-record.ts'

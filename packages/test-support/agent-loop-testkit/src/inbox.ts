@@ -1,6 +1,6 @@
-import type { Inbox, InboxTarget } from '@moonweaveai/cantilune-agent'
-import type { MessageId } from '@moonweaveai/cantilune-llm'
-import type { UserMessage } from '@moonweaveai/cantilune-session'
+import type { Inbox, InboxTarget } from '@moonweaveai/orsus-agent'
+import type { MessageId } from '@moonweaveai/orsus-llm'
+import type { UserMessage } from '@moonweaveai/orsus-session'
 
 /**
  * Create a mutable in-memory Inbox stub for tests that exercise only the public

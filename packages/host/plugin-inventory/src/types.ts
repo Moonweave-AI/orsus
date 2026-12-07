@@ -1,5 +1,5 @@
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { PluginLocalizedMeta } from '@moonweaveai/cantilune-package-manifest'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
 
 /** Stable Loader-tree identity of one configured plugin entry. */
 export type PluginEntryId = Branded<'PluginEntryId'>

@@ -4,9 +4,9 @@
 #
 # Document parsing servers (MinerU, Docling, GROBID) run as dedicated docparse sidecar/environment images
 # rather than duplicating heavy OCR and JVM weights inside this pixi environment:
-#   - MinerU:  cantilune/env-docparse-mineru  (packages/experimental/environment-images/images/env-docparse-mineru)
-#   - Docling: cantilune/env-docparse-docling (packages/experimental/environment-images/images/env-docparse-docling)
-#   - GROBID:  cantilune/env-docparse-grobid  (packages/experimental/environment-images/images/env-docparse-grobid)
+#   - MinerU:  orsus/env-docparse-mineru  (packages/experimental/environment-images/images/env-docparse-mineru)
+#   - Docling: orsus/env-docparse-docling (packages/experimental/environment-images/images/env-docparse-docling)
+#   - GROBID:  orsus/env-docparse-grobid  (packages/experimental/environment-images/images/env-docparse-grobid)
 
 [workspace]
 name = "pack-science"
@@ -24,9 +24,9 @@ NXF_ASSETS = "/cache/nextflow/assets"
 NXF_WORK = "/workspace/.nextflow-work"
 R_LIBS_USER = "/cache/r-libs"
 MUJOCO_GL = "osmesa"
-DOCPARSE_MINERU_IMAGE = "cantilune/env-docparse-mineru"
-DOCPARSE_DOCLING_IMAGE = "cantilune/env-docparse-docling"
-DOCPARSE_GROBID_IMAGE = "cantilune/env-docparse-grobid"
+DOCPARSE_MINERU_IMAGE = "orsus/env-docparse-mineru"
+DOCPARSE_DOCLING_IMAGE = "orsus/env-docparse-docling"
+DOCPARSE_GROBID_IMAGE = "orsus/env-docparse-grobid"
 
 [dependencies]
 # Core Python scientific stack

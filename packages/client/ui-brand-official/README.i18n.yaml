@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-brand-official/README.md
 /:
-  en: 6faf4e591c1d79cb
-  zh: 7ec16610f5edf322
-/moonweaveai-cantilune-client-ui-brand-official:
-  en: 7231bfabf000b376
-  zh: 2dae91dc2e20a486
-/moonweaveai-cantilune-client-ui-brand-official/summary:
-  en: 38035ec02790de0f
-  zh: 817c6cae4da51467
-/moonweaveai-cantilune-client-ui-brand-official/table-of-contents:
+  en: 4225476acf5d62a8
+  zh: 38abbc308ec9b471
+/moonweaveai-orsus-client-ui-brand-official:
+  en: bf7c2e5ad8ee0fa5
+  zh: 804777174f59d193
+/moonweaveai-orsus-client-ui-brand-official/summary:
+  en: 608838732b6ac862
+  zh: 9fdd370f3ad34391
+/moonweaveai-orsus-client-ui-brand-official/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-brand-official/use-this-package:
-  en: 2fa9df757a4eb988
-  zh: ef702832e1ad77f1
-/moonweaveai-cantilune-client-ui-brand-official/use-this-package/choosing-the-profile:
-  en: 3f3f96d6adf98193
-  zh: 0b8691656a8532a0
-/moonweaveai-cantilune-client-ui-brand-official/use-this-package/replacing-the-brand:
+/moonweaveai-orsus-client-ui-brand-official/use-this-package:
+  en: 5c51f107c86913ba
+  zh: 17284c307a0cf557
+/moonweaveai-orsus-client-ui-brand-official/use-this-package/choosing-the-profile:
+  en: 71519d0aab50955e
+  zh: 83f807a4b25d4734
+/moonweaveai-orsus-client-ui-brand-official/use-this-package/replacing-the-brand:
   en: 6a923aa630d01d65
   zh: 5df0c24eebd9d0d0
-/moonweaveai-cantilune-client-ui-brand-official/understand-the-implementation:
-  en: 831ee8c959b3df15
-  zh: 28c757c3a167c24f
-/moonweaveai-cantilune-client-ui-brand-official/further-exploration:
+/moonweaveai-orsus-client-ui-brand-official/understand-the-implementation:
+  en: 5f8e0427c06eb7cb
+  zh: 33c378a8c38bd084
+/moonweaveai-orsus-client-ui-brand-official/further-exploration:
   en: c9ae240d8e831cc0
   zh: a7c9170bae79824f
-/moonweaveai-cantilune-client-ui-brand-official/model-experience:
+/moonweaveai-orsus-client-ui-brand-official/model-experience:
   en: 618008c7641070e7
   zh: 7233febb4d92ccfb
-/moonweaveai-cantilune-client-ui-brand-official/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-brand-official/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
-/moonweaveai-cantilune-client-ui-brand-official/known-limitations-and-deferred-work:
-  en: 89e2b4bd095a0265
-  zh: a002f0c8a60267ad
-/moonweaveai-cantilune-client-ui-brand-official/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-brand-official/known-limitations-and-deferred-work:
+  en: 109c7782e1bb220b
+  zh: 1f2b5f46c2d2d6f8
+/moonweaveai-orsus-client-ui-brand-official/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

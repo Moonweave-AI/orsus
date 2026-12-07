@@ -4,11 +4,11 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createConnection, type Socket } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '@moonweaveai/cantilune-remote-helper'
+import { authenticateStream } from '@moonweaveai/orsus-remote-helper'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()

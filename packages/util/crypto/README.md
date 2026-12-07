@@ -32,7 +32,7 @@ It is a **library, not a service or plugin**: no `ctx`, registers nothing, holds
 ## API
 
 ```ts
-import { bytesToBase64, randomUUID, type Uuid } from '@moonweaveai/cantilune-util-crypto'
+import { bytesToBase64, randomUUID, type Uuid } from '@moonweaveai/orsus-util-crypto'
 ```
 
 | Export | Role |

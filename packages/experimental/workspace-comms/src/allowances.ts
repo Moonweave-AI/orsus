@@ -2,16 +2,16 @@
  * The `allowance` kind and its actions. An allowance entity is one temporary permission of an agent, stored by the
  * autonomy allowance store. Only members grant allowances; any principal may revoke one. A repeatable capability call
  * of an agent runs at once under a matching allowance and otherwise waits for a member's approval.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/allowances
+ * @module @moonweaveai/orsus-experimental-workspace-comms/allowances
  */
 
-import { AllowanceId, type AllowanceRecord } from '@moonweaveai/cantilune-experimental-autonomy'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { AllowanceId, type AllowanceRecord } from '@moonweaveai/orsus-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   EntityId, WorkspaceActionForbidden, type EntityFilter, type EntityPage, type EntitySummary, type SettledApproval,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
   entityHref, entityOf, guard, humanTitle, looksLikeOpaqueId, nameOf, pageOf, putPatch, refuse, whereText,
   type CommsContext,

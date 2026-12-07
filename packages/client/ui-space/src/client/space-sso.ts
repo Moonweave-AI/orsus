@@ -1,9 +1,9 @@
 /** Browser handoff to the configured Space identity provider and one-use completion through the Host. */
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import type { ConnectionGenerationState } from '@moonweaveai/cantilune-client-connection/client'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import type { ConnectionGenerationState } from '@moonweaveai/orsus-client-connection/client'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface ResourceProtocolMap {
     /** Whether the selected Space has browser single sign-on. */
     'space-sso': boolean

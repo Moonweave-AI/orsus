@@ -9,12 +9,12 @@
  * rows' title projection).
  */
 import { describe, expect } from 'vitest'
-import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
-import { SessionSeq } from '@moonweaveai/cantilune-session/types'
-import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
+import { SessionSeq } from '@moonweaveai/orsus-session/types'
+import { ok, type RemoteMock } from '@moonweaveai/orsus-remote-mock'
 import {
   createClientTest, type ClientTestFixtures, webApp,
-} from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+} from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import { ProjectionValueStore } from '../src/client/sessions/projection-store.ts'
 import { SessionManager } from '../src/client/sessions/manager.ts'
 import type { SessionRemotes } from '../src/client/sessions/remotes.ts'
@@ -24,7 +24,7 @@ import { FOLLOW, followScript, sessionWorld } from './remote/session.client.ts'
 
 // Test-domain keys merged into the projection map (the Service Definition package's
 // pure-type outlet), the same way domain host plugins merge theirs.
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     'test/marks': { marks: string[] }
   }
@@ -32,7 +32,7 @@ declare module '@moonweaveai/cantilune-session-projection/types' {
 
 const SID = 'fk-s1' as SessionId
 /** A Session talks through the Gateway client; its dependency cone is the Typert registry and the Connection. */
-const API_ROSTER = webApp.closure(['@moonweaveai/cantilune-api-gateway'])
+const API_ROSTER = webApp.closure(['@moonweaveai/orsus-api-gateway'])
 const it = createClientTest({ roster: API_ROSTER })
 /** The first client boot pays the cold module transform of the api cone. */
 const COLD_BOOT_TIMEOUT_MS = 60_000

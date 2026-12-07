@@ -6,14 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import LlmRuntime, { createUserMessage, LlmAdapter, LlmError, resolveRetryPolicy  } from '@moonweaveai/cantilune-llm'
-import type { GenerateOptions, ResolvedRetryPolicy, StreamChunk } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import LlmRuntime, { createUserMessage, LlmAdapter, LlmError, resolveRetryPolicy  } from '@moonweaveai/orsus-llm'
+import type { GenerateOptions, ResolvedRetryPolicy, StreamChunk } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime from '@moonweaveai/orsus-tools'
 import * as retry from '../src/index.ts'
 
 let root: string | undefined
@@ -59,14 +59,14 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-llm', LlmRuntime],
-    ['@moonweaveai/cantilune-session', SessionStore],
-    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
-    ['@moonweaveai/cantilune-tools', ToolRuntime],
-    ['@moonweaveai/cantilune-agent', AgentRegistry],
-    ['@moonweaveai/cantilune-llm-retry', retry],
-    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
+    ['@moonweaveai/orsus-llm', LlmRuntime],
+    ['@moonweaveai/orsus-session', SessionStore],
+    ['@moonweaveai/orsus-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/orsus-system-prompt', SystemPrompt],
+    ['@moonweaveai/orsus-tools', ToolRuntime],
+    ['@moonweaveai/orsus-agent', AgentRegistry],
+    ['@moonweaveai/orsus-llm-retry', retry],
+    ['@moonweaveai/orsus-agent-loop', AgentLoop],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -89,14 +89,14 @@ describe('real Loader composition', () => {
   // to trip the default 5s budget on cold caches.
   it('loads provider-supplied policy and records recovery through the shipping loop', { timeout: 60_000 }, async () => {
     const loaded = await loadYaml([
-      "- name: '@moonweaveai/cantilune-llm'",
-      "- name: '@moonweaveai/cantilune-session'",
-      "- name: '@moonweaveai/cantilune-session-projection'",
-      "- name: '@moonweaveai/cantilune-system-prompt'",
-      "- name: '@moonweaveai/cantilune-tools'",
-      "- name: '@moonweaveai/cantilune-agent'",
-      "- name: '@moonweaveai/cantilune-llm-retry'",
-      "- name: '@moonweaveai/cantilune-agent-loop'",
+      "- name: '@moonweaveai/orsus-llm'",
+      "- name: '@moonweaveai/orsus-session'",
+      "- name: '@moonweaveai/orsus-session-projection'",
+      "- name: '@moonweaveai/orsus-system-prompt'",
+      "- name: '@moonweaveai/orsus-tools'",
+      "- name: '@moonweaveai/orsus-agent'",
+      "- name: '@moonweaveai/orsus-llm-retry'",
+      "- name: '@moonweaveai/orsus-agent-loop'",
     ])
 
     const unloaded = [...loaded.loader.entries()]

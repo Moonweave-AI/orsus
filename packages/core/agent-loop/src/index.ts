@@ -2,7 +2,7 @@
  * Concrete agent-loop plugin: creates scoped ReactLoopAgents, publishes them
  * through the agent/session registries, and owns their ordered teardown.
  *
- * @module @moonweaveai/cantilune-agent-loop
+ * @module @moonweaveai/orsus-agent-loop
  */
 import type { Volatile } from '@moonweaveai/cosmokit'
 
@@ -10,7 +10,7 @@ import { Context, FiberState, Service } from '@moonweaveai/cordis'
 import { randomUUID } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { brandString } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/orsus-brand'
 import type {
   Agent,
   AgentFactory,
@@ -21,16 +21,16 @@ import type {
   ResumeAgentOptions,
   SessionStartSource,
   TurnBoundaryProjection,
-} from '@moonweaveai/cantilune-agent'
-import { errorChain, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
-import { interruptedTurnClosers, SessionLogOffset, SessionPreparation, SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Session, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
-import type { SessionHandle, SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
+} from '@moonweaveai/orsus-agent'
+import { errorChain, ReasoningEffortId } from '@moonweaveai/orsus-llm'
+import { interruptedTurnClosers, SessionLogOffset, SessionPreparation, SessionSeq } from '@moonweaveai/orsus-session'
+import type { Session, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
+import type { SessionHandle, SessionPersistence } from '@moonweaveai/orsus-session-persistence'
 import { ReactLoopAgent } from './agent.ts'
 import { inboxProjectionDefinition } from './inbox.ts'
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'

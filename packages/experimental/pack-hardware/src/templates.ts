@@ -2,10 +2,10 @@
  * Hardware domain role and duty templates for resident provisioning: a Hardware Verification and
  * Embedded Engineer charter whose virtual simulation duties run routinely while physical flashing
  * stays gated behind per-Session human approval (`merge-deploy: 0` / `hardware-flash`).
- * @module @moonweaveai/cantilune-experimental-pack-hardware/templates
+ * @module @moonweaveai/orsus-experimental-pack-hardware/templates
  */
 
-import type { CharterDraft, DutyId, DutySpec, PageRef, ScopeRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { CharterDraft, DutyId, DutySpec, PageRef, ScopeRef } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Bundled skill names referenced by hardware role and duty templates. */
 export const HARDWARE_SKILL_NAMES = [

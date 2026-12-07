@@ -3,7 +3,7 @@ description: "Workforce: resident admission and resident credential grants over 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workforce
+# @moonweaveai/orsus-experimental-workforce
 
 English | [中文](README.zh.md)
 
@@ -32,14 +32,14 @@ Mount it in every composition that mounts residents. It is the owner that refuse
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workforce'
+- name: '@moonweaveai/orsus-experimental-workforce'
 ```
 
 The plugin needs `storageDomain` and `residents`. Its settings are `probation`, which is off by default, and `credentials.residentOpenNames`, which is empty by default. A `config` block with other keys loads; the plugin logs a warning that names them and ignores them.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment'
-- name: '@moonweaveai/cantilune-experimental-workforce'
+- name: '@moonweaveai/orsus-experimental-environment'
+- name: '@moonweaveai/orsus-experimental-workforce'
   config:
     probation:
       enabled: true

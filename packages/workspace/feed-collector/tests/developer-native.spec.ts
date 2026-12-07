@@ -1,7 +1,7 @@
 /** Native developer queries and public reads through retained collector references. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 import { wave4D10NativeDetails, wave4D10NativeSearch } from '../src/platform-batches/wave4/d10.ts'

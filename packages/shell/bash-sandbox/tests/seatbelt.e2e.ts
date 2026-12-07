@@ -5,13 +5,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
-import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import { seatbeltProfileArgs } from '@moonweaveai/cantilune-sandbox-local/src/profiles.ts'
-import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { LocalSandboxProvider } from '@moonweaveai/orsus-sandbox-local'
+import { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import { seatbeltProfileArgs } from '@moonweaveai/orsus-sandbox-local/src/profiles.ts'
+import { SandboxBashExecutor } from '@moonweaveai/orsus-bash-sandbox'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {
@@ -28,7 +28,7 @@ function start(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spe
  * Keyless macOS integration of the real provider and executor through public run/start paths.
  * Linux rungs are forced off so Seatbelt is selected. The tests check world effects and stamped
  * facts, including EPERM classification through the wrap-carried dialect; backend-only
- * confinement is covered by `@moonweaveai/cantilune-sandbox-local`. Skips off macOS or when
+ * confinement is covered by `@moonweaveai/orsus-sandbox-local`. Skips off macOS or when
  * `sandbox-exec` rejects the profile.
  */
 
@@ -97,8 +97,8 @@ describe.skipIf(!seatbeltUsable)('bash-sandbox: real Seatbelt confinement throug
     const insideProbe = join(workdir, 'hook-ran.txt')
     const outsideProbe = join(outside, 'escaped.txt')
     await writeFile(hook, [
-      'printf hook > "$DSH_BASH_ENV_INSIDE"',
-      'printf escaped > "$DSH_BASH_ENV_OUTSIDE"',
+      'printf hook > "$ORSUS_BASH_ENV_INSIDE"',
+      'printf escaped > "$ORSUS_BASH_ENV_OUTSIDE"',
       '',
     ].join('\n'))
     const bash = await sandboxedBash(workdir, 'workspace-write')
@@ -107,8 +107,8 @@ describe.skipIf(!seatbeltUsable)('bash-sandbox: real Seatbelt confinement throug
       command: 'true',
       env: { BASH_ENV: hook },
       dshEnv: {
-        DSH_BASH_ENV_INSIDE: insideProbe,
-        DSH_BASH_ENV_OUTSIDE: outsideProbe,
+        ORSUS_BASH_ENV_INSIDE: insideProbe,
+        ORSUS_BASH_ENV_OUTSIDE: outsideProbe,
       },
     }))
 

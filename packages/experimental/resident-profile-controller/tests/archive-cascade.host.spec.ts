@@ -1,7 +1,7 @@
 /** What an archive hands over, pauses, or silences in the packages that own the agent's objectives, follow-ups, rules, and chats. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import type { ArchiveAgentResult, CreateAgentResult, RestoreAgentResult } from '../src/types.ts'
 import { boot } from './lifecycle-harness.ts'

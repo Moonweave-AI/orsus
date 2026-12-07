@@ -1,6 +1,6 @@
 /** Deterministic 2,000-record Space database shared by the benchmark harness page and its Node orchestration. */
 
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
 
 /** Number of rows (top-level records plus subtasks) every sample renders. */
 export const RECORD_COUNT = 2000

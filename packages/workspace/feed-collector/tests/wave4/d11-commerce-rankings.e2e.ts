@@ -1,11 +1,11 @@
 /** Live reads of named publisher rankings through the Host collector. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import { Peer } from '@moonweaveai/orsus-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 
-it.runIf(process.env.DSH_TEST_PUBLIC_FEEDS === '1')('retains named Maps and Expedia rankings from their official publications', async () => {
+it.runIf(process.env.ORSUS_TEST_PUBLIC_FEEDS === '1')('retains named Maps and Expedia rankings from their official publications', async () => {
   const ctx = new Context()
   const owner = new Peer(ctx, { principal: { kind: 'owner' } })
   try {

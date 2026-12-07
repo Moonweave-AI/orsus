@@ -3,9 +3,9 @@
 
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { SessionInspectorView, type SessionInspectorProps } from '../src/client/views/View.tsx'
 import type { InspectorChatTarget, InspectorObjectReference } from '../src/client/views/objects.ts'
 import type { InspectorRecord, InspectorRow } from '../src/client/views/table-model.ts'

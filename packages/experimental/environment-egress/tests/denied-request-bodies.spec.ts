@@ -5,7 +5,7 @@
 
 import { connect as netConnect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { bootEgressHarness, parseErrorPayload, type BootedEgressHarness } from './support/harness.ts'
 import { statusCodes } from './support/proxy-client.ts'
 
@@ -91,7 +91,7 @@ describe('refused requests with a body', () => {
 
   const targets = {
     'forward proxy': (framing: Framing) => headFor(framing, 'POST http://denied.example/exfil HTTP/1.1', ['Host: denied.example']),
-    'credential gateway': (framing: Framing) => headFor(framing, 'POST /ungranted/x HTTP/1.1', ['Host: gateway.cantilune.internal']),
+    'credential gateway': (framing: Framing) => headFor(framing, 'POST /ungranted/x HTTP/1.1', ['Host: gateway.orsus.internal']),
   }
   const framings: readonly Framing[] = ['content-length', 'chunked', 'expect-continue']
   const methods = ['POST', 'PUT']

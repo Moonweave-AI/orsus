@@ -1,11 +1,11 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   EnvironmentError,
   ImageRef,
-} from '@moonweaveai/cantilune-experimental-environment'
+} from '@moonweaveai/orsus-experimental-environment'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,
@@ -29,7 +29,7 @@ function catalog(platforms: ('linux/amd64' | 'linux/arm64')[] = ['linux/amd64', 
     version: 1,
     images: [{
       name: 'env-core',
-      ref: `cantilune/env-core@${fakeDigest('index')}`,
+      ref: `orsus/env-core@${fakeDigest('index')}`,
       version: '0.1.0',
       platforms: Object.fromEntries(platforms.map(platform => [platform, {
         digest: fakeDigest(platform),
@@ -59,15 +59,15 @@ describe('ImageCatalogService', () => {
   it('resolves an image to the index reference and the platform reference', () => {
     const service = new ImageCatalogService(catalog(), { ...settings, platforms: [...settings.platforms] })
     const resolved = service.resolve('env-core', 'linux/arm64')
-    expect(resolved.ref).toBe(`cantilune/env-core@${fakeDigest('index')}`)
-    expect(resolved.platformRef).toBe(`cantilune/env-core@${fakeDigest('linux/arm64')}`)
+    expect(resolved.ref).toBe(`orsus/env-core@${fakeDigest('index')}`)
+    expect(resolved.platformRef).toBe(`orsus/env-core@${fakeDigest('linux/arm64')}`)
     expect(service.resolve('env-core').platform).toBe('linux/amd64')
     expect(service.list().map(entry => entry.name)).toEqual(['env-core'])
   })
 
   it('prefixes the configured registry', () => {
     const service = new ImageCatalogService(catalog(), { ...settings, registry: 'registry.example/team', platforms: [...settings.platforms] })
-    expect(service.resolve('env-core').ref).toBe(`registry.example/team/cantilune/env-core@${fakeDigest('index')}`)
+    expect(service.resolve('env-core').ref).toBe(`registry.example/team/orsus/env-core@${fakeDigest('index')}`)
   })
 
   it('rejects an image that is not built, and a platform that is not configured', () => {
@@ -163,7 +163,7 @@ describe('on-demand services', () => {
     const resolved = service.resolve('env-core', 'linux/arm64')
     expect(service.lazyServicesOf(resolved.ref)).toEqual(lazy)
     expect(service.lazyServicesOf(resolved.platformRef)).toEqual(lazy)
-    expect(service.lazyServicesOf(ImageRef(`cantilune/env-core@${fakeDigest('other')}`))).toEqual([])
+    expect(service.lazyServicesOf(ImageRef(`orsus/env-core@${fakeDigest('other')}`))).toEqual([])
     const bare = new ImageCatalogService(withLazy(), { ...settings, registry: '' })
     expect(bare.lazyServicesOf(bare.resolve('env-core').ref)).toEqual(lazy)
   })
@@ -178,7 +178,7 @@ describe('on-demand services', () => {
     apply(ctx, Config({ catalogPath }))
     await Promise.resolve()
     expect(register).toHaveBeenCalledTimes(1)
-    expect(register.mock.calls[0]?.[0].lazyServicesOf(ImageRef(`cantilune/env-core@${fakeDigest('x')}`))).toEqual([])
+    expect(register.mock.calls[0]?.[0].lazyServicesOf(ImageRef(`orsus/env-core@${fakeDigest('x')}`))).toEqual([])
     await ctx.fiber.dispose()
     expect(withdrawn).toHaveBeenCalledTimes(1)
   })

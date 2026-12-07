@@ -1,7 +1,7 @@
 /** A scope-owned ECharts force network with persistent drag and roam state. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ECharts, EChartsOption, ECElementEvent, GraphSeriesOption } from 'echarts'
-import { Button, StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Button, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ProjectMap } from './project-map.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { projectForceOption, type ProjectForceModel, type ProjectForcePalette } from './project-force-graph.ts'

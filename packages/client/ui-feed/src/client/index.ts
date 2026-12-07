@@ -1,13 +1,13 @@
 /** Feed catalog and reader client contribution. */
-import type { WechatSetupState } from '@moonweaveai/cantilune-feed-collector/types'
-import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { WechatSetupState } from '@moonweaveai/orsus-feed-collector/types'
+import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { Context } from '@moonweaveai/cordis'
-import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { FeedPluginPage } from './FeedPluginPage.tsx'
-import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
-import type {} from '@moonweaveai/cantilune-client-locale/client'
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/orsus-client-locale/client'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 import { FeedPage, type FeedInjected } from './FeedPage.tsx'
 import { en, zh } from './locales.ts'
 
@@ -20,7 +20,9 @@ export const inject = ['slots', 'locale', 'remote', 'remote.feeds']
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register('feed', { en, zh }), 'ui-feed: dictionaries')
   const t = ctx.locale.bind('feed')
-  const desktop = (window as Window & { dshDesktop?: { readonly protocolVersion: number; readonly feeds?: DesktopFeedBridge } }).dshDesktop
+  const desktop = (
+    window as Window & { orsusDesktop?: { readonly protocolVersion: number; readonly feeds?: DesktopFeedBridge } }
+  ).orsusDesktop
   const discoverWechatFeedAccounts = async (signal: AbortSignal): Promise<WechatSetupState> => {
     const result = await ctx.remote.feeds.discoverWechatFeedAccounts(signal)
     if (!result.ok) throw new Error(result.error.message)
@@ -123,7 +125,7 @@ export function apply(ctx: Context): void {
       signal.throwIfAborted()
       const listed = await ctx.remote.pluginManager.listBundles()
       if (!listed.ok) throw new Error(listed.error.message)
-      const bundle = listed.value.find(value => value.name === '@moonweaveai/cantilune-experimental-messages-profile')
+      const bundle = listed.value.find(value => value.name === '@moonweaveai/orsus-experimental-messages-profile')
       if (!bundle || bundle.availability === 'missing' || bundle.error) {
         return { status: 'unavailable', reason: 'native-runtime-missing' }
       }

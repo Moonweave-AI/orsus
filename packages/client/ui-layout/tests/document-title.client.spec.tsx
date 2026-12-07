@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { DocumentTitle } from '../src/client/DocumentTitle.tsx'
 import type { MainPanelId, PanelInfo } from '../src/client/service.ts'
 
@@ -33,12 +33,12 @@ describe('DocumentTitle', () => {
   it('projects a durable title and restores the product title', () => {
     const { sessionId, sessions, props } = titleSources()
     document.title = 'stale title'
-    const mounted = render(<DocumentTitle {...props} productTitle="Cantilune" />)
-    expect(document.title).toBe('Cantilune')
+    const mounted = render(<DocumentTitle {...props} productTitle="Orsus" />)
+    expect(document.title).toBe('Orsus')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'First title' }) })
-    expect(document.title).toBe('First title — Cantilune')
+    expect(document.title).toBe('First title — Orsus')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'Revised title' }) })
-    expect(document.title).toBe('Revised title — Cantilune')
+    expect(document.title).toBe('Revised title — Orsus')
     act(() => {
       const state = sessions.getSnapshot()
       sessions.set({
@@ -46,18 +46,18 @@ describe('DocumentTitle', () => {
         byId: { ...state.byId, [sessionId]: { ...state.byId[sessionId]!, retainedBy: {} } },
       })
     })
-    expect(document.title).toBe('Cantilune')
+    expect(document.title).toBe('Orsus')
     mounted.unmount()
-    expect(document.title).toBe('Cantilune')
+    expect(document.title).toBe('Orsus')
   })
 
   it('uses the localized product title supplied by the frame', () => {
     const { sessionId, sessions, props } = titleSources()
     sessions.update((state) => { state.byId[sessionId]!.title = 'First title' })
-    const mounted = render(<DocumentTitle {...props} productTitle="Cantilune" />)
-    expect(document.title).toBe('First title — Cantilune')
+    const mounted = render(<DocumentTitle {...props} productTitle="Orsus" />)
+    expect(document.title).toBe('First title — Orsus')
     mounted.unmount()
-    expect(document.title).toBe('Cantilune')
+    expect(document.title).toBe('Orsus')
   })
 
   it('keeps the product title across global panels and restores the latest Session title on return', () => {

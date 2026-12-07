@@ -1,24 +1,24 @@
 /**
  * Host-side watchdog service: observation queries, restricted control operations,
  * and durable incidents.
- * @module @moonweaveai/cantilune-experimental-watchdog/service
+ * @module @moonweaveai/orsus-experimental-watchdog/service
  */
 
 import { randomUUID } from 'node:crypto'
 import { symbols, type Context } from '@moonweaveai/cordis'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
-import type {} from '@moonweaveai/cantilune-experimental-duty'
-import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
-import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
-import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-session-query'
-import { SessionId, type Session, type SessionSeq } from '@moonweaveai/cantilune-session'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId, type PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-duty'
+import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import type { EgressAuditEvent } from '@moonweaveai/orsus-experimental-environment-egress'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-session-query'
+import { SessionId, type Session, type SessionSeq } from '@moonweaveai/orsus-session'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId, type PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
 import { WatchdogAlertUnavailable, WatchdogAuditFailed, WatchdogClosed, WatchdogEnvironmentControlUnavailable } from './errors.ts'
 import { EnvironmentActivity } from './environment-activity.ts'

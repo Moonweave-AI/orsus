@@ -2,18 +2,18 @@
  * Implementation of `ctx.egress` (`EgressService`): durable per-environment policies,
  * taint state, per-environment credential gateway, non-intercepting SNI/CONNECT forward
  * proxy, DNS policy forwarder, and contained audit stream.
- * @module @moonweaveai/cantilune-experimental-environment-egress/service
+ * @module @moonweaveai/orsus-experimental-environment-egress/service
  */
 
 import { lookup } from 'node:dns/promises'
 import { rm } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
-import type { CredentialProvider, CredentialUsage } from '@moonweaveai/cantilune-credentials'
-import type { EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-experimental-workforce'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { CredentialProvider, CredentialUsage } from '@moonweaveai/orsus-credentials'
+import type { EgressPosture, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-experimental-workforce'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'
@@ -526,8 +526,8 @@ export class EgressServiceImpl implements EgressService {
     // hostnames, and git remote rewrites — never credential values and never Host filesystem paths.
     const noProxy = `localhost,127.0.0.1,${this.spec.gatewayHostname}`
     const env: Record<string, string> = {
-      CANTILUNE_GATEWAY_SOCKET: container.gateway,
-      CANTILUNE_GATEWAY_URL: gatewayUrl,
+      ORSUS_GATEWAY_SOCKET: container.gateway,
+      ORSUS_GATEWAY_URL: gatewayUrl,
       HTTP_PROXY: proxyUrl,
       HTTPS_PROXY: proxyUrl,
       NO_PROXY: noProxy,
@@ -542,7 +542,7 @@ export class EgressServiceImpl implements EgressService {
     )
     Object.assign(env, gitConfigEnv(grantedGitServices, gatewayUrl))
     if (dnsForwarder !== undefined) {
-      env.CANTILUNE_DNS_SERVER = `127.0.0.1:${this.spec.containerDnsPort}`
+      env.ORSUS_DNS_SERVER = `127.0.0.1:${this.spec.containerDnsPort}`
     }
     const relays: EgressRelay[] = [
       { kind: 'tcp', port: this.spec.containerProxyPort, socket: container.proxy },

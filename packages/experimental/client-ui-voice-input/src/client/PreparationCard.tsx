@@ -1,8 +1,8 @@
 /** Provider-owned preparation steps and persisted recognition preferences. */
 import { useEffect, useState } from 'react'
-import { Button, DisclosureRow, IconChevronDownOutlineRegular, StateDot, type StateDotState } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SpeechPreparationState, SpeechProviderId, SpeechProviderView, SpeechSelectionPatch } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
+import { Button, DisclosureRow, IconChevronDownOutlineRegular, StateDot, type StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import type { SpeechPreparationState, SpeechProviderId, SpeechProviderView, SpeechSelectionPatch } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import type { VoiceInputInjected } from './VoiceInput.tsx'
 import { MicrophonePicker } from './MicrophonePicker.tsx'
 import { NS } from './locales.ts'

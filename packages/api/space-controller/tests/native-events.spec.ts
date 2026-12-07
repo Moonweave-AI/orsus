@@ -6,15 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, expect, it } from 'vitest'
-import SessionStore, { SessionId, type Session } from '@moonweaveai/cantilune-session'
-import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import SqliteSessionQuery from '@moonweaveai/cantilune-session-query-sqlite'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { RunRecord } from '@moonweaveai/cantilune-space/types'
+import SessionStore, { SessionId, type Session } from '@moonweaveai/orsus-session'
+import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import SqliteSessionQuery from '@moonweaveai/orsus-session-query-sqlite'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import type { RunRecord } from '@moonweaveai/orsus-space/types'
 import { createNativeRuntimeEvents } from '../src/native-events.ts'
 
 const contexts: Context[] = []
@@ -26,7 +26,7 @@ afterEach(async () => {
 
 async function setup(root?: string) {
   if (root === undefined) {
-    root = await mkdtemp(join(tmpdir(), 'cantilune-native-events-'))
+    root = await mkdtemp(join(tmpdir(), 'orsus-native-events-'))
     directories.push(root)
   }
   const ctx = new Context(); contexts.push(ctx)

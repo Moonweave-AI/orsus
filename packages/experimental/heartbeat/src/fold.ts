@@ -1,6 +1,6 @@
 /**
  * Projection that collapses consecutive silent ticks for conversation views.
- * @module @moonweaveai/cantilune-experimental-heartbeat/fold
+ * @module @moonweaveai/orsus-experimental-heartbeat/fold
  */
 
 import type { HeartbeatTickData } from './types.ts'

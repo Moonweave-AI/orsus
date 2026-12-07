@@ -119,7 +119,7 @@ describe('doc tree', () => {
       ':::video {"url":"https://youtu.be/dQw4w9WgXcQ","caption":"Demo"}',
       ':::audio {"url":"https://audio.test/a.mp3","title":"Clip"}',
       ':::file {"name":"spec.pdf","url":"https://files.test/spec.pdf","size":"12 KB","mime":"PDF"}',
-      ':::bookmark {"url":"https://cantilune.dev","title":"Cantilune","description":"Harness"}',
+      ':::bookmark {"url":"https://orsus.dev","title":"Orsus","description":"Harness"}',
       ':::inline_db {"dbId":"db1","viewKind":"table"}',
       ':::linked_db {"dbId":"db2","viewKind":"board"}',
       ':::toc {}',

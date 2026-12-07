@@ -11,7 +11,7 @@ import {
   auth, discoverAuthorizationServerMetadata, type FetchLike, type OAuthClientMetadata, type OAuthClientProvider,
   type StoredOAuthClientInformation, type StoredOAuthTokens,
 } from '@modelcontextprotocol/client'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 
 /** Credential record owner scope of every MCP sign-in. */
 const OAUTH_SCOPE = 'mcp-client'
@@ -101,7 +101,7 @@ class StoreOAuthProvider implements OAuthClientProvider {
 
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: this.options.clientName ?? 'Cantilune',
+      client_name: this.options.clientName ?? 'Orsus',
       redirect_uris: [this.options.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],

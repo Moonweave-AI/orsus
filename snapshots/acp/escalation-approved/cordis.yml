@@ -2,42 +2,42 @@
 # launcher owns environment loading, plugin resolution, and process shutdown;
 # stdout remains reserved for ACP JSON-RPC.
 
-- id: llm-cantilune
-  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
+- id: llm-orsus
+  name: '@moonweaveai/orsus-llm-orsus-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
     models:
-      - id: cantilune-v4-flash
+      - id: orsus-v4-flash
       - id: deepseek-v4-pro
-      - id: cantilune-v4-flash-vision-exp
+      - id: orsus-v4-flash-vision-exp
         inputModalities: [text, image]
 
 - id: sandbox-policy
-  name: '@moonweaveai/cantilune-sandbox-policy'
+  name: '@moonweaveai/orsus-sandbox-policy'
   config:
-    mode: !!js "process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')"
+    mode: !!js "process.env.ORSUS_PERMISSION_MODE ?? (process.env.ORSUS_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')"
     workspaceRoot: !!js process.cwd()
 
 - id: approval
-  name: '@moonweaveai/cantilune-user-approval'
+  name: '@moonweaveai/orsus-user-approval'
   config:
-    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
+    policy: !!js "(process.env.ORSUS_PERMISSION_MODE ?? (process.env.ORSUS_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/cantilune-session-persistence-jsonl'
+  name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js process.env.DSH_SNAPSHOT_SESSIONS_ROOT ?? dshHomePath('sessions')
-    compression: !!js "process.env.DSH_SNAPSHOT === undefined ? 'zstd' : 'none'"
+    root: !!js process.env.ORSUS_SNAPSHOT_SESSIONS_ROOT ?? dshHomePath('sessions')
+    compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: acp
-  name: '@moonweaveai/cantilune-acp'
+  name: '@moonweaveai/orsus-acp'
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: orsus-official
+    model: orsus-v4-flash
 
 - id: system-prompt
-  name: '@moonweaveai/cantilune-system-prompt'
+  name: '@moonweaveai/orsus-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -45,12 +45,12 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: agent-instructions
-  name: '@moonweaveai/cantilune-agent-instructions'
+  name: '@moonweaveai/orsus-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: tool-subagent
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: spawn
     toolName: subagent
@@ -58,28 +58,28 @@
 
 # Fork preserves the parent model route and inherited conversation.
 - id: tool-subagent-fork
-  name: '@moonweaveai/cantilune-tool-subagent'
+  name: '@moonweaveai/orsus-tool-subagent'
   config:
     provider: fork
     toolName: subagent_fork
     maxDepth: 1
 
 - id: fs-sandbox
-  name: '@moonweaveai/cantilune-fs-sandbox'
+  name: '@moonweaveai/orsus-fs-sandbox'
   config:
     cwd: !!js process.cwd()
 
 - insert:
     - id: hooks-claude-code
-      name: '@moonweaveai/cantilune-hooks-claude-code'
+      name: '@moonweaveai/orsus-hooks-claude-code'
       config:
         configPath: ./hooks.json
 
     - id: hooks-codex
-      name: '@moonweaveai/cantilune-hooks-codex'
+      name: '@moonweaveai/orsus-hooks-codex'
       config:
         configPath: ./codex-hooks.json
 
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false

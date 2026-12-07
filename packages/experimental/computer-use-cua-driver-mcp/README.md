@@ -3,7 +3,7 @@ description: "Configure experimental local computer use with an installed Cua Dr
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp
+# @moonweaveai/orsus-experimental-computer-use-cua-driver-mcp
 
 English | [中文](README.zh.md)
 
@@ -32,8 +32,8 @@ Choose this provider when Cua Driver is already installed and configured on the 
 Add these rows to a composition that already provides tools and system-prompt services. Screenshots also require an attachment store and a model route declaring image input.
 
 ```yaml
-- name: '@moonweaveai/cantilune-computer-use'
-- name: '@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp'
+- name: '@moonweaveai/orsus-computer-use'
+- name: '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp'
   config:
     command: cua-driver
     args: [mcp]
@@ -46,7 +46,7 @@ Add these rows to a composition that already provides tools and system-prompt se
 | `toolCallTimeoutMs` | MCP client default | Per-call timeout override in milliseconds |
 | `reconnect` | MCP client policy | Optional reconnection overrides |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-computer-use-cua-driver-mcp) lists accepted fields. The [MCP client](../../mcp/mcp-client/README.md) owns timeout and reconnection defaults.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-computer-use-cua-driver-mcp) lists accepted fields. The [MCP client](../../mcp/mcp-client/README.md) owns timeout and reconnection defaults.
 
 ### Activation and ownership
 
@@ -66,11 +66,11 @@ The model sees tools under the fixed `mcp__cua-driver-mcp__` namespace. Tool nam
 
 ### Verify an installed driver
 
-From the repository root, opt into the live compatibility test with the absolute path of a Cua Driver executable. It discovers tools, calls `check_permissions` with `prompt: false`, and verifies teardown. On macOS, `--direct` runs the runtime in the MCP process using the launching host's permissions; omit `DSH_COMPUTER_USE_MCP_ARGS` to use the default `["mcp"]` arguments.
+From the repository root, opt into the live compatibility test with the absolute path of a Cua Driver executable. It discovers tools, calls `check_permissions` with `prompt: false`, and verifies teardown. On macOS, `--direct` runs the runtime in the MCP process using the launching host's permissions; omit `ORSUS_COMPUTER_USE_MCP_ARGS` to use the default `["mcp"]` arguments.
 
 ```sh
-DSH_COMPUTER_USE_MCP_EXECUTABLE=/absolute/path/to/cua-driver \
-DSH_COMPUTER_USE_MCP_ARGS='["mcp","--direct"]' \
+ORSUS_COMPUTER_USE_MCP_EXECUTABLE=/absolute/path/to/cua-driver \
+ORSUS_COMPUTER_USE_MCP_ARGS='["mcp","--direct"]' \
 pnpm run test:e2e packages/experimental/computer-use-cua-driver-mcp/tests/installed-driver.e2e.ts
 ```
 

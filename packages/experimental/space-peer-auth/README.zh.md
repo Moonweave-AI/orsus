@@ -3,7 +3,7 @@ description: "在原生 Web 与浏览器 Worker 传输上，把常驻成员档�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-space-peer-auth
+# @moonweaveai/orsus-experimental-space-peer-auth
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
 ```
 
 挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
@@ -39,10 +39,10 @@ kind: "package-reference"
 在原生 Web Host 上挂载本包，并在插件配置中填写用户实际访问的 Web 基准 URL。保留浏览器使用的协议、主机、端口及可选的反向代理挂载路径。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
   config:
     saml:
-      publicBaseUrl: https://cantilune.example.com/
+      publicBaseUrl: https://orsus.example.com/
 ```
 
 在 Space 身份设置中，将受信任的身份提供方（IdP）SAML 元数据 URL 保存为 `samlMetadataUrl`。Web 部署、元数据及 IdP 登录地址使用 HTTPS。回环 HTTP 仅用于本地开发。Host 从元数据读取一个 SAML 2.0 IdP 实体及其 HTTP Redirect 登录地址与签名证书。登录地址必须接受未签名的认证请求。在 IdP 中将带末尾斜线的公开基准 URL 配置为服务提供方的实体 ID 和受众。将 `<publicBaseUrl>space-sso/acs` 配置为 HTTP POST 断言接收地址。签署响应和断言，并发送与目录外部成员 ID 相同的稳定 `NameID`。IdP 的分配策略决定哪些用户可经 SAML 加入 Space 成为成员。
@@ -58,7 +58,7 @@ kind: "package-reference"
 在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。连接中断时，调用租约失效。Client 可在恢复期间保留原所有者的只读显示标记。授权遭拒、新连接建立或成员权限变化时撤回该标记。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
+- name: '@moonweaveai/orsus-experimental-space-peer-auth'
   config:
     localOwner:
       enabled: true        # false keeps the explicit sign-in on every Host
@@ -118,6 +118,6 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 
 警告：`localOwner.bootstrap` 开启时（默认），加载本插件会写入 Space 数据：为没有所有者的空间添加一个所有者成员和一条活动记录。之后若空间新增第二个人类所有者，选择变得有歧义，绑定随之停止。
 
-决策记录，本机所有者绑定：Cantilune 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。Client 在调用 Host 之前就对成员页面设门，因此仅有 Host 绑定仍会让页面停在登录提示上；Client 因此需要自己的租约，取自 `localOwner` 的答复。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
+决策记录，本机所有者绑定：Orsus 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。Client 在调用 Host 之前就对成员页面设门，因此仅有 Host 绑定仍会让页面停在登录提示上；Client 因此需要自己的租约，取自 `localOwner` 的答复。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
 
 </details>

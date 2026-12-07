@@ -2,14 +2,14 @@
  * Host owner of the `pluginConfig` Remote namespace: the schema-driven configuration page of a profile entry,
  * with the layers it comes from and the keys a higher layer overrides. Owner session only.
  *
- * @module @moonweaveai/cantilune-api-settings-controller/src/plugin-config.ts
+ * @module @moonweaveai/orsus-api-settings-controller/src/plugin-config.ts
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { ConfigEditor, EntryDescription } from '@moonweaveai/cantilune-config-editor'
-import { redactSecrets } from '@moonweaveai/cantilune-settings'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ConfigEditor, EntryDescription } from '@moonweaveai/orsus-config-editor'
+import { redactSecrets } from '@moonweaveai/orsus-settings'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type z from '@moonweaveai/schemastery'
 import { requireOwner } from './owner.ts'
 import type { PluginConfigEntryView, PluginConfigView } from './types.ts'
@@ -97,7 +97,7 @@ export class PluginConfigController extends TypertRemoteService {
   private editor(): NonNullable<Context['configEditor']> {
     const editor = this.ctx.get('configEditor')
     if (editor === undefined) {
-      throw new RemoteError('gateway/internal', 'configuration editor is absent: mount @moonweaveai/cantilune-config-editor in the profile composition', {})
+      throw new RemoteError('gateway/internal', 'configuration editor is absent: mount @moonweaveai/orsus-config-editor in the profile composition', {})
     }
     return editor
   }

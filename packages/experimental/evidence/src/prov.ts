@@ -1,6 +1,6 @@
 /**
  * PROV-O JSON-LD projection of a ledger snapshot.
- * @module @moonweaveai/cantilune-experimental-evidence/prov
+ * @module @moonweaveai/orsus-experimental-evidence/prov
  */
 
 import type { JsonLdNode, ProvJsonLdDocument, EvidenceRunRecord, SourceRecord } from './types.ts'

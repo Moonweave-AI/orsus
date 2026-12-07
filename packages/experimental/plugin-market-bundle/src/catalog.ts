@@ -1,6 +1,6 @@
 /**
  * Synchronous Stage 2 plugin market catalog loader, validator, digest verifier, and capability-catalog source adapter.
- * @module @moonweaveai/cantilune-experimental-plugin-market-bundle/catalog
+ * @module @moonweaveai/orsus-experimental-plugin-market-bundle/catalog
  */
 
 import { createHash } from 'node:crypto'

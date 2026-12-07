@@ -3,7 +3,7 @@ description: "Human slash-command registry for interactive UIs: plugin-owned com
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-commands
+# @moonweaveai/orsus-commands
 
 English | [中文](README.zh.md)
 

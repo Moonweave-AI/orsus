@@ -1,10 +1,10 @@
 /** Browser availability/choice state and the launch carrier for the split button. */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import {
   OPEN_IN_APP_APPS_ROUTE, OPEN_IN_APP_OPEN_ROUTE,
   type OpenInAppAppsPayload, type OpenInAppOpenPayload,
-} from '@moonweaveai/cantilune-host-open-in-app/shared'
+} from '@moonweaveai/orsus-host-open-in-app/shared'
 
 import { APP_LABEL_KEY } from './applications.ts'
 

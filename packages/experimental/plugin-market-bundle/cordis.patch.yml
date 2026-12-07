@@ -3,5 +3,5 @@
 # registers its tool only while this service is mounted.
 - insert:
     - id: plugin-market
-      name: '@moonweaveai/cantilune-plugin-market'
+      name: '@moonweaveai/orsus-plugin-market'
       disabled: !!js "!ctx.get('profileContext')"

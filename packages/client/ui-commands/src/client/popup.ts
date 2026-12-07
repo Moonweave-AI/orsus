@@ -9,11 +9,11 @@
  * Input side owns the span/bare-token CAS guard) and focuses the composer;
  * the controller never touches the input machine.
  */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { TokenSpan } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { TokenSpan } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type { PopupSearchLabels, PopupSearchMode, PopupSelectSpec, SelectOption } from './contract.ts'
-import { rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
+import { rankByName } from '@moonweaveai/orsus-client-ui-primitives'
 import { groupOptions } from './option-groups.ts'
 
 /**

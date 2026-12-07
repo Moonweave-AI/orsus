@@ -2,7 +2,7 @@
 
 [English](intervention.md) | 中文
 
-干预子系统（`ctx.intervention`，由 [`@moonweaveai/cantilune-experimental-intervention`](../../packages/experimental/intervention/README.zh.md) 提供）决定常驻智能体未经请求发出的消息如何处理。常驻智能体通过 `notify` 工具声明消息的价值、紧急度和把握程度，策略据此把消息立即送入该用户的收件箱、留待下一次摘要，或丢弃。每个用户有每日预算，阈值按常驻智能体与[心跳](heartbeat.zh.md)议程类别，从用户的评价中学习。其决策记录在[积极心跳 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.zh.md)中。
+干预子系统（`ctx.intervention`，由 [`@moonweaveai/orsus-experimental-intervention`](../../packages/experimental/intervention/README.zh.md) 提供）决定常驻智能体未经请求发出的消息如何处理。常驻智能体通过 `notify` 工具声明消息的价值、紧急度和把握程度，策略据此把消息立即送入该用户的收件箱、留待下一次摘要，或丢弃。每个用户有每日预算，阈值按常驻智能体与[心跳](heartbeat.zh.md)议程类别，从用户的评价中学习。其决策记录在[积极心跳 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.zh.md)中。
 
 <a id="decision"></a>
 

@@ -19,11 +19,11 @@ import type { ReactNode } from 'react'
 import {
   DialogTrailContext, EntitySurfaceContext, RightPanelContext, lab, useModalLayer,
   type DialogTrail, type EntitySurfaceHost, type EntitySurfaceRef, type RightPanelHost,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { LocaleSnapshot } from '@moonweaveai/cantilune-client-locale/client'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { LocaleSnapshot } from '@moonweaveai/orsus-client-locale/client'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
-} from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-slots'
 import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
@@ -329,7 +329,7 @@ export function AppFrame({
   const onRightbarDrag = useCallback((dx: number) => {
     actions.setRightbar(rightbarBase.current - dx)
   }, [actions])
-  const productTitle = process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
+  const productTitle = process.env.ORSUS_CLIENT_TITLE ?? t('brand.localBuild')
   // The rendered template lets the grid solve the squeeze natively: the centre
   // declares its protected minimum and the right column bids up to the clamped
   // preference, so a window resize lands in the same layout pass as the frame

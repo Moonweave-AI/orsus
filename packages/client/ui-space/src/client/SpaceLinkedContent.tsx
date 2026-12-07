@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Menu, MenuItemButton, MarkdownText, FileTypeIcon, IconLinkOutlineRegular,
   IconFolderOpenOutlineRegular, IconDeliverDocRegular, IconNewChatOutlineRegular, IconChevronRightOutlineRegular,
-  IconChecklistOutlineRegular, IconChevronLeftOutlineRegular, extractMarkdownPlainText, languageForPath, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
-import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
-import type { SpaceResolvedContentReference, SpaceReferenceCandidate } from '@moonweaveai/cantilune-api-space-controller/types'
+  IconChecklistOutlineRegular, IconChevronLeftOutlineRegular, extractMarkdownPlainText, languageForPath, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
+import type { SpaceResolvedContentReference, SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { ProjectMentionProps } from './SpaceProjectMentions.tsx'

@@ -5,12 +5,12 @@
  * and that any number of observers read at absolute byte offsets — and the
  * event stream announcing every commit, while producers retain their
  * execution resources. The process-local registry lives in
- * `@moonweaveai/cantilune-jobs-local`.
- * @module @moonweaveai/cantilune-jobs
+ * `@moonweaveai/orsus-jobs-local`.
+ * @module @moonweaveai/orsus-jobs
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import { installJobArchiveAdmission } from './archive-admission.ts'
 import type { JobEvents, JobId, JobOutputRead, JobRead, JobSpec, JobView } from './types.ts'
 
@@ -93,7 +93,7 @@ export abstract class JobRegistry extends Service {
     // would register a ctx.jobs with no method implementations and fail far
     // from the misconfiguration. Fail loud at load instead.
     if (new.target === JobRegistry) {
-      throw new Error('@moonweaveai/cantilune-jobs is the abstract job registry seam; load an implementation such as @moonweaveai/cantilune-jobs-local instead')
+      throw new Error('@moonweaveai/orsus-jobs is the abstract job registry seam; load an implementation such as @moonweaveai/orsus-jobs-local instead')
     }
     super(ctx, 'jobs')
     // Archive admission: the Workspace registry asks what still runs for a

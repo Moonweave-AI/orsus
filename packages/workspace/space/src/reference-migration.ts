@@ -1,5 +1,5 @@
 /** Atomic Space v1-to-v2 import preserving every legacy row, owner assertion and evidence ledger. */
-import type { KvMigration, KvMutation } from '@moonweaveai/cantilune-storage'
+import type { KvMigration, KvMutation } from '@moonweaveai/orsus-storage'
 import { acceptanceRecord, pageRecord, revisionRecord, runRecord } from './spec.ts'
 import { referenceRecord, type ReferenceAliasRecord, type ReferenceClaimRecord, type ReferenceOwner,
   type ReferenceRelationRecord, ReferenceRelationId, ReferenceClaimId } from './reference-spec.ts'

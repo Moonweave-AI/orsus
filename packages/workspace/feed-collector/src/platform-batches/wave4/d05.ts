@@ -1,5 +1,5 @@
 /** Public Chinese finance feeds and native search for wave 4 group d05. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseJisiluTopic } from '../wave3/c06.ts'
 import { parseJiuyanDetail, parseJiuyanEditorDigests, parseJiuyanSearch, parseJiuyanTopic } from '../wave3/c07.ts'

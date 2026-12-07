@@ -1,4 +1,4 @@
-use cantilune_message_store::{read_frame, rpc, write_frame, Store};
+use orsus_message_store::{read_frame, rpc, write_frame, Store};
 use serde_json::{json, Value};
 use std::{collections::HashSet, io::Cursor};
 

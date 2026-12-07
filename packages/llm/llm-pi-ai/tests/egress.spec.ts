@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 
 let seen: string[] = []
 let proxy: Server
@@ -33,7 +33,7 @@ async function observe(run: () => Promise<unknown>): Promise<string[]> {
 }
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/cantilune-llm'
+import LlmRuntime from '@moonweaveai/orsus-llm'
 import * as LlmPiAi from '../src/index.ts'
 import { discoverModels } from '../src/discovery.ts'
 

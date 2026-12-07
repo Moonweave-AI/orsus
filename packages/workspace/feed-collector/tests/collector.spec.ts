@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
+import { HttpFetchProvider } from '@moonweaveai/orsus-web-fetch-http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 import { routes } from '../src/routes.ts'

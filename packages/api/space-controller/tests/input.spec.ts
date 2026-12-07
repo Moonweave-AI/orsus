@@ -1,7 +1,7 @@
 /** Authorized file inputs use real parsers and retain all sheet coordinates. */
 import { expect, it } from 'vitest'
 import { utils, write } from 'xlsx'
-import { renderWebBody } from '@moonweaveai/cantilune-tool-web'
+import { renderWebBody } from '@moonweaveai/orsus-tool-web'
 import { documentInputText, proseSelectionText } from '../src/input.ts'
 
 it('projects all sheets with empty cells and rejects an oversized projection', async () => {

@@ -8,10 +8,10 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { inspect, parseArgs } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
-import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
-import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
+import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import { encodeSegment, generationLogFilename, parseGenerationLogFilename, type JsonlCompression } from '../packages/session/session-persistence-jsonl/src/format.ts'
 import { JsonlGenerationSourceChangedError } from '../packages/session/session-persistence-jsonl/src/generation.ts'
 import { classifyMigrationFailure, type MigrationFailureDiagnostic } from './migration-failure-summary.ts'
@@ -19,7 +19,7 @@ import { classifyMigrationFailure, type MigrationFailureDiagnostic } from './mig
 const usage = `Usage: pnpm run migrate:sessions-to-v4 [--sessions-dir PATH] [--jobs N]
 
 Publish V4 successors beside unchanged historical Session generations.
-Defaults to ~/.cantilune/sessions. Already-V4 Sessions are opened read-only.
+Defaults to ~/.orsus/sessions. Already-V4 Sessions are opened read-only.
 No model or API key is used. Failures do not stop subsequent Sessions.
 The text log and final JSON summary are saved in a private OS temporary directory.
 

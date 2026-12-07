@@ -3,7 +3,7 @@
  * the `remoteAccess` Client service, and publishes the global-resource `useRemoteAccess` Hook.
  * The entry module supplies the generated `remoteAccess` contribution, so
  * specs mount a fake one.
- * @module @moonweaveai/cantilune-api-remote-access/src/client/mount
+ * @module @moonweaveai/orsus-api-remote-access/src/client/mount
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
@@ -11,12 +11,12 @@ import {
   RemoteSnapshotStream,
   RemoteStreamCarrierError,
   type ClientRemote,
-} from '@moonweaveai/cantilune-api-gateway/client'
-import type {} from '@moonweaveai/cantilune-api-remote-access/remote'
-import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-api-gateway/client'
+import type {} from '@moonweaveai/orsus-api-remote-access/remote'
+import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: the SlotRegistry (`ctx.slots`) merge.
-import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { TypertRemoteContribution, TypertRemoteMap, TypertResourceKind } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { TypertRemoteContribution, TypertRemoteMap, TypertResourceKind } from '@moonweaveai/orsus-typert-protocol'
 import type { RemoteAccessFrame } from '../types.ts'
 import { ClientAccessState, type Baseline } from './state.ts'
 
@@ -44,7 +44,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface GlobalStandardProps {
     /** Whether the current Peer may call `action` on the global resource. */
     useRemoteAccess: (action: RemoteEndpoint) => boolean

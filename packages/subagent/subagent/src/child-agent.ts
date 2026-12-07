@@ -3,28 +3,28 @@
  * durable session metadata, the resolved child `AgentOptions`, the delegated
  * policy seed, and the scoped setup used by local activations.
  *
- * @module @moonweaveai/cantilune-subagent/child-agent
+ * @module @moonweaveai/orsus-subagent/child-agent
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentOptions, CreateAgentOptions } from '@moonweaveai/cantilune-agent'
-import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type { ToolRestriction } from '@moonweaveai/cantilune-tools'
+import type { Agent, AgentOptions, CreateAgentOptions } from '@moonweaveai/orsus-agent'
+import type { SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type { ToolRestriction } from '@moonweaveai/orsus-tools'
 // Type-only: make `ctx.get('sandboxPolicy')`, `ctx.get('approval')`, and
 // `ctx.get('permissionPresets')` resolve to their services when composed — delegation consumes them
 // opportunistically (the documented `ctx.get` pattern), never as a hard dep —
 // and merge the inherited permission session-event payloads.
-import type {} from '@moonweaveai/cantilune-sandbox-policy'
-import type { ApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
-import type {} from '@moonweaveai/cantilune-permission-presets'
+import type {} from '@moonweaveai/orsus-sandbox-policy'
+import type { ApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import type {} from '@moonweaveai/orsus-permission-presets'
 // Type-only: make `ctx.get('agentPresets')` resolve to the preset roster when
 // composed — a child inherits its parent's composition opportunistically (the
 // documented `ctx.get` pattern), never as a hard dep. A rosterless deployment
 // keeps its model-facing rows on the host plane, where the child already sees
 // them through the tool registry's global layer.
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import { delegationDepthOf } from './depth.ts'
 import { SubagentError } from './error.ts'
 

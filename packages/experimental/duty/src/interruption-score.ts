@@ -1,11 +1,11 @@
 /**
  * Interruption configuration, scoring, per-human settings, local-time helpers, and threshold learning.
  * All functions are pure.
- * @module @moonweaveai/cantilune-experimental-duty/interruption-score
+ * @module @moonweaveai/orsus-experimental-duty/interruption-score
  */
 
 import z from '@moonweaveai/schemastery'
-import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
+import { canonicalClientTimeZone } from '@moonweaveai/orsus-util-time'
 import { InterruptionError } from './interruption-errors.ts'
 import type {
   FeedbackVerdict, HumanInterruptionOverrides, HumanInterruptionSettings, InterruptionSignal,

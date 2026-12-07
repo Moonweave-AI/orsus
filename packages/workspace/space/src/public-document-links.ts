@@ -1,7 +1,7 @@
 /** The Space-owned publication ledger and its narrow anonymous document projection. */
 
 import { createHash, randomBytes } from 'node:crypto'
-import type { Domain, DomainTransaction } from '@moonweaveai/cantilune-storage-domain'
+import type { Domain, DomainTransaction } from '@moonweaveai/orsus-storage-domain'
 import type { PageRecord, RevisionRecord, spaceDomainSpec } from './spec.ts'
 
 /** Host-only access to the publication ledger. */

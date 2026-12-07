@@ -1,4 +1,4 @@
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import {
@@ -31,13 +31,13 @@ import {
 import { createJsonlGenerationTestRuntime } from '../src/testing/generation.ts'
 import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../src/zstd.ts'
 import type { JsonlCompression } from '../src/format.ts'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatJsonValue,
   SessionFormatRestore,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 
 const roots: string[] = []
 

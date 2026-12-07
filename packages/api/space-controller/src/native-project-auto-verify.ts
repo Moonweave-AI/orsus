@@ -1,7 +1,7 @@
 /** Current authorization and accepted evidence for bounded automatic project verification. */
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { SpaceStateError, currentRunArtifacts } from '@moonweaveai/cantilune-space'
+import { SpaceStateError, currentRunArtifacts } from '@moonweaveai/orsus-space'
 import { intersectPreset } from './gates.ts'
 
 export { automaticVerificationRecord, type NativeAutoVerificationState } from './automatic-state.ts'

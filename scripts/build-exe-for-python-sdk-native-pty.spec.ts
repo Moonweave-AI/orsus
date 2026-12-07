@@ -23,13 +23,13 @@ describe('packaged SSH helper node-pty addon', () => {
   }
 
   it('sends a node-pty addon load from the embedded snapshot to the payload beside the executable', () => {
-    const expected = join('/opt/cantilune', SSH_HELPER_PTY_ADDON)
-    expect(loadedFile('/opt/cantilune/helper', '/snapshot/work/staging/node_modules/node-pty/build/Release/pty.node')).toBe(expected)
-    expect(loadedFile('/opt/cantilune/helper', '/snapshot/work/staging/node_modules/node-pty/prebuilds/linux-arm64/pty.node')).toBe(expected)
+    const expected = join('/opt/orsus', SSH_HELPER_PTY_ADDON)
+    expect(loadedFile('/opt/orsus/helper', '/snapshot/work/staging/node_modules/node-pty/build/Release/pty.node')).toBe(expected)
+    expect(loadedFile('/opt/orsus/helper', '/snapshot/work/staging/node_modules/node-pty/prebuilds/linux-arm64/pty.node')).toBe(expected)
   })
 
   it('leaves other addons alone', () => {
-    expect(loadedFile('/opt/cantilune/helper', '/opt/cantilune/native/system/bin/glibc/system.node')).toBe('/opt/cantilune/native/system/bin/glibc/system.node')
+    expect(loadedFile('/opt/orsus/helper', '/opt/orsus/native/system/bin/glibc/system.node')).toBe('/opt/orsus/native/system/bin/glibc/system.node')
   })
 
   it('installs the redirect before the runtime is imported on Linux only', () => {
@@ -84,7 +84,7 @@ describe('resolveWindowsNodePtyAddons', () => {
 })
 
 function temporaryPackage(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-node-pty-addon-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-node-pty-addon-'))
   roots.push(root)
   return root
 }

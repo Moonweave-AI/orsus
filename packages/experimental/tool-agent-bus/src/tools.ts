@@ -1,14 +1,14 @@
 /**
  * `bus_send`, `bus_thread_read`, and `bus_list_threads`.
- * @module @moonweaveai/cantilune-experimental-tool-agent-bus/tools
+ * @module @moonweaveai/orsus-experimental-tool-agent-bus/tools
  */
 
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { AgentBusService, BusAct, BusPriority, BusRef, BusTarget, SendReceipt } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { CircleId, ThreadId } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { AgentBusService, BusAct, BusPriority, BusRef, BusTarget, SendReceipt } from '@moonweaveai/orsus-experimental-agent-bus'
+import { CircleId, ThreadId } from '@moonweaveai/orsus-experimental-agent-bus'
+import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
+import type { ResidentBindingService } from '@moonweaveai/orsus-experimental-resident'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { LIST_OUTPUT, LIST_PARAMETERS, READ_OUTPUT, READ_PARAMETERS, SEND_OUTPUT, SEND_PARAMETERS } from './schemas.ts'
 
 /** Services the tools call. */

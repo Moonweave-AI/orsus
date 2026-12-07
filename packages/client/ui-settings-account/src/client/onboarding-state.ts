@@ -1,9 +1,9 @@
 /** Resumable desktop onboarding and preference application over Host settings. */
-import type { TranscriptViewMode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { createSnapshotStore, shallowEqual } from '@moonweaveai/cantilune-client-store'
+import type { TranscriptViewMode } from '@moonweaveai/orsus-client-ui-chat/client'
+import { createSnapshotStore, shallowEqual } from '@moonweaveai/orsus-client-store'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SettingsDescribeFace, ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { SettingsDescribeFace, ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { OnboardingProgress, OnboardingSettings } from '../onboarding-settings.ts'
 import type { AccountSnapshot } from './AccountSection.tsx'
 import type { DesktopOnboardingState, OnboardingChange } from './onboarding-contract.ts'

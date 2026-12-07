@@ -1,10 +1,10 @@
-/** Client-safe question, answer, and event types. @module @moonweaveai/cantilune-user-questions/types */
+/** Client-safe question, answer, and event types. @module @moonweaveai/orsus-user-questions/types */
 
-import type { Scoped } from '@moonweaveai/cantilune-scope'
-import type { Agent } from '@moonweaveai/cantilune-agent/types'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
-import type {} from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-session-projection/types'
+import type { Scoped } from '@moonweaveai/orsus-scope'
+import type { Agent } from '@moonweaveai/orsus-agent/types'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type {} from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-session-projection/types'
 
 /** One selectable answer offered to the user. */
 export interface AskUserQuestionOption {
@@ -104,7 +104,7 @@ export interface UserQuestionProjectionView {
   readonly settled: readonly SettledUserQuestion[]
 }
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     /**
      * Late reply to a continued `ask_user_question` call, steered into the
@@ -118,7 +118,7 @@ declare module '@moonweaveai/cantilune-llm' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session-projection/types' {
+declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Timed questions that remain answerable in this Session, and the ones a late reply settled. */
     userQuestions: UserQuestionProjectionView
@@ -150,7 +150,7 @@ declare module '@moonweaveai/cordis' {
     /**
      * Ask composed answerers for structured user input. Return an answer to
      * claim the request or call `next()` to delegate. Scope-filtered dispatch
-     * (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
+     * (`@moonweaveai/orsus-scope`): agent-scoped listeners receive only that agent.
      * @param request - pending user-question request.
      * @mode waterfall
      */

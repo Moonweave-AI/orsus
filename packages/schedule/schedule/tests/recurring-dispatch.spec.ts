@@ -2,8 +2,8 @@ import { Context } from '@moonweaveai/cordis'
 import { createHash } from 'node:crypto'
 import {
   MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain,
-} from '@moonweaveai/cantilune-agent-loop-testkit'
-import { StorageError } from '@moonweaveai/cantilune-storage'
+} from '@moonweaveai/orsus-agent-loop-testkit'
+import { StorageError } from '@moonweaveai/orsus-storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScheduleId } from '../src/domain.ts'
 import { scheduleDispatchDomain, scheduleDispatchKey, type DispatchSchedule } from '../src/dispatch-storage.ts'

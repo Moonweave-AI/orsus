@@ -1,8 +1,8 @@
 /** A reference keeps navigation failures beside the message that owns it. */
 import { useState } from 'react'
-import { Button, ReferenceChip } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, ReferenceChip } from '@moonweaveai/orsus-client-ui-primitives'
+import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from './conversation-references.ts'
 
 /** Current-reader navigation callback, never a grant carried by the reference itself. */
@@ -38,7 +38,7 @@ export function SpaceConversationReference({ node, raw, interactive, openContent
 /** Shared navigation failure visible in the conversation that still owns the failed link. */
 export interface SpaceReferenceFeedbackInjected {
   readonly hooks: {
-    readonly referenceError: import('@moonweaveai/cantilune-client-store').ObservableSnapshot<string | null>
+    readonly referenceError: import('@moonweaveai/orsus-client-store').ObservableSnapshot<string | null>
   }
   readonly dismiss: () => void
 }

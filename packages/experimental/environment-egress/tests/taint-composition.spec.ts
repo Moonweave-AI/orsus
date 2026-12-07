@@ -7,7 +7,7 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
+import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/orsus-experimental-environment'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { bootHost, prompt, recordingTool } from '../../taint/tests/support/harness.ts'
 import { Config, createEnvironmentEgressPlugin } from '../src/index.ts'

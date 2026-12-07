@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-dockkit",
+  "name": "@moonweaveai/orsus-client-ui-dockkit",
   "description": "Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis)",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-dockkit"
   },
   "type": "module",
@@ -24,8 +24,8 @@
   "license": "MIT",
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-brand": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react-dom": "^18.2.0",
     "react": "^18.2.0",

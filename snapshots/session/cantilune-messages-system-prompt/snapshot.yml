@@ -1,10 +1,10 @@
 version: 1
-scenario: cantilune-messages-system-prompt
+scenario: orsus-messages-system-prompt
 profile: headless
-composition: cantilune-messages-system-prompt
+composition: orsus-messages-system-prompt
 recording: authored
 header:
-  class: cantilune-messages-system-prompt
+  class: orsus-messages-system-prompt
   pin: true
   promptChanges: 1
 replay:

@@ -2,18 +2,18 @@
 /** Session Inspector's Sidebar page follows slot and plugin lifetimes. */
 
 import { Context } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { SidebarRightTabRegistry } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/tab-registry.ts'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { SidebarRightTabRegistry } from '@moonweaveai/orsus-client-ui-sidebar-right/src/client/tab-registry.ts'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { MutableSessionEventSource } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { ChatSnapshotBuilder } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
-import type { ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { ConversationGroupStore } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/group-store.ts'
-import type { ConversationSnapshot, GroupKey, NodeKey } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
+import { MutableSessionEventSource } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { ChatSnapshotBuilder } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import type { ChatSnapshot } from '@moonweaveai/orsus-client-ui-chat/client'
+import { ConversationGroupStore } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/group-store.ts'
+import type { ConversationSnapshot, GroupKey, NodeKey } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
 import type { SessionInspectorInjected } from '../src/client/views/View.tsx'
 import { chatNodeWithLocation } from './chat-node-fixture.client.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -44,7 +44,7 @@ async function fixture(services?: { sessions: object; uiConversation: object; ui
   return { ctx, tabs, declare }
 }
 
-const ID = '@moonweaveai/cantilune-experimental-session-inspector'
+const ID = '@moonweaveai/orsus-experimental-session-inspector'
 const KIND = 'session-inspector-log'
 
 function inspectorInjector(ctx: Context) {

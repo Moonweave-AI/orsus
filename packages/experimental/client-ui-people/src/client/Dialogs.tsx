@@ -1,9 +1,9 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, Dialog, IconTrashOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { ConfirmDialog, Dialog, IconTrashOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 

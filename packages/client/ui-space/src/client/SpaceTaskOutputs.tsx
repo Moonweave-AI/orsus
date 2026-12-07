@@ -1,9 +1,9 @@
 /** Selected evidence and paged historical output versions, with exact-version navigation. */
 import { useState } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TaskOutputView } from '@moonweaveai/cantilune-space/types'
-import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TaskOutputView } from '@moonweaveai/orsus-space/types'
+import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
 import type { SpaceInjected } from './index.ts'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import css from './SpaceTaskPeek.module.css'

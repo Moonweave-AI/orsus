@@ -5,11 +5,11 @@
  * (validation, descriptor projection) derive from it. Record schemas are zod
  * (`z.infer` keeps types un-duplicated and the same schemas later project to
  * RPC wire schemas); plugin `Config` stays schemastery.
- * @module @moonweaveai/cantilune-storage-domain/src/spec
+ * @module @moonweaveai/orsus-storage-domain/src/spec
  */
 
 import type { ZodType } from 'zod'
-import { UNIT_NAME_RE, type KvUnitDescriptor } from '@moonweaveai/cantilune-storage'
+import { UNIT_NAME_RE, type KvUnitDescriptor } from '@moonweaveai/orsus-storage'
 
 /** Global singleton declaration: schema plus the value used before the first write. */
 export interface DomainGlobalSpec<G> {

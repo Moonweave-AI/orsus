@@ -1,10 +1,10 @@
 //! Optional real-release installation test. No upstream program is executed and no account is used.
-use cantilune_message_store::provider::{self, InstallLimits};
+use orsus_message_store::provider::{self, InstallLimits};
 
 #[test]
 fn installs_pinned_llbot_engine_into_owned_storage_without_running_it() {
-    if std::env::var("CANTILUNE_TEST_PROVIDER_INSTALL").as_deref() != Ok("1") {
-        eprintln!("real artifact test requires CANTILUNE_TEST_PROVIDER_INSTALL=1");
+    if std::env::var("ORSUS_TEST_PROVIDER_INSTALL").as_deref() != Ok("1") {
+        eprintln!("real artifact test requires ORSUS_TEST_PROVIDER_INSTALL=1");
         return;
     }
     let root = tempfile::tempdir().unwrap();

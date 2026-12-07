@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
  */
 export function serveYangshipinWidget(request: Request): Response {
   const url = new URL(request.url)
-  if (url.protocol !== 'cantilune-app:' || url.hostname !== 'yangshipin-widget' || url.pathname !== '/challenge'
+  if (url.protocol !== 'orsus-app:' || url.hostname !== 'yangshipin-widget' || url.pathname !== '/challenge'
     || url.username || url.password || url.port || url.hash) {
     return new Response(null, { status: 404 })
   }
@@ -20,7 +20,7 @@ export function serveYangshipinWidget(request: Request): Response {
   const payload = JSON.stringify({ state })
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script nonce="${nonce}">
 const request = ${payload};
-const report = (kind, ticket, randStr) => parent.postMessage({ type: 'yangshipin-tencent', state: request.state, kind, ticket, randStr }, 'cantilune-app://app');
+const report = (kind, ticket, randStr) => parent.postMessage({ type: 'yangshipin-tencent', state: request.state, kind, ticket, randStr }, 'orsus-app://app');
 const script = document.createElement('script');
 script.src = 'https://turing.captcha.qcloud.com/TCaptcha.js';
 script.onerror = () => report('failed');
@@ -41,6 +41,6 @@ document.head.appendChild(script);
   const providers = 'https://turing.captcha.qcloud.com https://turing.captcha.gtimg.com'
   return new Response(request.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
-    'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}' ${providers} 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: ${providers}; connect-src ${providers}; frame-src ${providers}; base-uri 'none'; form-action 'none'; frame-ancestors cantilune-app://app`,
+    'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}' ${providers} 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: ${providers}; connect-src ${providers}; frame-src ${providers}; base-uri 'none'; form-action 'none'; frame-ancestors orsus-app://app`,
   } })
 }

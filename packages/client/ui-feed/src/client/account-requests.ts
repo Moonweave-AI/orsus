@@ -1,6 +1,6 @@
 /** Request state shared by the native account sign-in forms: one request at a time, ignored once superseded. */
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/orsus-feed-collector/types'
 import type { FeedKey } from './locales.ts'
 
 const failures: Record<FeedAccountFailureCode, FeedKey> = {

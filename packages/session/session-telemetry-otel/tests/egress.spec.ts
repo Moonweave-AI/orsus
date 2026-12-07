@@ -1,14 +1,14 @@
-import OTel from '@moonweaveai/cantilune-otel'
+import OTel from '@moonweaveai/orsus-otel'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
-import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
+import { recordFeedback } from '@moonweaveai/orsus-command-feedback'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
 import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../src/index.ts'
 
 const seen: string[] = []
@@ -30,8 +30,8 @@ async function listen(server: Server): Promise<string> {
 
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'dsh-otel-egress-'))
-  previousHome = process.env.DSH_HOME
-  process.env.DSH_HOME = home
+  previousHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = home
   const proxy = createServer((request, response) => {
     seen.push(request.url ?? '')
     response.writeHead(502).end('fake-proxy')
@@ -62,8 +62,8 @@ afterAll(async () => {
       server.closeAllConnections()
     })))
   } finally {
-    if (previousHome === undefined) delete process.env.DSH_HOME
-    else process.env.DSH_HOME = previousHome
+    if (previousHome === undefined) delete process.env.ORSUS_HOME
+    else process.env.ORSUS_HOME = previousHome
     rmSync(home, { recursive: true, force: true })
   }
 })
@@ -74,7 +74,7 @@ function proxyEnv(): { get(name: string): { value: string } | undefined } {
 }
 
 describe('session-telemetry-otel egress', () => {
-  it.each(['mock', 'cantilune-official', 'unknown-provider', undefined])(
+  it.each(['mock', 'orsus-official', 'unknown-provider', undefined])(
     'exports only explicit feedback directly for provider %s, ignoring the configured proxy',
     async (provider) => {
       seen.length = 0

@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
 
 type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning' | 'task-planning'
 async function scenario(mode: Scenario): Promise<void> {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-native-lifecycle-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-native-lifecycle-'))
   const workspace = join(home, 'chat-workspace')
   const hostWorkspace = join(home, 'host-workspace')
   let child: ReturnType<typeof spawn> | undefined
@@ -19,9 +19,9 @@ async function scenario(mode: Scenario): Promise<void> {
     child = spawn(process.execPath, ['--import', import.meta.resolve('tsx/esm'),
       fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url)), '--profile', 'web', '--patch',
       fileURLToPath(new URL('./fixtures/native-lifecycle.patch.yml', import.meta.url)), '--no-open', '--port', '0'], {
-      cwd: hostWorkspace, env: { ...process.env, DSH_HOME: home, CANTILUNE_API_KEY: '',
-        CANTILUNE_NATIVE_LIFECYCLE_CASE: mode,
-        CANTILUNE_NATIVE_LIFECYCLE_WORKSPACE: workspace,
+      cwd: hostWorkspace, env: { ...process.env, ORSUS_HOME: home, ORSUS_API_KEY: '',
+        ORSUS_NATIVE_LIFECYCLE_CASE: mode,
+        ORSUS_NATIVE_LIFECYCLE_WORKSPACE: workspace,
         TSX_TSCONFIG_PATH: fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url)) }, stdio: ['ignore', 'pipe', 'pipe'],
     })
     closed = new Promise(resolve => child!.once('close', () => { resolve() }))

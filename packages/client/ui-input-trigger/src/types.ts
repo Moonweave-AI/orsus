@@ -10,15 +10,15 @@
 import type { ComponentType } from 'react'
 import type {
   CommandClaim, DraftReference, PickOutcome, ReferenceInsert, TokenSpan,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { IconProps } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { IconProps } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 export type {
   ArbitrateKey, ArbitrateOutcome, BeginCommandRequest, CommandClaim, ConsumeTokenRequest,
   InsertReferenceRequest, InsertTextRequest, PickOutcome, ReferenceInsert, SubmitAttachment,
   SubmitOutcome, TokenSpan,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 
 /**
  * The provider-facing projection of one client session. It carries stable

@@ -7,16 +7,16 @@
  * owner-installed skill runs there only when the Agent's binding is the Host's own world, under the Session's
  * sandbox policy and escalation approval exactly as the `bash` tool applies them (`./confinement.ts`).
  *
- * @module @moonweaveai/cantilune-tool-skill/script
+ * @module @moonweaveai/orsus-tool-skill/script
  */
 
 import { extname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { McpPlacementTarget } from '@moonweaveai/cantilune-mcp-client'
-import { ESCALATION_TARGETS, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription } from '@moonweaveai/cantilune-sandbox'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
-import { assertResourcePath, isModelInvocable, isSkillName } from '@moonweaveai/cantilune-skill'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { McpPlacementTarget } from '@moonweaveai/orsus-mcp-client'
+import { ESCALATION_TARGETS, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription } from '@moonweaveai/orsus-sandbox'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import { assertResourcePath, isModelInvocable, isSkillName } from '@moonweaveai/orsus-skill'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { confineHostRun, observeHostSandboxModes, type HostConfinement } from './confinement.ts'
 
 /** Script execution settings as written in `cordis.yml`. */

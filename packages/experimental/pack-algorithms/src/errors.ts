@@ -1,9 +1,9 @@
 /**
  * Typed error definitions for the algorithms domain pack.
- * @module @moonweaveai/cantilune-experimental-pack-algorithms/errors
+ * @module @moonweaveai/orsus-experimental-pack-algorithms/errors
  */
 
-/** Machine-readable failure codes raised by `@moonweaveai/cantilune-experimental-pack-algorithms`. */
+/** Machine-readable failure codes raised by `@moonweaveai/orsus-experimental-pack-algorithms`. */
 export type AlgorithmsPackErrorCode =
   | 'ALGORITHMS_CONFIG_INVALID'
   | 'ALGORITHMS_SPEC_INVALID'

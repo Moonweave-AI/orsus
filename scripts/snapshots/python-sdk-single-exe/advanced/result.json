@@ -192,7 +192,7 @@
       "data": {
         "header": {
           "config": {
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "maxTokens": 256000,
             "reasoningEffort": "high"
@@ -221,7 +221,7 @@
       "seq": 15,
       "time": 0,
       "data": {
-        "provider": "cantilune-official",
+        "provider": "orsus-official",
         "model": "smoke-model",
         "contextWindow": 1000000
       }
@@ -288,7 +288,7 @@
       "data": {
         "header": {
           "config": {
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "maxTokens": 256000,
             "reasoningEffort": "high"
@@ -341,11 +341,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "cantilune-messages",
+                "kind": "orsus-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -430,7 +430,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "cantilune-messages",
+                  "kind": "orsus-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -570,11 +570,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "cantilune-messages",
+                "kind": "orsus-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -659,7 +659,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "cantilune-messages",
+                  "kind": "orsus-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -768,11 +768,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "cantilune-messages",
+                "kind": "orsus-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -857,7 +857,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "cantilune-messages",
+                  "kind": "orsus-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -1008,11 +1008,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "cantilune-messages",
+                "kind": "orsus-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -1097,7 +1097,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "cantilune-messages",
+                  "kind": "orsus-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -1292,11 +1292,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "cantilune-messages",
+                "kind": "orsus-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -1367,7 +1367,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "cantilune-messages",
+                  "kind": "orsus-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -1746,7 +1746,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "maxTokens": 256000,
                 "reasoningEffort": "high"
@@ -1781,7 +1781,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -1872,7 +1872,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "maxTokens": 256000,
                 "reasoningEffort": "high"
@@ -1937,11 +1937,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2026,7 +2026,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2214,11 +2214,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2303,7 +2303,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2448,11 +2448,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2537,7 +2537,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2947,7 +2947,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "reasoningEffort": "high",
                 "maxTokens": 256000
@@ -2981,7 +2981,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -3045,11 +3045,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3120,7 +3120,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -3258,11 +3258,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3347,7 +3347,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -3709,7 +3709,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "reasoningEffort": "high",
                 "maxTokens": 256000
@@ -3743,7 +3743,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "cantilune-official",
+            "provider": "orsus-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -3807,11 +3807,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3882,7 +3882,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -4142,11 +4142,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "cantilune-official",
+                "provider": "orsus-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "cantilune-messages",
+                    "kind": "orsus-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -4217,7 +4217,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "cantilune-messages",
+                      "kind": "orsus-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 
-const helperPath = process.argv[2] ?? '/opt/cantilune/helper'
+const helperPath = process.argv[2] ?? '/opt/orsus/helper'
 const PROTOCOL = 2
 const MARKER = 'helper-terminal-ok'
 const TIMEOUT_MS = 60_000

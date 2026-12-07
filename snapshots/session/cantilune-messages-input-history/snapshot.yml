@@ -1,10 +1,10 @@
 version: 1
-scenario: cantilune-messages-input-history
+scenario: orsus-messages-input-history
 profile: headless
-composition: cantilune-messages-input-history
+composition: orsus-messages-input-history
 recording: authored
 header:
-  class: cantilune-messages-input-history
+  class: orsus-messages-input-history
   pin: true
-  systemPromptSource: cantilune-messages-replay
+  systemPromptSource: orsus-messages-replay
   toolSchemasSource: text-turn

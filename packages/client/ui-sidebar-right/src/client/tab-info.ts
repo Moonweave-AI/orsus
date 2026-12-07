@@ -1,9 +1,9 @@
 /** Slot-owned tab information derived from framework-bound store and navigation hooks. */
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import { useMemo } from 'react'
-import { findTabPane } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { KeyedSnapshotSelectorHook, PropsStore, SlotHookFactory } from '@moonweaveai/cantilune-client-ui-slots'
+import { findTabPane } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { KeyedSnapshotSelectorHook, PropsStore, SlotHookFactory } from '@moonweaveai/orsus-client-ui-slots'
 import type { SidebarRightTabActions, SidebarRightTabNavigation, UseSidebarRightTabInfo } from './contract/slots.ts'
 import type { createSidebarRightStore } from './stores.ts'
 

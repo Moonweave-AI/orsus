@@ -7,10 +7,10 @@
  * here is the submit plane (phase, claim, attempt) alone.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
-import type { InboxState } from '@moonweaveai/cantilune-agent/types'
-import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftReference, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 

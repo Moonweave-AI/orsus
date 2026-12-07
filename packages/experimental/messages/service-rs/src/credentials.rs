@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 /// Builds an entry in the explicitly selected native persistent credential store.
 pub fn native_entry(identity: &str) -> Result<Entry, Error> {
-    named_entry("Cantilune.Messages.Database", identity)
+    named_entry("Orsus.Messages.Database", identity)
 }
 
 /// Opens a named native credential without creating or replacing its secret.

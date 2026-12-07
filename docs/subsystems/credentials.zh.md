@@ -149,7 +149,7 @@ AccountDetails.balance 将充值钱包投影为 value、赠送钱包投影为 bo
 
 ## 隔离环境凭据网关
 
-面向隔离智能体环境时，[`@moonweaveai/cantilune-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 将凭据值严格保留在宿主机侧：已配置的网关服务与 git 远端仅保存 `CredentialRef` 名称，每次请求通过 `ctx.credentials.resolve()` 现解析，并注册 `CredentialUsageReporter` 使 `listUsage()`、`rotate()` 与 `remove()` 按引用感知全部网关依赖，而从不把密钥值写入审计日志，也不放入环境的变量、文件或进程参数；`git` 经网关访问远端，由网关在通往上游的跳上添加凭据，因此没有令牌进入环境。
+面向隔离智能体环境时，[`@moonweaveai/orsus-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 将凭据值严格保留在宿主机侧：已配置的网关服务与 git 远端仅保存 `CredentialRef` 名称，每次请求通过 `ctx.credentials.resolve()` 现解析，并注册 `CredentialUsageReporter` 使 `listUsage()`、`rotate()` 与 `remove()` 按引用感知全部网关依赖，而从不把密钥值写入审计日志，也不放入环境的变量、文件或进程参数；`git` 经网关访问远端，由网关在通往上游的跳上添加凭据，因此没有令牌进入环境。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -219,235 +219,6 @@ async begin(request: AuthorizationRequest): Promise<AuthorizationOutcome>
 ```
 
 Source: [`packages/credentials/authorization/src/index.ts`](../../packages/credentials/authorization/src/index.ts)
-
-<a id="ctxcantiluneaccount--cantiluneaccount-abstract-seam"></a>
-
-### `ctx.cantiluneAccount` — `CantiluneAccount` (abstract seam)
-
-Account operations; only Host consumers can obtain a request credential.
-
-```ts cordis-catalog
-/**
- * Read stored-account presence and the latest login attempt.
- * @returns a snapshot without credentials or PKCE secrets.
- */
-abstract getState(): Promise<AccountView>
-
-/**
- * Query Platform profile independently of wallet balances.
- * A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch
- * consumers, so they re-read getPlatformSession; repeated IDs stay silent.
- * @param client - identity of the requesting UI for this call.
- * @returns profile outcome, or null if signed out or the grant changed during the query.
- */
-abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails['profile'] | null>
-
-/**
- * Query Platform recharge and bonus wallet balances independently of profile data.
- * @param client - identity of the requesting UI for this call.
- * @returns balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.
- */
-abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null>
-
-/**
- * Query the granted bonuses Platform has not yet recorded as displayed.
- * @param client - identity of the requesting UI for this call; its language selects the server-authored message.
- * @returns bonuses with their account, or null if signed out or the grant changed during the query.
- */
-abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>
-
-/**
- * Record one displayed bonus as notified for the account it belongs to.
- * @param accountId - account the notification was read for; a different current account is never acknowledged.
- * @param orderId - granted bonus order the user saw.
- * @param client - identity of the requesting UI for this call.
- * @returns true once Platform records the acknowledgement; false if signed out or the account changed.
- */
-abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>
-
-/**
- * Join an active attempt or start browser authorization.
- * @param client - identity of the requesting UI; a new attempt captures it, and joining retains the original attempt's identity.
- * @param callbackOrigin - browser-accessible loopback HTTP origin, including any SSH local port.
- * @param loginSource - initiating UI, used to return from a failed exchange.
- * @returns the initial snapshot without waiting for browser approval.
- */
-abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView>
-
-/**
- * Create an email account, then continue with the same browser grant used by {@link startSignIn}.
- * Product features keep using that grant.
- * @param client - identity of the requesting UI.
- * @param callbackOrigin - browser-accessible loopback HTTP origin.
- * @param loginSource - initiating UI.
- * @param email - address for the new account.
- * @param password - secret chosen for the new account.
- * @returns the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.
- */
-register(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView>
-
-/**
- * Check an email and password, then continue with the same browser grant used by {@link startSignIn}.
- * @param client - identity of the requesting UI.
- * @param callbackOrigin - browser-accessible loopback HTTP origin.
- * @param loginSource - initiating UI.
- * @param email - address of an existing account.
- * @param password - secret for that account.
- * @returns the login snapshot. The default service has no directory and rejects the call.
- */
-signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView>
-
-/** Send a private recovery code through the account provider.
- * @param _email - account address.
- * @returns the delay before requesting another code.
- */
-requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }>
-
-/** Consume a recovery code and replace the account password.
- * @param _token - privately delivered code.
- * @param _password - new credential.
- * @returns a committed reset receipt.
- */
-resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }>
-
-/**
- * Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.
- * @param client - identity of the requesting UI.
- * @param callbackOrigin - browser-accessible loopback HTTP origin.
- * @param loginSource - initiating UI.
- * @param provider - external account provider.
- * @param intent - create an account, or enter an existing one.
- * @returns the login snapshot. The default service has no provider clients and rejects the call.
- */
-startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: 'google' | 'github' | 'apple', intent: 'login' | 'register'): Promise<AccountView>
-
-/**
- * Cancel only the named attempt; committing attempts settle before returning.
- * @param id - attempt identity from this Host.
- * @returns state after cancellation or an already-started commit.
- */
-abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-
-/**
- * Remove the local grant while retaining API keys; the provider revokes it in the background.
- * @param client - identity of the requesting UI, captured for the background revocation retries.
- * @returns the signed-out state after local removal; remote failures never restore the grant.
- */
-abstract signOut(client: AccountClientMetadata): Promise<AccountView>
-
-/**
- * Subscribe to snapshots including a complete initial state.
- * @param signal - subscription lifetime; ending it never cancels login.
- * @param includeIdentityChanges - also notify when cached Platform identity changes; defaults to false.
- * @returns complete snapshots as account state changes.
- */
-abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>
-
-/**
- * Resolve a credential only for the inference origin allowed by the provider.
- * @param url - actual request destination or API base URL.
- * @returns stored token, or undefined for other origins or a signed-out account.
- */
-abstract resolveToken(url: string): Promise<string | undefined>
-
-/**
- * Remove an inference-rejected token only while it still matches the stored login.
- * @param token - token captured by the rejected inference request.
- * @returns after matching credentials are removed and the expiry notification is emitted.
- */
-abstract rejectToken(token: string): Promise<void>
-
-/**
- * Read credentials for the configured Platform origin, bound to their issuing environment, and
- * pair them with the account ID from the last successful profile read; no profile request is made.
- * @returns a Host-only snapshot, or null while signed out or when the credential changed during the read.
- */
-abstract getPlatformSession(): Promise<PlatformSession | null>
-
-/**
- * Read existing login identity without creating a device or returning credentials.
- * @returns optional device/account identifiers and the provider's OS version string.
- */
-abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>
-
-/**
- * Persist or clear a runtime OAuth client registration for Google or GitHub.
- * @param input - provider and OAuth client credentials.
- * @returns updated client-safe account state reflecting provider readiness.
- */
-configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>
-
-/**
- * Verify a Google or GitHub access token live against the provider API and sign in the verified identity.
- * @param provider - external provider that issued the token.
- * @param token - live access token or personal access token to verify.
- * @returns updated account state after admitting the verified identity.
- */
-signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView>
-
-/**
- * Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.
- * @param provider - external provider supporting device authorization.
- * @param clientId - optional GitHub OAuth app client id override.
- * @returns account state carrying the active device code prompt.
- */
-startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView>
-
-/**
- * Read the currently active verified account identity for Host-side isolation.
- * @returns active verified identity, or null when signed out.
- */
-getActiveIdentity(): Promise<ActiveAccountIdentity | null>
-
-/**
- * Check whether at least one account has been registered on this Host.
- * @returns true when the local account directory holds any registered account.
- */
-hasRegisteredAccounts(): Promise<boolean>
-
-/**
- * Read the active principal scope for credential and settings isolation.
- * @returns `'account-<userId>'` while signed in, `'signed-out'` when accounts exist
- *   with none active, or `null` in legacy local-owner mode.
- */
-principalScope?(): string | null
-
-/**
- * Sessions the signed-in person may see. The default keeps every session.
- * @param ids - session ids being listed.
- * @returns the visible subset.
- */
-sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
-
-/**
- * Remember which account created a session. The default records nothing.
- * @param _id - new session id.
- */
-noteSession(_id: string): Promise<void>
-
-/**
- * Workspaces the signed-in person may see. The default keeps every workspace.
- * @param ids - workspace ids being listed.
- * @returns the visible subset.
- */
-workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
-
-/**
- * Remember which account created or attached a workspace. The default records nothing.
- * @param _id - workspace id.
- */
-noteWorkspace(_id: string): Promise<void>
-
-/**
- * Change the Cantilune display name or picture without changing the bound provider account.
- * @param _name - replacement name, or null to show the provider name again.
- * @param _avatar - data URL, null to show the provider picture, or undefined to leave the picture.
- * @returns the profile after the change, or null when nobody is signed in.
- */
-updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails['profile'] | null>
-```
-
-Source: [`packages/credentials/cantilune-account/src/index.ts`](../../packages/credentials/cantilune-account/src/index.ts)
 
 <a id="ctxcredentials--credentialprovider-abstract-seam"></a>
 
@@ -664,6 +435,235 @@ Host service backing the generated `ctx.remote.credentials` namespace. It carrie
 
 Source: [`packages/api/settings-controller/src/credentials.ts`](../../packages/api/settings-controller/src/credentials.ts)
 
+<a id="ctxorsusaccount--orsusaccount-abstract-seam"></a>
+
+### `ctx.orsusAccount` — `OrsusAccount` (abstract seam)
+
+Account operations; only Host consumers can obtain a request credential.
+
+```ts cordis-catalog
+/**
+ * Read stored-account presence and the latest login attempt.
+ * @returns a snapshot without credentials or PKCE secrets.
+ */
+abstract getState(): Promise<AccountView>
+
+/**
+ * Query Platform profile independently of wallet balances.
+ * A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch
+ * consumers, so they re-read getPlatformSession; repeated IDs stay silent.
+ * @param client - identity of the requesting UI for this call.
+ * @returns profile outcome, or null if signed out or the grant changed during the query.
+ */
+abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails['profile'] | null>
+
+/**
+ * Query Platform recharge and bonus wallet balances independently of profile data.
+ * @param client - identity of the requesting UI for this call.
+ * @returns balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.
+ */
+abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null>
+
+/**
+ * Query the granted bonuses Platform has not yet recorded as displayed.
+ * @param client - identity of the requesting UI for this call; its language selects the server-authored message.
+ * @returns bonuses with their account, or null if signed out or the grant changed during the query.
+ */
+abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>
+
+/**
+ * Record one displayed bonus as notified for the account it belongs to.
+ * @param accountId - account the notification was read for; a different current account is never acknowledged.
+ * @param orderId - granted bonus order the user saw.
+ * @param client - identity of the requesting UI for this call.
+ * @returns true once Platform records the acknowledgement; false if signed out or the account changed.
+ */
+abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>
+
+/**
+ * Join an active attempt or start browser authorization.
+ * @param client - identity of the requesting UI; a new attempt captures it, and joining retains the original attempt's identity.
+ * @param callbackOrigin - browser-accessible loopback HTTP origin, including any SSH local port.
+ * @param loginSource - initiating UI, used to return from a failed exchange.
+ * @returns the initial snapshot without waiting for browser approval.
+ */
+abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView>
+
+/**
+ * Create an email account, then continue with the same browser grant used by {@link startSignIn}.
+ * Product features keep using that grant.
+ * @param client - identity of the requesting UI.
+ * @param callbackOrigin - browser-accessible loopback HTTP origin.
+ * @param loginSource - initiating UI.
+ * @param email - address for the new account.
+ * @param password - secret chosen for the new account.
+ * @returns the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.
+ */
+register(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView>
+
+/**
+ * Check an email and password, then continue with the same browser grant used by {@link startSignIn}.
+ * @param client - identity of the requesting UI.
+ * @param callbackOrigin - browser-accessible loopback HTTP origin.
+ * @param loginSource - initiating UI.
+ * @param email - address of an existing account.
+ * @param password - secret for that account.
+ * @returns the login snapshot. The default service has no directory and rejects the call.
+ */
+signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView>
+
+/** Send a private recovery code through the account provider.
+ * @param _email - account address.
+ * @returns the delay before requesting another code.
+ */
+requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }>
+
+/** Consume a recovery code and replace the account password.
+ * @param _token - privately delivered code.
+ * @param _password - new credential.
+ * @returns a committed reset receipt.
+ */
+resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }>
+
+/**
+ * Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.
+ * @param client - identity of the requesting UI.
+ * @param callbackOrigin - browser-accessible loopback HTTP origin.
+ * @param loginSource - initiating UI.
+ * @param provider - external account provider.
+ * @param intent - create an account, or enter an existing one.
+ * @returns the login snapshot. The default service has no provider clients and rejects the call.
+ */
+startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: 'google' | 'github' | 'apple', intent: 'login' | 'register'): Promise<AccountView>
+
+/**
+ * Cancel only the named attempt; committing attempts settle before returning.
+ * @param id - attempt identity from this Host.
+ * @returns state after cancellation or an already-started commit.
+ */
+abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>
+
+/**
+ * Remove the local grant while retaining API keys; the provider revokes it in the background.
+ * @param client - identity of the requesting UI, captured for the background revocation retries.
+ * @returns the signed-out state after local removal; remote failures never restore the grant.
+ */
+abstract signOut(client: AccountClientMetadata): Promise<AccountView>
+
+/**
+ * Subscribe to snapshots including a complete initial state.
+ * @param signal - subscription lifetime; ending it never cancels login.
+ * @param includeIdentityChanges - also notify when cached Platform identity changes; defaults to false.
+ * @returns complete snapshots as account state changes.
+ */
+abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>
+
+/**
+ * Resolve a credential only for the inference origin allowed by the provider.
+ * @param url - actual request destination or API base URL.
+ * @returns stored token, or undefined for other origins or a signed-out account.
+ */
+abstract resolveToken(url: string): Promise<string | undefined>
+
+/**
+ * Remove an inference-rejected token only while it still matches the stored login.
+ * @param token - token captured by the rejected inference request.
+ * @returns after matching credentials are removed and the expiry notification is emitted.
+ */
+abstract rejectToken(token: string): Promise<void>
+
+/**
+ * Read credentials for the configured Platform origin, bound to their issuing environment, and
+ * pair them with the account ID from the last successful profile read; no profile request is made.
+ * @returns a Host-only snapshot, or null while signed out or when the credential changed during the read.
+ */
+abstract getPlatformSession(): Promise<PlatformSession | null>
+
+/**
+ * Read existing login identity without creating a device or returning credentials.
+ * @returns optional device/account identifiers and the provider's OS version string.
+ */
+abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>
+
+/**
+ * Persist or clear a runtime OAuth client registration for Google or GitHub.
+ * @param input - provider and OAuth client credentials.
+ * @returns updated client-safe account state reflecting provider readiness.
+ */
+configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>
+
+/**
+ * Verify a Google or GitHub access token live against the provider API and sign in the verified identity.
+ * @param provider - external provider that issued the token.
+ * @param token - live access token or personal access token to verify.
+ * @returns updated account state after admitting the verified identity.
+ */
+signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView>
+
+/**
+ * Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.
+ * @param provider - external provider supporting device authorization.
+ * @param clientId - optional GitHub OAuth app client id override.
+ * @returns account state carrying the active device code prompt.
+ */
+startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView>
+
+/**
+ * Read the currently active verified account identity for Host-side isolation.
+ * @returns active verified identity, or null when signed out.
+ */
+getActiveIdentity(): Promise<ActiveAccountIdentity | null>
+
+/**
+ * Check whether at least one account has been registered on this Host.
+ * @returns true when the local account directory holds any registered account.
+ */
+hasRegisteredAccounts(): Promise<boolean>
+
+/**
+ * Read the active principal scope for credential and settings isolation.
+ * @returns `'account-<userId>'` while signed in, `'signed-out'` when accounts exist
+ *   with none active, or `null` in legacy local-owner mode.
+ */
+principalScope?(): string | null
+
+/**
+ * Sessions the signed-in person may see. The default keeps every session.
+ * @param ids - session ids being listed.
+ * @returns the visible subset.
+ */
+sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+
+/**
+ * Remember which account created a session. The default records nothing.
+ * @param _id - new session id.
+ */
+noteSession(_id: string): Promise<void>
+
+/**
+ * Workspaces the signed-in person may see. The default keeps every workspace.
+ * @param ids - workspace ids being listed.
+ * @returns the visible subset.
+ */
+workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+
+/**
+ * Remember which account created or attached a workspace. The default records nothing.
+ * @param _id - workspace id.
+ */
+noteWorkspace(_id: string): Promise<void>
+
+/**
+ * Change the Orsus display name or picture without changing the bound provider account.
+ * @param _name - replacement name, or null to show the provider name again.
+ * @param _avatar - data URL, null to show the provider picture, or undefined to leave the picture.
+ * @returns the profile after the change, or null when nobody is signed in.
+ */
+updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails['profile'] | null>
+```
+
+Source: [`packages/credentials/orsus-account/src/index.ts`](../../packages/credentials/orsus-account/src/index.ts)
+
 <a id="authorization-events"></a>
 
 ### `authorization/*` events
@@ -687,71 +687,6 @@ One authorization attempt has finished and released its key. Fires for every ter
 ```
 
 Source: [`packages/credentials/authorization/src/index.ts`](../../packages/credentials/authorization/src/index.ts)
-
-<a id="cantilune-account-events"></a>
-
-### `cantilune-account/*` events
-
-<a id="cantilune-accountidentity-changed--emit"></a>
-
-#### `cantilune-account/identity-changed` — emit
-
-Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
-
-```ts cordis-catalog
-/** Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
- * @mode emit
- * @param identity - active verified account identity, or null when signed out.
- */
-'cantilune-account/identity-changed'(identity: ActiveAccountIdentity | null): void
-```
-
-Source: [`packages/credentials/cantilune-account/src/types.ts`](../../packages/credentials/cantilune-account/src/types.ts)
-
-<a id="cantilune-accountmodel-sign-in-required--emit"></a>
-
-#### `cantilune-account/model-sign-in-required` — emit
-
-An account model request requires the user to sign in.
-
-```ts cordis-catalog
-/** An account model request requires the user to sign in.
- * @mode emit
- */
-'cantilune-account/model-sign-in-required'(): void
-```
-
-Source: [`packages/credentials/cantilune-account/src/types.ts`](../../packages/credentials/cantilune-account/src/types.ts)
-
-<a id="cantilune-accountsession-expired--emit"></a>
-
-#### `cantilune-account/session-expired` — emit
-
-Server rejection removed the current account credential; this notification is not replayed.
-
-```ts cordis-catalog
-/** Server rejection removed the current account credential; this notification is not replayed.
- * @mode emit
- */
-'cantilune-account/session-expired'(): void
-```
-
-Source: [`packages/credentials/cantilune-account/src/types.ts`](../../packages/credentials/cantilune-account/src/types.ts)
-
-<a id="cantilune-accountsigned-out--emit"></a>
-
-#### `cantilune-account/signed-out` — emit
-
-Local grant removal has completed.
-
-```ts cordis-catalog
-/** Local grant removal has completed.
- * @mode emit
- */
-'cantilune-account/signed-out'(): void
-```
-
-Source: [`packages/credentials/cantilune-account/src/index.ts`](../../packages/credentials/cantilune-account/src/index.ts)
 
 <a id="credentials-events"></a>
 
@@ -818,8 +753,73 @@ Committed change to a provider-managed credential source: a `set`, an `unset`, o
 ```
 
 Source: [`packages/credentials/credentials/src/types.ts`](../../packages/credentials/credentials/src/types.ts)
+
+<a id="orsus-account-events"></a>
+
+### `orsus-account/*` events
+
+<a id="orsus-accountidentity-changed--emit"></a>
+
+#### `orsus-account/identity-changed` — emit
+
+Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
+
+```ts cordis-catalog
+/** Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
+ * @mode emit
+ * @param identity - active verified account identity, or null when signed out.
+ */
+'orsus-account/identity-changed'(identity: ActiveAccountIdentity | null): void
+```
+
+Source: [`packages/credentials/orsus-account/src/types.ts`](../../packages/credentials/orsus-account/src/types.ts)
+
+<a id="orsus-accountmodel-sign-in-required--emit"></a>
+
+#### `orsus-account/model-sign-in-required` — emit
+
+An account model request requires the user to sign in.
+
+```ts cordis-catalog
+/** An account model request requires the user to sign in.
+ * @mode emit
+ */
+'orsus-account/model-sign-in-required'(): void
+```
+
+Source: [`packages/credentials/orsus-account/src/types.ts`](../../packages/credentials/orsus-account/src/types.ts)
+
+<a id="orsus-accountsession-expired--emit"></a>
+
+#### `orsus-account/session-expired` — emit
+
+Server rejection removed the current account credential; this notification is not replayed.
+
+```ts cordis-catalog
+/** Server rejection removed the current account credential; this notification is not replayed.
+ * @mode emit
+ */
+'orsus-account/session-expired'(): void
+```
+
+Source: [`packages/credentials/orsus-account/src/types.ts`](../../packages/credentials/orsus-account/src/types.ts)
+
+<a id="orsus-accountsigned-out--emit"></a>
+
+#### `orsus-account/signed-out` — emit
+
+Local grant removal has completed.
+
+```ts cordis-catalog
+/** Local grant removal has completed.
+ * @mode emit
+ */
+'orsus-account/signed-out'(): void
+```
+
+Source: [`packages/credentials/orsus-account/src/index.ts`](../../packages/credentials/orsus-account/src/index.ts)
 <!-- END GENERATED cordis-surface -->
 
-账号服务定义提供 getState、getProfile、getBalance、getUnnotifiedBonuses、ackBonusNotified、startSignIn、cancelSignIn、signOut、watch 及仅限 Host 的 resolveToken 和 getPlatformSession。平台提供者使用 AuthorizationFlow 和私有 GrantRecord 实现这些操作。AccountView 区分本地存在与服务器验证；尝试 ID 将取消绑定到单次本地流程。参见[账号包](../../packages/credentials/cantilune-account/README.zh.md)。
+账号服务定义提供 getState、getProfile、getBalance、getUnnotifiedBonuses、ackBonusNotified、startSignIn、cancelSignIn、signOut、watch 及仅限 Host 的 resolveToken 和 getPlatformSession。平台提供者使用 AuthorizationFlow 和私有 GrantRecord 实现这些操作。AccountView 区分本地存在与服务器验证；尝试 ID 将取消绑定到单次本地流程。参见[账号包](../../packages/credentials/orsus-account/README.zh.md)。
 
-`AccountClientMetadata` 携带调用方 `DSH_CLIENT_VERSION` 提供的 `version`、当前界面 `locale`，以及操作发起时采样的 `timezoneOffsetSeconds`。偏移为本地时间减 UTC 的秒数：UTC+8 对应 `28800`。其中不含凭证。登录申请在兑换及取消期间保留发起时的元数据；退出操作为撤销重试保留其元数据。
+`AccountClientMetadata` 携带调用方 `ORSUS_CLIENT_VERSION` 提供的 `version`、当前界面 `locale`，以及操作发起时采样的 `timezoneOffsetSeconds`。偏移为本地时间减 UTC 的秒数：UTC+8 对应 `28800`。其中不含凭证。登录申请在兑换及取消期间保留发起时的元数据；退出操作为撤销重试保留其元数据。

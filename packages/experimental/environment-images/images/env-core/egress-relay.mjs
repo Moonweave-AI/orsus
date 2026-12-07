@@ -3,8 +3,8 @@
 // listeners, so the Host serves egress without any Host or bridge listener. Uses Node built-ins only.
 //
 // Routes are arguments of the form <kind>:<port>=<socket path>:
-//   tcp:3128=/run/cantilune-egress/p.sock   copy each TCP connection to a connection of the Unix stream socket.
-//   dns:5353=/run/cantilune-egress/d.sock   receive UDP datagrams, send each to the socket as one DNS message with
+//   tcp:3128=/run/orsus-egress/p.sock   copy each TCP connection to a connection of the Unix stream socket.
+//   dns:5353=/run/orsus-egress/d.sock   receive UDP datagrams, send each to the socket as one DNS message with
 //                                           a two-byte big-endian length prefix (RFC 1035 section 4.2.2), and
 //                                           return the framed reply as one datagram.
 //

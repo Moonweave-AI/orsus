@@ -3,9 +3,9 @@ import { zstdDecompressSync } from 'node:zlib'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import type { SessionEvent } from '@moonweaveai/cantilune-session'
-import { scanZstdFrames } from '@moonweaveai/cantilune-session-persistence-jsonl/src/zstd.js'
+import { runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import type { SessionEvent } from '@moonweaveai/orsus-session'
+import { scanZstdFrames } from '@moonweaveai/orsus-session-persistence-jsonl/src/zstd.js'
 
 const PRODUCTION_PROFILE_PROCESS_TIMEOUT_MS = 60_000
 const PRODUCTION_PROFILE_TEST_TIMEOUT_MS = PRODUCTION_PROFILE_PROCESS_TIMEOUT_MS + 15_000

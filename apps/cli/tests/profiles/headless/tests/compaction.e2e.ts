@@ -1,11 +1,11 @@
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { codingHarness, finalText, SYSTEM_PROMPT, waitForIdle } from './harness.ts'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 /**
  * Key-gated smoke for mid-session compaction. It verifies the compact event
@@ -24,7 +24,7 @@ afterEach(async () => {
   workdir = undefined
 })
 
-describe.skipIf(!process.env.CANTILUNE_API_KEY)('compaction: a long session compacts mid-flight and keeps running', () => {
+describe.skipIf(!process.env.ORSUS_API_KEY)('compaction: a long session compacts mid-flight and keeps running', () => {
   it('summarizes older history into a checkpoint without breaking the task', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-compaction-'))
     // An older file result must exceed the framed checkpoint's fixed sections.
@@ -49,7 +49,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('compaction: a long session comp
       },
       persistenceRoot: join(workdir, '.sessions'),
     })
-    const agent = await ctx.agentLoop.create(SessionId('e2e-compaction'), { provider: 'cantilune-official', model: 'deepseek-flash' }, { cwd: workdir })
+    const agent = await ctx.agentLoop.create(SessionId('e2e-compaction'), { provider: 'orsus-official', model: 'deepseek-flash' }, { cwd: workdir })
 
     // Completed read turns cannot collapse into one retained parallel tool group.
     for (let i = 1; i <= 4; i++) {

@@ -24,7 +24,7 @@ export async function qualifyUpdateDialogs(root, fixture) {
   const locale = resolveDesktopLocale('zh-CN')
   const messages = locale.messages
   const screenshots = []
-  protocol.handle('cantilune-app', async request => {
+  protocol.handle('orsus-app', async request => {
     const name = new URL(request.url).pathname.slice(1)
     assert.ok(['update-dialog.html', 'update-dialog.js', 'update-dialog.css', 'update-close.svg'].includes(name))
     const mime = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css'
@@ -159,6 +159,6 @@ export async function qualifyUpdateDialogs(root, fixture) {
   } finally {
     dialogs.dispose()
     parent.destroy()
-    protocol.unhandle('cantilune-app')
+    protocol.unhandle('orsus-app')
   }
 }

@@ -1,5 +1,5 @@
 //! Crash replay, stable observation identity, scope refusal, and explicit unsupported-message quarantine.
-use cantilune_message_store::{qq_inbox, Store};
+use orsus_message_store::{qq_inbox, Store};
 use serde_json::{json, Value};
 fn event(seq: i64, peer: i64, text: &str) -> Value {
     json!({"post_type":"message","message_type":"group","self_id":10001,"group_id":peer,"user_id":20001,"message_seq":seq,"message_id":seq + 100,"time":1793700000,"message":[{"type":"text","data":{"text":text}}]})

@@ -3,22 +3,22 @@
   "publisher": "@moonweaveai",
   "packs": [
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-ai-research@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-ai-research@0.2.1-rc.2",
       "name": "pack-ai-research",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-ai-research",
+      "packageName": "@moonweaveai/orsus-experimental-pack-ai-research",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
       "digest": "sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
       "image": {
-        "ref": "cantilune/pack-ai-research@sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
+        "ref": "orsus/pack-ai-research@sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-ai-research/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-ai-research/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-ai-research/suite",
       "skills": [
         "prepare-submission",
         "reproduce-a-paper",
@@ -68,22 +68,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-algorithms@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-algorithms@0.2.1-rc.2",
       "name": "pack-algorithms",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-algorithms",
+      "packageName": "@moonweaveai/orsus-experimental-pack-algorithms",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
       "digest": "sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
       "image": {
-        "ref": "cantilune/pack-algorithms@sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
+        "ref": "orsus/pack-algorithms@sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-algorithms/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-algorithms/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-algorithms/suite",
       "skills": [
         "implement-and-prove-algorithm",
         "model-mip-sat-smt",
@@ -123,22 +123,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-build@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-build@0.2.1-rc.2",
       "name": "pack-build",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-build",
+      "packageName": "@moonweaveai/orsus-experimental-pack-build",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
       "digest": "sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
       "image": {
-        "ref": "cantilune/pack-build@sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
+        "ref": "orsus/pack-build@sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-build/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-build/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-build/suite",
       "skills": [
         "building-compliance-check",
         "cad-rendered-views",
@@ -183,22 +183,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-design@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-design@0.2.1-rc.2",
       "name": "pack-design",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-design",
+      "packageName": "@moonweaveai/orsus-experimental-pack-design",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
       "digest": "sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
       "image": {
-        "ref": "cantilune/pack-design@sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
+        "ref": "orsus/pack-design@sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
         "baseImage": "env-gui",
         "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
       },
       "patchPath": "packages/experimental/pack-design/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-design/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-design/suite",
       "skills": [
         "design-brand-image-sets",
         "design-html-prototype-critique",
@@ -244,22 +244,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-finance@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-finance@0.2.1-rc.2",
       "name": "pack-finance",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-finance",
+      "packageName": "@moonweaveai/orsus-experimental-pack-finance",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
       "digest": "sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
       "image": {
-        "ref": "cantilune/pack-finance@sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
+        "ref": "orsus/pack-finance@sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-finance/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-finance/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-finance/suite",
       "skills": [
         "company-teardown-filings",
         "earnings-brief",
@@ -307,22 +307,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-hardware@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-hardware@0.2.1-rc.2",
       "name": "pack-hardware",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-hardware",
+      "packageName": "@moonweaveai/orsus-experimental-pack-hardware",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
       "digest": "sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
       "image": {
-        "ref": "cantilune/pack-hardware@sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
+        "ref": "orsus/pack-hardware@sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-hardware/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-hardware/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-hardware/suite",
       "skills": [
         "datasheet-extract",
         "embedded-sim-and-flash",
@@ -365,22 +365,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-life@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.2.1-rc.2",
       "name": "pack-life",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-life",
+      "packageName": "@moonweaveai/orsus-experimental-pack-life",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
       "digest": "sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
       "image": {
-        "ref": "cantilune/pack-life@sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
+        "ref": "orsus/pack-life@sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
         "baseImage": "env-gui",
         "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
       },
       "patchPath": "packages/experimental/pack-life/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-life/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-life/suite",
       "skills": [
         "commerce-staging"
       ],
@@ -428,22 +428,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-science@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-science@0.2.1-rc.2",
       "name": "pack-science",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-science",
+      "packageName": "@moonweaveai/orsus-experimental-pack-science",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
       "digest": "sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
       "image": {
-        "ref": "cantilune/pack-science@sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
+        "ref": "orsus/pack-science@sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-science/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-science/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-science/suite",
       "skills": [
         "bioinformatics-sequence-structure",
         "cheminformatics-rdkit",
@@ -494,22 +494,22 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/cantilune-experimental-pack-systems@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-systems@0.2.1-rc.2",
       "name": "pack-systems",
       "kind": "pack",
-      "packageName": "@moonweaveai/cantilune-experimental-pack-systems",
+      "packageName": "@moonweaveai/orsus-experimental-pack-systems",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
       "digest": "sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
       "image": {
-        "ref": "cantilune/pack-systems@sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
+        "ref": "orsus/pack-systems@sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
       "patchPath": "packages/experimental/pack-systems/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/cantilune-experimental-pack-systems/suite",
+      "suiteExport": "@moonweaveai/orsus-experimental-pack-systems/suite",
       "skills": [
         "architecture-design-doc",
         "iac-plan-review",
@@ -561,7 +561,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Core headless agent environment image with bash, git, Node, uv, CPython 3.12, pixi, scholar MCP server, and egress relay",
-      "ref": "cantilune/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
+      "ref": "orsus/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "digest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "recipeDigest": "9dc92afe70873024b343bb4fa170a176affd4a7312b0874f804701aa11939cb9",
       "buildStatus": "built",
@@ -593,7 +593,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "GUI agent environment image layering Chromium, Xvfb, x11vnc, XFCE, AT-SPI, LibreOffice, Pandoc, Graphviz, and PlantUML over env-core",
-      "ref": "cantilune/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
+      "ref": "orsus/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "digest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "recipeDigest": "b47d62945fcc3f210f71d5421e4ec6753fd2fb6fd6bff2390b29268a9a36a83c",
       "buildStatus": "built",
@@ -629,7 +629,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "GPU-enabled agent environment image layering NVIDIA CUDA runtime libraries over env-core",
-      "ref": "cantilune/env-gpu@sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
+      "ref": "orsus/env-gpu@sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
       "digest": "sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
       "recipeDigest": "d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
       "buildStatus": "recipe-pinned",
@@ -662,7 +662,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline GROBID CRF models and the docparse MCP server over env-gui",
-      "ref": "cantilune/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
+      "ref": "orsus/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "recipeDigest": "7d061b21aad5a41fd8583d464513ee85d2806d709ffd74c5f6fda85cb256d7d5",
       "buildStatus": "built",
@@ -698,7 +698,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline Docling models and the docparse MCP server over env-gui",
-      "ref": "cantilune/env-docparse-docling@sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
+      "ref": "orsus/env-docparse-docling@sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
       "digest": "sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
       "recipeDigest": "aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
       "buildStatus": "recipe-pinned",
@@ -735,7 +735,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline MinerU PDF extraction models and the docparse MCP server over env-gui",
-      "ref": "cantilune/env-docparse-mineru@sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
+      "ref": "orsus/env-docparse-mineru@sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
       "digest": "sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
       "recipeDigest": "b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
       "buildStatus": "recipe-pinned",
@@ -772,7 +772,7 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "GPU document-parsing environment image layering offline olmOCR models and the docparse MCP server over env-gpu",
-      "ref": "cantilune/env-docparse-olmocr@sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
+      "ref": "orsus/env-docparse-olmocr@sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
       "digest": "sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
       "recipeDigest": "f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
       "buildStatus": "recipe-pinned",

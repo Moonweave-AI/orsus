@@ -2,7 +2,7 @@
   "object": "list",
   "data": [
     {
-      "id": "cantilune-v4-flash",
+      "id": "orsus-v4-flash",
       "object": "model",
       "owned_by": "deepseek"
     },
@@ -12,7 +12,7 @@
       "owned_by": "deepseek"
     },
     {
-      "id": "cantilune-v4-flash-vision-exp",
+      "id": "orsus-v4-flash-vision-exp",
       "object": "model",
       "owned_by": "deepseek"
     }

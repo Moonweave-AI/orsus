@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import WebRuntime from '@moonweaveai/cantilune-web'
-import { ExaSearchProvider, EXA_PROVIDER_ID } from '@moonweaveai/cantilune-web-search-exa'
-import * as exaPlugin from '@moonweaveai/cantilune-web-search-exa'
+import WebRuntime from '@moonweaveai/orsus-web'
+import { ExaSearchProvider, EXA_PROVIDER_ID } from '@moonweaveai/orsus-web-search-exa'
+import * as exaPlugin from '@moonweaveai/orsus-web-search-exa'
 import { mapExaResponse, mapExaResult } from '../src/provider.ts'
 
 const options = { apiKey: 'exa-key', baseURL: 'https://api.exa.test', searchType: 'auto' as const, highlightsPerResult: 1 }

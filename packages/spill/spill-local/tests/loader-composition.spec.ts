@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import LocalSpillStore, { sessionDir } from '@moonweaveai/cantilune-spill-local'
+import LocalSpillStore, { sessionDir } from '@moonweaveai/orsus-spill-local'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -43,7 +43,7 @@ describe('spill-local real Loader composition through cordis.yml', () => {
 
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/cantilune-spill-local'",
+      "- name: '@moonweaveai/orsus-spill-local'",
       '  config:',
       `    root: ${JSON.stringify(root)}`,
       '    cleanupPeriodDays: 30',
@@ -62,7 +62,7 @@ describe('spill-local real Loader composition through cordis.yml', () => {
       resolveSync() { throw new Error('unexpected Loader resolution') },
       load() { throw new Error('unexpected Loader source load') },
       async import(specifier: string) {
-        if (specifier !== '@moonweaveai/cantilune-spill-local') throw new Error(`unexpected Loader import: ${specifier}`)
+        if (specifier !== '@moonweaveai/orsus-spill-local') throw new Error(`unexpected Loader import: ${specifier}`)
         return LocalSpillStore
       },
     }

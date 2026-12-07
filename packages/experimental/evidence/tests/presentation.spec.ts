@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ToolResult } from '@moonweaveai/cantilune-tools'
+import type { ToolResult } from '@moonweaveai/orsus-tools'
 import {
   presentAddCall,
   presentAddResult,

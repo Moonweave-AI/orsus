@@ -3,7 +3,7 @@ description: "在绑定给智能体的环境内运行 Chromium，每个智能体
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-browser-use-env
+# @moonweaveai/orsus-experimental-browser-use-env
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体绑定到容器、虚拟机或远程环境，且其镜像包含 Chromium（`env-gui`），并且网页与 cookie 必须留在该环境内而不是宿主机上时，选择本包。将其挂载在宿主机组合中，位于 `@moonweaveai/cantilune-experimental-environment`、其智能体绑定和 `@moonweaveai/cantilune-remote-helper` 之后。它不注册到 `ctx.browserUse`；部署中唯一的 browser-use 提供方仍是单独的插件。
+当智能体绑定到容器、虚拟机或远程环境，且其镜像包含 Chromium（`env-gui`），并且网页与 cookie 必须留在该环境内而不是宿主机上时，选择本包。将其挂载在宿主机组合中，位于 `@moonweaveai/orsus-experimental-environment`、其智能体绑定和 `@moonweaveai/orsus-remote-helper` 之后。它不注册到 `ctx.browserUse`；部署中唯一的 browser-use 提供方仍是单独的插件。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-browser-use-env'
+- name: '@moonweaveai/orsus-experimental-browser-use-env'
   config:
     cdpPort: 9222
 ```
@@ -42,9 +42,9 @@ kind: "package-reference"
 消费方为每个智能体请求一个端点：
 
 ```ts
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
-import type { BrowserEndpoint } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { BrowserEndpoint } from '@moonweaveai/orsus-experimental-browser-use-env'
 
 declare const ctx: Context
 declare const agent: Agent
@@ -69,7 +69,7 @@ const { contextId } = await browser.ready()
 
 **接管摘要。** 浏览器视图接受人类输入前，记录器先读取 cookie 和工作区基线。交还控制权时，摘要列出访问过的 HTTP 来源、按域名分组新增或改变的 cookie 名称，以及已确认变更的工作区相对路径。来源省略 URL 路径、查询串、片段和用户信息。cookie 值以摘要形式在内存中比较。记录器跳过浏览器配置目录及设置中指定的目录。绑定变化后，工作区变更会标记为未知。摘要会说明缺失或不完整的观测，记录器警告会省略私密诊断信息。
 
-**生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/cantilune-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放原上下文，原绑定中尚未完成的就绪请求以 `BROWSER_ENV_REBOUND` 失败。如果会话在创建上下文期间关闭或重新绑定，回滚会复用创建上下文的中继，无需额外占用 `maxRelays` 的名额。
+**生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/orsus-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放原上下文，原绑定中尚未完成的就绪请求以 `BROWSER_ENV_REBOUND` 失败。如果会话在创建上下文期间关闭或重新绑定，回滚会复用创建上下文的中继，无需额外占用 `maxRelays` 的名额。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -100,7 +100,7 @@ const { contextId } = await browser.ready()
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **提供方从宿主机附加。** 现有 browser-use 提供方在宿主机上启动其 MCP 服务器，因此通过本包的回环端点访问环境浏览器。让 MCP 服务器本身在环境内运行，需要在 `@moonweaveai/cantilune-experimental-browser-use-runtime` 中增加放置选项，并在镜像中安装 MCP 服务器。
+- **提供方从宿主机附加。** 现有 browser-use 提供方在宿主机上启动其 MCP 服务器，因此通过本包的回环端点访问环境浏览器。让 MCP 服务器本身在环境内运行，需要在 `@moonweaveai/orsus-experimental-browser-use-runtime` 中增加放置选项，并在镜像中安装 MCP 服务器。
 - **静态附加配置只对应一个智能体。** 提供方的 `attach` 端点在加载时固定。各个活跃智能体端点的私密 URL 由 `open()` 返回。
 - **共享环境和浏览器 profile。** 环境内的进程可访问 Chromium 自身的调试监听端口。网关过滤仅作用于通过宿主机端点建立的连接。智能体的 Cookie 和存储随其上下文关闭而消失。
 - **镜像必须自带策略文件。** 没有 `policyDir/policyFileName` 的镜像（`env-gui` 镜像有）每次启动都以 `BROWSER_ENV_POLICY` 失败；运行时不会安装策略。Chromium 以位于 `profileDir` 下的 `XDG_CONFIG_HOME` 与 `XDG_CACHE_HOME` 运行，`profileDir` 必须位于可写卷上：默认的 `/workspace/.chromium-profile` 需要 Docker 提供方的工作区卷。

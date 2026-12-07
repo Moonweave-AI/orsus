@@ -6,4 +6,4 @@
     - id: memory-tools-fixture
       name: './memory-fixture.ts'
     - id: tool-memory
-      name: '@moonweaveai/cantilune-experimental-tool-memory'
+      name: '@moonweaveai/orsus-experimental-tool-memory'

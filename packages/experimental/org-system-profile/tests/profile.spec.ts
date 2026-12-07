@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import * as yaml from 'js-yaml'
-import { Config as todoConfig } from '@moonweaveai/cantilune-tool-todo'
-import { Config as agentBusConfig } from '@moonweaveai/cantilune-experimental-agent-bus'
-import { Config as automationsConfig } from '@moonweaveai/cantilune-experimental-automations'
-import { Config as budgetConfig } from '@moonweaveai/cantilune-experimental-budget'
-import { Config as dutyConfig } from '@moonweaveai/cantilune-experimental-duty'
-import { Config as orgConfig } from '@moonweaveai/cantilune-experimental-org'
-import { Config as residentConfig } from '@moonweaveai/cantilune-experimental-resident'
+import { Config as todoConfig } from '@moonweaveai/orsus-tool-todo'
+import { Config as agentBusConfig } from '@moonweaveai/orsus-experimental-agent-bus'
+import { Config as automationsConfig } from '@moonweaveai/orsus-experimental-automations'
+import { Config as budgetConfig } from '@moonweaveai/orsus-experimental-budget'
+import { Config as dutyConfig } from '@moonweaveai/orsus-experimental-duty'
+import { Config as orgConfig } from '@moonweaveai/orsus-experimental-org'
+import { Config as residentConfig } from '@moonweaveai/orsus-experimental-resident'
 
 interface Row {
   id: string
@@ -54,7 +54,7 @@ describe('organization system profile bundle', () => {
   it('mounts the environment service before the host-bound binding row', () => {
     const ids = rows.map(entry => entry.id)
     expect(ids.indexOf('environment')).toBeLessThan(ids.indexOf('environment-binding'))
-    expect(row('environment-binding').name).toBe('@moonweaveai/cantilune-experimental-environment/binding')
+    expect(row('environment-binding').name).toBe('@moonweaveai/orsus-experimental-environment/binding')
     expect(row('environment-binding').config).toEqual({ mode: 'host' })
   })
 
@@ -64,27 +64,27 @@ describe('organization system profile bundle', () => {
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
-      { name: '@moonweaveai/cantilune-agent-instructions', config: { maxBytes: 65536 } },
-      { name: '@moonweaveai/cantilune-skill-filesystem', config: { includeDefaultRoots: false } },
-      { name: '@moonweaveai/cantilune-time-context' },
-      { name: '@moonweaveai/cantilune-tool-skill' },
-      { name: '@moonweaveai/cantilune-tool-bash' }, { name: '@moonweaveai/cantilune-tool-pwsh' },
-      { name: '@moonweaveai/cantilune-tool-jobs' }, { name: '@moonweaveai/cantilune-tool-schedule' },
-      { name: '@moonweaveai/cantilune-tool-goal' },
-      { name: '@moonweaveai/cantilune-tool-fs' }, { name: '@moonweaveai/cantilune-tool-fs-search' },
-      { name: '@moonweaveai/cantilune-tool-web', config: { fetch: true } }, { name: '@moonweaveai/cantilune-tool-todo' },
+      { name: '@moonweaveai/orsus-agent-instructions', config: { maxBytes: 65536 } },
+      { name: '@moonweaveai/orsus-skill-filesystem', config: { includeDefaultRoots: false } },
+      { name: '@moonweaveai/orsus-time-context' },
+      { name: '@moonweaveai/orsus-tool-skill' },
+      { name: '@moonweaveai/orsus-tool-bash' }, { name: '@moonweaveai/orsus-tool-pwsh' },
+      { name: '@moonweaveai/orsus-tool-jobs' }, { name: '@moonweaveai/orsus-tool-schedule' },
+      { name: '@moonweaveai/orsus-tool-goal' },
+      { name: '@moonweaveai/orsus-tool-fs' }, { name: '@moonweaveai/orsus-tool-fs-search' },
+      { name: '@moonweaveai/orsus-tool-web', config: { fetch: true } }, { name: '@moonweaveai/orsus-tool-todo' },
       { id: 'compaction', name: 'cordis:group' },
       { id: 'delegation', name: 'cordis:group' },
     ] })
     const presetRows = preset.config?.plugins ?? []
     expect(todoConfig(presetRows.find(entry => entry.id === 'tool-todo')?.config as Parameters<typeof todoConfig>[0])).toEqual({ allowParallelInProgress: false })
     const creator = row('preset-automation-rule')
-    expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/cantilune-persona' }] })
+    expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/orsus-persona' }] })
     const expandGroup = (entry: Row): readonly Row[] => entry.name === 'cordis:group' && Array.isArray(entry.config)
       ? (entry.config as readonly Row[])
       : [entry]
     const pluginRows = rows.flatMap(entry => [entry, ...(entry.config?.plugins ?? []).flatMap(expandGroup)])
-    const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/cantilune-client-ui-sidebar-browser'])
+    const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/orsus-client-ui-sidebar-browser'])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })
@@ -141,17 +141,17 @@ describe('organization system profile bundle', () => {
       'client-ui-knowledge', 'client-ui-work', 'client-ui-comms', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize', 'client-ui-files',
       'client-ui-session-workbench', 'client-ui-environment-view', 'client-ui-goals-dashboards',
     ])
-    expect(row('command-palette').name).toBe('@moonweaveai/cantilune-experimental-client-ui-command-palette')
-    expect(row('client-workspace-store').name).toBe('@moonweaveai/cantilune-experimental-client-workspace-store')
-    expect(row('client-ui-work').name).toBe('@moonweaveai/cantilune-experimental-client-ui-work')
+    expect(row('command-palette').name).toBe('@moonweaveai/orsus-experimental-client-ui-command-palette')
+    expect(row('client-workspace-store').name).toBe('@moonweaveai/orsus-experimental-client-workspace-store')
+    expect(row('client-ui-work').name).toBe('@moonweaveai/orsus-experimental-client-ui-work')
     expect(evaluate(row('client-ui-goals-dashboards').config, {})).toMatchObject({ spaceId: '$local' })
-    expect(evaluate(row('client-ui-goals-dashboards').config, { DSH_ORG_SPACE_ID: 'space-1' })).toMatchObject({ spaceId: 'space-1' })
+    expect(evaluate(row('client-ui-goals-dashboards').config, { ORSUS_ORG_SPACE_ID: 'space-1' })).toMatchObject({ spaceId: 'space-1' })
   })
 
   describe.each([
     ['without overrides', {}, '$local', ''],
-    ['with both overrides', { DSH_ORG_OWNER_PRINCIPAL: 'alice', DSH_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
-    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, '$local', ''],
+    ['with both overrides', { ORSUS_ORG_OWNER_PRINCIPAL: 'alice', ORSUS_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
+    ['with blank overrides', { ORSUS_ORG_OWNER_PRINCIPAL: '', ORSUS_ORG_TRIAGE_MODEL: '' }, '$local', ''],
   ])('resolved configuration %s', (_label, env, owner, triage) => {
     /** Resolve a row's config and name the validator input type it must satisfy. */
     const resolved = <Input>(_validator: (input: Input) => unknown, id: string): Input => evaluate(row(id).config ?? {}, env) as Input
@@ -162,7 +162,7 @@ describe('organization system profile bundle', () => {
         requireBudgetAdmission: true, requireWorkforceAdmission: true,
       })
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
-      expect(row('workforce').config).toEqual({ credentials: { residentOpenNames: ['CANTILUNE_API_KEY'] } })
+      expect(row('workforce').config).toEqual({ credentials: { residentOpenNames: ['ORSUS_API_KEY'] } })
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
       expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({
         breakerWindowMinutes: 15, residentBackfill: { dailyCostLimitUsd: 5, monthlyDays: 30, breakerDailyFraction: 0.5 },
@@ -191,12 +191,12 @@ describe('organization system profile bundle', () => {
       disabled?: unknown
       config?: Record<string, unknown>
     }[]
-    expect(row('storage-sqlite').name).toBe('@moonweaveai/cantilune-storage-sqlite')
-    expect((row('storage-sqlite').config?.path as Expression | undefined)?.__jsExpr).toContain('cantilune.sqlite')
-    expect(row('plugin-market').name).toBe('@moonweaveai/cantilune-plugin-market')
+    expect(row('storage-sqlite').name).toBe('@moonweaveai/orsus-storage-sqlite')
+    expect((row('storage-sqlite').config?.path as Expression | undefined)?.__jsExpr).toContain('orsus.sqlite')
+    expect(row('plugin-market').name).toBe('@moonweaveai/orsus-plugin-market')
     const domainOverride = parsed.find(entry => entry.id === 'storage-domain')
     expect(domainOverride?.config).toEqual({ backend: 'sqlite' })
-    for (const retired of ['cantilune-space', 'cantilune-content', 'cantilune-work', 'cantilune-agency', 'harness-dev-context']) {
+    for (const retired of ['orsus-space', 'orsus-content', 'orsus-work', 'orsus-agency', 'harness-dev-context']) {
       expect(parsed.find(entry => entry.id === retired)?.disabled).toBe(true)
     }
     const permissionOverride = parsed.find(entry => entry.id === 'permission')
@@ -220,8 +220,8 @@ describe('organization system profile bundle', () => {
   it('mounts the watchdog only when its credential variable is set', () => {
     const disabled = (env: Env): unknown => evaluate(row('watchdog').disabled, env)
     expect(disabled({})).toBe(true)
-    expect(disabled({ DSH_WATCHDOG_TOKEN: '' })).toBe(true)
-    expect(disabled({ DSH_WATCHDOG_TOKEN: 'a'.repeat(64) })).toBe(false)
+    expect(disabled({ ORSUS_WATCHDOG_TOKEN: '' })).toBe(true)
+    expect(disabled({ ORSUS_WATCHDOG_TOKEN: 'a'.repeat(64) })).toBe(false)
     expect(row('watchdog').config).toBeUndefined()
   })
 })

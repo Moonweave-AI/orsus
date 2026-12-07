@@ -1,8 +1,8 @@
 /** File-provider metadata reads, target subscriptions, failures, and cancellation. */
-import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import { absoluteFileAddress, sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import { absoluteFileAddress, sessionFileAddress } from '@moonweaveai/orsus-util-workspace-path'
 import type { WorkspaceFileStat } from '../src/types.ts'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { ChangeFeed } from '../src/client/change-feed.ts'

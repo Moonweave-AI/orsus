@@ -9,13 +9,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import AgentRegistry from '@moonweaveai/cantilune-agent'
-import type { Agent, AgentHandle, CreateAgentOptions } from '@moonweaveai/cantilune-agent'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import SessionTitleService from '@moonweaveai/cantilune-session-title'
-import type { Session, SessionId } from '@moonweaveai/cantilune-session'
+import SessionStore from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import AgentRegistry from '@moonweaveai/orsus-agent'
+import type { Agent, AgentHandle, CreateAgentOptions } from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import SessionTitleService from '@moonweaveai/orsus-session-title'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import { createSessionTestRemote } from './test-remote.ts'
 
 const sid = (id: string): SessionId => id as SessionId

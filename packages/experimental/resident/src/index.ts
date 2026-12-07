@@ -1,19 +1,19 @@
 /**
  * Resident agents: durable identities with revisioned charters and their
  * threads, served as `ctx.residents` over the `resident` storage domain.
- * @module @moonweaveai/cantilune-experimental-resident
+ * @module @moonweaveai/orsus-experimental-resident
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-session-persistence'
-import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-session-persistence'
+import type {} from '@moonweaveai/orsus-tools'
 import { ResidentMaintenance } from './maintenance.ts'
 import { ResidentControls } from './controls.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock } from '@moonweaveai/orsus-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { residentBindingForSession, ResidentSessionAncestry } from './binding.ts'
 import { installAdmissionOwnerGate } from './owner-gate.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'

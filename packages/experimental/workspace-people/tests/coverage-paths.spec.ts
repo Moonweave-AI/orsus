@@ -1,7 +1,7 @@
 /** Resident change announcements, charter backfill failures, and runtime plugin discovery fallbacks. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { backfillLegacyResidentPermissions } from '../src/charterAutonomy.ts'
 import { setup, type Host } from './harness.ts'
 

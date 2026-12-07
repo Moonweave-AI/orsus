@@ -1,11 +1,11 @@
 /**
  * The `space` kind over the Space registry, with the space actions.
- * @module @moonweaveai/cantilune-experimental-workspace-people/spaces
+ * @module @moonweaveai/orsus-experimental-workspace-people/spaces
  */
 
 import {
   EntityId, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { defaultAutonomy, type Autonomy } from './charterAutonomy.ts'
 import {
   SPACE_KIND, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf, translate,

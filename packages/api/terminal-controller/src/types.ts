@@ -1,8 +1,8 @@
 /** Browser terminal identities, metadata and screen-stream frames. */
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { RemoteUplinkWindow } from '@moonweaveai/cantilune-typert-protocol'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { RemoteUplinkWindow } from '@moonweaveai/orsus-typert-protocol'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The terminal identity is missing or has begun process cleanup. */
     'terminal/unavailable': Record<string, never>

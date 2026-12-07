@@ -1,7 +1,7 @@
 /** `headers` and `env` carry credentials, so the Config schema declares them `role('secret')`. */
 import { describe, expect, it } from 'vitest'
 import type z from '@moonweaveai/schemastery'
-import { Config } from '@moonweaveai/cantilune-mcp-client'
+import { Config } from '@moonweaveai/orsus-mcp-client'
 import { redactSecrets } from '../../../settings/settings/src/redact.ts'
 
 describe('mcp-client Config secret fields', () => {

@@ -2,7 +2,7 @@
  * Parsers that turn each renderer's real error output into a source location.
  * Each parser reads only the renderer's stderr and stdout plus the source it was given;
  * a parser that finds no diagnostic returns `undefined` so the caller reports a generic failure.
- * @module @moonweaveai/cantilune-experimental-render/diagnostics
+ * @module @moonweaveai/orsus-experimental-render/diagnostics
  */
 
 import type { RenderKind } from './types.ts'

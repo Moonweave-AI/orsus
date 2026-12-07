@@ -2,17 +2,17 @@
  * The `session` and `checkpoint` kinds and their actions. Work sessions and checkpoints are stored in this package's
  * domain, scoped to a Space. A session's status is derived: `closed` once a member ended it, `waiting` while an open
  * Inbox item of its agent concerns its product Session, otherwise `idle`.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/sessions
+ * @module @moonweaveai/orsus-experimental-workspace-comms/sessions
  */
 
 import { randomUUID } from 'node:crypto'
-import { AllowanceId } from '@moonweaveai/cantilune-experimental-autonomy'
+import { AllowanceId } from '@moonweaveai/orsus-experimental-autonomy'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   bumpPatch, entityHref, entityOf, humanTitle, isActivePerson, looksLikeOpaqueId, nameOf, pageOf, refuse,
   resolveFromEntities, whereText, type CommsContext,

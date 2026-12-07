@@ -4,7 +4,7 @@
  */
 
 import type { IncomingMessage } from 'node:http'
-import type { PeerScope } from '@moonweaveai/cantilune-typert-protocol'
+import type { PeerScope } from '@moonweaveai/orsus-typert-protocol'
 import { Readable } from 'node:stream'
 import type { ConnectionFetchHandler } from './rpc.ts'
 

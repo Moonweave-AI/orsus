@@ -2,12 +2,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '../../src/index.ts'
 import type { SpaceRecordRunRequest } from '../../src/types.ts'
-import { installLlmReplay } from '@moonweaveai/cantilune-llm-replay'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { installLlmReplay } from '@moonweaveai/orsus-llm-replay'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 /** Fixture plugin identity. */
 export const name = 'space-execution-test'
@@ -26,16 +26,16 @@ export async function apply(ctx: Context): Promise<void> {
 }
 
 async function exercise(ctx: Context): Promise<void> {
-  const replayFile = process.env['CANTILUNE_SPACE_TEST_REPLAY']
+  const replayFile = process.env['ORSUS_SPACE_TEST_REPLAY']
   const replay = replayFile === undefined ? undefined : installLlmReplay(ctx, {
     file: replayFile,
-    ...(process.env['CANTILUNE_SPACE_TEST_REPLAY_OVERRIDE'] === undefined ? {} : { overrideFile: process.env['CANTILUNE_SPACE_TEST_REPLAY_OVERRIDE'] }),
-    providers: [{ id: 'cantilune-official', name: 'Recorded provider', models: [{ id: 'deepseek-flash', contextWindow: 128_000 }] }],
+    ...(process.env['ORSUS_SPACE_TEST_REPLAY_OVERRIDE'] === undefined ? {} : { overrideFile: process.env['ORSUS_SPACE_TEST_REPLAY_OVERRIDE'] }),
+    providers: [{ id: 'orsus-official', name: 'Recorded provider', models: [{ id: 'deepseek-flash', contextWindow: 128_000 }] }],
   })
   if (replay !== undefined) ctx.effect(() => replay.dispose)
-  const recordMode = process.env['CANTILUNE_SPACE_TEST_RECORD'] === '1'
-  const teamsMode = process.env['CANTILUNE_SPACE_TEST_TEAMS'] === '1'
-  const nativeMode = process.env['CANTILUNE_SPACE_TEST_NATIVE'] === '1'
+  const recordMode = process.env['ORSUS_SPACE_TEST_RECORD'] === '1'
+  const teamsMode = process.env['ORSUS_SPACE_TEST_TEAMS'] === '1'
+  const nativeMode = process.env['ORSUS_SPACE_TEST_NATIVE'] === '1'
   const api = ctx.spaceController
   const catalog = ctx.permissionPresets.catalog()
   if (catalog.defaultOptions.length === 0 || !catalog.defaultOptions.some(option => option.value === catalog.defaultPreset)) {
@@ -70,7 +70,7 @@ async function exercise(ctx: Context): Promise<void> {
   const instructions = nativeMode
     ? 'Read the supplied input and output pages using canti_content_read. Replace the output paragraph using canti_content_edit with the displayed expectedRevision and stable block id. Register that exact output page revision as a real candidate with canti_artifact_submit for this task and attempt. Request independent review using canti_task_transition with the returned taskRevision and concrete evidence. Never claim human acceptance.'
     : 'Read the supplied input page using space_read, write exactly "Total: 18" to the designated Result page using space_write, then call space_run_status with phase submitted and explain the check. Never claim human acceptance. Use only the provided page capabilities.'
-  const member = (await api.upsertAgent({ actorId: 'owner', spaceId: space.id, name: 'Analyst', duty: 'Record measurements', instructions: 'Read the supplied measurements.', modelId: process.env['CANTILUNE_SPACE_TEST_MODEL'] ?? 'cantilune-official/deepseek-flash', toolPreset: 'danger-full-access', mayOwnTasks: true, avatar: { kind: 'monogram' } })).agent
+  const member = (await api.upsertAgent({ actorId: 'owner', spaceId: space.id, name: 'Analyst', duty: 'Record measurements', instructions: 'Read the supplied measurements.', modelId: process.env['ORSUS_SPACE_TEST_MODEL'] ?? 'orsus-official/deepseek-flash', toolPreset: 'danger-full-access', mayOwnTasks: true, avatar: { kind: 'monogram' } })).agent
   const unavailablePreset = `${member.id}-unavailable`
   let refusedPreset = false
   try {
@@ -100,7 +100,7 @@ async function exercise(ctx: Context): Promise<void> {
     const root = await api.createPage({ spaceId: space.id, actorId: 'owner', title: 'Execution destination',
       kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '' })
     executionRootId = root.page.id
-    const folder = join(process.env['DSH_HOME']!, 'task-project')
+    const folder = join(process.env['ORSUS_HOME']!, 'task-project')
     await mkdir(folder)
     await writeFile(join(folder, 'sum.sh'), 'echo $((7 + 11))\n')
     const workspace = await ctx.workspaceRegistry.create(folder, 'Task project')
@@ -242,7 +242,7 @@ async function exercise(ctx: Context): Promise<void> {
     }
     return next()
   })
-  const pauseRequested = process.env['CANTILUNE_SPACE_TEST_PAUSE'] === '1'
+  const pauseRequested = process.env['ORSUS_SPACE_TEST_PAUSE'] === '1'
   let paused = false
   let resumed = false
   let requests = 0
@@ -473,7 +473,7 @@ async function exercise(ctx: Context): Promise<void> {
         meta: event.data.meta }
     })
     if (!graphObservations[0]?.taskPresent || !graphObservations[1]?.taskPresent) throw new Error('Graph lost the actual task')
-    await writeFile(join(process.env['DSH_HOME']!, 'native-graph-results.json'), `${JSON.stringify(graphObservations, null, 2)}\n`)
+    await writeFile(join(process.env['ORSUS_HOME']!, 'native-graph-results.json'), `${JSON.stringify(graphObservations, null, 2)}\n`)
     const dataResult = (callId: string) => {
       const result = events.find(event => event.type === 'tool/result' && event.data.message.toolCallId === callId)
       if (result?.type !== 'tool/result') throw new Error(`Data Tree result ${callId} was not recorded`)
@@ -514,7 +514,7 @@ async function exercise(ctx: Context): Promise<void> {
     const sourceText = Buffer.from(read.content, 'base64').toString()
     if (sourceText !== 'The measured values are 7 and 11. Their sum is 18.'
       || ctx.spaceRegistry.getPage(input.page.id)?.headRevisionId !== input.revision.id) throw new Error('Data Tree discovery changed or substituted its fixed source')
-    await writeFile(join(process.env['DSH_HOME']!, 'native-data-results.json'), `${JSON.stringify({
+    await writeFile(join(process.env['ORSUS_HOME']!, 'native-data-results.json'), `${JSON.stringify({
       roots: { kinds: rootValue.dataRoots.map((root: { sourceKind: string }) => root.sourceKind).sort(), scopeMatchesTask: true },
       query: { inputPresent: true, meta: tree.meta },
       resolved: { status: 'resolved', targetMatchesInput,
@@ -529,7 +529,7 @@ async function exercise(ctx: Context): Promise<void> {
     const schemas = [...(header.data.header.tools ?? [])].sort((left, right) => left.name.localeCompare(right.name))
     if (schemas.filter(schema => schema.name.startsWith('canti_') || schema.name.startsWith('data_') || schema.name.startsWith('project_')).length !== 38) throw new Error('the native default Agent lacks one of its thirty-eight tools')
     if (ctx.tools.schemas().some(schema => schema.name.startsWith('canti_') || schema.name.startsWith('data_') || schema.name.startsWith('project_'))) throw new Error('native session tools escaped to the global registry')
-    await writeFile(join(process.env['DSH_HOME']!, 'native-tool-schemas.json'), `${JSON.stringify({ initial: schemas, changes: [] }, null, 2)}\n`)
+    await writeFile(join(process.env['ORSUS_HOME']!, 'native-tool-schemas.json'), `${JSON.stringify({ initial: schemas, changes: [] }, null, 2)}\n`)
   } else if (!tools.includes('space_read') || !tools.includes('space_write') || !tools.includes('space_run_status')) {
     throw new Error('the model did not use the production page capabilities')
   }

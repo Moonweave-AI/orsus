@@ -1,6 +1,6 @@
 /** Quick capture: one line that files a task, with the project, assignee, and due pickers that appear on focus. */
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { IconPlusOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { IconPlusOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { CAPTURE_TITLE_MAX, type CaptureInput, type HomeFields } from './entity.ts'
 import { DUE_CHOICES, dueInstant, type DueChoice, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'

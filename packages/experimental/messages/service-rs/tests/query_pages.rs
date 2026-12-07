@@ -1,4 +1,4 @@
-use cantilune_message_store::{Message, Store};
+use orsus_message_store::{Message, Store};
 use serde_json::json;
 use std::collections::HashSet;
 

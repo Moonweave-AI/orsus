@@ -1,7 +1,7 @@
 /**
  * Browser-safe kernel vocabulary for unified mixed human-agent collaboration waves, work nodes,
  * live agent activity, and the `ctx.collabCoordinator` Service Definition.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/collab-types
+ * @module @moonweaveai/orsus-experimental-workspace-domain/collab-types
  */
 
 import type {} from '@moonweaveai/cordis'

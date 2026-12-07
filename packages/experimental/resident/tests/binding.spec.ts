@@ -1,13 +1,13 @@
 /** Parent-chain resolution keeps cap writes exact and refuses incomplete authority. */
 
 import { expect, it, vi } from 'vitest'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 import { residentBindingForSession, ResidentSessionAncestry } from '../src/binding.ts'
 import { ResidentId } from '../src/types.ts'
 import { ResidentToolPolicySeat } from '../src/tool-policy.ts'
 import { agentOf } from '../../autonomy/tests/harness.ts'
-import type { ToolExecutionToken } from '@moonweaveai/cantilune-tools'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ToolExecutionToken } from '@moonweaveai/orsus-tools'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 
 function linked(id: string, parentSession: SessionId): Session {
   const base = Session.create(SessionId(id))

@@ -5,27 +5,27 @@
 /:
   en: 9a7ee334bf98bb3d
   zh: 0a78ada4049c27fe
-/moonweaveai-cantilune-experimental-webworker-runtime:
-  en: 1425b9a871517f34
-  zh: 0b24f33ed04d53ea
-/moonweaveai-cantilune-experimental-webworker-runtime/summary:
+/moonweaveai-orsus-experimental-webworker-runtime:
+  en: cea512a15f87d223
+  zh: 0d7abb776f85f5a4
+/moonweaveai-orsus-experimental-webworker-runtime/summary:
   en: cfff0da51e5e9bde
   zh: 38e7960b16c77c2c
-/moonweaveai-cantilune-experimental-webworker-runtime/table-of-contents:
+/moonweaveai-orsus-experimental-webworker-runtime/table-of-contents:
   en: 4e53164159b5ce41
   zh: 89582dc0294d0776
-/moonweaveai-cantilune-experimental-webworker-runtime/use-this-package:
-  en: 11cd0a876ebe7f86
-  zh: 22eacd8d03ab3cfd
-/moonweaveai-cantilune-experimental-webworker-runtime/model-experience:
+/moonweaveai-orsus-experimental-webworker-runtime/use-this-package:
+  en: 6783645135573c00
+  zh: 108401a129ae9fd0
+/moonweaveai-orsus-experimental-webworker-runtime/model-experience:
   en: 61fce9b4c7dc96e6
   zh: dc2d931063a38327
-/moonweaveai-cantilune-experimental-webworker-runtime/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-webworker-runtime/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 64715dc7e6d02f71
-/moonweaveai-cantilune-experimental-webworker-runtime/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-webworker-runtime/known-limitations-and-deferred-work:
   en: 1d9e488105188f9d
   zh: 00c7a18784f130f6
-/moonweaveai-cantilune-experimental-webworker-runtime/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-webworker-runtime/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

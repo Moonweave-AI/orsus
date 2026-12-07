@@ -17,7 +17,7 @@ description: 自定义原生工具嵌入需要人员、评审、项目执行回�
 
 1. 为自定义 `CantiluneExecution` 实现添加经过授权的 `teamQuery`、`teamApply`、`reviewRequest` 和 `projectRun` 回调。人员操作使用 `createNativeTeamExecution` 并检查当前范围及权限。评审及项目执行要求具备持久授权的可信运行时；应明确拒绝不支持的操作，不得向普通对话授予验收权限。
 2. 安装原生注册服务前提供 `systemPrompt` 服务。工具和工作流指引始终限定于所属 Agent。
-3. 验证普通已授权对话获得 `canti_team_query`、`canti_team_apply` 和原生工作流指引，且委派对话保留较窄的访问范围。参见[原生工具包](../../../../packages/workspace/cantilune-tools/README.zh.md)。
+3. 验证普通已授权对话获得 `canti_team_query`、`canti_team_apply` 和原生工作流指引，且委派对话保留较窄的访问范围。参见[原生工具包](../../../../packages/workspace/workspace-tools/README.zh.md)。
 4. 自定义项目调度器实现 `ProjectRunHost.nextMilestone`、`createMilestone`、`acceptMilestone` 和 `repair`，并保留 `ProjectRunRecord.milestoneTasks` 及 `sourceRepairReceipts`（旧记录默认 `[]`）。处理待定 `repair` 时，不重放结果不明的写入。处理显式获授权 GUI 执行的空 `initiatorSessionId`。`projectMaxTasks` 计入原任务、已映射里程碑的检查任务及最终交付。
 5. 在 `@moonweaveai/cantilune-api-space-controller` 上设置 `autoReview: false`，可保留仅显式发起审核的方式。否则配置 `autoReviewMaxParallel`（默认 `2`），并在任务视图检查实际独立审核 Session 及结果。
 6. 设置 `autoVerifyCompletedProjects: false` 可要求显式接纳项目；否则检查 `nativeProjectState.automatic` 及实际核验报告。未映射里程碑使用全部已验收业务产物，不改变计划映射。既有项目执行默认值为 `verificationOnly:false`、`verificationSourceDigest:null` 和 `verificationSources:{}`；缺少自动准入表时从空表开始。新的显式启动使用 `taskAttemptBaselines`（旧记录默认 `{}`）排除已结束的历史尝试；接管的活动尝试占一次，请求重放保留已有预算。

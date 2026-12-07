@@ -7,24 +7,24 @@
  * SlotRegistry.
  */
 import { renderFileActions } from './file-actions.tsx'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { Context } from '@moonweaveai/cordis'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionLiveEventEntry, SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionLiveEventEntry, SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import {
   ConversationNodeAssembler, UiConversation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
   ConversationLocationDataSource, ConversationLocationDataStore, ConversationMatch, ConversationNodeDefinition,
   ConversationStartMatch, ConversationTimelineSnapshot, ConversationTurnDataMap, ConversationViewDefinition,
   ConversationViewNode, TurnLocation,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { apply as applyLocale, inject as localeInject } from '@moonweaveai/cantilune-client-locale/client'
-import type { ChatFileMentions, TurnTailOwnerProps } from '@moonweaveai/cantilune-client-ui-chat/client'
-import { makeTranslate, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
-import type { RenderFactorySlot } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { apply as applyLocale, inject as localeInject } from '@moonweaveai/orsus-client-locale/client'
+import type { ChatFileMentions, TurnTailOwnerProps } from '@moonweaveai/orsus-client-ui-chat/client'
+import { makeTranslate, stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
+import type { RenderFactorySlot } from '@moonweaveai/orsus-client-ui-slots'
 import { Deliverables, DeliverablesTail, selectDeliverables, stepCapLimit, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import type { SessionToolsInjected } from '../src/client/SessionToolsTab.tsx'
@@ -39,9 +39,9 @@ import {
 } from '../src/client/turn-deliverables.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import { SessionId } from '@moonweaveai/orsus-session/types'
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 
 function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore()) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
@@ -897,8 +897,8 @@ describe('plugin registration', () => {
       { kind: 'session-tools', patterns: ['dsh-resource://session-tools/session/**'] },
     ])
     const [tabEntry, toolsEntry] = ctx.slots.entries('sidebar.right.pane.tab')
-    expect(tabEntry?.options.key).toBe('@moonweaveai/cantilune-client-ui-deliverables')
-    expect(toolsEntry?.options.key).toBe('@moonweaveai/cantilune-client-ui-deliverables/session-tools')
+    expect(tabEntry?.options.key).toBe('@moonweaveai/orsus-client-ui-deliverables')
+    expect(toolsEntry?.options.key).toBe('@moonweaveai/orsus-client-ui-deliverables/session-tools')
     expect(commands.map(command => [command.name, command.label(), command.description().length > 0])).toEqual([
       ['restore-points', 'Restore points', true], ['artifacts', 'Artifacts', true], ['side-chat', 'Side chat', true],
     ])

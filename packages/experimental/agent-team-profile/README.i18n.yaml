@@ -5,48 +5,48 @@
 /:
   en: e263a0edd266210f
   zh: c5779bf7f64631d3
-/moonweaveai-cantilune-experimental-agent-team-profile:
-  en: 0aab4a1cd7e1c856
-  zh: 5e29d751d6c8858a
-/moonweaveai-cantilune-experimental-agent-team-profile/summary:
+/moonweaveai-orsus-experimental-agent-team-profile:
+  en: 145ddec65c0e8ccf
+  zh: 427b8965a39eaf88
+/moonweaveai-orsus-experimental-agent-team-profile/summary:
   en: 3ca34df3ee31841d
   zh: a413140d89be2d05
-/moonweaveai-cantilune-experimental-agent-team-profile/table-of-contents:
+/moonweaveai-orsus-experimental-agent-team-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-experimental-agent-team-profile/use-this-package:
+/moonweaveai-orsus-experimental-agent-team-profile/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-agent-team-profile/use-this-package/install-into-a-profile:
-  en: d172a8381a766ca5
-  zh: 89130a68a8b851a5
-/moonweaveai-cantilune-experimental-agent-team-profile/use-this-package/what-you-get:
+/moonweaveai-orsus-experimental-agent-team-profile/use-this-package/install-into-a-profile:
+  en: 23fe16acb1ce48af
+  zh: 1d8c59ac2c0dde55
+/moonweaveai-orsus-experimental-agent-team-profile/use-this-package/what-you-get:
   en: f0e95e60095fc5cb
   zh: 8c36603b423475d0
-/moonweaveai-cantilune-experimental-agent-team-profile/understand-the-implementation:
+/moonweaveai-orsus-experimental-agent-team-profile/understand-the-implementation:
   en: cac23b0774e00717
   zh: 4446c09b6525587a
-/moonweaveai-cantilune-experimental-agent-team-profile/further-exploration:
+/moonweaveai-orsus-experimental-agent-team-profile/further-exploration:
   en: 2513c5cb830db597
   zh: de3df83cb9fd2340
-/moonweaveai-cantilune-experimental-agent-team-profile/model-experience:
+/moonweaveai-orsus-experimental-agent-team-profile/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-agent-team-profile/model-experience/team-policy-and-tools:
+/moonweaveai-orsus-experimental-agent-team-profile/model-experience/team-policy-and-tools:
   en: 8e1e365ff3b0dfb2
   zh: c6c91fbf1e1df934
-/moonweaveai-cantilune-experimental-agent-team-profile/model-experience/team-policy-and-tools/what-the-model-sees:
-  en: 62b5a7db2f213992
-  zh: 0fb1f14c294e382e
-/moonweaveai-cantilune-experimental-agent-team-profile/model-experience/team-policy-and-tools/token-effect:
-  en: 6f4dde65656ecaef
-  zh: 81fdbc984211a232
-/moonweaveai-cantilune-experimental-agent-team-profile/model-experience/team-policy-and-tools/kv-cache-effect:
+/moonweaveai-orsus-experimental-agent-team-profile/model-experience/team-policy-and-tools/what-the-model-sees:
+  en: 17f0ca3b82edbf02
+  zh: 3ec4bf8352e85625
+/moonweaveai-orsus-experimental-agent-team-profile/model-experience/team-policy-and-tools/token-effect:
+  en: 78f042e95f0d5885
+  zh: b60cef8c5785679c
+/moonweaveai-orsus-experimental-agent-team-profile/model-experience/team-policy-and-tools/kv-cache-effect:
   en: ac4c8d0ba492fa6a
   zh: 16d4a05f2e719651
-/moonweaveai-cantilune-experimental-agent-team-profile/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-agent-team-profile/known-limitations-and-deferred-work:
   en: 0413821c2fc20bea
   zh: 53e135425dd82e12
-/moonweaveai-cantilune-experimental-agent-team-profile/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-agent-team-profile/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

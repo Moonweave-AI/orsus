@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as primitives from '@moonweaveai/cantilune-client-ui-primitives'
+import * as primitives from '@moonweaveai/orsus-client-ui-primitives'
 import {
   IconAlarmClockOutlineRegular, IconApiOutlineRegular, IconArchiveOutlineRegular, IconFolderCloseRegular,
   IconGoalOutlineRegular, IconSendOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 
 afterEach(cleanup)
 
@@ -132,9 +132,9 @@ describe('product icon set', () => {
   })
 })
 
-describe('CantiluneMark', () => {
+describe('OrsusMark', () => {
   it('renders the crescent mark at the requested size', () => {
-    const { container } = render(<primitives.CantiluneMark />)
+    const { container } = render(<primitives.OrsusMark />)
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('24')
     expect(svg.getAttribute('height')).toBe('18.065928')

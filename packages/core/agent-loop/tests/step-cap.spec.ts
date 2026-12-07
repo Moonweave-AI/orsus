@@ -2,13 +2,13 @@
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createUserMessage } from '@moonweaveai/cantilune-llm'
-import SessionStore, { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { defineContentToolFixture, type ToolEffectAttestation } from '@moonweaveai/cantilune-tools'
-import AgentRegistry, { type PreStepDecision } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LlmRuntime, { createUserMessage } from '@moonweaveai/orsus-llm'
+import SessionStore, { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { defineContentToolFixture, type ToolEffectAttestation } from '@moonweaveai/orsus-tools'
+import AgentRegistry, { type PreStepDecision } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
 
 async function harness(adapter: MockAdapter, maxStepsPerTurn?: number) {

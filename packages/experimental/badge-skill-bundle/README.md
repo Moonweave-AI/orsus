@@ -3,7 +3,7 @@ description: "Let agents add a “powered by dsh” badge to documents, pull req
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-badge-skill-bundle
+# @moonweaveai/orsus-experimental-badge-skill-bundle
 
 English | [中文](README.zh.md)
 

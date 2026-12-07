@@ -1,7 +1,7 @@
 /** Account-scoped archive and deletion controls; only explicit acknowledgement admits deletion. */
 import { useState } from 'react'
-import { Button, RiskConfirmation } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
+import { Button, RiskConfirmation } from '@moonweaveai/orsus-client-ui-primitives'
+import type { NativeMessageEpoch } from '@moonweaveai/orsus-experimental-messages/capture-types'
 import type { Key } from './locales.ts'
 /** Account management actions provided by the browser registration owner. */
 export interface DataActions {

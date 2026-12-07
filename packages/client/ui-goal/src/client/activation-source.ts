@@ -1,10 +1,10 @@
 /** Goal activation observable that orders Remote reads and live activation events. */
 
-import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   GoalActivationChanged, GoalProjection, GoalRef, GoalView,
-} from '@moonweaveai/cantilune-goal/client'
+} from '@moonweaveai/orsus-goal/client'
 import type { GoalActivationSnapshot } from './slots.ts'
 
 /** Live inputs for one Session's goal activation source. */

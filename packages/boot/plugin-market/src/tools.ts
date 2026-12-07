@@ -1,8 +1,8 @@
 /** Agent-facing read-only listing of configured plugin market indexes. */
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Context } from '@moonweaveai/cordis'
-import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { LocalizedText } from '@moonweaveai/orsus-package-manifest'
+import { defineTool } from '@moonweaveai/orsus-tools'
 import type { MarketListingVersion } from './index.ts'
 
 /** Required services for the listing tool; `pluginMarket` is awaited inside `apply`. */

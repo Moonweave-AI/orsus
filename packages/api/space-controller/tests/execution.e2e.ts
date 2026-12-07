@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
-import type { ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/orsus-llm-replay'
+import type { ReplayEntry } from '@moonweaveai/orsus-llm-replay'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
 
-const credentials = process.env['CANTILUNE_SPACE_TEST_CREDENTIALS']
-const available = Boolean(process.env['CANTILUNE_API_KEY'] || credentials)
+const credentials = process.env['ORSUS_SPACE_TEST_CREDENTIALS']
+const available = Boolean(process.env['ORSUS_API_KEY'] || credentials)
 
 async function execute(replay: boolean, pause = false, record = false, teams = false, native = false): Promise<void> {
-  const home = await mkdtemp(join(tmpdir(), 'cantilune-space-execution-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-space-execution-'))
   if (!replay && credentials !== undefined) await copyFile(credentials, join(home, '.credentials.yaml'))
   const replayFile = fileURLToPath(new URL(record
     ? './fixtures/recorded-input-execution/session.jsonl' : './fixtures/recorded-execution/session.jsonl', import.meta.url))
@@ -131,7 +131,7 @@ async function execute(replay: boolean, pause = false, record = false, teams = f
   const child = spawn(process.execPath, [
     '--import', 'tsx/esm', fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url)),
     '--profile', 'web', '--patch', fileURLToPath(new URL('./fixtures/execution.patch.yml', import.meta.url)), '--no-open', '--port', '0',
-  ], { cwd: fileURLToPath(new URL('../../../..', import.meta.url)), env: { ...process.env, DSH_HOME: home, CANTILUNE_SPACE_TEST_PAUSE: pause ? '1' : '0', CANTILUNE_SPACE_TEST_RECORD: record ? '1' : '0', CANTILUNE_SPACE_TEST_TEAMS: teams ? '1' : '0', CANTILUNE_SPACE_TEST_NATIVE: native ? '1' : '0', ...(replay ? { CANTILUNE_API_KEY: '', CANTILUNE_SPACE_TEST_REPLAY: replayFile, CANTILUNE_SPACE_TEST_REPLAY_OVERRIDE: overrideFile } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  ], { cwd: fileURLToPath(new URL('../../../..', import.meta.url)), env: { ...process.env, ORSUS_HOME: home, ORSUS_SPACE_TEST_PAUSE: pause ? '1' : '0', ORSUS_SPACE_TEST_RECORD: record ? '1' : '0', ORSUS_SPACE_TEST_TEAMS: teams ? '1' : '0', ORSUS_SPACE_TEST_NATIVE: native ? '1' : '0', ...(replay ? { ORSUS_API_KEY: '', ORSUS_SPACE_TEST_REPLAY: replayFile, ORSUS_SPACE_TEST_REPLAY_OVERRIDE: overrideFile } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
   const closed = new Promise<void>(resolve => child.once('close', () =>{  resolve() }))
   let output = ''
   let errors = ''
@@ -154,7 +154,7 @@ async function execute(replay: boolean, pause = false, record = false, teams = f
     if (native) {
       const observed = await readFile(join(home, 'native-tool-schemas.json'), 'utf8')
       const expected = new URL('./fixtures/recorded-execution/tool-schemas.expected.json', import.meta.url)
-      if (process.env['CANTILUNE_UPDATE_NATIVE_SCHEMAS'] === '1') await writeFile(expected, observed)
+      if (process.env['ORSUS_UPDATE_NATIVE_SCHEMAS'] === '1') await writeFile(expected, observed)
       expect(observed).toBe(await readFile(expected, 'utf8'))
       const graphOutput = await readFile(join(home, 'native-graph-results.json'), 'utf8')
       await expect(graphOutput).toMatchFileSnapshot('./fixtures/recorded-execution/graph-results.expected.json')
@@ -168,7 +168,7 @@ async function execute(replay: boolean, pause = false, record = false, teams = f
     const force = setTimeout(() => child.kill('SIGKILL'), 5_000)
     await closed
     clearTimeout(force)
-    const recording = process.env['CANTILUNE_SPACE_TEST_RECORDING']
+    const recording = process.env['ORSUS_SPACE_TEST_RECORDING']
     if (recording !== undefined) await cp(join(home, 'sessions'), recording, { recursive: true })
     await rm(home, { recursive: true, force: true })
   }

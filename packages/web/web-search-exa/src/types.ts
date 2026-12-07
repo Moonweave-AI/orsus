@@ -4,7 +4,7 @@
  * URL, optional title, optional `publishedDate`, and (when highlights are
  * requested) a `highlights[]` array of salient sentences.
  *
- * @module @moonweaveai/cantilune-web-search-exa/types
+ * @module @moonweaveai/orsus-web-search-exa/types
  */
 
 /** Request body sent to Exa's search endpoint. */

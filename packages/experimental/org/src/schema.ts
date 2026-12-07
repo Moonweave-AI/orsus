@@ -1,13 +1,13 @@
 /**
  * Stored-record schemas and the four organization domains.
  * A transaction stays inside the domain it is opened on.
- * @module @moonweaveai/cantilune-experimental-org/schema
+ * @module @moonweaveai/orsus-experimental-org/schema
  */
 
 import { z } from 'zod'
-import type { KvMigration } from '@moonweaveai/cantilune-storage'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { KvMigration } from '@moonweaveai/orsus-storage'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { CircleId, DecisionRecordId, DECISION_OUTCOMES, RoleId } from './types.ts'
 import type { Assignment, Circle, CircleHistoryEntry, DecisionRecord, Role } from './types.ts'
 

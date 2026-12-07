@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/adding-a-package.md
 /cookbook-adding-a-workspace-package:
-  en: 3c6bc11ad64b449c
-  zh: 4f7e5a447216dccb
+  en: 0915f51a7f01539a
+  zh: 229deffccb6ca8fa
 /cookbook-adding-a-workspace-package/1-create-the-package:
   en: e5b34e7791e5c410
   zh: 42bed97437e940a4
 /cookbook-adding-a-workspace-package/2-register-it-in-the-root-configs:
-  en: a14bc345e469cf8d
-  zh: 2d97c7910c4690b7
+  en: 0fc8693e718b9c6a
+  zh: f961183834b3a0f0
 /cookbook-adding-a-workspace-package/3-decide-the-package-topology:
   en: 455fd18c17d2e813
   zh: 610f17d2ca673492
 /cookbook-adding-a-workspace-package/3-decide-the-package-topology/name-the-role-that-exists:
-  en: c47cf86c6ceb70eb
-  zh: 72b56d06227e0b8f
+  en: 3c976c0d3f64f580
+  zh: 8bc0189ab4efcc38
 /cookbook-adding-a-workspace-package/4-write-the-package-readme:
   en: 0894bd9f35430753
   zh: 2d28090e71134edd

@@ -7,14 +7,14 @@
 
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import { RemoteError, TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
-import { apply, inject } from '@moonweaveai/cantilune-client-ui-agent-preset/client'
+import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import { RemoteError, TestRemote } from '@moonweaveai/orsus-client-test-runtime'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-agent-preset/client'
 import { AgentPresetLabel } from '../src/client/AgentPresetLabel.tsx'
 import type { AgentPresetLabelInjected } from '../src/client/AgentPresetLabel.tsx'
 import { AgentPresetSection } from '../src/client/AgentPresetSection.tsx'
@@ -25,7 +25,7 @@ import { AgentPresetSeatController } from '../src/client/seat-store.ts'
 import { CreatePluginMenuItem, type CreatePluginMenuItemInjected } from '../src/client/CreatePluginMenuItem.tsx'
 import { AgentPresetSectionController } from '../src/client/section-store.ts'
 import { apply as hostApply } from '../src/index.ts'
-import type { AgentPresetRow } from '@moonweaveai/cantilune-agent-preset-registry/types'
+import type { AgentPresetRow } from '@moonweaveai/orsus-agent-preset-registry/types'
 
 // These specs assert the shipped Chinese copy. The lane has no jsdom `window`,
 // so browser-language detection never runs and a fresh LocaleRuntime opens on
@@ -448,7 +448,7 @@ describe('ui-agent-preset apply', () => {
     await vi.waitFor(() => { expect(calls.length).toBe(before + 3) })
     const afterRelevant = calls.length
 
-    remote.emit('settings/document-updated', ['llm-cantilune', 1])
+    remote.emit('settings/document-updated', ['llm-orsus', 1])
     await Promise.resolve()
 
     // The directory, section, and unbound seat re-read on their own namespace; an unrelated one moves
@@ -533,7 +533,7 @@ describe('ui-agent-preset apply', () => {
     // An unrelated namespace moves nothing: the chip re-reads on its own
     // setting, not on every settings write in the process.
     moveDefault()
-    remote.emit('settings/document-updated', ['llm-cantilune', 1])
+    remote.emit('settings/document-updated', ['llm-orsus', 1])
     await Promise.resolve()
     expect(seat.hooks.agentPresetSeat.getSnapshot().current).toBe('standard')
 
@@ -1351,7 +1351,7 @@ describe('AgentPresetSeatController reconciliation', () => {
   })
 
   it('keeps the bare cause of a mount failure, not the frame that names the preset again', async () => {
-    const reason = 'failed to import loader entry ctx (@moonweaveai/cantilune-gone): Cannot find package'
+    const reason = 'failed to import loader entry ctx (@moonweaveai/orsus-gone): Cannot find package'
     const controller = new AgentPresetSeatController({
       ...developerTools(),
       remote: {

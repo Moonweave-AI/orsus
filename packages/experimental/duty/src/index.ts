@@ -1,20 +1,20 @@
 /**
  * Duty admission pipeline, trigger source registry, and admission ledger
  * for resident agents, provided as `ctx.duties`.
- * @module @moonweaveai/cantilune-experimental-duty
+ * @module @moonweaveai/orsus-experimental-duty
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-experimental-autonomy'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type SpaceRegistry from '@moonweaveai/cantilune-space'
-import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type SpaceRegistry from '@moonweaveai/orsus-space'
+import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { readDutyTriggerIdentity } from './execution.ts'
-import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/cantilune-schedule'
+import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/orsus-schedule'
 import { openDutyDomain } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'

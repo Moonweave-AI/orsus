@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import AttachmentStore, { admitEncodedFile, admitEncodedImages } from '@moonweaveai/cantilune-attachment'
+import AttachmentStore, { admitEncodedFile, admitEncodedImages } from '@moonweaveai/orsus-attachment'
 import type {
   FileAttachmentRef, ImageAttachmentRef, SaveImageAttachment,
-} from '@moonweaveai/cantilune-attachment/types'
+} from '@moonweaveai/orsus-attachment/types'
 
 const PNG = 'AAAA' // canonical base64, 3 bytes
 const FILE_REF: FileAttachmentRef = {

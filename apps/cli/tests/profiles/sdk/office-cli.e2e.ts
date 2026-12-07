@@ -1,6 +1,6 @@
 /**
  * Agent discovery of the installed Office CLI through the shipped SDK profile.
- * Defaults to built Node packages. DSH_OFFICE_TEST_EXECUTABLE/ENTRY select a
+ * Defaults to built Node packages. ORSUS_OFFICE_TEST_EXECUTABLE/ENTRY select a
  * relocated Node or Electron carrier; CARRIER=sdk selects the standalone executable.
  * NODE/CLI/ASSETS under the same prefix select Desktop command and skill resources outside ASAR.
  * API=openai-completions selects a development gateway instead of the default Messages API.
@@ -16,11 +16,11 @@ import { strToU8, zipSync } from 'fflate'
 import { expect, it } from 'vitest'
 
 const repo = fileURLToPath(new URL('../../../../../', import.meta.url))
-const carrier = process.env.DSH_OFFICE_TEST_CARRIER ?? 'npm'
-const executable = process.env.DSH_OFFICE_TEST_EXECUTABLE ?? process.execPath
-const entry = process.env.DSH_OFFICE_TEST_ENTRY ?? join(repo, 'apps/cli/lib/bin.js')
+const carrier = process.env.ORSUS_OFFICE_TEST_CARRIER ?? 'npm'
+const executable = process.env.ORSUS_OFFICE_TEST_EXECUTABLE ?? process.execPath
+const entry = process.env.ORSUS_OFFICE_TEST_ENTRY ?? join(repo, 'apps/cli/lib/bin.js')
 
-it.skipIf(!process.env.CANTILUNE_API_KEY || process.platform === 'win32')(`agent discovers and executes the ${carrier} Office CLI without Node on PATH`, async () => {
+it.skipIf(!process.env.ORSUS_API_KEY || process.platform === 'win32')(`agent discovers and executes the ${carrier} Office CLI without Node on PATH`, async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh office discovery '))
   try {
     await writeFile(join(root, 'input.docx'), zipSync({
@@ -29,10 +29,10 @@ it.skipIf(!process.env.CANTILUNE_API_KEY || process.platform === 'win32')(`agent
       'word/document.xml': strToU8('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Office CLI discovery</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'),
     }))
     const patch = join(root, 'office.patch.yml')
-    const node = process.env.DSH_OFFICE_TEST_NODE, cli = process.env.DSH_OFFICE_TEST_CLI
-    const assetRoot = process.env.DSH_OFFICE_TEST_ASSETS
+    const node = process.env.ORSUS_OFFICE_TEST_NODE, cli = process.env.ORSUS_OFFICE_TEST_CLI
+    const assetRoot = process.env.ORSUS_OFFICE_TEST_ASSETS
     await writeFile(patch, JSON.stringify([
-      ...(process.env.DSH_OFFICE_TEST_API === 'openai-completions' ? [{ id: 'llm-cantilune', disabled: true }, { id: 'llm-pi-ai', config: { providers: { 'office-test': { api: 'openai-completions', apiKeyEnv: 'CANTILUNE_API_KEY', baseURL: process.env.CANTILUNE_BASE_URL, compat: { thinkingFormat: 'deepseek' }, models: [{ id: process.env.MODEL_NAME ?? 'deepseek-flash', contextWindow: 128000, maxTokens: 8000 }] } } } }] : []),
+      ...(process.env.ORSUS_OFFICE_TEST_API === 'openai-completions' ? [{ id: 'llm-orsus', disabled: true }, { id: 'llm-pi-ai', config: { providers: { 'office-test': { api: 'openai-completions', apiKeyEnv: 'ORSUS_API_KEY', baseURL: process.env.ORSUS_BASE_URL, compat: { thinkingFormat: 'deepseek' }, models: [{ id: process.env.MODEL_NAME ?? 'deepseek-flash', contextWindow: 128000, maxTokens: 8000 }] } } } }] : []),
       { id: 'session-persistence-jsonl', config: { root: join(root, 'sessions'), compression: 'none' } },
       { id: 'skill-office', disabled: false },
       { id: 'skill-office', config: { ...assetRoot === undefined ? {} : { assetRoot }, ...node === undefined ? {} : { node }, ...cli === undefined ? {} : { cli } } },
@@ -57,9 +57,9 @@ it.skipIf(!process.env.CANTILUNE_API_KEY || process.platform === 'win32')(`agent
       ...carrier === 'sdk' ? [] : [entry], '--profile', 'sdk', '--patch', patch,
     ], {
       cwd: root, env: {
-        PATH: path, DSH_HOME: join(root, 'home'), DSH_AGENTS_HOME: join(root, 'agents'),
-        DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_DISABLED: '1', DSH_TOOLS_MODE: 'native',
-        DSH_PRIMARY_RUNTIME: carrier === 'sdk' ? undefined : '',
+        PATH: path, ORSUS_HOME: join(root, 'home'), ORSUS_AGENTS_HOME: join(root, 'agents'),
+        ORSUS_PERMISSION_MODE: 'danger-full-access', ORSUS_TELEMETRY_DISABLED: '1', ORSUS_TOOLS_MODE: 'native',
+        ORSUS_PRIMARY_RUNTIME: carrier === 'sdk' ? undefined : '',
       },
       timeout: 110_000, killSignal: 'SIGKILL', reject: false,
     })
@@ -84,7 +84,7 @@ it.skipIf(!process.env.CANTILUNE_API_KEY || process.platform === 'win32')(`agent
       }
     })
     try {
-      send(1, 'initialize', { cwd: root, provider: process.env.DSH_OFFICE_TEST_API === 'openai-completions' ? 'office-test' : 'cantilune-official', model: process.env.MODEL_NAME ?? 'deepseek-flash', maxTokens: 8000 })
+      send(1, 'initialize', { cwd: root, provider: process.env.ORSUS_OFFICE_TEST_API === 'openai-completions' ? 'office-test' : 'orsus-official', model: process.env.MODEL_NAME ?? 'deepseek-flash', maxTokens: 8000 })
       const result = await child
       const diagnostic = `${result.stderr}\n${result.stdout}`
       expect(protocolError, diagnostic).toBeUndefined()

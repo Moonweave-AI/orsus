@@ -3,7 +3,7 @@
   align-items: center;
   gap: 0.35em;
   color: inherit;
-  font-family: var(--dsw-font-family-brand, 'Cantilune Display', 'Avenir Next', 'Inter', sans-serif);
+  font-family: var(--dsw-font-family-brand, 'Orsus Display', 'Avenir Next', 'Inter', sans-serif);
   font-weight: 500;
   letter-spacing: -0.04em;
   line-height: 1;

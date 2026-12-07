@@ -8,17 +8,17 @@ import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { initProfile, readProfileManifest, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
-import PluginManager from '@moonweaveai/cantilune-plugin-manager'
-import * as githubConnection from '@moonweaveai/cantilune-plugin-manager/src/github-connection.ts'
-import * as operations from '@moonweaveai/cantilune-plugin-manager/src/operations.ts'
-import { scopeOf } from '@moonweaveai/cantilune-scope'
-import type { ToolCallId } from '@moonweaveai/cantilune-llm'
-import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/cantilune-experimental-human-inbox'
-import ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { initProfile, readProfileManifest, type ProfileContext } from '@moonweaveai/orsus-app-boot'
+import PluginManager from '@moonweaveai/orsus-plugin-manager'
+import * as githubConnection from '@moonweaveai/orsus-plugin-manager/src/github-connection.ts'
+import * as operations from '@moonweaveai/orsus-plugin-manager/src/operations.ts'
+import { scopeOf } from '@moonweaveai/orsus-scope'
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
+import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/orsus-experimental-human-inbox'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentOn, contribution, declare, harness } from '../../../preset/agent-preset-registry/tests/harness.ts'
 import { Config, createCapabilityCatalogPlugin, capabilityEntryId, type CapabilityEntry } from '../src/index.ts'
@@ -30,7 +30,7 @@ const PLUGIN_URL = pathToFileURL(fileURLToPath(new URL('./fixtures/diagram-rende
 const FAKE_PNPM = fileURLToPath(new URL('./fixtures/fake-pnpm.mjs', import.meta.url))
 const SPEC = `git+https://example.test/acme/diagram-kit.git#${COMMIT}`
 const FIXTURE: CapabilityEntry = entry('diagram-kit', {
-  publisher: 'cantilune', version: '1.0.0', description: 'Render diagrams to SVG', digest: `git:${COMMIT}`, installTarget: { spec: SPEC },
+  publisher: 'orsus', version: '1.0.0', description: 'Render diagrams to SVG', digest: `git:${COMMIT}`, installTarget: { spec: SPEC },
   permissions: ['effect:read'], network: [], credentials: [],
 })
 
@@ -175,7 +175,7 @@ describe('find, request, approve, use', () => {
     expect(requested.isError).toBe(false)
     expect(h.asked).toHaveLength(1)
     for (const part of [
-      'Install plugin diagram-kit 1.0.0 (id plugin:diagram-kit@1.0.0)', 'Publisher: cantilune, verified by a permissions signature',
+      'Install plugin diagram-kit 1.0.0 (id plugin:diagram-kit@1.0.0)', 'Publisher: orsus, verified by a permissions signature',
       'For agent requester, preset standard', 'Scope: this agent only', 'Reason: draw the architecture', `Content pin: git:${COMMIT}`,
       `+ Install package ${SPEC} into the profile, disabled for the deployment.`, `+ Verify the installed package against git:${COMMIT} before it is enabled`,
     ]) expect(h.asked[0]).toContain(part)
@@ -483,7 +483,7 @@ describe('approval cannot be granted without a person', () => {
 
   it('does not install on an allowed decision that the Session policy or ACP produced', async () => {
     const h = await boot()
-    const acpOrigin = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
+    const acpOrigin = Symbol.for('@moonweaveai/orsus-acp/approval-origin')
     h.ctx.on('approval/request', (request) => {
       Object.defineProperty(request, acpOrigin, { value: 'acp', configurable: true })
       h.ctx.approval.noteDecision(request, { source: 'policy' })

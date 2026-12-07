@@ -6,6 +6,6 @@ recording: authored
 header:
   class: duty-triage
   pin: true
-  systemPromptSource: cantilune-messages-replay
+  systemPromptSource: orsus-messages-replay
   toolSchemasSource: text-turn
   childSystemPrompts: [1]

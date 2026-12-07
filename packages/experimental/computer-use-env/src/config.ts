@@ -86,7 +86,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   width: positiveInt().max(7680).default(1280),
   height: positiveInt().max(4320).default(800),
   vncPort: positiveInt().max(65535).default(5900),
-  runtimeDir: z.string().default('/tmp/cantilune-desktop'),
+  runtimeDir: z.string().default('/tmp/orsus-desktop'),
   inputBackend: z.union([z.const(undefined), z.const('xdotool'), z.const('ydotool')]),
   idleStopMs: positiveInt().default(600_000),
   startTimeoutMs: positiveInt().default(60_000),

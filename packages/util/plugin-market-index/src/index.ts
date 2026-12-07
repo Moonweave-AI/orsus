@@ -1,11 +1,11 @@
 /**
  * Plugin market index format 1: JSON validation, relative icon resolution, and install arguments.
  * The format is defined by the plugin market index format Agent Note; readers and generators share this validator.
- * @module @moonweaveai/cantilune-plugin-market-index
+ * @module @moonweaveai/orsus-plugin-market-index
  */
 
-import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
-import { parsePermissions, parsePermissionsSignature } from '@moonweaveai/cantilune-package-manifest'
+import type { LocalizedText } from '@moonweaveai/orsus-package-manifest'
+import { parsePermissions, parsePermissionsSignature } from '@moonweaveai/orsus-package-manifest'
 import semver from 'semver'
 import type {
   MarketDeclaration, MarketEngines, MarketIndex, MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketPluginMetadata,
@@ -215,7 +215,7 @@ function engines(value: unknown, path: string): MarketEngines {
     if (semver.validRange(range) === null) fail(at, 'must be a SemVer range')
     return range
   }
-  const cantilune = optional(object, 'cantilune', path, readRange)
+  const orsus = optional(object, 'orsus', path, readRange)
   const dsh = optional(object, 'dsh', path, readRange)
   const os = optional(object, 'os', path, (member, at) => {
     if (!Array.isArray(member) || member.length === 0) fail(at, 'must be a non-empty array')
@@ -227,7 +227,7 @@ function engines(value: unknown, path: string): MarketEngines {
     return ids
   })
   return {
-    ...cantilune === undefined ? {} : { cantilune },
+    ...orsus === undefined ? {} : { orsus },
     ...dsh === undefined ? {} : { dsh },
     ...os === undefined ? {} : { os },
   }

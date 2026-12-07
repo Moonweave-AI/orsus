@@ -25,15 +25,15 @@ export async function runSshHelperRuntime(): Promise<void> {
     },
   })
 
-  const selection = process.env.DSH_SUBPROCESS_RUNNER
-  Reflect.deleteProperty(process.env, 'DSH_SUBPROCESS_RUNNER')
-  if (process.env.DSH_PTC_RUNTIME_NODE === '1') {
-    Reflect.deleteProperty(process.env, 'DSH_PTC_RUNTIME_NODE')
-    await import('@moonweaveai/cantilune-ptc-runtime-node/process')
+  const selection = process.env.ORSUS_SUBPROCESS_RUNNER
+  Reflect.deleteProperty(process.env, 'ORSUS_SUBPROCESS_RUNNER')
+  if (process.env.ORSUS_PTC_RUNTIME_NODE === '1') {
+    Reflect.deleteProperty(process.env, 'ORSUS_PTC_RUNTIME_NODE')
+    await import('@moonweaveai/orsus-ptc-runtime-node/process')
   } else if (selection !== undefined) {
-    const { runSelectedSubprocessRunner } = await import('@moonweaveai/cantilune-subprocess-local/runner')
+    const { runSelectedSubprocessRunner } = await import('@moonweaveai/orsus-subprocess-local/runner')
     await runSelectedSubprocessRunner(selection)
   } else {
-    await import('@moonweaveai/cantilune-ssh/helper')
+    await import('@moonweaveai/orsus-ssh/helper')
   }
 }

@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import type { PeerScope, Principal } from '@moonweaveai/cantilune-typert-protocol'
+import type { PeerScope, Principal } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserAuth } from '../src/browser-auth.ts'
 import { PEER_PROOF_HEADER } from '../src/peer-proof.ts'
@@ -22,7 +22,7 @@ async function mounted(): Promise<{
 
 const GUEST: Principal = { kind: 'test-guest', guest: 'connection' }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }

@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 /** Global panel rows and DOM focus through the production slot renderer. */
 import type { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
-import { IconGlobeOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ILayout, MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
-import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
+import { IconGlobeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ILayout, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import { apply, inject } from '../src/client/index.ts'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     'sidebar-panel-test': 'alpha'
   }

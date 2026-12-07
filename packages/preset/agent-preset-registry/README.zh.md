@@ -3,7 +3,7 @@ description: "通过声明式 preset 选择 Agent 的工具、提示词和技能
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-agent-preset-registry
+# @moonweaveai/orsus-agent-preset-registry
 
 [English](README.md) | 中文
 
@@ -35,11 +35,11 @@ kind: "package-reference"
 
 ```yaml
 - id: agent-preset-registry
-  name: '@moonweaveai/cantilune-agent-preset-registry'
+  name: '@moonweaveai/orsus-agent-preset-registry'
   config:
     default: standard
 - id: preset-standard
-  name: '@moonweaveai/cantilune-agent-preset'
+  name: '@moonweaveai/orsus-agent-preset'
   config:
     id: standard
     plugins: []

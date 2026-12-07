@@ -1,7 +1,7 @@
 /** Cohesive 15-View Affect-UI Swarm Workbench with compact single-tray segmented navigation. */
 
 import { useEffect, useRef, useState } from 'react'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
 import {
   consumeSwarmWaveFocus,

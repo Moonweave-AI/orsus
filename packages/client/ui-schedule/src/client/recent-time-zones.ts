@@ -1,6 +1,6 @@
 /** Browser-local recently selected IANA time zones. */
 
-const STORAGE_KEY = 'cantilune.schedule.recent-time-zones.v1'
+const STORAGE_KEY = 'orsus.schedule.recent-time-zones.v1'
 const LEGACY_STORAGE_KEY = 'dsh.schedule.recent-time-zones.v1'
 const LIMIT = 5
 

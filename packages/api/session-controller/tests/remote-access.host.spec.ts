@@ -8,21 +8,21 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
-import TypertGatewayService from '@moonweaveai/cantilune-api-gateway'
-import type { RemoteAccessBinding, RemoteAccessRole } from '@moonweaveai/cantilune-api-remote-access'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { remoteMethods, restrictPeerToUnary, type PeerId, type PeerScope, type Principal, type RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
-import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import TypertGatewayService from '@moonweaveai/orsus-api-gateway'
+import type { RemoteAccessBinding, RemoteAccessRole } from '@moonweaveai/orsus-api-remote-access'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { remoteMethods, restrictPeerToUnary, type PeerId, type PeerScope, type Principal, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type SessionController from '../src/index.ts'
 import { ApiSessionList } from '../src/list.ts'
 import type { SessionControlFrame, SessionRequestId, SessionSearchValue } from '../src/types.ts'
 import { createSessionTestController } from './test-remote.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }

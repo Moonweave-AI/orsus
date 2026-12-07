@@ -21,14 +21,14 @@ interface AppleMusicDevice {
   detail(id: string): Promise<readonly AppleMusicItem[] | null>
 }
 
-type AppleMusicWindow = Window & { readonly cantiluneAppleMusicDevice?: AppleMusicDevice }
+type AppleMusicWindow = Window & { readonly orsusAppleMusicDevice?: AppleMusicDevice }
 
 const actor: FeedPageActor = {
   url: PAGE,
   async verifyActor(page) {
     return page.evaluate(async (expected) => {
       if (location.href !== expected) throw new Error('Unexpected MusicKit document')
-      const device = (window as AppleMusicWindow).cantiluneAppleMusicDevice
+      const device = (window as AppleMusicWindow).orsusAppleMusicDevice
       if (!device) throw new Error('MusicKit is unavailable')
       const identity = await device.actor()
       if (identity !== null && !/^[a-f0-9]{64}$/.test(identity)) throw new Error('Invalid MusicKit session')
@@ -44,7 +44,7 @@ function read(operation: 'read' | 'recommendations' | 'search' | 'detail'): Loca
     if ((operation === 'search' || operation === 'detail') && (typeof input !== 'string' || !input)) throw new Error('Invalid MusicKit resource')
     const result = await page.evaluate(async (expected, action, input) => {
       if (location.href !== expected) throw new Error('Unexpected MusicKit document')
-      const device = (window as AppleMusicWindow).cantiluneAppleMusicDevice
+      const device = (window as AppleMusicWindow).orsusAppleMusicDevice
       if (!device) throw new Error('MusicKit is unavailable')
       if (action === 'read') return device.read()
       if (action === 'recommendations') return device.recommendations()

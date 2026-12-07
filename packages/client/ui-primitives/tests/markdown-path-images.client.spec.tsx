@@ -75,13 +75,13 @@ describe('MarkdownText local-path images', () => {
   })
 
   it('accepts only the Desktop file route from a local image resolver', () => {
-    const src = 'cantilune-app://app/api/file?path=%2Ftmp%2Fgraph.png'
+    const src = 'orsus-app://app/api/file?path=%2Ftmp%2Fgraph.png'
     const view = render(<MarkdownText text={LOCAL_IMAGE} streaming pathImages={{ resolve: () => src }} />)
     expect(view.container.querySelector('img')).toBeNull()
     view.rerender(<MarkdownText text={LOCAL_IMAGE} pathImages={{ resolve: () => src }} />)
     expect(view.getByRole('img').getAttribute('src')).toBe(src)
-    for (const result of ['cantilune-app://shell/api/file?path=x', 'cantilune-app://app/assets/image.png',
-      'cantilune-app://app/api/file-other?path=x', 'cantilune-app://app.example/api/file?path=x']) {
+    for (const result of ['orsus-app://shell/api/file?path=x', 'orsus-app://app/assets/image.png',
+      'orsus-app://app/api/file-other?path=x', 'orsus-app://app.example/api/file?path=x']) {
       view.rerender(<MarkdownText text={LOCAL_IMAGE} pathImages={{ resolve: () => result }} />)
       expect(view.container.querySelector('img')).toBeNull()
     }

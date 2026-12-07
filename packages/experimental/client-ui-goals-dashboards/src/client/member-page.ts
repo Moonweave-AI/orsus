@@ -1,6 +1,6 @@
 /** Reset one protected page when its verified member or permissions change. */
 import type { Context } from '@moonweaveai/cordis'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { useCallback, createElement, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 
 interface MemberScopedPage {

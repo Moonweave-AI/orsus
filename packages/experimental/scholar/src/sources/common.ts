@@ -1,6 +1,6 @@
 /**
  * Shared vocabulary of the per-source adapters: the adapter interface, URL building, response parsing, and normalization helpers.
- * @module @moonweaveai/cantilune-experimental-scholar/sources/common
+ * @module @moonweaveai/orsus-experimental-scholar/sources/common
  */
 
 import { z } from 'zod'
@@ -55,7 +55,7 @@ export interface SourceAdapter {
 }
 
 /** Product token sent in `User-Agent`. */
-export const USER_AGENT_PRODUCT = 'cantilune-scholar/1'
+export const USER_AGENT_PRODUCT = 'orsus-scholar/1'
 
 /**
  * Build a URL with an encoded query string.

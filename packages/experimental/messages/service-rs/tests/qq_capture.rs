@@ -1,5 +1,5 @@
 //! Loopback transport acceptance: live arrival, durable history cursor, restart, and replay de-duplication.
-use cantilune_message_store::{qq::Config, qq_capture::Capture, Store};
+use orsus_message_store::{qq::Config, qq_capture::Capture, Store};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::{

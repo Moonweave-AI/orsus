@@ -11,8 +11,8 @@
  * @module dsh-tools/json-schema
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { assertNever, isJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { assertNever, isJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Scalar JSON values supported by `enum` and `const`. */
 export type JsonSchemaScalar = string | number | boolean | null

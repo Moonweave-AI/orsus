@@ -1,19 +1,19 @@
 /**
- * Pure isomorphic entity reference URI codec (`cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]`,
- * with legacy `dsh://` read/parse compatibility),
+ * Pure isomorphic entity reference URI codec (`orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]`,
+ * with legacy `orsus://` read/parse compatibility),
  * lossless lexical scanner (ignoring fenced code blocks, inline code spans, and backslash escapes),
  * and shorthand prefix grammar. Zero Node or Cordis runtime dependencies so both Host and Client bundles
- * can import `@moonweaveai/cantilune-entity-ref/types`.
- * @module @moonweaveai/cantilune-entity-ref/types
+ * can import `@moonweaveai/orsus-entity-ref/types`.
+ * @module @moonweaveai/orsus-entity-ref/types
  */
 
-/** Canonical protocol scheme for Cantilune entity references. */
-export const ENTITY_URI_SCHEME = 'cantilune://'
+/** Canonical protocol scheme for Orsus entity references. */
+export const ENTITY_URI_SCHEME = 'orsus://'
 
 /** Legacy protocol scheme accepted on read/parse for backward compatibility. */
 export const LEGACY_ENTITY_URI_SCHEME = 'dsh://'
 
-const ACCEPTED_ENTITY_URI_SCHEMES = [ENTITY_URI_SCHEME, LEGACY_ENTITY_URI_SCHEME] as const
+const ACCEPTED_ENTITY_URI_SCHEMES = [ENTITY_URI_SCHEME, 'cantilune://', LEGACY_ENTITY_URI_SCHEME] as const
 
 function matchEntityUriScheme(raw: string): string | undefined {
   for (const scheme of ACCEPTED_ENTITY_URI_SCHEMES) {
@@ -28,7 +28,7 @@ export type EntityRefDisplay = 'inline' | 'embed'
 /** Syntactic form matched by the lossless entity reference scanner. */
 export type EntityRefSyntax = 'uri' | 'markdown-link' | 'wikilink' | 'shorthand'
 
-/** Canonical structured reference to any Cantilune entity. */
+/** Canonical structured reference to any Orsus entity. */
 export interface EntityRef {
   /** Entity kind identifier (e.g. `task`, `doc`, `db`, `file`, `goal`, `project`, `session`, `person`). */
   readonly kind: string
@@ -44,7 +44,7 @@ export interface EntityRef {
   readonly display: EntityRefDisplay
 }
 
-/** Parsed fields of a `cantilune://<kind>/<id>[?space=...][#<anchor>]` (or legacy `dsh://`) URI. */
+/** Parsed fields of a `orsus://<kind>/<id>[?space=...][#<anchor>]` (or legacy `orsus://`) URI. */
 export interface ParsedEntityUri {
   readonly kind: string
   readonly id: string
@@ -84,7 +84,7 @@ export interface EntityPrefixRule {
 
 /** Options controlling {@link scanEntityRefs} and {@link extractEntityRefs}. */
 export interface ScanEntityRefsOptions {
-  /** Shorthand prefix rules to evaluate alongside `cantilune://` (and legacy `dsh://`), Markdown links, and `[[...]]` wikilinks. */
+  /** Shorthand prefix rules to evaluate alongside `orsus://` (and legacy `orsus://`), Markdown links, and `[[...]]` wikilinks. */
   readonly rules?: readonly EntityPrefixRule[]
   /** When false, skip shorthand prefix scanning and match only explicit URIs, links, and wikilinks. */
   readonly includeShorthand?: boolean
@@ -117,14 +117,14 @@ function safeDecode(value: string): string | undefined {
 }
 
 /**
- * Format a canonical `cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]` URI.
+ * Format a canonical `orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]` URI.
  * @param ref - entity kind, id, and optional space/anchor.
  * @returns canonical URI string.
  */
 export function formatEntityUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' | 'anchor'>): string {
   const kind = ref.kind.trim().toLowerCase()
   if (!KIND_RE.test(kind)) {
-    throw new Error(`Invalid entity kind '${ref.kind}' for cantilune:// URI`)
+    throw new Error(`Invalid entity kind '${ref.kind}' for orsus:// URI`)
   }
   const id = ref.id.trim()
   if (id === '') {
@@ -141,7 +141,7 @@ export function formatEntityUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' |
 }
 
 /**
- * Parse a `cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]` (or legacy `dsh://`) URI.
+ * Parse a `orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]` (or legacy `orsus://`) URI.
  * @param raw - candidate URI string.
  * @returns parsed components, or undefined when malformed.
  */
@@ -201,7 +201,7 @@ export function parseEntityUri(raw: string): ParsedEntityUri | undefined {
 }
 
 /**
- * Whether a string is a valid `cantilune://` (or legacy `dsh://`) entity URI.
+ * Whether a string is a valid `orsus://` (or legacy `orsus://`) entity URI.
  * @param raw - candidate string.
  * @returns true when {@link parseEntityUri} succeeds.
  */
@@ -210,7 +210,7 @@ export function isEntityUri(raw: string): boolean {
 }
 
 /**
- * Format an entity reference as a standard Markdown link `[label](cantilune://...)`.
+ * Format an entity reference as a standard Markdown link `[label](orsus://...)`.
  * @param ref - reference fields and optional label.
  * @returns Markdown link string.
  */
@@ -367,7 +367,7 @@ function overlaps(ranges: readonly { readonly start: number; readonly end: numbe
 }
 
 /**
- * Scan text for all entity references (`[label](cantilune://...)`, bare `cantilune://...`, legacy `dsh://...`,
+ * Scan text for all entity references (`[label](orsus://...)`, bare `orsus://...`, legacy `orsus://...`,
  * `[[kind:id|label]]`, and shorthand prefixes such as `CAN-42`) while ignoring fenced code blocks, inline code
  * spans, and backslash escapes.
  * @param text - source Markdown or plain prose.
@@ -380,8 +380,8 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
   const excluded: { readonly start: number; readonly end: number }[] = []
   const segments = collectProseSegments(text)
 
-  // Pass 1: Markdown links `[label](cantilune://...)` / `[label](dsh://...)` and embed links
-  const mdLinkRe = /(!?)\[([^\]\n]*)\]\(((?:cantilune|dsh):\/\/[^)\s]+)\)/gu
+  // Pass 1: Markdown links `[label](orsus://...)` (and legacy `cantilune://`, `dsh://`) and embed links
+  const mdLinkRe = /(!?)\[([^\]\n]*)\]\(((?:orsus|cantilune|dsh):\/\/[^)\s]+)\)/gu
   for (const seg of segments) {
     mdLinkRe.lastIndex = 0
     for (let m = mdLinkRe.exec(seg.text); m !== null; m = mdLinkRe.exec(seg.text)) {
@@ -415,7 +415,7 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
     }
   }
 
-  // Pass 2: Wikilinks `[[kind:id|label]]`, `[[cantilune://...|label]]`, `[[dsh://...|label]]`, and `![[...]]`
+  // Pass 2: Wikilinks `[[kind:id|label]]`, `[[orsus://...|label]]`, `[[orsus://...|label]]`, and `![[...]]`
   const wikiRe = /(!?)\[\[([^\]\n]+)\]\]/gu
   for (const seg of segments) {
     wikiRe.lastIndex = 0
@@ -464,7 +464,7 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
     }
   }
 
-  // Pass 3: Bare `cantilune://...` and legacy `dsh://...` URIs
+  // Pass 3: Bare `orsus://...` and legacy `orsus://...` URIs
   for (const seg of segments) {
     let searchFrom = 0
     for (;;) {

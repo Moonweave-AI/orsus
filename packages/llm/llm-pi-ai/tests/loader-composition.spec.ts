@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader, { type ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import LlmRuntime, { createMessage, createUserMessage, userAgent } from '@moonweaveai/cantilune-llm'
-import AuthorizationService from '@moonweaveai/cantilune-authorization'
-import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
+import LlmRuntime, { createMessage, createUserMessage, userAgent } from '@moonweaveai/orsus-llm'
+import AuthorizationService from '@moonweaveai/orsus-authorization'
+import LocalCredentialProvider from '@moonweaveai/orsus-credentials-local'
 import { profileComposition } from '../../../settings/settings/tests/profile-composition.ts'
-import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import * as LlmPiAi from '@moonweaveai/orsus-llm-pi-ai'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 
@@ -47,14 +47,14 @@ async function loadComposition(): Promise<{ ctx: Context; settingsPath: string }
     '- id: llm',
     "  name: 'test-llm-service'",
     '- id: credentials',
-    "  name: '@moonweaveai/cantilune-credentials-local'",
+    "  name: '@moonweaveai/orsus-credentials-local'",
     '  config:',
     `    path: ${JSON.stringify(join(root, '.credentials.yaml'))}`,
     '    debounceMs: 10',
     '- id: authorization',
-    "  name: '@moonweaveai/cantilune-authorization'",
+    "  name: '@moonweaveai/orsus-authorization'",
     '- id: llm-pi-ai',
-    "  name: '@moonweaveai/cantilune-llm-pi-ai'",
+    "  name: '@moonweaveai/orsus-llm-pi-ai'",
     '',
   ].join('\n'))
 
@@ -65,9 +65,9 @@ async function loadComposition(): Promise<{ ctx: Context; settingsPath: string }
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['test-llm-service', LlmRuntime],
-    ['@moonweaveai/cantilune-credentials-local', LocalCredentialProvider],
-    ['@moonweaveai/cantilune-authorization', AuthorizationService],
-    ['@moonweaveai/cantilune-llm-pi-ai', LlmPiAi],
+    ['@moonweaveai/orsus-credentials-local', LocalCredentialProvider],
+    ['@moonweaveai/orsus-authorization', AuthorizationService],
+    ['@moonweaveai/orsus-llm-pi-ai', LlmPiAi],
   ])
   const internal: ModuleLoaderV2 = {
     version: 'v2',

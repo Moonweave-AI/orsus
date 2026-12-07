@@ -1,20 +1,20 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import BasicCompactionEngine from '@moonweaveai/cantilune-compaction-basic'
-import type { BasicCompactionConfig } from '@moonweaveai/cantilune-compaction-basic'
-import { selectCompactableRange } from '@moonweaveai/cantilune-compaction-basic/src/region.ts'
-import { frameSummary } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
-import type { SummarizationInput, SummaryResult } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
-import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/cantilune-compaction'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import BasicCompactionEngine from '@moonweaveai/orsus-compaction-basic'
+import type { BasicCompactionConfig } from '@moonweaveai/orsus-compaction-basic'
+import { selectCompactableRange } from '@moonweaveai/orsus-compaction-basic/src/region.ts'
+import { frameSummary } from '@moonweaveai/orsus-compaction-basic/src/summarizer.ts'
+import type { SummarizationInput, SummaryResult } from '@moonweaveai/orsus-compaction-basic/src/summarizer.ts'
+import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/orsus-compaction'
 import {
   resolveCompactSpec,
   resolveConfig,
   resolveTargetPolicy,
-} from '@moonweaveai/cantilune-compaction-basic/src/config.ts'
-import type { CompactionResult } from '@moonweaveai/cantilune-compaction'
-import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/cantilune-llm'
-import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+} from '@moonweaveai/orsus-compaction-basic/src/config.ts'
+import type { CompactionResult } from '@moonweaveai/orsus-compaction'
+import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/orsus-llm'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -23,14 +23,14 @@ import type {
   Message,
   StreamChunk,
   TokenUsage,
-} from '@moonweaveai/cantilune-llm'
-import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
-import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
-import TokenMeter from '@moonweaveai/cantilune-token-meter'
-import { agentEvents, type Agent, type RequestErrorAction } from '@moonweaveai/cantilune-agent'
-import ToolResultPruner from '@moonweaveai/cantilune-compaction-tool-result-pruner'
+} from '@moonweaveai/orsus-llm'
+import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
+import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
+import TokenMeter from '@moonweaveai/orsus-token-meter'
+import { agentEvents, type Agent, type RequestErrorAction } from '@moonweaveai/orsus-agent'
+import ToolResultPruner from '@moonweaveai/orsus-compaction-tool-result-pruner'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

@@ -1,12 +1,12 @@
 import { Context } from '@moonweaveai/cordis'
-import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
-import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import WorkingDirectory from '@moonweaveai/orsus-working-directory'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import LocalFileSystem from '@moonweaveai/orsus-fs-local'
+import * as FsPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
 
 /**
  * Build the real fs-tool stack for with-key e2e tests. Agents have no session
@@ -17,7 +17,7 @@ export async function fsHarness(fsCwd: string, persona = ''): Promise<Context> {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: persona } })
   await ctx.plugin(AgentLoop, { agents: [] })
-  await ctx.plugin(LlmCantilune)
+  await ctx.plugin(LlmOrsus)
   await ctx.plugin(LocalFileSystem, { cwd: fsCwd })
   await ctx.plugin(WorkingDirectory, { defaultDirectory: fsCwd })
   await ctx.plugin(FsPolicy)

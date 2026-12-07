@@ -1,7 +1,7 @@
 /**
  * Rule-based building compliance checker over parsed IFC-SPF models: egress door clear width, corridor clearance,
  * minimum ceiling height, and fire-rating completeness, using thresholds from validated plugin configuration.
- * @module @moonweaveai/cantilune-experimental-pack-build/compliance/checker
+ * @module @moonweaveai/orsus-experimental-pack-build/compliance/checker
  */
 
 import type { ResolvedConfig } from '../config.ts'

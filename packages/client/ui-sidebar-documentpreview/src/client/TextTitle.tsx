@@ -4,8 +4,8 @@
  * `sidebar.right.pane.tab.title`; without it the chip would show the bare name.
  */
 import type { ReactNode } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { FileTypeIcon, classifyFileType } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { FileTypeIcon, classifyFileType } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './TextPreview.module.css'
 
 /**

@@ -22,7 +22,7 @@ Status: implemented
 
 `LlmRuntime` 按提供方注册和解析适配器。`registerAdapter(providers, adapter)` 在修改注册表前检查整个提供方列表，遇到重复项时返回 `DUPLICATE_ADAPTER`，并以一个 effect 为单位整体 dispose（资源释放）。模型 ID 不作为注册键；仍由选中的适配器负责验证或转发。后续的 [LLM 目录与 ACP 模型选择 Agent Note](../../archived/architecture/2026-07-15-llm-model-catalog-and-acp-selection.md) 增加了建议性的 `listProviders()` / `listModels()` 发现接口，但不会把目录成员关系变成请求校验规则。
 
-在一个 Cordis 上下文中，每个提供方路由只能有一个适配器所有者。原生 API-key 与账号插件通过 `dsh-llm-cantilune` 分别注册 `cantilune-official` 和 `cantilune-account`。`dsh-llm-pi-ai` 注册明确配置的提供方名称，其中可包含选中的上游 `deepseek`。重复占用已有路由属于配置错误，不采用顺序规则或回退行为。
+在一个 Cordis 上下文中，每个提供方路由只能有一个适配器所有者。原生 API-key 与账号插件通过 `dsh-llm-orsus` 分别注册 `orsus-official` 和 `orsus-account`。`dsh-llm-pi-ai` 注册明确配置的提供方名称，其中可包含选中的上游 `deepseek`。重复占用已有路由属于配置错误，不采用顺序规则或回退行为。
 
 原生传输通过 Messages API 原样转发所选模型 ID。API-key 与账号插件负责认证和模型发现；提供方目录成员关系不是适配器注册键。[Messages 适配器决策](../feature/2026-09-07-cantilune-messages-adapter.zh.md) 说明协议序列化和端点语义。
 
@@ -34,7 +34,7 @@ Status: implemented
 
 适配器调用 pi-ai 的 `streamSimple()`，因此每个目录模型会选择其注册的 API 实现；描述符为 `openai-responses` 时使用 OpenAI Responses，而非 Chat Completions。Harness 的 temperature、最大 token 数、signal、session ID，以及提供方配置中的通用流选项均直接传递。配置 headers 与 Harness 强制归因 headers 合并；发生保留名称冲突时，以 Harness 归因为准。适配器不再维护 DeepSeek 专用 payload 重写或提供方协议矩阵。
 
-pi-ai 的通用流选项不支持停止序列。若 Harness `stop` 选项已定义，`dsh-llm-pi-ai` 会以 `UNSUPPORTED_OPTION` 拒绝请求，不会静默忽略，也不会增加第二套提供方专用 payload 实现。`dsh-llm-cantilune` 继续通过原生请求序列化器支持 `stop`。
+pi-ai 的通用流选项不支持停止序列。若 Harness `stop` 选项已定义，`dsh-llm-pi-ai` 会以 `UNSUPPORTED_OPTION` 拒绝请求，不会静默忽略，也不会增加第二套提供方专用 payload 实现。`dsh-llm-orsus` 继续通过原生请求序列化器支持 `stop`。
 
 pi-ai 负责各协议的系统消息位置，以及不支持历史内系统消息的模型所需的拼接回退。Harness 按对话记录顺序保留后续系统消息，并向提示词准入和共享工具历史投影报告目录能力。重复实现 pi-ai 的回退，或将 Anthropic 的位置规则应用于所有协议，会形成第二套序列化策略，并可能随 pi-ai 的变化而偏离。能力报告仍由 Harness 负责，因为循环在序列化之前就需要这些信息。
 
@@ -54,7 +54,7 @@ pi-ai 回放状态用其成功 `AssistantMessage` 的带版本最小投影填充
 
 压缩配置在 `summarizationModel` 之外增加 `summarizationProvider`。两个值均为空时继承，均非空时选择显式目标；只配置其中一个会导致加载失败。继承优先使用最近一次记录的请求目标，没有时回退到 agent 创建选项。`compaction/summary` 使用现有模型调用 envelope 记录两个字段。
 
-JSON-RPC 运行时显式接收提供方与模型。仅当 `cantilune` 提供方没有注册所有者时，其便利回退才会挂载 `dsh-llm-cantilune`；其他缺失的提供方会直接失败，不会猜测适配器。
+JSON-RPC 运行时显式接收提供方与模型。仅当 `orsus` 提供方没有注册所有者时，其便利回退才会挂载 `dsh-llm-orsus`；其他缺失的提供方会直接失败，不会猜测适配器。
 
 当前的 seed/load 验证会拒绝省略必需提供方／模型字段的请求头和助手消息。冻结的 v0-to-v1 迁移边要求迁移前已具备同一套可重建路由身份；它绝不会猜测缺失的提供方或模型，畸形结构会在发布前被拒绝。
 
@@ -64,9 +64,9 @@ JSON-RPC 运行时显式接收提供方与模型。仅当 `cantilune` 提供方�
 
 **将提供方与模型编码到一个字符串中。** OpenRouter 的 `openai/gpt-*` 等值已经包含类似提供方的前缀和斜杠。分隔符约定会把路由语法泄漏到每个模型选择器，并需要转义规则；两个显式字段更清晰，也可以分别记录日志。
 
-**增加 `backend + provider + model`。** backend 键可以让 `dsh-llm-cantilune` 与 pi-ai 的 DeepSeek 实现共存，并按请求切换。最终采用的部署规则是一个提供方对应一个适配器所有者：同一路由的不同实现属于由插件组合选定的替代项。第三个路由维度会增加每个请求与配置的负担，却没有当前消费方。
+**增加 `backend + provider + model`。** backend 键可以让 `dsh-llm-orsus` 与 pi-ai 的 DeepSeek 实现共存，并按请求切换。最终采用的部署规则是一个提供方对应一个适配器所有者：同一路由的不同实现属于由插件组合选定的替代项。第三个路由维度会增加每个请求与配置的负担，却没有当前消费方。
 
-**让 `dsh-llm-pi-ai` 自动注册所有 pi-ai 提供方。** 这种方式会占用部署无意暴露的环境凭据和提供方名称，并与 `dsh-llm-cantilune` 等原生适配器冲突。显式配置可以审查能力和凭据范围。
+**让 `dsh-llm-pi-ai` 自动注册所有 pi-ai 提供方。** 这种方式会占用部署无意暴露的环境凭据和提供方名称，并与 `dsh-llm-orsus` 等原生适配器冲突。显式配置可以审查能力和凭据范围。
 
 **每个提供方挂载一个 pi-ai 插件实例。** 独立实例可以隔离配置，但会重复插件声明，也无法实现配置注册的原子性。每个请求本就向同一个适配器提供提供方，因此经过验证的配置映射具有更小的生命周期接口。
 

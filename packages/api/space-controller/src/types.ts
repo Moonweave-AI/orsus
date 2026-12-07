@@ -1,13 +1,13 @@
 /**
  * Wire values for the space Remote namespace.
- * @module @moonweaveai/cantilune-api-space-controller/src/types
+ * @module @moonweaveai/orsus-api-space-controller/src/types
  */
 
-import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, RunRecord, WorkSetRecord } from '@moonweaveai/cantilune-space/types'
-import type { AddCommentInput, UpsertAgentInput, SessionBinding, TaskStatus } from '@moonweaveai/cantilune-space/types'
+import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, RunRecord, WorkSetRecord } from '@moonweaveai/orsus-space/types'
+import type { AddCommentInput, UpsertAgentInput, SessionBinding, TaskStatus } from '@moonweaveai/orsus-space/types'
 import type { NativeAutoVerificationState } from './automatic-state.ts'
 import type { NativeAutoReviewState, NativeReviewFailureCode } from './automatic-state.ts'
-import type { SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import type { SpaceContentReference } from '@moonweaveai/orsus-space/references'
 
 declare module '@moonweaveai/cordis' {
   interface Events {
@@ -336,7 +336,7 @@ export interface SpaceBindingsValue {
   readonly spaceSessions?: Readonly<Record<string, readonly string[]>>
 }
 
-export type { AgentRecord, PageRecord, RevisionRecord, SpaceRecord, SpaceSnapshot, TaskStatus } from '@moonweaveai/cantilune-space/types'
+export type { AgentRecord, PageRecord, RevisionRecord, SpaceRecord, SpaceSnapshot, TaskStatus } from '@moonweaveai/orsus-space/types'
 
 /** Explicit preparation or confirmation of execution for one existing record. */
 export interface SpaceRecordRunRequest {
@@ -615,7 +615,7 @@ export interface SpaceProjectSavedValue {
   readonly byteSize: number
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** Logical project mutations require the authenticated local product session. */
     'space/forbidden': {}
@@ -679,9 +679,9 @@ declare module '@moonweaveai/cantilune-typert-protocol' {
   }
 }
 
-export type { TeamOverview, TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivity, TeamActivityPage, TeamMessageRequest, TeamDispatchRecord } from '@moonweaveai/cantilune-space/types'
+export type { TeamOverview, TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivity, TeamActivityPage, TeamMessageRequest, TeamDispatchRecord } from '@moonweaveai/orsus-space/types'
 
-export type { PageRevisionSummary, PageRevisionsPage } from '@moonweaveai/cantilune-space/types'
+export type { PageRevisionSummary, PageRevisionsPage } from '@moonweaveai/orsus-space/types'
 
 /** Current independent review admission and retained outcomes for the local product owner. */
 export interface SpaceReviewState {

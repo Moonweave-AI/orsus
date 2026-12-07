@@ -2,12 +2,12 @@
  * Unified read-only MCP stdio server over {@link ScienceConnectorsService}: exposes NCBI Entrez, UniProt,
  * RCSB PDB, AlphaFold DB, ChEMBL, Reactome, ClinicalTrials.gov, and Galaxy read-only tools, returning
  * SHA-256 content hashes and structured evidence descriptors compatible with `ctx.evidence`.
- * @module @moonweaveai/cantilune-experimental-pack-science/mcp
+ * @module @moonweaveai/orsus-experimental-pack-science/mcp
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { resolveScienceConfig } from './config.ts'
@@ -17,7 +17,7 @@ import { createFetchScienceTransport, type SleepFn } from './http.ts'
 import type { ScienceConnectorsService, ScienceTransport } from './types.ts'
 
 /** Environment variable holding the MCP server configuration as one JSON object validated by {@link resolveScienceConfig}. */
-export const SCIENCE_MCP_CONFIG_ENV = 'DSH_SCIENCE_MCP_CONFIG'
+export const SCIENCE_MCP_CONFIG_ENV = 'ORSUS_SCIENCE_MCP_CONFIG'
 
 /** Public tool names registered by {@link createScienceMcpServer}; every tool is read-only. */
 export const SCIENCE_MCP_TOOL_NAMES = [
@@ -276,41 +276,45 @@ export interface StartScienceMcpServerOptions {
  * @returns connection handle whose `close()` disposes the connectors service and closes stdio.
  * @throws PackScienceError `PACK_SCIENCE_CONFIG` when the JSON config is missing, malformed, or invalid.
  */
-export async function startScienceMcpServer(options: StartScienceMcpServerOptions): Promise<StdioServerHandle> {
-  const raw = options.env[SCIENCE_MCP_CONFIG_ENV]
-  if (raw === undefined) {
-    throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} must hold the configuration as JSON`, 'PACK_SCIENCE_CONFIG')
-  }
-  let parsed: unknown
+export function startScienceMcpServer(options: StartScienceMcpServerOptions): Promise<StdioServerHandle> {
   try {
-    parsed = JSON.parse(raw)
-  } catch {
-    // Never echo raw JSON text because it may carry contact email or a Galaxy API key.
-    throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} is not valid JSON`, 'PACK_SCIENCE_CONFIG')
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} must be a JSON object`, 'PACK_SCIENCE_CONFIG')
-  }
-  let spec
-  try {
-    spec = resolveScienceConfig(parsed)
+    const raw = options.env[SCIENCE_MCP_CONFIG_ENV]
+    if (raw === undefined) {
+      throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} must hold the configuration as JSON`, 'PACK_SCIENCE_CONFIG')
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      // Never echo raw JSON text because it may carry contact email or a Galaxy API key.
+      throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} is not valid JSON`, 'PACK_SCIENCE_CONFIG')
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} must be a JSON object`, 'PACK_SCIENCE_CONFIG')
+    }
+    let spec
+    try {
+      spec = resolveScienceConfig(parsed)
+    } catch (error: unknown) {
+      if (error instanceof PackScienceError) throw error
+      throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} failed validation`, 'PACK_SCIENCE_CONFIG')
+    }
+    const service = new ScienceConnectorsServiceImpl({
+      spec,
+      transport: options.transport ?? createFetchScienceTransport(),
+      clock: options.clock ?? systemClock,
+      sleep: options.sleep,
+    })
+    const handle = serveStdio(() => createScienceMcpServer(service), {
+      transport: new StdioServerTransport(options.stdin, options.stdout),
+    })
+    return Promise.resolve({
+      close: async () => {
+        await service.dispose()
+        await handle.close()
+      },
+    })
   } catch (error: unknown) {
-    if (error instanceof PackScienceError) throw error
-    throw new PackScienceError(`science MCP server: ${SCIENCE_MCP_CONFIG_ENV} failed validation`, 'PACK_SCIENCE_CONFIG')
-  }
-  const service = new ScienceConnectorsServiceImpl({
-    spec,
-    transport: options.transport ?? createFetchScienceTransport(),
-    clock: options.clock ?? systemClock,
-    sleep: options.sleep,
-  })
-  const handle = serveStdio(() => createScienceMcpServer(service), {
-    transport: new StdioServerTransport(options.stdin, options.stdout),
-  })
-  return {
-    close: async () => {
-      await service.dispose()
-      await handle.close()
-    },
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)))
   }
 }

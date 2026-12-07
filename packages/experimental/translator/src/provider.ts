@@ -1,6 +1,6 @@
 /** Anonymous provider protocols, bounded JSON intake and normalized Chinese language tags. */
-import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './index.ts'
 import type { AnonymousTranslationProvider, AnonymousTranslationSpec } from './types.ts'
 import { TranslationError } from './error.ts'

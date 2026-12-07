@@ -70,7 +70,7 @@ import { join } from 'node:path'
 if (process.argv.slice(2).join(' ') !== 'install --force') process.exit(64)
 const rootOutput = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
 const root = rootOutput.endsWith('\\n') ? rootOutput.slice(0, -1) : rootOutput
-const forbiddenConfigKey = process.env.DSH_TEST_FORBIDDEN_GIT_CONFIG_KEY
+const forbiddenConfigKey = process.env.ORSUS_TEST_FORBIDDEN_GIT_CONFIG_KEY
 if (forbiddenConfigKey !== undefined) {
   try {
     execFileSync('git', ['config', '--get', forbiddenConfigKey], { encoding: 'utf8' })
@@ -87,11 +87,11 @@ try {
 } catch {
   process.exit(91)
 }
-const delay = Number(process.env.DSH_TEST_LEFTHOOK_DELAY_MS ?? 0)
+const delay = Number(process.env.ORSUS_TEST_LEFTHOOK_DELAY_MS ?? 0)
 if (delay > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay)
-const replaceLockPath = process.env.DSH_TEST_LEFTHOOK_REPLACE_LOCK_PATH
+const replaceLockPath = process.env.ORSUS_TEST_LEFTHOOK_REPLACE_LOCK_PATH
 if (replaceLockPath !== undefined) writeFileSync(replaceLockPath, 'replacement owner\\n')
-const shouldFail = process.env.DSH_TEST_LEFTHOOK_FAIL === '1'
+const shouldFail = process.env.ORSUS_TEST_LEFTHOOK_FAIL === '1'
 if (!shouldFail) {
   const binary = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'lefthook.cmd' : 'lefthook')
   const config = readFileSync(join(root, 'lefthook.yml'), 'utf8').trim()
@@ -99,7 +99,7 @@ if (!shouldFail) {
   for (const name of ['pre-commit', 'pre-merge-commit', 'pre-push']) writeFileSync(join(hooksPath, name), hook, { mode: 0o755 })
 }
 if (existsSync(running)) unlinkSync(running)
-if (process.env.DSH_TEST_LEFTHOOK_BREAK_WORKTREE_CONFIG === '1') {
+if (process.env.ORSUS_TEST_LEFTHOOK_BREAK_WORKTREE_CONFIG === '1') {
   const configPath = execFileSync('git', ['rev-parse', '--git-path', 'config.worktree'], { encoding: 'utf8' }).trim()
   writeFileSync(configPath, '[invalid\\n')
 }
@@ -209,7 +209,7 @@ function runInstaller(
 
 // Every case builds scratch worktrees and drives them through spawned Git and
 // Node subprocesses, so the suite is bound by process creation rather than by
-// its assertions. The value matches DSH_COVERAGE_TEST_TIMEOUT_MS, which the
+// its assertions. The value matches ORSUS_COVERAGE_TEST_TIMEOUT_MS, which the
 // Windows coverage lane passes as --testTimeout: a describe value overrides that
 // flag rather than yielding to it, so a smaller one here lowers what the lane
 // grants every case in this file, none of which carries an allowance of its own.
@@ -309,7 +309,7 @@ describe('worktree-local Lefthook installer', { timeout: 90_000 }, () => {
 
   it('serializes concurrent installs and keeps repeated output stable', async () => {
     const fixture = createFixture()
-    const delayed = { DSH_TEST_LEFTHOOK_DELAY_MS: '150' }
+    const delayed = { ORSUS_TEST_LEFTHOOK_DELAY_MS: '150' }
     const first = await Promise.all([
       runInstaller(fixture, fixture.main, delayed),
       runInstaller(fixture, fixture.linked, delayed),
@@ -404,7 +404,7 @@ syncBuiltinESMExports()
     const publicationBarrier = join(fixture.container, 'lock-publication')
     const observationBarrier = join(fixture.container, 'lock-observation')
     const publishing = runInstaller(fixture, fixture.main, {
-      DSH_TEST_LEFTHOOK_LOCK_PUBLISH_BARRIER: publicationBarrier,
+      ORSUS_TEST_LEFTHOOK_LOCK_PUBLISH_BARRIER: publicationBarrier,
     })
     let waiting: Promise<CommandResult> | undefined
     const release = (): void => {
@@ -415,7 +415,7 @@ syncBuiltinESMExports()
       await waitForPath(`${publicationBarrier}.ready`)
       expect(readFileSync(lockPath, 'utf8')).toBe('')
       waiting = runInstaller(fixture, fixture.linked, {
-        DSH_TEST_LEFTHOOK_LOCK_OBSERVE_BARRIER: observationBarrier,
+        ORSUS_TEST_LEFTHOOK_LOCK_OBSERVE_BARRIER: observationBarrier,
       })
       await waitForPath(`${observationBarrier}.ready`)
       expect(readFileSync(lockPath, 'utf8')).toBe('')
@@ -503,7 +503,7 @@ syncBuiltinESMExports()
     const movedRoot = join(fixture.container, 'moved-main')
     renameSync(oldRoot, movedRoot)
 
-    const failed = await runInstaller(fixture, movedRoot, { DSH_TEST_LEFTHOOK_FAIL: '1' })
+    const failed = await runInstaller(fixture, movedRoot, { ORSUS_TEST_LEFTHOOK_FAIL: '1' })
 
     expect(failed.status).toBe(1)
     expect(failed.stderr).toContain('exit status 77')
@@ -604,7 +604,7 @@ syncBuiltinESMExports()
     const lockPath = installLockPath(fixture)
     // The fake child replaces the record while the installer holds the lock.
     const result = await runInstaller(fixture, fixture.main, {
-      DSH_TEST_LEFTHOOK_REPLACE_LOCK_PATH: lockPath,
+      ORSUS_TEST_LEFTHOOK_REPLACE_LOCK_PATH: lockPath,
     })
 
     expect(result.status).toBe(1)
@@ -631,13 +631,13 @@ syncBuiltinESMExports()
     const refused = await runInstaller(fixture, fixture.main)
     expect(refused.status).toBe(1)
     expect(refused.stderr).toContain('refusing to replace user-owned core.hooksPath')
-    expect(refused.stderr).toContain('DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE=1')
+    expect(refused.stderr).toContain('ORSUS_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE=1')
     expect(git(fixture, fixture.main, ['config', '--get', 'core.hooksPath'])).toBe('custom-hooks')
     expect(readFileSync(customHook, 'utf8')).toBe('#!/bin/sh\n# custom hook\n')
     expect(gitResult(fixture, fixture.main, ['config', '--get', 'extensions.worktreeConfig']).status).toBe(1)
 
     const optedIn = await runInstaller(fixture, fixture.main, {
-      DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
+      ORSUS_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
     })
     expect(optedIn.status, optedIn.stderr).toBe(0)
     expect(git(fixture, fixture.main, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe(hooksPath(fixture, fixture.main))
@@ -647,7 +647,7 @@ syncBuiltinESMExports()
 
     git(fixture, fixture.linked, ['config', '--worktree', 'core.hooksPath', 'linked-custom-hooks'])
     const explicitWorktreePath = await runInstaller(fixture, fixture.linked, {
-      DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
+      ORSUS_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
     })
     expect(explicitWorktreePath.status).toBe(1)
     expect(git(fixture, fixture.linked, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe('linked-custom-hooks')
@@ -662,7 +662,7 @@ syncBuiltinESMExports()
       join(externalHooks, '.dsh-lefthook-owned'),
       `${JSON.stringify({
         version: 1,
-        owner: 'cantilune worktree-local lefthook hooks',
+        owner: 'orsus worktree-local lefthook hooks',
         hooksPath: externalHooks,
       })}\n`,
       0o600,
@@ -768,7 +768,7 @@ syncBuiltinESMExports()
     write(sentinel, '#!/bin/sh\n# command-scope sentinel\n', 0o755)
 
     const result = await runInstaller(fixture, fixture.main, {
-      DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
+      ORSUS_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'core.hooksPath',
       GIT_CONFIG_VALUE_0: commandHooks,
@@ -785,7 +785,7 @@ syncBuiltinESMExports()
     const fixture = createFixture()
 
     const result = await runInstaller(fixture, fixture.main, {
-      DSH_TEST_FORBIDDEN_GIT_CONFIG_KEY: 'dsh.testSentinel',
+      ORSUS_TEST_FORBIDDEN_GIT_CONFIG_KEY: 'dsh.testSentinel',
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'dsh.testSentinel',
       GIT_CONFIG_VALUE_0: 'must-not-reach-lefthook',
@@ -809,7 +809,7 @@ syncBuiltinESMExports()
     git(fixture, fixture.main, ['config', '--file', worktreeConfig, 'include.path', includedConfig])
 
     const result = await runInstaller(fixture, fixture.main, {
-      DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
+      ORSUS_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE: '1',
     })
 
     expect(result.status).toBe(1)
@@ -825,7 +825,7 @@ syncBuiltinESMExports()
     const legacyHook = join(common, 'hooks/pre-push')
     write(legacyHook, '#!/bin/sh\n# legacy pre-push\n', 0o755)
 
-    const result = await runInstaller(fixture, fixture.main, { DSH_TEST_LEFTHOOK_FAIL: '1' })
+    const result = await runInstaller(fixture, fixture.main, { ORSUS_TEST_LEFTHOOK_FAIL: '1' })
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('exit status 77')
     expect(gitResult(fixture, fixture.main, ['config', '--worktree', '--get', 'core.hooksPath']).status).toBe(1)
@@ -837,8 +837,8 @@ syncBuiltinESMExports()
     const fixture = createFixture()
 
     const result = await runInstaller(fixture, fixture.main, {
-      DSH_TEST_LEFTHOOK_BREAK_WORKTREE_CONFIG: '1',
-      DSH_TEST_LEFTHOOK_FAIL: '1',
+      ORSUS_TEST_LEFTHOOK_BREAK_WORKTREE_CONFIG: '1',
+      ORSUS_TEST_LEFTHOOK_FAIL: '1',
     })
 
     expect(result.status).toBe(1)

@@ -1,11 +1,11 @@
 /**
  * Heartbeat vocabulary: agenda classes, tick records, resolved specs, and the service interface.
- * @module @moonweaveai/cantilune-experimental-heartbeat/types
+ * @module @moonweaveai/orsus-experimental-heartbeat/types
  */
 
-import type { HeartbeatWindow, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { AgendaProvider } from '@moonweaveai/cantilune-experimental-duty'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { HeartbeatWindow, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { AgendaProvider } from '@moonweaveai/orsus-experimental-duty'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import type { AgendaClass, DefaultAgendaClass, HeartbeatTickId } from './ids.ts'
 
 export type { AgendaClass, DefaultAgendaClass, HeartbeatTickId }

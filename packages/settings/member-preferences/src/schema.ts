@@ -1,10 +1,10 @@
 /**
  * Durable record schemas of the `member_preferences` storage domain.
- * @module @moonweaveai/cantilune-member-preferences/schema
+ * @module @moonweaveai/orsus-member-preferences/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { MAX_FAVORITE_PLACES, MAX_RECENT_PLACES, type AppearancePrefs, type CustomTheme, type HomePrefs, type MemberProfile, type PlacesPrefs, type ThemeSpec } from './types.ts'
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/u).transform(value => value.toLowerCase())

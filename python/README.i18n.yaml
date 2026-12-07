@@ -2,15 +2,15 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write python/README.md
-/cantilune-python-sdk:
-  en: 77205344ca5d7cc6
-  zh: 5bd8e1f2787519e3
-/cantilune-python-sdk/packages:
-  en: b4a81f4f88500fcb
-  zh: bf3ef86f66f691fc
-/cantilune-python-sdk/behavior:
+/orsus-python-sdk:
+  en: f68a56e517d84011
+  zh: cc0fce15c9e2328f
+/orsus-python-sdk/packages:
+  en: 9a8abe140a113cc5
+  zh: fc7e2e9a9e265150
+/orsus-python-sdk/behavior:
   en: ccb264c8850ae568
   zh: 2580e6d587193bb0
-/cantilune-python-sdk/contributor-workflows:
+/orsus-python-sdk/contributor-workflows:
   en: 292b8aab762f515a
   zh: 93da3d5c6af97d70

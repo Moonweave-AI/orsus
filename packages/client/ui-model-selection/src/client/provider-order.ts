@@ -7,5 +7,5 @@
  */
 export function orderModelProviders<T extends { readonly id: string }>(groups: readonly T[]): T[] {
   return groups.toSorted((left, right) =>
-    (left.id === 'cantilune-account' ? 0 : 1) - (right.id === 'cantilune-account' ? 0 : 1))
+    (left.id === 'orsus-account' ? 0 : 1) - (right.id === 'orsus-account' ? 0 : 1))
 }

@@ -5,7 +5,7 @@ import { queryOptions, type QueryOptions } from './query-options.ts'
 import { MessageError } from './errors.ts'
 import { captureCapabilities } from './capabilities.ts'
 import type { NativeMessageEpoch, QQProviderConfig, WeChatSourceConfig } from './capture-types.ts'
-import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { ServiceCall } from './service.ts'
 import { createHash } from 'node:crypto'
 import { readWechatArticleFence, readWechatArticlePage, type WechatArticleFence, type WechatArticlePage } from './wechat-message-feed.ts'
@@ -154,7 +154,7 @@ export class NativeMessageService {
             ? 'The local QQ bridge can observe text and request supported attachment downloads. Inspect source status for current health.'
             : 'A local QQ text bridge is configured. Inspect source status for current health.' }
           : row.platform === 'import'
-            ? { ...row, state: this.client.archiveImport ? 'available' as const : 'blocked' as const, reason: this.client.archiveImport ? 'Host settings can import Cantilune version 1 text JSONL archives into paused authorized accounts; this does not expand original-source coverage.' : 'Update the native runtime to enable text archive import.' }
+            ? { ...row, state: this.client.archiveImport ? 'available' as const : 'blocked' as const, reason: this.client.archiveImport ? 'Host settings can import Orsus version 1 text JSONL archives into paused authorized accounts; this does not expand original-source coverage.' : 'Update the native runtime to enable text archive import.' }
             : row)
       return { capabilities, storage: 'sqlcipher' }
     }

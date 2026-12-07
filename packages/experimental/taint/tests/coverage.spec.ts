@@ -1,9 +1,9 @@
 /** Edge paths of the taint service: replaced messages, unlabeled calls, rules without arguments, and missing optional services. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
-import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
-import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
+import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, resolveTaintSpec } from '../src/config.ts'
 import { bootHost, observations, pathTool, prompt, recordingTool } from './support/harness.ts'

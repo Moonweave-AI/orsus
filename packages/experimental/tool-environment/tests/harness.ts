@@ -1,22 +1,22 @@
 /** Real environment service, bindings, and tool registry with fake providers, shared by the tool tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config as EnvironmentConfig, createEnvironmentPlugin, EnvironmentBindingConfig, EnvironmentBindings,
   type EnvironmentBindingConfig as BindingConfigType,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
-import type {} from '@moonweaveai/cantilune-user-approval'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
-import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
+import type {} from '@moonweaveai/orsus-user-approval'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { createFakeProvider, provideBindingServices, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import * as plugin from '../src/index.ts'
 
-export const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
-export const OTHER_IMAGE = `cantilune/env-gpu@sha256:${'c'.repeat(64)}`
+export const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`
+export const OTHER_IMAGE = `orsus/env-gpu@sha256:${'c'.repeat(64)}`
 
 /** Builds a test double that implements only the members a test reads. */
 export function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {

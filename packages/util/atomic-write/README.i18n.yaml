@@ -5,51 +5,51 @@
 /:
   en: 1065a4fcafd0430d
   zh: 40bc911b6d01288b
-/moonweaveai-cantilune-atomic-write:
-  en: d0f527706b1ead49
-  zh: aa5adcea2f031e87
-/moonweaveai-cantilune-atomic-write/summary:
+/moonweaveai-orsus-atomic-write:
+  en: f424ad3046a94f44
+  zh: 24a1852b71e1e089
+/moonweaveai-orsus-atomic-write/summary:
   en: d2d40e759179f047
   zh: c53f56de74b26e5a
-/moonweaveai-cantilune-atomic-write/table-of-contents:
+/moonweaveai-orsus-atomic-write/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-atomic-write/use-this-package:
+/moonweaveai-orsus-atomic-write/use-this-package:
   en: 30fbc2c61904195d
   zh: 09c2ac3f44aa3f08
-/moonweaveai-cantilune-atomic-write/use-this-package/writing-a-file-atomically:
+/moonweaveai-orsus-atomic-write/use-this-package/writing-a-file-atomically:
   en: 7b757dc3c3b27335
   zh: a097d90a2561475d
-/moonweaveai-cantilune-atomic-write/use-this-package/coordinating-writers:
+/moonweaveai-orsus-atomic-write/use-this-package/coordinating-writers:
   en: 77c865c1f78d2a0c
   zh: 5a91874c352c6f18
-/moonweaveai-cantilune-atomic-write/use-this-package/failures-to-plan-for:
+/moonweaveai-orsus-atomic-write/use-this-package/failures-to-plan-for:
   en: a8292aa69d7f909c
   zh: 60d8403fa6e04d17
-/moonweaveai-cantilune-atomic-write/understand-the-implementation:
+/moonweaveai-orsus-atomic-write/understand-the-implementation:
   en: 93b537308f7c88c7
   zh: 282e0d2042aeb1be
-/moonweaveai-cantilune-atomic-write/understand-the-implementation/source-map:
+/moonweaveai-orsus-atomic-write/understand-the-implementation/source-map:
   en: aee5320dc8746377
   zh: f35dbbf350f7b5cf
-/moonweaveai-cantilune-atomic-write/understand-the-implementation/write-path:
+/moonweaveai-orsus-atomic-write/understand-the-implementation/write-path:
   en: 9b84481fd4a97a49
   zh: 09e25c77eb5e53fb
-/moonweaveai-cantilune-atomic-write/understand-the-implementation/why-the-swap-stays-safe:
+/moonweaveai-orsus-atomic-write/understand-the-implementation/why-the-swap-stays-safe:
   en: 784e985c1fb3a25e
   zh: 4afda1b9bf5f29cc
-/moonweaveai-cantilune-atomic-write/further-exploration:
+/moonweaveai-orsus-atomic-write/further-exploration:
   en: 16ece9b754f7fff6
   zh: 2456fe14cc5a658b
-/moonweaveai-cantilune-atomic-write/model-experience:
+/moonweaveai-orsus-atomic-write/model-experience:
   en: 225fc1d94a284905
   zh: 7319a43c3b8a884d
-/moonweaveai-cantilune-atomic-write/model-experience/kv-cache-effect:
+/moonweaveai-orsus-atomic-write/model-experience/kv-cache-effect:
   en: 815e93723a98919c
   zh: 921da870f67e4033
-/moonweaveai-cantilune-atomic-write/known-limitations-and-deferred-work:
+/moonweaveai-orsus-atomic-write/known-limitations-and-deferred-work:
   en: fa413fe1ee23e01f
   zh: 8563b57f91ea194b
-/moonweaveai-cantilune-atomic-write/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-atomic-write/known-limitations-and-deferred-work/dev-note:
   en: d3461ceeaf041974
   zh: f59df2adbf52fed9

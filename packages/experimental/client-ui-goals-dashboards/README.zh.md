@@ -3,7 +3,7 @@ description: "查看带关联项目的共享目标，读取同一组工作统计
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-goals-dashboards
+# @moonweaveai/orsus-experimental-client-ui-goals-dashboards
 
 [English](README.md) | 中文
 
@@ -47,7 +47,7 @@ kind: "package-reference"
 编辑器需要 Host 上已加载的 [`automations`](../automations/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。把它的设置放在 `automations` 之下。`automations.spaceId` 为 null 时使用目标页的 `spaceId`，因此只配置了 `spaceId` 的部署仍能加载。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-goals-dashboards'
+- name: '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
   config:
     spaceId: space-1
     automations:

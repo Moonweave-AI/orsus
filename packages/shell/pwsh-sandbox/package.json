@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-pwsh-sandbox",
-  "description": "Sandbox-consuming implementation of the Cantilune PowerShell executor seam (confines every command via ctx.sandbox, reports denial/enforcement result facts)",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-pwsh-sandbox",
+  "description": "Sandbox-consuming implementation of the Orsus PowerShell executor seam (confines every command via ctx.sandbox, reports denial/enforcement result facts)",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/shell/pwsh-sandbox"
   },
   "type": "module",
@@ -29,20 +29,20 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-shell": "workspace:*",
-    "@moonweaveai/cantilune-pwsh-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-shell": "workspace:*",
+    "@moonweaveai/orsus-pwsh-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-shell": "workspace:*",
-    "@moonweaveai/cantilune-pwsh-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
-    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
-    "@moonweaveai/cantilune-session-projection": "workspace:*",
-    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-shell": "workspace:*",
+    "@moonweaveai/orsus-pwsh-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
+    "@moonweaveai/orsus-sandbox-local": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

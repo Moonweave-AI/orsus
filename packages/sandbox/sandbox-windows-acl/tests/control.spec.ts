@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { LocalSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-local'
-import { SUBPROCESS_CONTROL_ENV } from '@moonweaveai/cantilune-subprocess/control'
+import { LocalSubprocessRuntime } from '@moonweaveai/orsus-subprocess-local'
+import { SUBPROCESS_CONTROL_ENV } from '@moonweaveai/orsus-subprocess/control'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -50,7 +50,7 @@ describe.skipIf(process.platform !== 'win32')('managed Windows ACL control pipe'
     ctx = new Context()
     await ctx.plugin(LocalSubprocessRuntime)
     const runner = fileURLToPath(new URL('../src/runner.ts', import.meta.url))
-    const helper = import.meta.resolve('@moonweaveai/cantilune-subprocess/src/control.ts')
+    const helper = import.meta.resolve('@moonweaveai/orsus-subprocess/src/control.ts')
     const program = `
       const { openInheritedControlChannel } = await import(process.argv[1]);
       const { writeFileSync } = await import('node:fs');

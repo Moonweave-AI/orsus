@@ -1,7 +1,7 @@
 /**
  * Deterministic analysis of extracted text into the literature database fields and located claims. The funnel
  * makes no model call; a host that wants model-written fields supplies its own {@link PaperAnalyzer}.
- * @module @moonweaveai/cantilune-experimental-scholar/literature/analyze
+ * @module @moonweaveai/orsus-experimental-scholar/literature/analyze
  */
 
 import type { Candidate, ClaimLocator, ExtractedPaper, LocatedClaim, PaperAnalysis, PaperAnalyzer } from './types.ts'

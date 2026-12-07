@@ -27,7 +27,7 @@ export function isServiceEntrypoint(argv1: string | undefined, filename: string)
 
 /**
  * Serve JSON-RPC on stdio until the input closes.
- * @param env - process environment. `DSH_MESSAGES_HOME` and `DSH_MESSAGES_ACCOUNTS` are required.
+ * @param env - process environment. `ORSUS_MESSAGES_HOME` and `ORSUS_MESSAGES_ACCOUNTS` are required.
  * @param input - request frames.
  * @param output - response frames.
  */
@@ -36,9 +36,9 @@ export async function main(
   input: AsyncIterable<Buffer | string>,
   output: { write(chunk: Buffer): unknown },
 ): Promise<void> {
-  const home = env.DSH_MESSAGES_HOME
-  if (home === undefined || home.length === 0) throw new MessageError('invalid_argument', 'DSH_MESSAGES_HOME is required.')
-  const accountIds = (env.DSH_MESSAGES_ACCOUNTS ?? '').split(',').filter(accountId => accountId.length > 0)
+  const home = env.ORSUS_MESSAGES_HOME
+  if (home === undefined || home.length === 0) throw new MessageError('invalid_argument', 'ORSUS_MESSAGES_HOME is required.')
+  const accountIds = (env.ORSUS_MESSAGES_ACCOUNTS ?? '').split(',').filter(accountId => accountId.length > 0)
   const service = new MessageService(MessageStore.open(join(home, 'messages.sqlite')), { accountIds })
   try {
     await runFrames(input, output, (message) => {

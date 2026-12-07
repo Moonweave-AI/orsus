@@ -2,7 +2,7 @@
  * C register header generator: turns a validated {@link DatasheetSpec} into a standalone C header
  * with include guards, base address, per-register byte offsets, reset constants, and bitfield
  * `_POS`, `_WIDTH`, `_MASK`, `_GET`, and `_SET` macros citing each source page.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/datasheet/header
+ * @module @moonweaveai/orsus-experimental-pack-hardware/datasheet/header
  */
 
 import { PackHardwareError } from '../errors.ts'
@@ -10,7 +10,7 @@ import type { DatasheetSpec } from './types.ts'
 
 /** Options for {@link generateRegisterHeader}. */
 export interface RegisterHeaderOptions {
-  /** Include-guard prefix from validated pack configuration (for example `DSH_HW_`). */
+  /** Include-guard prefix from validated pack configuration (for example `ORSUS_HW_`). */
   readonly guardPrefix: string
   /** Optional C macro prefix overriding the sanitized part number. */
   readonly macroPrefix?: string | undefined

@@ -1,6 +1,6 @@
 /**
  * Tunables of the Home page data, set under `home` in the plugin configuration.
- * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox/home/config
+ * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/config
  */
 
 import z from '@moonweaveai/schemastery'

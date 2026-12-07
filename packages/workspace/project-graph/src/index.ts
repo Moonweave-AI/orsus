@@ -1,12 +1,12 @@
 /** Bounded, currently authorized project navigation over authoritative Space records.
- * @module @moonweaveai/cantilune-project-graph
+ * @module @moonweaveai/orsus-project-graph
  */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { Domain } from '@moonweaveai/cantilune-storage-domain'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Domain } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { projectGraphDomainSpec } from './spec.ts'
 import { ProjectGraphError } from './errors.ts'
 import {
@@ -20,7 +20,7 @@ import type { ProjectGraphAccess, ProjectGraphChangesRequest, ProjectGraphCheckp
   ProjectGraphNodeId, ProjectGraphOptions, ProjectGraphOverviewRequest, ProjectGraphRevision, ProjectGraphSource, ProjectGraphPathRequest,
   ProjectGraphIndependentAcceptance, ProjectGraphIndependentAcceptanceRequest, ProjectGraphResult,
   ProjectGraphSetTaskOwnerRequest } from './types.ts'
-import '@moonweaveai/cantilune-space'
+import '@moonweaveai/orsus-space'
 
 export type * from './types.ts'
 export { ProjectGraphError } from './errors.ts'

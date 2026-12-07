@@ -1,12 +1,12 @@
 /**
  * Bridges agent- and schedule-driven changes on Tasks, Projects/Milestones, Calendar blocks/schedules, and Goals/KRs
  * into concise, deduplicated Human Inbox items so the Inbox stays focused on those four workspace domains.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/domain-inbox-feed
+ * @module @moonweaveai/orsus-experimental-workspace-comms/domain-inbox-feed
  */
 
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { EntityId, type WorkspaceActor, type WorkspaceChange, type WorkspaceEntity } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { EntityId, type WorkspaceActor, type WorkspaceChange, type WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { nameOf, type CommsContext } from './core.ts'
 import type { InboxDomainCategory } from './types.ts'
 

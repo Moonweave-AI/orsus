@@ -1,11 +1,11 @@
 /**
  * Typed venue template registry and bundled Agent Skills loader (`skills/venue-<id>/SKILL.md`) for
  * NeurIPS, ICML, ICLR, ACL, CVPR, IEEE, and ACM manuscripts.
- * @module @moonweaveai/cantilune-experimental-research-loop/manuscript/venues
+ * @module @moonweaveai/orsus-experimental-research-loop/manuscript/venues
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { ResearchLoopError, type ResearchLoopErrorCode } from '../errors.ts'
 import {
   MANUSCRIPT_VENUE_IDS,

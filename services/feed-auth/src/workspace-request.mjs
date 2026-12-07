@@ -16,7 +16,7 @@ export function invalidWorkspaceResponse() {
  */
 export function workspaceRequest(token, fetcher, extraHeaders = {}, revive) {
   const signal = AbortSignal.timeout(10_000)
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Cantilune-Feeds', ...extraHeaders }
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Orsus-Feeds', ...extraHeaders }
   return async (url, body) => {
     const response = await fetcher(url, {
       signal,

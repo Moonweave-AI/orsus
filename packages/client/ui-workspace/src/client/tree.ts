@@ -5,14 +5,14 @@
  */
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type {
   SessionStatusSnapshot,
-} from '@moonweaveai/cantilune-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
-import { workspaceTitleOf } from '@moonweaveai/cantilune-util-workspace-path'
+} from '@moonweaveai/orsus-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''

@@ -1,7 +1,7 @@
 /**
  * Task status transitions and progress over page records.
  * A parent does not become done because its children did.
- * @module @moonweaveai/cantilune-space/src/tasks
+ * @module @moonweaveai/orsus-space/src/tasks
  */
 
 /** Closed task statuses. Draft is stored and omitted from progress. */

@@ -5,54 +5,54 @@
 /:
   en: 8c7837378d8b72ab
   zh: b51c4d53251ef19e
-/moonweaveai-cantilune-session-stats:
-  en: 18de44aeb951e922
-  zh: 21f0cde2baf4edd2
-/moonweaveai-cantilune-session-stats/summary:
+/moonweaveai-orsus-session-stats:
+  en: 5acb95d0bd3a5a12
+  zh: 043472d085603e5f
+/moonweaveai-orsus-session-stats/summary:
   en: 29638613271193ab
   zh: 5ea89b571b7d15e2
-/moonweaveai-cantilune-session-stats/table-of-contents:
+/moonweaveai-orsus-session-stats/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-session-stats/use-this-package:
+/moonweaveai-orsus-session-stats/use-this-package:
   en: 2db3db321c81b26d
   zh: 9f1037d209279c02
-/moonweaveai-cantilune-session-stats/use-this-package/composition:
+/moonweaveai-orsus-session-stats/use-this-package/composition:
   en: 1ff253c3946b4ebe
   zh: 103f66630a01e5f8
-/moonweaveai-cantilune-session-stats/use-this-package/what-the-figures-mean:
+/moonweaveai-orsus-session-stats/use-this-package/what-the-figures-mean:
   en: 178378a39ffcb22f
   zh: 0143db1591f66f00
-/moonweaveai-cantilune-session-stats/use-this-package/failures-and-recovery:
+/moonweaveai-orsus-session-stats/use-this-package/failures-and-recovery:
   en: 7dc55c15b7201cb3
   zh: da36bf1bd77c5eef
-/moonweaveai-cantilune-session-stats/understand-the-implementation:
+/moonweaveai-orsus-session-stats/understand-the-implementation:
   en: 5ff52cd012b71778
   zh: 96b2e0eafa20f3d0
-/moonweaveai-cantilune-session-stats/understand-the-implementation/design-concept:
+/moonweaveai-orsus-session-stats/understand-the-implementation/design-concept:
   en: 820099cdc96eba35
   zh: 23793632f93476cb
-/moonweaveai-cantilune-session-stats/understand-the-implementation/source-map:
+/moonweaveai-orsus-session-stats/understand-the-implementation/source-map:
   en: 49a9eaf7a65dbca5
   zh: 7ca852895aef70b5
-/moonweaveai-cantilune-session-stats/understand-the-implementation/data-model:
+/moonweaveai-orsus-session-stats/understand-the-implementation/data-model:
   en: c6ecd89375983aaf
   zh: e3b95e175b45ccdc
-/moonweaveai-cantilune-session-stats/understand-the-implementation/fold-rules:
+/moonweaveai-orsus-session-stats/understand-the-implementation/fold-rules:
   en: 19fa8e3c3a22610c
   zh: b538777c3a4b3d17
-/moonweaveai-cantilune-session-stats/further-exploration:
+/moonweaveai-orsus-session-stats/further-exploration:
   en: 39e2876d4cea3c71
   zh: 55916dda642538dc
-/moonweaveai-cantilune-session-stats/model-experience:
+/moonweaveai-orsus-session-stats/model-experience:
   en: 53488853449684df
   zh: 697e1bbb3f3a1dd2
-/moonweaveai-cantilune-session-stats/model-experience/kv-cache-effect:
+/moonweaveai-orsus-session-stats/model-experience/kv-cache-effect:
   en: 47f982e326fe77fd
   zh: c2241315dc0c89c9
-/moonweaveai-cantilune-session-stats/known-limitations-and-deferred-work:
+/moonweaveai-orsus-session-stats/known-limitations-and-deferred-work:
   en: 60c96507fc36d60e
   zh: 06b05dd61bd20ee4
-/moonweaveai-cantilune-session-stats/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-session-stats/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

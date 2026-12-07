@@ -1,19 +1,19 @@
 /** Durable project ownership for native delegated executions. @module dsh-api-space-controller/execution-sessions */
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { createUserMessage, type UserMessage } from '@moonweaveai/cantilune-llm'
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import { z } from 'zod'
-import type {} from '@moonweaveai/cantilune-subagent'
-import { queueHostSubagentPrompt } from '@moonweaveai/cantilune-subagent/internal'
-import type { SessionPromptRequest, SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type {} from '@moonweaveai/cantilune-attachment'
-import type {} from '@moonweaveai/cantilune-client-file-upload'
-import type {} from '@moonweaveai/cantilune-session-persistence'
+import type {} from '@moonweaveai/orsus-subagent'
+import { queueHostSubagentPrompt } from '@moonweaveai/orsus-subagent/internal'
+import type { SessionPromptRequest, SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type {} from '@moonweaveai/orsus-attachment'
+import type {} from '@moonweaveai/orsus-client-file-upload'
+import type {} from '@moonweaveai/orsus-session-persistence'
 import { DisposableOwner } from './disposable-owner.ts'
 
 const ownership = z.object({ key: z.string(), spaceId: z.string(), projectId: z.string(), taskId: z.string(),
@@ -396,5 +396,5 @@ export class ExecutionSessions extends DisposableOwner {
 }
 
 function recoveryText(sessionId: string): string {
-  return `Cantilune recovery relay ${sessionId}: retain this native ancestor while its existing descendant receives a continuation.`
+  return `Orsus recovery relay ${sessionId}: retain this native ancestor while its existing descendant receives a continuation.`
 }

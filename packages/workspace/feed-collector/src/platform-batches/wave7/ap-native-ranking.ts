@@ -1,5 +1,5 @@
 /** AP's public homepage Most Read module from its native delivery API. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import { defaultTreeAdapter, parseFragment } from 'parse5'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import { attribute, elements, text } from '../wave4/d11-html.ts'

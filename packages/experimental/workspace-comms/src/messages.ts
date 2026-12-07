@@ -1,16 +1,16 @@
 /**
  * The `message` kind and its actions. A message entity is one chat message of a group or direct message as the
  * viewing member reads it; space-chat owns the rows, the order, and the delivery to agents.
- * @module @moonweaveai/cantilune-experimental-workspace-comms/messages
+ * @module @moonweaveai/orsus-experimental-workspace-comms/messages
  */
 
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/cantilune-experimental-space-chat'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
   type EntityFilter, type EntityPage, type EntitySummary, type SemanticField, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import {
   entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,

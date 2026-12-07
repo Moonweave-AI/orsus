@@ -1,7 +1,7 @@
 /** Handle-based session-persistence helpers shared by the subagent test suites. */
 
-import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
-import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
+import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
+import type { SessionPersistence } from '@moonweaveai/orsus-session-persistence'
 
 /** Read one stored session's header and complete event log through a read handle. */
 export async function loadStoredSession(

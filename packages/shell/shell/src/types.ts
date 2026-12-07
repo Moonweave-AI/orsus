@@ -1,17 +1,17 @@
 /**
  * Execution types for the bash executor seam. Background job semantics belong
- * to `@moonweaveai/cantilune-jobs`; this seam exposes only process handles. The
+ * to `@moonweaveai/orsus-jobs`; this seam exposes only process handles. The
  * managed-environment and captured-output vocabulary is owned by the
  * subprocess seam and re-exported here so bash consumers keep one import
  * root.
  * @module dsh-shell/types
  */
 
-import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
-import type { CollectedOutput, DshEnvironment, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
+import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
+import type { CollectedOutput, DshEnvironment, SubprocessOutputReader } from '@moonweaveai/orsus-subprocess'
 
-export { DSH_ENV_PREFIX } from '@moonweaveai/cantilune-subprocess'
-export type { CollectedOutput, DshEnvironment, DshEnvironmentKey, SubprocessOutputRead, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
+export { ORSUS_ENV_PREFIX } from '@moonweaveai/orsus-subprocess'
+export type { CollectedOutput, DshEnvironment, DshEnvironmentKey, SubprocessOutputRead, SubprocessOutputReader } from '@moonweaveai/orsus-subprocess'
 
 /**
  * Non-consuming offset readers over a background process's captured streams,
@@ -92,8 +92,8 @@ export interface ShellExecRequest {
    */
   env?: Record<string, string> | undefined
   /**
-   * Harness-owned `DSH_*` variables for this execution (typed to managed
-   * keys). Executors discard ambient `DSH_*` entries before merging this
+   * Harness-owned `ORSUS_*` variables for this execution (typed to managed
+   * keys). Executors discard ambient `ORSUS_*` entries before merging this
    * snapshot last, so an unavailable current fact cannot inherit a stale
    * value from the harness process and a caller {@link env} entry cannot
    * displace a managed one.
@@ -130,7 +130,7 @@ export interface ShellExecSpec {
    * ordinary extra environment.
    */
   env?: Record<string, string> | undefined
-  /** Managed `DSH_*` snapshot (typed to managed keys); merges after {@link env}. */
+  /** Managed `ORSUS_*` snapshot (typed to managed keys); merges after {@link env}. */
   dshEnv?: DshEnvironment | undefined
   /** Resolved sandbox policy; ignored by executors that do not confine. */
   sandboxPolicy: SandboxExecutionPolicy | undefined

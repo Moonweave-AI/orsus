@@ -36,8 +36,10 @@ export function resolveDevelopmentLocations(directory: string, environment: Node
   const root = resolve(directory)
   const defaultHome = join(root, 'home')
   const defaultUserData = join(root, 'electron-user-data')
-  const requestedHome = environment.DSH_HOME === undefined ? undefined : resolve(environment.DSH_HOME)
-  const requestedUserData = environment.DSH_DESKTOP_USER_DATA_DIR === undefined ? undefined : resolve(environment.DSH_DESKTOP_USER_DATA_DIR)
+  const requestedHome = environment.ORSUS_HOME === undefined ? undefined : resolve(environment.ORSUS_HOME)
+  const requestedUserData = environment.ORSUS_DESKTOP_USER_DATA_DIR === undefined
+    ? undefined
+    : resolve(environment.ORSUS_DESKTOP_USER_DATA_DIR)
   const isolated = (requestedHome ?? defaultHome) !== defaultHome || (requestedUserData ?? defaultUserData) !== defaultUserData
   if (!isolated) return { directory: root, home: defaultHome, userData: defaultUserData, isolated }
   const key = createHash('sha256').update(JSON.stringify([requestedHome, requestedUserData])).digest('hex').slice(0, 16)
@@ -57,7 +59,7 @@ export function resolveDevelopmentLocations(directory: string, environment: Node
  */
 export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const source = dirname(dirname(dirname(options.electron)))
-  const name = options.isolated ? 'Cantilune Dev (Isolated)' : 'Cantilune Dev'
+  const name = options.isolated ? 'Orsus Dev (Isolated)' : 'Orsus Dev'
   const bundle = join(options.directory, `${name}.app`)
   const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
   const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
@@ -70,12 +72,12 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
     const workspaceId = createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)
     const instanceId = options.isolated ? `.${createHash('sha256').update(options.directory).digest('hex').slice(0, 12)}` : ''
     const values = {
-      CFBundleIdentifier: `com.cantilune.harness.dev.${workspaceId}${instanceId}`,
+      CFBundleIdentifier: `com.moonweaveai.orsus.dev.${workspaceId}${instanceId}`,
       CFBundleName: name,
       CFBundleDisplayName: name,
       CFBundleExecutable: 'HarnessDev',
       CFBundleURLTypes: options.isolated ? []
-        : [{ CFBundleURLName: 'Cantilune', CFBundleURLSchemes: ['cantilune', 'dsh'], CFBundleTypeRole: 'Viewer' }],
+        : [{ CFBundleURLName: 'Orsus', CFBundleURLSchemes: ['orsus', 'dsh'], CFBundleTypeRole: 'Viewer' }],
     }
     for (const [key, value] of Object.entries(values)) {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])
@@ -98,12 +100,12 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
  */
 export function developmentLauncher(options: DevelopmentAppOptions, bundle: string): string {
   const environment = {
-    DSH_HOME: options.home,
-    DSH_DESKTOP_DEV_APP: options.isolated ? '0' : '1',
-    DSH_DESKTOP_DSH_DIR: options.runtimeDir,
-    DSH_DESKTOP_PRIMARY_RUNTIME_DIR: options.primaryRuntime,
-    DSH_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
-    DSH_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,
+    ORSUS_HOME: options.home,
+    ORSUS_DESKTOP_DEV_APP: options.isolated ? '0' : '1',
+    ORSUS_DESKTOP_ORSUS_DIR: options.runtimeDir,
+    ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR: options.primaryRuntime,
+    ORSUS_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
+    ORSUS_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,
     ELECTRON_ENABLE_LOGGING: '1',
   }
   const args = [

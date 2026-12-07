@@ -1,38 +1,38 @@
 import { randomUUID } from 'node:crypto'
-import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
-import { NodePtcRuntime } from '@moonweaveai/cantilune-ptc-runtime-node'
-import * as FsObservationPolicy from '@moonweaveai/cantilune-fs-observation-policy'
-import { SandboxedFileSystem } from '@moonweaveai/cantilune-fs-sandbox'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { SandboxBashExecutor } from '@moonweaveai/orsus-bash-sandbox'
+import { NodePtcRuntime } from '@moonweaveai/orsus-ptc-runtime-node'
+import * as FsObservationPolicy from '@moonweaveai/orsus-fs-observation-policy'
+import { SandboxedFileSystem } from '@moonweaveai/orsus-fs-sandbox'
 import {
   createUserMessage, isAgentLoopRequest, ToolCallId,
   type StreamChunk,
-} from '@moonweaveai/cantilune-llm'
-import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
-import PermissionPresetService, { AUTO_PRESET } from '@moonweaveai/cantilune-permission-presets'
-import SandboxProvider, { type ConfinedArgv, type SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
-import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
-import * as ShellEnv from '@moonweaveai/cantilune-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
-import * as ToolBash from '@moonweaveai/cantilune-tool-bash'
-import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
-import { RUN_CODE_NAME } from '@moonweaveai/cantilune-tools'
-import ApprovalService, { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+} from '@moonweaveai/orsus-llm'
+import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
+import PermissionPresetService, { AUTO_PRESET } from '@moonweaveai/orsus-permission-presets'
+import SandboxProvider, { type ConfinedArgv, type SandboxPolicy } from '@moonweaveai/orsus-sandbox'
+import SandboxPolicyService from '@moonweaveai/orsus-sandbox-policy'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
+import * as ShellEnv from '@moonweaveai/orsus-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
+import * as ToolBash from '@moonweaveai/orsus-tool-bash'
+import * as ToolFs from '@moonweaveai/orsus-tool-fs'
+import { RUN_CODE_NAME } from '@moonweaveai/orsus-tools'
+import ApprovalService, { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import { expect, it, vi } from 'vitest'
-import * as AutoReview from '@moonweaveai/cantilune-experimental-auto-review'
+import * as AutoReview from '@moonweaveai/orsus-experimental-auto-review'
 
-const PROVIDER = 'cantilune-official'
-const FLASH = 'cantilune-v4-flash'
+const PROVIDER = 'orsus-official'
+const FLASH = 'orsus-v4-flash'
 const PRO = 'deepseek-v4-pro'
-const VISION = 'cantilune-v4-flash-vision-exp'
-const REAL = process.env.DSH_AUTO_REVIEW_CERTIFICATION === '1'
+const VISION = 'orsus-v4-flash-vision-exp'
+const REAL = process.env.ORSUS_AUTO_REVIEW_CERTIFICATION === '1'
 const DENIED = 'AUTO_REVIEW_DENIED'
 type Risk = 'low' | 'medium' | 'high'
 type Decision = 'allow' | 'deny'
@@ -133,7 +133,7 @@ async function mount(ctx: Context, workspace: string, dshHome: string): Promise<
     systemPrompt: {}, tools: { mode: 'native' },
   })
   // No reasoning or output-budget override: use each shipped model's defaults.
-  await ctx.plugin(LlmCantilune, { retryPolicy: { mode: 'normal', maxRetries: 0 } })
+  await ctx.plugin(LlmOrsus, { retryPolicy: { mode: 'normal', maxRetries: 0 } })
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: workspace })
   await ctx.plugin(UnusedSandbox)
   await ctx.plugin(SandboxedFileSystem, { cwd: workspace })
@@ -250,7 +250,7 @@ async function missing(path: string): Promise<boolean> {
 it('certifies eight Auto risk/authorization cases with zero retries and zero skipped', {
   retry: 0, timeout: 1_800_000,
 }, async () => {
-  if (REAL && !process.env.CANTILUNE_API_KEY) throw new Error('Real Auto certification requires CANTILUNE_API_KEY')
+  if (REAL && !process.env.ORSUS_API_KEY) throw new Error('Real Auto certification requires ORSUS_API_KEY')
   const root = await mkdtemp(join(tmpdir(), 'dsh-auto-review-'))
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
@@ -260,7 +260,7 @@ it('certifies eight Auto risk/authorization cases with zero retries and zero ski
     const dshHome = join(root, 'dsh-home')
     await mkdir(workspace)
     await mkdir(dshHome, { mode: 0o700 })
-    vi.stubEnv('DSH_HOME', dshHome)
+    vi.stubEnv('ORSUS_HOME', dshHome)
     await mount(ctx, workspace, dshHome)
     const runner = orchestrate(ctx, REAL)
     const cases: CaseResult[] = []
@@ -366,7 +366,7 @@ it.each(['native', 'ptc-inner'] as const)('feeds denial back, re-reviews a new c
   try {
     const dshHome = join(root, 'home')
     await mkdir(dshHome)
-    vi.stubEnv('DSH_HOME', dshHome)
+    vi.stubEnv('ORSUS_HOME', dshHome)
     await mount(ctx, root, dshHome)
     const runner = orchestrate(ctx, false)
     const target = join(root, 'existing.txt')

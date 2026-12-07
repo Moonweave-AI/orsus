@@ -1,18 +1,18 @@
 /**
  * Replay-safe, model-free tool-result pruning service.
  *
- * @module @moonweaveai/cantilune-compaction-tool-result-pruner
+ * @module @moonweaveai/orsus-compaction-tool-result-pruner
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { freezeMessage } from '@moonweaveai/cantilune-llm'
-import type { ContentBlock } from '@moonweaveai/cantilune-llm'
-import type { Session, SessionEvent, SessionSeq, ToolResultMessage } from '@moonweaveai/cantilune-session'
+import { freezeMessage } from '@moonweaveai/orsus-llm'
+import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent, SessionSeq, ToolResultMessage } from '@moonweaveai/orsus-session'
 // Type-only: the `compaction/*` SessionEventMap merges (the shadow-price event).
-import type {} from '@moonweaveai/cantilune-compaction'
+import type {} from '@moonweaveai/orsus-compaction'
 // Type-only: the `ctx.tokenMeter` Context merge for the declared injection.
-import type {} from '@moonweaveai/cantilune-token-meter'
+import type {} from '@moonweaveai/orsus-token-meter'
 import { codePointLength, DEFAULTS, PRUNE_MARKER, resolveConfig } from './config.ts'
 import type {
   PrunedEntry,

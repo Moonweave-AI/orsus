@@ -1,6 +1,6 @@
 /** The removals that stored offboarding records still require. */
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { OffboardingFenceOwner } from '@moonweaveai/cantilune-experimental-resident'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { OffboardingFenceOwner } from '@moonweaveai/orsus-experimental-resident'
 import { RevocationApprovalMissing, type PendingRevocation } from './revocation.ts'
 import type { WorkforceRecord } from './types.ts'
 

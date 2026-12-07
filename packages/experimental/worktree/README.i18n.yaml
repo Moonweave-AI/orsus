@@ -5,33 +5,33 @@
 /:
   en: abb4e123de7c0434
   zh: 40f28bb7301d3d0a
-/moonweaveai-cantilune-experimental-worktree:
-  en: 9d9c3eba541985ed
-  zh: 0b80c57ed8174876
-/moonweaveai-cantilune-experimental-worktree/summary:
+/moonweaveai-orsus-experimental-worktree:
+  en: 2407368c725b2538
+  zh: 882ee0c5e39759e9
+/moonweaveai-orsus-experimental-worktree/summary:
   en: 954278bb62827f55
   zh: cb96870bfb05ec23
-/moonweaveai-cantilune-experimental-worktree/table-of-contents:
+/moonweaveai-orsus-experimental-worktree/table-of-contents:
   en: d152484eb41ac6b4
   zh: 2f8a621b991260a1
-/moonweaveai-cantilune-experimental-worktree/use-this-package:
-  en: 04287d941cac56b1
-  zh: 8971968d04441582
-/moonweaveai-cantilune-experimental-worktree/understand-the-implementation:
+/moonweaveai-orsus-experimental-worktree/use-this-package:
+  en: 3e60ab1375293e17
+  zh: 1214e983d40d879c
+/moonweaveai-orsus-experimental-worktree/understand-the-implementation:
   en: 6971a7ca9073bef1
   zh: b977c28a75c7f963
-/moonweaveai-cantilune-experimental-worktree/further-exploration:
+/moonweaveai-orsus-experimental-worktree/further-exploration:
   en: 5bcd45f0bba56207
   zh: fd6342fd6bac5179
-/moonweaveai-cantilune-experimental-worktree/model-experience:
+/moonweaveai-orsus-experimental-worktree/model-experience:
   en: 4a3506885138c925
   zh: 7ac65dc18dc5c292
-/moonweaveai-cantilune-experimental-worktree/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-worktree/model-experience/kv-cache-effect:
   en: 6826dfaadb24f3da
   zh: 2e2ee715247fc015
-/moonweaveai-cantilune-experimental-worktree/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-worktree/known-limitations-and-deferred-work:
   en: 087f5f3ebfae627d
   zh: 34ee2f9544913d76
-/moonweaveai-cantilune-experimental-worktree/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-worktree/known-limitations-and-deferred-work/dev-note:
   en: ad12746a6cc96d8a
   zh: 66275f30a35c88e4

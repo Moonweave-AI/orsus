@@ -1,10 +1,10 @@
 /**
  * Document parsing: the result of the `parse_document` tool of the `env-docparse-*` images, and the evidence hook that
  * records each parsed document by content hash.
- * @module @moonweaveai/cantilune-experimental-environment-images/document-parsing
+ * @module @moonweaveai/orsus-experimental-environment-images/document-parsing
  */
 
-import { ContentHash, type EvidenceService, type SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
+import { ContentHash, type EvidenceService, type SourceRecord } from '@moonweaveai/orsus-experimental-evidence'
 import { z } from 'zod'
 import { invalid, schemaFailure } from './errors.ts'
 
@@ -12,7 +12,7 @@ import { invalid, schemaFailure } from './errors.ts'
 export const PARSE_DOCUMENT_TOOL = 'parse_document'
 
 /** Value of the `kind` field of tool results and `manifest.json`. */
-export const PARSED_DOCUMENT_KIND = 'cantilune.parsed-document'
+export const PARSED_DOCUMENT_KIND = 'orsus.parsed-document'
 
 /** Layout of one output directory, `<outputRoot>/<input sha256>/<engine>/<run>/`, and the role of each path. */
 export const PARSED_DOCUMENT_LAYOUT = {

@@ -5,8 +5,8 @@ import { Plus, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import {
   Dialog, IconCheckCircleOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { Outcome } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { MemberRow, SettingsController, SettingsModel } from './settings-controller.ts'

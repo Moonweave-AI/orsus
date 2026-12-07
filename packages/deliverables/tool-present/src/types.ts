@@ -1,5 +1,5 @@
 /** Durable file deliveries produced by the present tool. */
-import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 
 /** A declared filesystem file whose current contents remain at its source path. */
 export interface PresentedFile {
@@ -55,7 +55,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /** Declared filesystem files from a successful final present result, including nested calls. */
     'deliverables/presented': { turn: number; callId: ToolCallId; files: PresentedFile[] }

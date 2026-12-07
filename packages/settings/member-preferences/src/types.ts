@@ -1,6 +1,6 @@
 /**
  * Value types of per-member preferences. Browser-safe: no runtime imports.
- * @module @moonweaveai/cantilune-member-preferences/types
+ * @module @moonweaveai/orsus-member-preferences/types
  */
 
 /** Hex color `#rrggbb` in a theme spec; validated at the storage boundary. */

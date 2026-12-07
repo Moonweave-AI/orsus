@@ -5,51 +5,51 @@
 /:
   en: 21914340dedc8b67
   zh: b42caffe9679fec1
-/moonweaveai-cantilune-experimental-research-loop:
-  en: 13edb2cfb68b3263
-  zh: 6c24b41cac494c9a
-/moonweaveai-cantilune-experimental-research-loop/summary:
+/moonweaveai-orsus-experimental-research-loop:
+  en: c345385991453963
+  zh: 2a47a203c0cb87f6
+/moonweaveai-orsus-experimental-research-loop/summary:
   en: 362833a6e6201283
   zh: a77bbaa0f320966c
-/moonweaveai-cantilune-experimental-research-loop/table-of-contents:
+/moonweaveai-orsus-experimental-research-loop/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-research-loop/use-this-package:
+/moonweaveai-orsus-experimental-research-loop/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-research-loop/use-this-package/when-to-choose-it:
-  en: b6625e24cc404b72
-  zh: 3147c859da2544a8
-/moonweaveai-cantilune-experimental-research-loop/use-this-package/minimal-configuration:
+/moonweaveai-orsus-experimental-research-loop/use-this-package/when-to-choose-it:
+  en: 5a076c79218fbf08
+  zh: 596f5614c04e2431
+/moonweaveai-orsus-experimental-research-loop/use-this-package/minimal-configuration:
   en: 4f5da8c3cd88113e
   zh: c5b57c835f056777
-/moonweaveai-cantilune-experimental-research-loop/use-this-package/driving-a-campaign:
+/moonweaveai-orsus-experimental-research-loop/use-this-package/driving-a-campaign:
   en: decc6c862bc344dc
   zh: 3bb978ddc484fcd2
-/moonweaveai-cantilune-experimental-research-loop/understand-the-implementation:
+/moonweaveai-orsus-experimental-research-loop/understand-the-implementation:
   en: 278694bac6543984
   zh: ea774e6cc2d8818e
-/moonweaveai-cantilune-experimental-research-loop/further-exploration:
+/moonweaveai-orsus-experimental-research-loop/further-exploration:
   en: 7df402149bbc101a
   zh: 08030c89452390e8
-/moonweaveai-cantilune-experimental-research-loop/model-experience:
+/moonweaveai-orsus-experimental-research-loop/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills:
+/moonweaveai-orsus-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills:
   en: 753809455491e6ab
   zh: 74426167eef1c256
-/moonweaveai-cantilune-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/what-the-model-sees:
+/moonweaveai-orsus-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/what-the-model-sees:
   en: f1fce210ce05d3bc
   zh: 6e7eefc377283e04
-/moonweaveai-cantilune-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/token-effect:
+/moonweaveai-orsus-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/token-effect:
   en: 85323f559bcbf42c
   zh: 3e869b9e17d38948
-/moonweaveai-cantilune-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/kv-cache-effect:
+/moonweaveai-orsus-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/kv-cache-effect:
   en: bd788f1e95329734
   zh: aaf0cdb48651b85c
-/moonweaveai-cantilune-experimental-research-loop/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-research-loop/known-limitations-and-deferred-work:
   en: 1886e86a9cd391ce
   zh: 69dd6f47ac3e19b5
-/moonweaveai-cantilune-experimental-research-loop/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-research-loop/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

@@ -1,5 +1,5 @@
 /**
- * SessionTelemetryBackend Service Definition for the Cantilune.
+ * SessionTelemetryBackend Service Definition for the Orsus.
  *
  * This package owns the CAPTURE side of session-event reporting — the complete
  * one-record-per-event ledger mirror, what records carry, when
@@ -11,11 +11,11 @@
  * backend responsibilities are documented in the
  * [Session telemetry reference](../README.md#understand-the-implementation).
  *
- * @module @moonweaveai/cantilune-session-telemetry
+ * @module @moonweaveai/orsus-session-telemetry
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

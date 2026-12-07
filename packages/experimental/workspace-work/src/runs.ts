@@ -1,13 +1,13 @@
 /**
  * The `run` entity kind and its `startRun`, `updateRun`, `stopRun`, and `resumeRun` actions.
- * @module @moonweaveai/cantilune-experimental-workspace-work/runs
+ * @module @moonweaveai/orsus-experimental-workspace-work/runs
  */
 
 import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { scopedKey } from '@moonweaveai/cantilune-storage-domain'
+} from '@moonweaveai/orsus-experimental-workspace-domain'
+import { scopedKey } from '@moonweaveai/orsus-storage-domain'
 import { dayOf, opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { RUN_STATUS, type AutomationRecord, type BlockRecord, type ProjectRecord, type RunRecord, type ScheduleRecord, type TaskRecord } from './schema.ts'
@@ -146,7 +146,7 @@ function summarizeRun(entity: WorkspaceEntity): EntitySummary {
     ...(status === undefined ? {} : { badge: status }),
     icon: RUN_KIND,
     ...(statusTone === undefined ? {} : { statusTone }),
-    href: `cantilune://${RUN_KIND}/${String(entity.id)}`,
+    href: `orsus://${RUN_KIND}/${String(entity.id)}`,
   }
 }
 

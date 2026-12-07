@@ -5,54 +5,54 @@
 /:
   en: e9c14ae3732deb3a
   zh: fee230def9844d2d
-/moonweaveai-cantilune-client-ui-theme:
-  en: 6fd13b807ef5432b
-  zh: 525d4fec5aab95fe
-/moonweaveai-cantilune-client-ui-theme/summary:
-  en: d9832b31c4cb3ca4
-  zh: f2ec42bb5ae66188
-/moonweaveai-cantilune-client-ui-theme/table-of-contents:
+/moonweaveai-orsus-client-ui-theme:
+  en: da7147810c374c1c
+  zh: c0802975e28da496
+/moonweaveai-orsus-client-ui-theme/summary:
+  en: 8d04863fd9f17081
+  zh: eb03b82ed7cd97a8
+/moonweaveai-orsus-client-ui-theme/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-client-ui-theme/use-this-package:
+/moonweaveai-orsus-client-ui-theme/use-this-package:
   en: 5a279269e31713c1
   zh: dcd5c31fbdfd63e2
-/moonweaveai-cantilune-client-ui-theme/use-this-package/appearance-and-font-size:
+/moonweaveai-orsus-client-ui-theme/use-this-package/appearance-and-font-size:
   en: fd0b20694f7a2eeb
   zh: a08955f10776c101
-/moonweaveai-cantilune-client-ui-theme/use-this-package/fonts:
+/moonweaveai-orsus-client-ui-theme/use-this-package/fonts:
   en: b45d5b48ca799c3a
   zh: af65514b3759204f
-/moonweaveai-cantilune-client-ui-theme/use-this-package/registering-a-theme:
+/moonweaveai-orsus-client-ui-theme/use-this-package/registering-a-theme:
   en: 2cd32ccaba33b3e9
   zh: 53ea78d19929ea02
-/moonweaveai-cantilune-client-ui-theme/use-this-package/pre-plugin-palette:
+/moonweaveai-orsus-client-ui-theme/use-this-package/pre-plugin-palette:
   en: 203523ddd7927c34
   zh: 31dd89da78f9ab4f
-/moonweaveai-cantilune-client-ui-theme/understand-the-implementation:
+/moonweaveai-orsus-client-ui-theme/understand-the-implementation:
   en: 3eb9b0e3365b2db3
   zh: c73acc55dd897266
-/moonweaveai-cantilune-client-ui-theme/understand-the-implementation/stylesheets:
-  en: f3416fe831e1ebb9
-  zh: 47640c33dba980e5
-/moonweaveai-cantilune-client-ui-theme/understand-the-implementation/scrollbar-rebinding:
+/moonweaveai-orsus-client-ui-theme/understand-the-implementation/stylesheets:
+  en: 6359f3909a695102
+  zh: 6f38332475d4e7e9
+/moonweaveai-orsus-client-ui-theme/understand-the-implementation/scrollbar-rebinding:
   en: bf76e7c34a331595
   zh: 5accd0260ef7c61e
-/moonweaveai-cantilune-client-ui-theme/understand-the-implementation/preference-persistence:
+/moonweaveai-orsus-client-ui-theme/understand-the-implementation/preference-persistence:
   en: b1f0b0bce5e53bae
   zh: 26ded298f85834ae
-/moonweaveai-cantilune-client-ui-theme/further-exploration:
+/moonweaveai-orsus-client-ui-theme/further-exploration:
   en: 7d5b953aaeeaf591
   zh: ff4bccb0f196f2b9
-/moonweaveai-cantilune-client-ui-theme/model-experience:
+/moonweaveai-orsus-client-ui-theme/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/moonweaveai-cantilune-client-ui-theme/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-theme/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-cantilune-client-ui-theme/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-theme/known-limitations-and-deferred-work:
   en: 0d328dbced31a041
   zh: 2951de356ba6bb82
-/moonweaveai-cantilune-client-ui-theme/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-theme/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

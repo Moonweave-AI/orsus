@@ -1,10 +1,10 @@
 /**
  * Durable Zod schemas and storage domain specifications of the benchmark runner: `bench_run` (tables
  * `bench_runs` and `bench_baselines`) and `bench_result` (table `bench_results`).
- * @module @moonweaveai/cantilune-experimental-bench/schema
+ * @module @moonweaveai/orsus-experimental-bench/schema
  */
 
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 import {
   BenchRunId,

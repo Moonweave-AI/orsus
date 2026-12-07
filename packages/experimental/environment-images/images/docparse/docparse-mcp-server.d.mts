@@ -34,7 +34,7 @@ export interface OutputCounts {
 
 /** Result of one `parse_document` call. */
 export interface ParseResult {
-  readonly kind: 'cantilune.parsed-document'
+  readonly kind: 'orsus.parsed-document'
   readonly version: 1
   readonly engine: string
   readonly engineVersion: string
@@ -43,7 +43,7 @@ export interface ParseResult {
 }
 
 export const PROTOCOL_VERSION: string
-export const MANIFEST_KIND: 'cantilune.parsed-document'
+export const MANIFEST_KIND: 'orsus.parsed-document'
 export const MANIFEST_VERSION: 1
 export class DocparseError extends Error {
   readonly code: string

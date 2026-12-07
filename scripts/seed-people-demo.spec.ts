@@ -12,8 +12,8 @@ describe('seed-people-demo', () => {
   it('requires an isolated home and refuses the default one', () => {
     expect(() => homeFromArgs([])).toThrow('--home')
     expect(() => homeFromArgs(['--home', ''])).toThrow('--home')
-    expect(() => homeFromArgs(['--home', '/x/.cantilune'], '/x/.cantilune')).toThrow('default home')
-    expect(homeFromArgs(['--home', '/x/demo'], '/x/.cantilune')).toBe('/x/demo')
+    expect(() => homeFromArgs(['--home', '/x/.orsus'], '/x/.orsus')).toThrow('default home')
+    expect(homeFromArgs(['--home', '/x/demo'], '/x/.orsus')).toBe('/x/demo')
   })
 
   it('creates the teams and roles of the demo organization', async () => {

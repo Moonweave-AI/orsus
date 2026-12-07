@@ -5,33 +5,33 @@
 /:
   en: 828730ba1aa5be7d
   zh: c8987c3e830a381b
-/moonweaveai-cantilune-client-ui-settings-web-search:
-  en: 2d0736c8106830e6
-  zh: 0c22b90cbb63708f
-/moonweaveai-cantilune-client-ui-settings-web-search/summary:
+/moonweaveai-orsus-client-ui-settings-web-search:
+  en: 2664b093e7ef95c3
+  zh: 329220c11a2a67b0
+/moonweaveai-orsus-client-ui-settings-web-search/summary:
   en: d3e50a4e34f65b53
   zh: 32fa554371d3ac70
-/moonweaveai-cantilune-client-ui-settings-web-search/table-of-contents:
+/moonweaveai-orsus-client-ui-settings-web-search/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1caebc9485c1280c
-/moonweaveai-cantilune-client-ui-settings-web-search/use-this-package:
+/moonweaveai-orsus-client-ui-settings-web-search/use-this-package:
   en: 313374586eb6b76d
   zh: 79b95744db7bff1e
-/moonweaveai-cantilune-client-ui-settings-web-search/understand-the-implementation:
+/moonweaveai-orsus-client-ui-settings-web-search/understand-the-implementation:
   en: 597be10e2e4b12df
   zh: 79131f6ef26d615c
-/moonweaveai-cantilune-client-ui-settings-web-search/further-exploration:
+/moonweaveai-orsus-client-ui-settings-web-search/further-exploration:
   en: 4bbd525c8d6e92c0
   zh: c9a46e09ef2c5252
-/moonweaveai-cantilune-client-ui-settings-web-search/model-experience:
+/moonweaveai-orsus-client-ui-settings-web-search/model-experience:
   en: 6b7c6f82ab6c8435
   zh: 4fbfbb29bbbaa4af
-/moonweaveai-cantilune-client-ui-settings-web-search/model-experience/kv-cache-effect:
+/moonweaveai-orsus-client-ui-settings-web-search/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 478ce6c590c3de0e
-/moonweaveai-cantilune-client-ui-settings-web-search/known-limitations-and-deferred-work:
+/moonweaveai-orsus-client-ui-settings-web-search/known-limitations-and-deferred-work:
   en: 76b666a7b735383e
   zh: 6bdab76d70da2ea1
-/moonweaveai-cantilune-client-ui-settings-web-search/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-client-ui-settings-web-search/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

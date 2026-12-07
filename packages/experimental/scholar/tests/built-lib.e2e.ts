@@ -67,7 +67,7 @@ function start(env: Record<string, string>) {
 
 describe.skipIf(!existsSync(builtBundle))('built scholar MCP server bundle', () => {
   it('lists its read-only tools over stdio when run alone under plain Node', async () => {
-    const session = start({ DSH_SCHOLAR_MCP_CONFIG: CONFIG })
+    const session = start({ ORSUS_SCHOLAR_MCP_CONFIG: CONFIG })
     const initialized = await session.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } })
     expect(initialized.result).toBeDefined()
     session.notify('notifications/initialized')
@@ -81,7 +81,7 @@ describe.skipIf(!existsSync(builtBundle))('built scholar MCP server bundle', () 
   }, 60_000)
 
   it('answers a call to a disabled source with a coded tool error and no request', async () => {
-    const session = start({ DSH_SCHOLAR_MCP_CONFIG: CONFIG })
+    const session = start({ ORSUS_SCHOLAR_MCP_CONFIG: CONFIG })
     await session.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } })
     session.notify('notifications/initialized')
 
@@ -94,9 +94,9 @@ describe.skipIf(!existsSync(builtBundle))('built scholar MCP server bundle', () 
 
   it('exits with a non-zero code and names the variable when its configuration is missing or invalid', async () => {
     const missing = start({})
-    expect(await missing.exited).toMatchObject({ code: 1, stderr: expect.stringContaining('DSH_SCHOLAR_MCP_CONFIG') as string })
+    expect(await missing.exited).toMatchObject({ code: 1, stderr: expect.stringContaining('ORSUS_SCHOLAR_MCP_CONFIG') as string })
 
-    const invalid = start({ DSH_SCHOLAR_MCP_CONFIG: '{"contact":"not-an-email"}' })
+    const invalid = start({ ORSUS_SCHOLAR_MCP_CONFIG: '{"contact":"not-an-email"}' })
     const { code, stderr } = await invalid.exited
     expect(code).toBe(1)
     expect(stderr).not.toContain('not-an-email')

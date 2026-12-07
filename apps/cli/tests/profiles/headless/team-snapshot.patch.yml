@@ -5,15 +5,15 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-cantilune
+- id: llm-orsus
   disabled: true
 
 - id: agent-loop
   config:
     agents:
       - id: main
-        provider: cantilune-official
-        model: cantilune-v4-flash
+        provider: orsus-official
+        model: orsus-v4-flash
         cwd: !!js process.cwd()
 
 - id: session-persistence-jsonl
@@ -38,7 +38,7 @@
 
 - insert:
     - id: agent-team
-      name: '@moonweaveai/cantilune-experimental-agent-team'
+      name: '@moonweaveai/orsus-experimental-agent-team'
       config:
         maxMembers: 8
         maxTasks: 256
@@ -46,7 +46,7 @@
         disposalTimeoutMs: 5000
 
     - id: tool-agent-team
-      name: '@moonweaveai/cantilune-experimental-tool-agent-team'
+      name: '@moonweaveai/orsus-experimental-tool-agent-team'
       config:
         freshProvider: spawn
         forkProvider: fork

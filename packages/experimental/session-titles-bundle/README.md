@@ -3,7 +3,7 @@ description: "Refresh session titles as new human prompts arrive."
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-session-titles-bundle
+# @moonweaveai/orsus-experimental-session-titles-bundle
 
 English | [中文](README.zh.md)
 

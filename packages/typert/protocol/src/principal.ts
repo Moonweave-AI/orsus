@@ -1,6 +1,6 @@
 /**
  * Reads the non-owner caller of the current Remote call.
- * @module @moonweaveai/cantilune-typert-protocol/principal
+ * @module @moonweaveai/orsus-typert-protocol/principal
  */
 
 import type { Principal, RemoteInvocation } from './types.ts'

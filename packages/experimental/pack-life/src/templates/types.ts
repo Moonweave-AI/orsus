@@ -1,15 +1,15 @@
 /**
  * Vocabulary for daily-life role and duty templates: ids, heartbeat defaults, triggers, action-class policies, and
  * charter-draft options.
- * @module @moonweaveai/cantilune-experimental-pack-life/templates/types
+ * @module @moonweaveai/orsus-experimental-pack-life/templates/types
  */
 
-import type { AutonomyActionClass, Stage2ActionClass } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { AgendaClass } from '@moonweaveai/cantilune-experimental-heartbeat'
+import type { AutonomyActionClass, Stage2ActionClass } from '@moonweaveai/orsus-experimental-autonomy'
+import type { AgendaClass } from '@moonweaveai/orsus-experimental-heartbeat'
 import type {
   ActionClass, AutonomyLevel, DutyKind, DutyOutput, HeartbeatWindow, PageRef, PresetId, PrincipalId, ScopeGrant,
   ScopeRef,
-} from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Built-in daily-life role template ids. */
 export const LIFE_ROLE_IDS = [

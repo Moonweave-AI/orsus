@@ -1,6 +1,6 @@
 /**
  * Opt-in image smoke test. It needs a Docker-compatible runtime (`docker` or `podman`, or the command in
- * DSH_IMAGE_SMOKE_RUNTIME), a built catalog, and `DSH_ENV_IMAGE_REGISTRY`, the registry prefix that serves the catalog
+ * ORSUS_IMAGE_SMOKE_RUNTIME), a built catalog, and `ORSUS_ENV_IMAGE_REGISTRY`, the registry prefix that serves the catalog
  * images (for example `localhost:5001`). Without them it skips and says why. For each catalog image it starts a
  * container with the isolation settings of the Docker provider, runs every tool of the image and its catalog parents,
  * starts every lazy service and checks that it stays alive past its settle time, drives the egress relay end to end
@@ -23,7 +23,7 @@ const { createServer, connect } = require('node:net')
 const { spawn } = require('node:child_process')
 const upstream = createServer(socket => { socket.on('data', chunk => socket.end('echo:' + chunk)) })
 upstream.listen('/tmp/relay-upstream.sock', () => {
-  const relay = spawn('node', ['/opt/cantilune/egress-relay.mjs', 'tcp:18080=/tmp/relay-upstream.sock'], { stdio: 'ignore' })
+  const relay = spawn('node', ['/opt/orsus/egress-relay.mjs', 'tcp:18080=/tmp/relay-upstream.sock'], { stdio: 'ignore' })
   const attempt = (left) => {
     const client = connect(18080, '127.0.0.1')
     let reply = ''
@@ -41,12 +41,12 @@ upstream.listen('/tmp/relay-upstream.sock', () => {
 `
 
 function findRuntime(): string | undefined {
-  const candidates = process.env.DSH_IMAGE_SMOKE_RUNTIME === undefined ? ['docker', 'podman'] : [process.env.DSH_IMAGE_SMOKE_RUNTIME]
+  const candidates = process.env.ORSUS_IMAGE_SMOKE_RUNTIME === undefined ? ['docker', 'podman'] : [process.env.ORSUS_IMAGE_SMOKE_RUNTIME]
   return candidates.find(command => spawnSync(command, ['version'], { stdio: 'ignore', timeout: 10_000 }).status === 0)
 }
 
 const runtime = findRuntime()
-const registry = process.env.DSH_ENV_IMAGE_REGISTRY
+const registry = process.env.ORSUS_ENV_IMAGE_REGISTRY
 const catalog = loadCatalog(`${IMAGES_DIR}images.json`)
 const recipes = shippedRecipes()
 
@@ -62,7 +62,7 @@ const skipReason = runtime === undefined
   : catalog.images.length === 0
     ? 'images.json lists no built image; run images/build.sh first'
     : registry === undefined
-      ? 'DSH_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
+      ? 'ORSUS_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
       : undefined
 if (skipReason !== undefined) console.warn(`image smoke test skipped: ${skipReason}`)
 

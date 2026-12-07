@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type { McpServer } from '@agentclientprotocol/sdk'
-import type { Config as McpClientConfig } from '@moonweaveai/cantilune-mcp-client'
+import type { Config as McpClientConfig } from '@moonweaveai/orsus-mcp-client'
 import { mountAcpMcpServers } from '../src/mcp.ts'
 
 /** Context stand-in that captures validated MCP configs without opening transports. */

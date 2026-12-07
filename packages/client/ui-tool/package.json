@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-client-ui-tool",
+  "name": "@moonweaveai/orsus-client-ui-tool",
   "description": "Client Tool call-tree renderer and keyed per-tool presentation slot",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/client/ui-tool"
   },
   "type": "module",
@@ -26,13 +26,13 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "cantilune": {
+  "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/cantilune-api-workspace-controller",
-        "@moonweaveai/cantilune-client-connection",
-        "@moonweaveai/cantilune-client-locale",
-        "@moonweaveai/cantilune-client-ui-conversation"
+        "@moonweaveai/orsus-api-workspace-controller",
+        "@moonweaveai/orsus-client-connection",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-conversation"
       ],
       "platform": "web"
     }
@@ -46,38 +46,38 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-spill-policy": "workspace:*",
-    "@moonweaveai/cantilune-agent": "workspace:*",
-    "@moonweaveai/cantilune-llm": "workspace:*",
-    "@moonweaveai/cantilune-session": "workspace:*",
-    "@moonweaveai/cantilune-system-prompt": "workspace:*",
-    "@moonweaveai/cantilune-tools": "workspace:*",
-    "@moonweaveai/cantilune-tool-jobs": "workspace:*",
-    "@moonweaveai/cantilune-tool-session-query": "workspace:*",
-    "@moonweaveai/cantilune-tool-terminal": "workspace:*",
-    "@moonweaveai/cantilune-spill": "workspace:*",
+    "@moonweaveai/orsus-spill-policy": "workspace:*",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-tool-jobs": "workspace:*",
+    "@moonweaveai/orsus-tool-session-query": "workspace:*",
+    "@moonweaveai/orsus-tool-terminal": "workspace:*",
+    "@moonweaveai/orsus-spill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cantilune-api-remotes": "workspace:*",
-    "@moonweaveai/cantilune-client-connection": "workspace:*",
-    "@moonweaveai/cantilune-client-locale": "workspace:*",
-    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-conversation": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@moonweaveai/cantilune-api-workspace-controller": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-chat": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
-    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
-    "@moonweaveai/cantilune-util-values": "workspace:*",
-    "@moonweaveai/cantilune-util-workspace-path": "workspace:*",
-    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/orsus-api-workspace-controller": "workspace:*",
+    "@moonweaveai/orsus-client-ui-chat": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/orsus-util-workspace-path": "workspace:*",
+    "@moonweaveai/orsus-attachment": "workspace:*",
     "clsx": "^2.0.0",
-    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
-    "@moonweaveai/cantilune-token-meter": "workspace:*",
-    "@moonweaveai/cantilune-user-questions": "workspace:*"
+    "@moonweaveai/orsus-ptc-runtime": "workspace:*",
+    "@moonweaveai/orsus-token-meter": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*"
   },
   "files": [
     "locale/*.json",

@@ -1,9 +1,9 @@
 /** Project Graph access derives from the same live authority as native content and task operations. */
 import type { Context } from '@moonweaveai/cordis'
-import { createNativeGraphExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import type { NativeGraphExecution } from '@moonweaveai/cantilune-cantilune-tools'
-import type { ProjectGraphAccess } from '@moonweaveai/cantilune-project-graph'
-import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { createNativeGraphExecution } from '@moonweaveai/orsus-workspace-tools'
+import type { NativeGraphExecution } from '@moonweaveai/orsus-workspace-tools'
+import type { ProjectGraphAccess } from '@moonweaveai/orsus-project-graph'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 
 /** Trusted current Session access; callbacks recheck revocation and work-set membership. */
 export interface NativeGraphAuthority {

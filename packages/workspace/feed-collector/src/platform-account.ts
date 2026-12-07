@@ -1,6 +1,6 @@
 /** Cleanup of legacy, unverified platform credentials; these records never authenticate feeds. */
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 import { feedCatalog } from './catalog.ts'
 import type { FeedAccountResult, FeedSourceId, PlatformAccountConnection } from './types.ts'
 

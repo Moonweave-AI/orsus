@@ -1,5 +1,5 @@
 /** AP's public Most Read list and its browser verification handoff. */
-import { AP_HOME } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+import { AP_HOME } from '@moonweaveai/orsus-feed-collector/desktop-provider'
 import { defineFeedSource } from '../../feed-descriptor.ts'
 import { apNativeMostReadCommand } from '../wave7/ap-native-ranking.ts'
 import { apArticleInput, apAuthorInput, readApArticle, readApAuthor } from './d11-ap-author.ts'

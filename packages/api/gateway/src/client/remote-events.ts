@@ -5,14 +5,14 @@ import type {
   ConnectionGenerationSource,
   ConnectionHostInfo,
   ConnectionHandle,
-} from '@moonweaveai/cantilune-client-connection/client'
+} from '@moonweaveai/orsus-client-connection/client'
 import type {
   TypertClientEventListener,
   TypertOwnedValue,
   TypertRemoteEvent,
-} from '@moonweaveai/cantilune-typert-protocol'
-import { isRemoteJsonValue, isTypertOwnedValue } from '@moonweaveai/cantilune-typert-protocol'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+} from '@moonweaveai/orsus-typert-protocol'
+import { isRemoteJsonValue, isTypertOwnedValue } from '@moonweaveai/orsus-typert-protocol'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import {
   REMOTE_EVENT_RESULT_ENDPOINT,
   REMOTE_EVENT_STREAM_ENDPOINT,

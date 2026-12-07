@@ -10,7 +10,7 @@
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/orsus-tools'
 
 export const name = 'greet-tool'
 export const inject = ['tools']

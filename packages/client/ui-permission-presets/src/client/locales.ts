@@ -2,7 +2,7 @@
 
 import {
   permissionPresetDefaultDescriptions, permissionPresetDefaultLabels,
-} from '@moonweaveai/cantilune-permission-presets/client'
+} from '@moonweaveai/orsus-permission-presets/client'
 
 /** Locale namespace shared by both current-session permission pickers. */
 export const PERMISSION_ACCESS_NS = 'permission.access'

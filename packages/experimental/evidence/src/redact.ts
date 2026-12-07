@@ -1,6 +1,6 @@
 /**
  * Redaction of credential-like values in run commands.
- * @module @moonweaveai/cantilune-experimental-evidence/redact
+ * @module @moonweaveai/orsus-experimental-evidence/redact
  */
 
 /** Replacement written in place of a credential-like value. */

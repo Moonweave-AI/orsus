@@ -7,17 +7,17 @@
  * imports no provider.
  *
  * Namespace plugin (named exports, no default export).
- * @module @moonweaveai/cantilune-tool-lsp
+ * @module @moonweaveai/orsus-tool-lsp
  */
 
-import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool } from '@moonweaveai/cantilune-tools'
-import { LspError } from '@moonweaveai/cantilune-lsp'
-import type {} from '@moonweaveai/cantilune-lsp'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { defineTool } from '@moonweaveai/orsus-tools'
+import { LspError } from '@moonweaveai/orsus-lsp'
+import type {} from '@moonweaveai/orsus-lsp'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import {
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,

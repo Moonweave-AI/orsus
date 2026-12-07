@@ -1,13 +1,13 @@
 // Sessions remain resident after creation so their open Remote sources keep running off-screen.
 
 import type { Context } from '@moonweaveai/cordis'
-import type { InboxState, InboxTarget } from '@moonweaveai/cantilune-agent/types'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { UserMessage } from '@moonweaveai/cantilune-llm/types'
-import { SessionLogOffset, SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
+import type { InboxState, InboxTarget } from '@moonweaveai/orsus-agent/types'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { UserMessage } from '@moonweaveai/orsus-llm/types'
+import { SessionLogOffset, SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
 import { SessionEventStream } from '../transport.ts'
 import type { SessionJournalChange } from '../transport.ts'
 import type {
@@ -29,9 +29,9 @@ import type {
   SessionEventLike, SessionEventLikeEntry, SessionLiveEventEntry,
 } from '../contract/events.ts'
 import { Notifier } from './notifier.ts'
-import { isRemoteFailure } from '@moonweaveai/cantilune-api-gateway/client'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { isRemoteFailure } from '@moonweaveai/orsus-api-gateway/client'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionRemotes } from './remotes.ts'
 import { ProjectionValueStore } from './projection-store.ts'
 import type { ProjectionsBaseline } from './projection-store.ts'

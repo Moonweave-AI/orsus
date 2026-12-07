@@ -53,7 +53,7 @@ describe('HttpFetchProvider PDF transcoding', () => {
       maxBodyChars: 100_000,
       timeoutMs: 15_000,
       maxRedirects: 5,
-      userAgent: 'cantilune-test',
+      userAgent: 'orsus-test',
       directOnly: true,
       ...overrides,
     },
@@ -70,7 +70,7 @@ describe('HttpFetchProvider PDF transcoding', () => {
   })
 
   it('transcodes an application/pdf response into paginated Markdown with page headers', async () => {
-    const pdfBytes = makeMinimalPdf('Cantilune Adaptive Harness 2026')
+    const pdfBytes = makeMinimalPdf('Orsus Adaptive Harness 2026')
     handler = (_req, res) => {
       res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': String(pdfBytes.length) })
       res.end(pdfBytes)
@@ -81,7 +81,7 @@ describe('HttpFetchProvider PDF transcoding', () => {
     expect(result.body.kind).toBe('text')
     expect(result.body.content).toContain('<!-- page: 1 -->')
     expect(result.body.content).toContain('## Page 1')
-    expect(result.body.content).toContain('Cantilune Adaptive Harness 2026')
+    expect(result.body.content).toContain('Orsus Adaptive Harness 2026')
     expect(result.truncated).toBe(false)
   })
 

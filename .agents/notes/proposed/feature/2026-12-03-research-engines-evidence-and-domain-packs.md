@@ -69,7 +69,7 @@ The first two packs to run end-to-end campaigns are `pack-ai-research` with `pac
 
 ### Measurement (`bench`)
 
-A benchmark runner runs suites as subpath modules in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version with cost, and blocks merges on regressions beyond tolerance. Suites include SWE-bench Verified, OSWorld-Verified, WebArena or BrowserGym, tau-bench, AgentDojo, MLE-bench lite, PaperBench, ScienceAgentBench, BrowseComp-Plus, LongMemEval-S, LoCoMo, ProAgentBench, LiveCodeBench or ALE-Bench, VerilogEval or RTLLM, and each pack's set. Targets come from Cantilune's own first baseline, not from published figures. Nightly runs stay within the owner's spend cap.
+A benchmark runner runs suites as subpath modules in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version with cost, and blocks merges on regressions beyond tolerance. Suites include SWE-bench Verified, OSWorld-Verified, WebArena or BrowserGym, tau-bench, AgentDojo, MLE-bench lite, PaperBench, ScienceAgentBench, BrowseComp-Plus, LongMemEval-S, LoCoMo, ProAgentBench, LiveCodeBench or ALE-Bench, VerilogEval or RTLLM, and each pack's set. Targets come from Orsus's own first baseline, not from published figures. Nightly runs stay within the owner's spend cap.
 
 ## Alternatives considered
 
@@ -83,7 +83,7 @@ A benchmark runner runs suites as subpath modules in fresh ephemeral environment
 
 **Bake science stacks into the image.** Rejected for the image size and update cost reasons given in [Agent environments](../architecture/2026-12-03-agent-environments.md).
 
-**Adopt published benchmark numbers as targets.** Rejected: many are self-reported and conflict; Cantilune's own baselines are comparable across its versions.
+**Adopt published benchmark numbers as targets.** Rejected: many are self-reported and conflict; Orsus's own baselines are comparable across its versions.
 
 ## Acceptance criteria
 

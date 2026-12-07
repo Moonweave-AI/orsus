@@ -1,9 +1,9 @@
 /**
  * Polite request execution: per-source spacing, `Retry-After`-aware backoff on 429 and 503, and status mapping.
- * @module @moonweaveai/cantilune-experimental-scholar/fetcher
+ * @module @moonweaveai/orsus-experimental-scholar/fetcher
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { ScholarSpec } from './config.ts'
 import { ScholarError } from './errors.ts'
 import { SCHOLAR_SOURCES, type ScholarSource } from './ids.ts'

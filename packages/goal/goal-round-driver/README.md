@@ -3,7 +3,7 @@ description: "The same-session continuation driver for users and maintainers cho
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-goal-round-driver
+# @moonweaveai/orsus-goal-round-driver
 
 English | [中文](README.zh.md)
 
@@ -33,13 +33,13 @@ Mount the driver beside the goal service and the goal tools; the driver itself t
 
 ```yaml
 - id: goal
-  name: '@moonweaveai/cantilune-goal'
+  name: '@moonweaveai/orsus-goal'
 
 - id: tool-goal
-  name: '@moonweaveai/cantilune-tool-goal'
+  name: '@moonweaveai/orsus-tool-goal'
 
 - id: goal-round-driver
-  name: '@moonweaveai/cantilune-goal-round-driver'
+  name: '@moonweaveai/orsus-goal-round-driver'
 ```
 
 `maxGoalRounds` belongs to the goal definition, while the model-facing blocked threshold belongs to `dsh-tool-goal`; duplicating either value in the driver could produce divergent policy.

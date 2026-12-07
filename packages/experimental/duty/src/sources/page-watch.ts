@@ -1,8 +1,8 @@
 /** Page watcher for pages without feeds: fetch inside the resident's life environment and admit changes. */
 
 import { createHash } from 'node:crypto'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { createCloudEventParser } from '../cloud-event.ts'
 import type { TriggerEvent, TriggerSource } from '../types.ts'
 import { DutyFeedError, requireInteger, type Resolved } from './feed.ts'

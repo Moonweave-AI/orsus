@@ -1,6 +1,6 @@
 /** Minimal Lucide-geometry SVG icons used by Goals that are not exported by ui-primitives. */
 import type { ReactNode } from 'react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 
 interface IconProps {
   readonly size?: number

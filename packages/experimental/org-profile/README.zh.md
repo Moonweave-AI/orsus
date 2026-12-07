@@ -3,7 +3,7 @@ description: "提供常驻 agent、长期记忆、人类审批和常驻 agent �
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-org-profile
+# @moonweaveai/orsus-experimental-org-profile
 
 [English](README.md) | 中文
 
@@ -30,11 +30,11 @@ kind: "package-bundle"
 将本包添加到已初始化的 Web profile，然后启动：
 
 ```sh
-dsh plugin --profile web add @moonweaveai/cantilune-experimental-org-profile
+dsh plugin --profile web add @moonweaveai/orsus-experimental-org-profile
 dsh --profile web
 ```
 
-profile 必须已包含 `@moonweaveai/cantilune-base` 和 `@moonweaveai/cantilune-web-app`，它们提供存储、agent 预设注册表、Space 和 Connection。`dsh plugin --profile web remove @moonweaveai/cantilune-experimental-org-profile` 会把本层从 profile 的有序 bundle 列表中移除。以已验证的 Space 成员身份打开命令面板，输入 `@` 即可向已配置的知识助手提问。
+profile 必须已包含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`，它们提供存储、agent 预设注册表、Space 和 Connection。`dsh plugin --profile web remove @moonweaveai/orsus-experimental-org-profile` 会把本层从 profile 的有序 bundle 列表中移除。以已验证的 Space 成员身份打开命令面板，输入 `@` 即可向已配置的知识助手提问。
 
 ### 获得的功能
 

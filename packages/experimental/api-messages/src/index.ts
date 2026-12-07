@@ -1,11 +1,11 @@
 /** Authenticated management access to the message runtime; no method registers a model tool. */
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import { Context, type Volatile } from '@moonweaveai/cordis'
 import { setTimeout as delay } from 'node:timers/promises'
 import z from '@moonweaveai/schemastery'
-import { Remote, TypertRemoteService, RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-experimental-messages'
-import type { CaptureSnapshot, NativeMessageEpoch, MessageImportJobId } from '@moonweaveai/cantilune-experimental-messages/capture-types'
+import { Remote, TypertRemoteService, RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-experimental-messages'
+import type { CaptureSnapshot, NativeMessageEpoch, MessageImportJobId } from '@moonweaveai/orsus-experimental-messages/capture-types'
 
 /** Content-free management observation timing. */
 export interface Config {

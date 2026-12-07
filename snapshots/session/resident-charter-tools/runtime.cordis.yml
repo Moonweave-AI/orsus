@@ -2,4 +2,4 @@
     - id: charter-fixture
       name: './resident-fixture.ts'
     - id: tool-resident
-      name: '@moonweaveai/cantilune-experimental-tool-resident'
+      name: '@moonweaveai/orsus-experimental-tool-resident'

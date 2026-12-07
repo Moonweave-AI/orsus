@@ -46,23 +46,23 @@ describe('resilient resident model resolution', () => {
     expect(resolveResidentModel(host.ctx, 'Sonnet 5.5')).toMatchObject({ provider: 'mock', model: 'mock' })
     expect(await resolveResidentModelAsync(host.ctx, 'Sonnet 5.5')).toMatchObject({ provider: 'mock', model: 'mock' })
 
-    // When agentDefaultModel points to unconfigured cantilune-official, prefer configured openai over unconfigured default.
+    // When agentDefaultModel points to unconfigured orsus-official, prefer configured openai over unconfigured default.
     vi.spyOn(host.ctx.agentDefaultModel, 'currentSelection').mockReturnValue({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })
     await primeResidentModelCache(host.ctx)
     expect(resolveResidentModel(host.ctx, 'Sonnet 5.5')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
-    expect(await resolveResidentModelAsync(host.ctx, 'cantilune-official/deepseek-flash')).toEqual({
+    expect(await resolveResidentModelAsync(host.ctx, 'orsus-official/deepseek-flash')).toEqual({
       provider: 'openai', model: 'gpt-4o-mini',
     })
     expect(await resolveResidentCallConfig(host.ctx, {
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' })
 
     await stopHost(host.ctx)
   })
 
-  it('falls back from registered cantilune-official with zero advertised models to configured openai/deepseek', async () => {
+  it('falls back from registered orsus-official with zero advertised models to configured openai/deepseek', async () => {
     const host = await bootHost(await makeDisk())
     const officialAdapter = new MockAdapter([])
     vi.spyOn(officialAdapter, 'listModels').mockResolvedValue([])
@@ -70,33 +70,33 @@ describe('resilient resident model resolution', () => {
     vi.spyOn(openaiAdapter, 'listModels').mockResolvedValue([
       { provider: 'openai', id: 'gpt-4o-mini', name: 'GPT-4o mini' },
     ])
-    host.ctx.llm.registerAdapter(['cantilune-official'], officialAdapter)
+    host.ctx.llm.registerAdapter(['orsus-official'], officialAdapter)
     host.ctx.llm.registerAdapter(['openai'], openaiAdapter)
     vi.spyOn(host.ctx.agentDefaultModel, 'currentSelection').mockReturnValue({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })
 
     await primeResidentModelCache(host.ctx)
     expect(resolveResidentModel(host.ctx, 'Sonnet 5.5')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
-    expect(resolveResidentModel(host.ctx, 'cantilune-official/deepseek-flash')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
+    expect(resolveResidentModel(host.ctx, 'orsus-official/deepseek-flash')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
     expect(await resolveResidentModelAsync(host.ctx, 'Sonnet 5.5')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
-    expect(await resolveResidentModelAsync(host.ctx, 'cantilune-official/deepseek-flash')).toEqual({
+    expect(await resolveResidentModelAsync(host.ctx, 'orsus-official/deepseek-flash')).toEqual({
       provider: 'openai', model: 'gpt-4o-mini',
     })
     expect(await resolveResidentCallConfig(host.ctx, {
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' })
 
-    // Once cantilune-official advertises a model, the default selection is accepted again.
+    // Once orsus-official advertises a model, the default selection is accepted again.
     vi.spyOn(officialAdapter, 'listModels').mockResolvedValue([
-      { provider: 'cantilune-official', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+      { provider: 'orsus-official', id: 'deepseek-flash', name: 'DeepSeek Flash' },
     ])
     await primeResidentModelCache(host.ctx)
     expect(resolveResidentModel(host.ctx, 'Sonnet 5.5')).toEqual({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })
     expect(await resolveResidentModelAsync(host.ctx, 'Sonnet 5.5')).toEqual({
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })
 
     await stopHost(host.ctx)
@@ -122,7 +122,7 @@ describe('resilient resident model resolution', () => {
     vi.spyOn(host.ctx.llm, 'listProviders').mockReturnValue([])
     await expect(resolveResidentModelAsync(host.ctx, 'Sonnet 5.5')).rejects.toThrow('Settings -> Models')
     await expect(resolveResidentCallConfig(host.ctx, {
-      provider: 'cantilune-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-flash',
     })).rejects.toThrow('Settings -> Models')
     await stopHost(host.ctx)
   })

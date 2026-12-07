@@ -5,33 +5,33 @@
 /:
   en: e29affc07acbcf4f
   zh: 10e2da625e145a68
-/moonweaveai-cantilune-chunked-list:
-  en: eaa2cc017bf7ea82
-  zh: ce060125768f2472
-/moonweaveai-cantilune-chunked-list/summary:
+/moonweaveai-orsus-chunked-list:
+  en: 9176701ecc540995
+  zh: f8a781a5aceb48a7
+/moonweaveai-orsus-chunked-list/summary:
   en: 15a30013f54b2076
   zh: b287f44dfd029f20
-/moonweaveai-cantilune-chunked-list/table-of-contents:
+/moonweaveai-orsus-chunked-list/table-of-contents:
   en: d152484eb41ac6b4
   zh: 75f067b4c4218355
-/moonweaveai-cantilune-chunked-list/use-this-package:
+/moonweaveai-orsus-chunked-list/use-this-package:
   en: 6808bfba89c5ffbf
   zh: f80761fdcd3db317
-/moonweaveai-cantilune-chunked-list/understand-the-implementation:
+/moonweaveai-orsus-chunked-list/understand-the-implementation:
   en: 7cd6e9d9367246f3
   zh: 127a64392a7dd976
-/moonweaveai-cantilune-chunked-list/further-exploration:
+/moonweaveai-orsus-chunked-list/further-exploration:
   en: dc2a6afae1585ff7
   zh: 133604f9e6f08072
-/moonweaveai-cantilune-chunked-list/model-experience:
+/moonweaveai-orsus-chunked-list/model-experience:
   en: bc7e4d8a0c8b8ebb
   zh: e11fe3bd45d4354a
-/moonweaveai-cantilune-chunked-list/model-experience/kv-cache-effect:
+/moonweaveai-orsus-chunked-list/model-experience/kv-cache-effect:
   en: e7ba08477bf22c4e
   zh: c38c528fe563bb51
-/moonweaveai-cantilune-chunked-list/known-limitations-and-deferred-work:
+/moonweaveai-orsus-chunked-list/known-limitations-and-deferred-work:
   en: fdc87d52574748eb
   zh: e1e7cbd86cd2bde0
-/moonweaveai-cantilune-chunked-list/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-chunked-list/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

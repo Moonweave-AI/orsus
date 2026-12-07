@@ -1,8 +1,8 @@
 /**
  * Web e2e: the Files tab of a Session whose Agent is bound to a resident's Docker environment lists that
- * environment's `/workspace`, not the Host workspace. It needs a Docker Engine and `DSH_ENV_IMAGE`, a digest-pinned
- * image with the helper at `/opt/cantilune/helper`; it skips otherwise. Every Engine object the test creates carries
- * the `cantilune.prefix=<prefix>` label and is removed before the test ends.
+ * environment's `/workspace`, not the Host workspace. It needs a Docker Engine and `ORSUS_ENV_IMAGE`, a digest-pinned
+ * image with the helper at `/opt/orsus/helper`; it skips otherwise. Every Engine object the test creates carries
+ * the `orsus.prefix=<prefix>` label and is removed before the test ends.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,21 +10,21 @@ import { join } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 import { expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent-preset-registry'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type * as EnvironmentModule from '@moonweaveai/cantilune-experimental-environment'
-import type * as DockerModule from '@moonweaveai/cantilune-experimental-environment-docker'
-import type * as RemoteHelperModule from '@moonweaveai/cantilune-remote-helper'
-import { systemClock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type * as EnvironmentModule from '@moonweaveai/orsus-experimental-environment'
+import type * as DockerModule from '@moonweaveai/orsus-experimental-environment-docker'
+import type * as RemoteHelperModule from '@moonweaveai/orsus-remote-helper'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, saveFailureShot } from './support.ts'
 
-const IMAGE = process.env['DSH_ENV_IMAGE']
+const IMAGE = process.env['ORSUS_ENV_IMAGE']
 const DOCKER_HOST = process.env['DOCKER_HOST']
-const SOCKET = process.env['DSH_ENV_DOCKER_SOCKET']
+const SOCKET = process.env['ORSUS_ENV_DOCKER_SOCKET']
   ?? (DOCKER_HOST?.startsWith('unix://') === true ? DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
 /** Host directory for the helper sockets of a Linux Engine (`dataStreams: sockets`); a VM-backed Engine mounts none. */
-const SOCKET_PARENT = process.env['DSH_ENV_E2E_ROOT'] ?? homedir()
+const SOCKET_PARENT = process.env['ORSUS_ENV_E2E_ROOT'] ?? homedir()
 const FIXTURE = new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url).pathname
 const OVERLAY = new URL('./environment-files.overlay.yml', import.meta.url).pathname
 const INSTALL_ANCHORS = [new URL('../../../packages/experimental/client-ui-session-workbench/package.json', import.meta.url).pathname]

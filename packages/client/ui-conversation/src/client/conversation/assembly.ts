@@ -1,14 +1,14 @@
 /** Per-Session target-neutral Conversation assembly. */
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type {
   ISessions, SessionBinding, SessionEventSource, SessionEventWindow,
-} from '@moonweaveai/cantilune-api-session-controller/client'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
-import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
+import { WeakMapWithValues } from '@moonweaveai/orsus-util-values'
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
-} from '@moonweaveai/cantilune-client-store'
+} from '@moonweaveai/orsus-client-store'
 import type {
   ConversationPublication, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,

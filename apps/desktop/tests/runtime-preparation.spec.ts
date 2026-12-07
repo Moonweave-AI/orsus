@@ -55,9 +55,9 @@ beforeEach(() => {
   state.pnpm = '11.7.0'
   state.failure = undefined
   process.argv = [process.execPath, 'prepare-runtime.ts']
-  vi.stubEnv('DSH_DESKTOP_PACKAGING_RUN_DIR', undefined)
-  vi.stubEnv('DSH_DESKTOP_UNSIGNED', '1')
-  vi.stubEnv('DSH_DESKTOP_APP_ID', 'com.example.messages-test')
+  vi.stubEnv('ORSUS_DESKTOP_PACKAGING_RUN_DIR', undefined)
+  vi.stubEnv('ORSUS_DESKTOP_UNSIGNED', '1')
+  vi.stubEnv('ORSUS_DESKTOP_APP_ID', 'com.example.messages-test')
   state.prepareMessages.mockImplementation(async () => {
     if (state.failure === 'messages') throw new Error('messages preparation failed')
   })
@@ -92,7 +92,7 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm
   expect(existsSync(join(runtime, 'pnpm'))).toBe(false)
   expect(existsSync(join(runtime, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))).toBe(true)
   expect(existsSync(join(runtime, 'bin', 'node'))).toBe(true)
-  expect(existsSync(join(runtime, 'cli', 'bin', windows ? 'cantilune.cmd' : 'cantilune'))).toBe(true)
+  expect(existsSync(join(runtime, 'cli', 'bin', windows ? 'orsus.cmd' : 'orsus'))).toBe(true)
   expect(readFileSync(join(runtime, 'cli', 'command-manager.js'), 'utf8')).toBe('command manager fixture')
   expect(existsSync(join(runtime, 'cli', 'command-path.ps1'))).toBe(true)
   expect(JSON.parse(readFileSync(join(runtime, 'versions.json'), 'utf8'))).toEqual({

@@ -1,16 +1,16 @@
 /**
  * Apple `container` CLI process runner, argument builders, scrubbed environment helper,
  * and machine-readable JSON parsers for `inspect`, `stats`, and version probes.
- * @module @moonweaveai/cantilune-experimental-environment-apple-container/cli
+ * @module @moonweaveai/orsus-experimental-environment-apple-container/cli
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   type ExecSession,
-} from '@moonweaveai/cantilune-remote-helper'
-import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/cantilune-experimental-environment'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-remote-helper'
+import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/orsus-experimental-environment'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import type {
   AppleContainerCliRunner,
@@ -56,7 +56,7 @@ export function parseDarwinMajor(release: string): number | undefined {
 
 /**
  * Build the `container create` argument vector for one VM-isolated container instance.
- * Mounts are strictly explicit: the per-instance `/run/cantilune-helper` socket directory
+ * Mounts are strictly explicit: the per-instance `/run/orsus-helper` socket directory
  * plus the validated volumes in `mounts`. The Host home directory is never mounted. The VM always
  * gets `--network none`; callers refuse non-`disabled` postures before building arguments.
  * @param containerName - deterministic Apple container name.
@@ -94,11 +94,11 @@ export function buildCreateArgs(
     '--network',
     'none',
     '--label',
-    `cantilune.environment.id=${id}`,
+    `orsus.environment.id=${id}`,
     '--label',
-    'cantilune.provider=apple-container',
+    'orsus.provider=apple-container',
     '--label',
-    'cantilune.egress.posture=disabled',
+    'orsus.egress.posture=disabled',
   )
 
   for (const [key, value] of Object.entries(buildHelperExecEnv(config))) {
@@ -140,7 +140,7 @@ export function buildHelperExecArgv(config: AppleContainerSpec): string[] {
  */
 export function buildHelperExecEnv(config: AppleContainerSpec): Record<string, string> {
   return {
-    CANTILUNE_HELPER_SOCKET_DIR: EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
+    ORSUS_HELPER_SOCKET_DIR: EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
     ...(config.helperLaunch.kind === 'executable' ? { NODE_OPTIONS: '--disable-sigusr1' } : {}),
   }
 }

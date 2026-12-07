@@ -1,5 +1,5 @@
 /** Private Host records of knowledge question evidence. */
-import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
 
 const id = z.string().min(1)

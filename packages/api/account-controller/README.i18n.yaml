@@ -5,33 +5,33 @@
 /:
   en: 7ba95936e0bd5c50
   zh: 6ded94fff9da8cbe
-/moonweaveai-cantilune-api-account-controller:
-  en: 1d040866194e218c
-  zh: 6ef776e3d0b2d9a4
-/moonweaveai-cantilune-api-account-controller/summary:
+/moonweaveai-orsus-api-account-controller:
+  en: 96d3ac093a2da557
+  zh: 305c1ed1323f954d
+/moonweaveai-orsus-api-account-controller/summary:
   en: 76e317532dcd45a4
   zh: 4571ca03d06f04a1
-/moonweaveai-cantilune-api-account-controller/table-of-contents:
+/moonweaveai-orsus-api-account-controller/table-of-contents:
   en: af856ba79fe31b8e
   zh: 15b7d1a5d1856de2
-/moonweaveai-cantilune-api-account-controller/use-this-package:
+/moonweaveai-orsus-api-account-controller/use-this-package:
   en: 5ad12300bbc151ef
   zh: 3ccfb6046ab423ef
-/moonweaveai-cantilune-api-account-controller/understand-the-implementation:
+/moonweaveai-orsus-api-account-controller/understand-the-implementation:
   en: d76d0fa4dc48033d
   zh: e193caafd78250e9
-/moonweaveai-cantilune-api-account-controller/further-exploration:
+/moonweaveai-orsus-api-account-controller/further-exploration:
   en: e5d7405e19fb6d00
   zh: f92bdfe5247d758b
-/moonweaveai-cantilune-api-account-controller/model-experience:
+/moonweaveai-orsus-api-account-controller/model-experience:
   en: ee1df7ca3467ee3f
   zh: 84904a5148da3862
-/moonweaveai-cantilune-api-account-controller/model-experience/kv-cache-effect:
+/moonweaveai-orsus-api-account-controller/model-experience/kv-cache-effect:
   en: ca3015e252db0114
   zh: ebca9253cf15e8e9
-/moonweaveai-cantilune-api-account-controller/known-limitations-and-deferred-work:
+/moonweaveai-orsus-api-account-controller/known-limitations-and-deferred-work:
   en: ae26f88d13444103
   zh: d875f0909e03e160
-/moonweaveai-cantilune-api-account-controller/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-api-account-controller/known-limitations-and-deferred-work/dev-note:
   en: e9ae039b2fc0386d
   zh: e143522cc9d2db0a

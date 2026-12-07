@@ -15,8 +15,8 @@ import {
   sandboxDenialMarker,
   sandboxPermissionsDescription,
   validateEscalationArgs,
-} from '@moonweaveai/cantilune-sandbox'
-import type { EscalationApprover, EscalationOutcome } from '@moonweaveai/cantilune-sandbox'
+} from '@moonweaveai/orsus-sandbox'
+import type { EscalationApprover, EscalationOutcome } from '@moonweaveai/orsus-sandbox'
 
 describe('the strictly-wider ladder', () => {
   it('read-only escalates to either wider mode; workspace-write only to full access', () => {

@@ -1,7 +1,7 @@
 /**
  * Entry of the bundled `lib/mcp-server.js`: serves the hardware waveform MCP tools over stdio when an
  * environment MCP client launches it. Configuration comes from {@link MCP_CONFIG_ENV}.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/mcp-main
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/mcp-main
  */
 
 import { MCP_CONFIG_ENV, startWaveformMcpServer } from './mcp-server.ts'

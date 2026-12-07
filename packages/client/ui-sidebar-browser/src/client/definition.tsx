@@ -1,15 +1,15 @@
 /** Static Browser tab type and guide declaration. */
-import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
-import { GuideArtworkBrowser } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
+import { GuideArtworkBrowser } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from './locales.ts'
 
 /** Browser tab kind. */
 export const BROWSER_KIND = 'browser'
 
 /** Browser implementation identity and keyed Slot dispatch key. */
-export const BROWSER_ID = '@moonweaveai/cantilune-client-ui-sidebar-browser'
+export const BROWSER_ID = '@moonweaveai/orsus-client-ui-sidebar-browser'
 
 /** Build the Browser type with locale-live copy. */
 export function browserDefinition(t: TranslateNS<'sidebarBrowser'>): SidebarRightTabDefinition {

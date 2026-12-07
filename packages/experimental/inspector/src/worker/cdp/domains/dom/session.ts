@@ -280,7 +280,7 @@ export class CordisDomSession {
       localName: document ? '' : node.name,
       nodeValue: '',
       ...(parentId === 0 ? {} : { parentId }),
-      ...(document ? { documentURL: 'cantilune://cordis', baseURL: 'cantilune://cordis' } : {}),
+      ...(document ? { documentURL: 'orsus://cordis', baseURL: 'orsus://cordis' } : {}),
       childNodeCount: node.children.length,
       ...(withChildren ? { children: node.children.map(child => this.serialize(child, nodeId, remaining - 1, delivery)) } : {}),
       attributes: node.attributes.flat(),

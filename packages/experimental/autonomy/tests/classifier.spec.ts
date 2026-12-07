@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import {
   ActionClassifier, DEFAULT_MERGE_DEPLOY_PATTERNS, isInternetToolCall, isRiskyShellCommand, isWithinRoots,
   type ActionClassification, type ResidentId,

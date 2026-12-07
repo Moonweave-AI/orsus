@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { createScope } from '@moonweaveai/cantilune-scope'
+import { createScope } from '@moonweaveai/orsus-scope'
 import { afterEach, describe, expect, it } from 'vitest'
 import { contribution, declare, harness, liveRegistries, plugin } from './harness.ts'
 

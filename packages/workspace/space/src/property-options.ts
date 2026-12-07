@@ -1,7 +1,7 @@
 /**
  * Select-property options such as task labels. A `select` value is an option id and a `multi-select` value is a JSON
  * list of option ids, so renaming an option never rewrites rows while merging or deleting one does.
- * @module @moonweaveai/cantilune-space/src/property-options
+ * @module @moonweaveai/orsus-space/src/property-options
  */
 
 import { z } from 'zod'

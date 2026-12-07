@@ -1,7 +1,7 @@
 /** Client Cordis plugin that publishes browser observations directly to the Inspector Worker. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-client-connection/client'
+import type {} from '@moonweaveai/orsus-client-connection/client'
 import type { InspectorClientBootstrap } from '../shared/bridge/messages/control.ts'
 import { INSPECTOR_BOOTSTRAP_ROUTE } from '../shared/web.ts'
 import { parseInspectorClientBootstrap } from '../shared/bridge/control-codec.ts'
@@ -26,7 +26,7 @@ export interface InspectorService extends SharedInspectorService {}
 
 declare global {
   /** Host-injected Inspector Client connection parameters. */
-  var __DSH_INSPECTOR__: unknown
+  var __ORSUS_INSPECTOR__: unknown
 }
 
 declare module '@moonweaveai/cordis' {
@@ -55,7 +55,7 @@ export async function apply(ctx: Context): Promise<void> {
       ctx.logger.warn('experimental-inspector: Client connection failed; reconnect or reload the page to retry', error)
     })
   })
-  const injected = globalThis.__DSH_INSPECTOR__
+  const injected = globalThis.__ORSUS_INSPECTOR__
   if (injected !== undefined) await session.connect(parseInspectorClientBootstrap(injected))
   else await session.refresh()
 }

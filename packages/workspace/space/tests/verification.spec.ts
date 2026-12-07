@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
 import { afterEach, expect, it, vi } from 'vitest'
 import SpaceRegistry, { acceptanceRequirementDigest, currentRunArtifacts, type EnsureVerificationCase } from '../src/index.ts'
 import { structuredPlan } from '../src/workstreams.ts'
@@ -30,7 +30,7 @@ async function boot(root: string) {
 }
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-verification-')); roots.push(root)
+  const root = await mkdtemp(join(tmpdir(), 'orsus-verification-')); roots.push(root)
   const ctx = await boot(root), registry = ctx.spaceRegistry, space = await registry.createSpace('Verification')
   const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'project',
     project: { title: 'Stable milestones' } })

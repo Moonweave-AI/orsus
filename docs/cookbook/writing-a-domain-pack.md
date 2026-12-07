@@ -18,7 +18,7 @@ A domain pack is an experimental package that bundles one domain's tools, enviro
 
 ## 1. Scaffold the pack
 
-1. Run `pnpm run gen-pack <name>`. The name is lowercase kebab-case without the `pack-` prefix; the package is `@moonweaveai/cantilune-experimental-pack-<name>` in `packages/experimental/pack-<name>`. The generator refuses an invalid name or an existing directory and never overwrites a file.
+1. Run `pnpm run gen-pack <name>`. The name is lowercase kebab-case without the `pack-` prefix; the package is `@moonweaveai/orsus-experimental-pack-<name>` in `packages/experimental/pack-<name>`. The generator refuses an invalid name or an existing directory and never overwrites a file.
 2. Run `pnpm install` so the workspace links the package, then add a row to the table in `packages/experimental/README.md` and `README.zh.md`.
 3. Verify with `pnpm run -s verify-package-meta` and `pnpm run -s verify-package-dependencies`.
 

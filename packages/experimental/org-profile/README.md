@@ -3,7 +3,7 @@ description: "Experimental profile layer for resident agents, long-term memory, 
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-org-profile
+# @moonweaveai/orsus-experimental-org-profile
 
 English | [中文](README.zh.md)
 
@@ -30,11 +30,11 @@ English | [中文](README.zh.md)
 Add the package to an initialized Web profile, then start it:
 
 ```sh
-dsh plugin --profile web add @moonweaveai/cantilune-experimental-org-profile
+dsh plugin --profile web add @moonweaveai/orsus-experimental-org-profile
 dsh --profile web
 ```
 
-The profile must already contain `@moonweaveai/cantilune-base` and `@moonweaveai/cantilune-web-app`, which supply storage, the agent preset registry, Space, and Connection. `dsh plugin --profile web remove @moonweaveai/cantilune-experimental-org-profile` removes the layer from the profile's ordered bundle list. Open the command palette and start with `@` to ask the provisioned knowledge assistant from a verified Space member login.
+The profile must already contain `@moonweaveai/orsus-base` and `@moonweaveai/orsus-web-app`, which supply storage, the agent preset registry, Space, and Connection. `dsh plugin --profile web remove @moonweaveai/orsus-experimental-org-profile` removes the layer from the profile's ordered bundle list. Open the command palette and start with `@` to ask the provisioned knowledge assistant from a verified Space member login.
 
 ### What you get
 

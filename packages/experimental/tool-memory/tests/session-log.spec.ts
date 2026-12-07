@@ -1,9 +1,9 @@
 /** A real agent turn: every model-visible result and card is rebuilt from the Session log alone. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { scopeOf } from '@moonweaveai/cantilune-scope'
-import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { scopeOf } from '@moonweaveai/orsus-scope'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { recallValue, rememberValue, runTurn, setup, teardown } from './harness.ts'
 
 afterEach(teardown)

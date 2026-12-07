@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { BenchRunId, type BenchService } from '@moonweaveai/cantilune-experimental-bench'
-import type { EnvironmentImageService } from '@moonweaveai/cantilune-experimental-environment-images'
-import type PluginMarket from '@moonweaveai/cantilune-plugin-market'
-import type { SkillRegistry } from '@moonweaveai/cantilune-skill'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { BenchRunId, type BenchService } from '@moonweaveai/orsus-experimental-bench'
+import type { EnvironmentImageService } from '@moonweaveai/orsus-experimental-environment-images'
+import type PluginMarket from '@moonweaveai/orsus-plugin-market'
+import type { SkillRegistry } from '@moonweaveai/orsus-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, Config, createCapabilityCatalogPlugin, inject, name, type CapabilityCatalogService } from '../src/index.ts'
 import { fixture, recordedRegistry, registryConfig } from './fixtures.ts'
@@ -31,7 +31,7 @@ describe('Config', () => {
       registry: undefined,
       packs: [],
       trust: {
-        publishers: { cantilune: 'official', moonweaveai: 'official' },
+        publishers: { orsus: 'official', moonweaveai: 'official' },
         defaultLevel: 'unknown',
         weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
       },
@@ -92,7 +92,7 @@ async function packDirectory(): Promise<string> {
   directories.push(root)
   const directory = join(root, 'pack-demo')
   await mkdir(join(directory, 'eval'), { recursive: true })
-  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: '@moonweaveai/cantilune-experimental-pack-demo', version: '0.1.0' }))
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: '@moonweaveai/orsus-experimental-pack-demo', version: '0.1.0' }))
   await writeFile(join(directory, 'eval', 'manifest.json'), JSON.stringify({
     suite: 'pack-demo', image: 'x', costPerTaskUsd: 0.1, thresholds: { minPassRate: 0.5, maxCostUsd: 2 },
   }))
@@ -110,7 +110,7 @@ describe('plugin', () => {
     } as SkillRegistry)
     ctx.provide('environmentImages', {
       list: () => [{
-        name: 'env-core', ref: `cantilune/env-core@sha256:${'d'.repeat(64)}`, version: '0.1.0', platforms: {},
+        name: 'env-core', ref: `orsus/env-core@sha256:${'d'.repeat(64)}`, version: '0.1.0', platforms: {},
         recipeDigest: 'e'.repeat(64), buildDate: '2026-12-04T00:00:00.000Z', lazyServices: [],
       }],
     } as Partial<EnvironmentImageService> as EnvironmentImageService)

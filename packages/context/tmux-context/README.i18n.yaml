@@ -5,63 +5,63 @@
 /:
   en: d1bef1216dfe10fa
   zh: aee241b6eed43293
-/moonweaveai-cantilune-tmux-context:
-  en: 0f858bc52da503c0
-  zh: 7059243099662943
-/moonweaveai-cantilune-tmux-context/summary:
+/moonweaveai-orsus-tmux-context:
+  en: 678800b4db1d7890
+  zh: 0cc7d3fa73977a91
+/moonweaveai-orsus-tmux-context/summary:
   en: 4c62923f1912d201
   zh: 7f2211f9616c0197
-/moonweaveai-cantilune-tmux-context/table-of-contents:
+/moonweaveai-orsus-tmux-context/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-tmux-context/use-this-package:
+/moonweaveai-orsus-tmux-context/use-this-package:
   en: 872d46d8bbbcda8d
   zh: 9d14bbdb45851c07
-/moonweaveai-cantilune-tmux-context/use-this-package/what-the-model-gets:
+/moonweaveai-orsus-tmux-context/use-this-package/what-the-model-gets:
   en: 8d594d379878de46
   zh: cfa52a5e0b297a6d
-/moonweaveai-cantilune-tmux-context/use-this-package/configuration:
-  en: c965a87e508f1150
-  zh: 0866c6425c14b947
-/moonweaveai-cantilune-tmux-context/use-this-package/when-the-location-is-known:
+/moonweaveai-orsus-tmux-context/use-this-package/configuration:
+  en: 3d488671a93e3260
+  zh: ddc6f330f330a47c
+/moonweaveai-orsus-tmux-context/use-this-package/when-the-location-is-known:
   en: 360821e2ef8f3d50
   zh: 691d23a188558e9f
-/moonweaveai-cantilune-tmux-context/understand-the-implementation:
+/moonweaveai-orsus-tmux-context/understand-the-implementation:
   en: 2d21fa2aad5a729d
   zh: cfbfada0eb647435
-/moonweaveai-cantilune-tmux-context/understand-the-implementation/design-concept:
+/moonweaveai-orsus-tmux-context/understand-the-implementation/design-concept:
   en: 1902de51becf7c7d
   zh: 130e673b471c38c4
-/moonweaveai-cantilune-tmux-context/understand-the-implementation/source-map:
+/moonweaveai-orsus-tmux-context/understand-the-implementation/source-map:
   en: 14bc5e3279f9da27
   zh: 90953dfbf892033a
-/moonweaveai-cantilune-tmux-context/understand-the-implementation/main-flow:
+/moonweaveai-orsus-tmux-context/understand-the-implementation/main-flow:
   en: 2d5768fe44120780
   zh: cd601c59d9604e6e
-/moonweaveai-cantilune-tmux-context/further-exploration:
-  en: b55a6b8c611c24bf
-  zh: 34e88add313e95c4
-/moonweaveai-cantilune-tmux-context/model-experience:
+/moonweaveai-orsus-tmux-context/further-exploration:
+  en: 69016e4ca257e6ff
+  zh: d126e7ec2d33f6d1
+/moonweaveai-orsus-tmux-context/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-tmux-context/model-experience/preparation-time-tmux-location:
+/moonweaveai-orsus-tmux-context/model-experience/preparation-time-tmux-location:
   en: 9c9825ee622e4b92
   zh: b9edc0c529612fe6
-/moonweaveai-cantilune-tmux-context/model-experience/preparation-time-tmux-location/what-the-model-sees:
+/moonweaveai-orsus-tmux-context/model-experience/preparation-time-tmux-location/what-the-model-sees:
   en: 8697059219e2ab02
   zh: d321f11003c93de9
-/moonweaveai-cantilune-tmux-context/model-experience/preparation-time-tmux-location/what-the-model-sees/changed-turn-reading:
+/moonweaveai-orsus-tmux-context/model-experience/preparation-time-tmux-location/what-the-model-sees/changed-turn-reading:
   en: efdd843a7c1aa9d7
   zh: 533b6f25b583363e
-/moonweaveai-cantilune-tmux-context/model-experience/preparation-time-tmux-location/token-effect:
+/moonweaveai-orsus-tmux-context/model-experience/preparation-time-tmux-location/token-effect:
   en: 6a0348385ba38e7e
   zh: 02af00a2c5aea469
-/moonweaveai-cantilune-tmux-context/model-experience/preparation-time-tmux-location/kv-cache-effect:
+/moonweaveai-orsus-tmux-context/model-experience/preparation-time-tmux-location/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: b70653f9cbe2a47b
-/moonweaveai-cantilune-tmux-context/known-limitations-and-deferred-work:
+/moonweaveai-orsus-tmux-context/known-limitations-and-deferred-work:
   en: af80ce3c69f582ab
   zh: da5ad546c19d7d56
-/moonweaveai-cantilune-tmux-context/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-tmux-context/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

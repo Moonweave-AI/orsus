@@ -4,7 +4,7 @@
  * stdout tee, SDK client, update collection, permission fallback, and process
  * shutdown so e2e and snapshot suites do not each reconstruct that boundary.
  *
- * @module @moonweaveai/cantilune-session-snapshot/launcher
+ * @module @moonweaveai/orsus-session-snapshot/launcher
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -38,7 +38,7 @@ import {
   type SessionNotification,
 } from '@agentclientprotocol/sdk'
 import { entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
-import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
+import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
 
 const EXIT_MARKER_GRACE_MS = 250
 
@@ -124,13 +124,13 @@ export function launchAcpTestAgent(options: AcpTestLaunchOptions): LaunchedAcpTe
     libBin: agent.libBinScript,
     configArgs: agent.profile === undefined
       ? ['--config', selectedConfig]
-      : profileArgs(agent.profile, agent.configPath, selectedConfig, options.env?.DSH_SNAPSHOT, cwd),
+      : profileArgs(agent.profile, agent.configPath, selectedConfig, options.env?.ORSUS_SNAPSHOT, cwd),
     tsconfigPath: agent.tsconfigPath,
     ...agent.profile === undefined ? {} : { sourceImport: 'tsx/esm' },
     env: {
       ...options.env,
-      DSH_HOME: join(cwd, '.dsh'),
-      DSH_AGENTS_HOME: join(cwd, '.agents'),
+      ORSUS_HOME: join(cwd, '.dsh'),
+      ORSUS_AGENTS_HOME: join(cwd, '.agents'),
     },
   })
   const child = spawn(
@@ -197,7 +197,7 @@ export function launchAcpTestAgent(options: AcpTestLaunchOptions): LaunchedAcpTe
   }
   const requestPermission = options.requestPermission
     ?? (() => Promise.resolve({ outcome: { outcome: 'cancelled' as const } }))
-  const clientApp = createAcpClientApp({ name: 'cantilune-acp-test-client' })
+  const clientApp = createAcpClientApp({ name: 'orsus-acp-test-client' })
     .onNotification(methods.client.session.update, ({ params }) => {
       return trackClientCallback(() => {
         updates.push(params.update)

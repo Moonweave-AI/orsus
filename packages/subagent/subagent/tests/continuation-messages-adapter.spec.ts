@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
-import AgentLoop from '@moonweaveai/cantilune-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { createUserMessage } from '@moonweaveai/cantilune-llm'
-import { CantiluneAdapter, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
-import * as SubagentSpawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
-import { end, MODEL, server, sse, start } from '../../../llm/llm-cantilune/tests/helpers.ts'
+import type { AnonymousUserId } from '@moonweaveai/orsus-anonymous-user-id'
+import AgentLoop from '@moonweaveai/orsus-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { OrsusAdapter, resolveAdapterOptions } from '@moonweaveai/orsus-llm-orsus'
+import { SessionId } from '@moonweaveai/orsus-session'
+import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
+import * as SubagentSpawn from '@moonweaveai/orsus-subagent-spawn-in-process'
+import { end, MODEL, server, sse, start } from '../../../llm/llm-orsus/tests/helpers.ts'
 import SubagentRuntime, { type SubagentRunEndInfo } from '../src/index.ts'
 import { loadStoredSession } from './persistence-helpers.ts'
 
@@ -36,7 +36,7 @@ it('continues the parent through default Messages after a reasoning-bearing cont
     })
     const { requests } = http
     const connection = resolveAdapterOptions({ baseURL: http.url })
-    const adapter = new CantiluneAdapter({
+    const adapter = new OrsusAdapter({
       options: () => connection,
       resolveAuth: () => Promise.resolve({ headers: { 'x-api-key': 'test-key' } }),
       resolveUserId: () => '00000000-0000-4000-8000-000000000001' as AnonymousUserId,
@@ -48,8 +48,8 @@ it('continues the parent through default Messages after a reasoning-bearing cont
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
-    ctx.llm.registerAdapter(['cantilune-official'], adapter)
-    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'cantilune-official', model: MODEL })
+    ctx.llm.registerAdapter(['orsus-official'], adapter)
+    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'orsus-official', model: MODEL })
     const ends: SubagentRunEndInfo[] = []
     const settled = Promise.withResolvers<undefined>()
     ctx.on('subagent/end', (info) => {

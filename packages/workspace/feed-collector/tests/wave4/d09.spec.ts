@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { Peer } from '@moonweaveai/orsus-client-connection'
 import { describe, expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { wave4D09DetailRoutes, wave4D09Inputs, wave4D09RankingInputs, wave4D09Routes, wave4D09SearchRoutes } from '../../src/platform-batches/wave4/d09.ts'

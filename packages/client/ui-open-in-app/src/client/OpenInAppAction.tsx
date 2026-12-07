@@ -1,8 +1,8 @@
-import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
-import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
+import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { APP_LABEL_KEY } from './applications.ts'
 import type { OpenInAppLaunchState } from './controller.ts'
-import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import { NS } from './locales.ts'
 import { OpenTargetButton } from './OpenTargetButton.tsx'
 

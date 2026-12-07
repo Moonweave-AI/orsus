@@ -3,7 +3,7 @@
 /** The org change log: rows, filters, paging, and its failure and empty surfaces. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ActivityEntry } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { Activity, activityText, ago } from '../src/client/Activity.tsx'
 import { controller, people, t } from './support.client.tsx'
 

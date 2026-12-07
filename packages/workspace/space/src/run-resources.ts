@@ -13,7 +13,7 @@ export const runExecutionResource = z.object({ bindingId: id, projectId: id, mou
 })
 
 /** Unverified source label for an existing pinned content revision. */
-export const artifactSourceRef = z.object({ provider: z.enum(['cantilune', 'filesystem', 'git', 'external']), locator: id })
+export const artifactSourceRef = z.object({ provider: z.enum(['orsus', 'filesystem', 'git', 'external']), locator: id })
 
 /** Candidate evidence retained separately from independent task acceptance. */
 export const runArtifactRecord = z.object({

@@ -1,14 +1,14 @@
 /**
  * Loud validation and charter/duty conversion for daily-life role and duty templates.
- * @module @moonweaveai/cantilune-experimental-pack-life/templates/validate
+ * @module @moonweaveai/orsus-experimental-pack-life/templates/validate
  */
 
-import type { AutonomyActionClass, Stage2ActionClass } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { AutonomyActionClass, Stage2ActionClass } from '@moonweaveai/orsus-experimental-autonomy'
 import {
   ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId,
   type AutonomyLevel, type CharterDraft, type DutySpec, type HeartbeatWindow, type TriggerSpec,
-} from '@moonweaveai/cantilune-experimental-resident/types'
-import { assertNever } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-experimental-resident/types'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PackLifeError } from '../errors.ts'
 import {
   LIFE_AGENDA_CLASSES, LIFE_EVENT_SOURCES, LIFE_NEVER_ACTIONS, LIFE_ROUTINE_STAGE2_ACTIONS, LIFE_SENSITIVE_ACTIONS,

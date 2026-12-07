@@ -78,12 +78,12 @@ The example keeps the producer declarations and client contribution in one block
 ```ts ignore-check
 import { createElement } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type {
   ConversationLocation, ConversationNodeContext,
   ConversationNodeDefinition,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { ChatNodeViewProps } from '@moonweaveai/cantilune-client-ui-chat/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { ChatNodeViewProps } from '@moonweaveai/orsus-client-ui-chat/client'
 
 type ReviewId = Branded<'ReviewId'>
 
@@ -108,7 +108,7 @@ interface ReviewEndData {
   readonly summary: string
 }
 
-declare module '@moonweaveai/cantilune-session/types' {
+declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
      * Opens one durable review job.
@@ -138,13 +138,13 @@ interface ReviewChatData {
   readonly summary?: string
 }
 
-declare module '@moonweaveai/cantilune-client-ui-chat/client' {
+declare module '@moonweaveai/orsus-client-ui-chat/client' {
   interface ChatNodeDataMap {
     'review-job': ReviewChatData
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationStepDataMap {
     'review-job': ReviewChatData
   }

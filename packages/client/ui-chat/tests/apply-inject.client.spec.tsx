@@ -1,25 +1,25 @@
-import { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import { MessageId } from '@moonweaveai/orsus-llm/brand'
 // @vitest-environment jsdom
 /** Chat inject factories exercised over independently mounted Conversation and Chat plugins. */
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId } from '@moonweaveai/cantilune-attachment'
-import type { ISession, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import type { ISession, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionBehaviorOverrides } from '@moonweaveai/cantilune-client-test-runtime'
-import type { ClientRemote } from '@moonweaveai/cantilune-api-remotes/client'
+} from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionBehaviorOverrides } from '@moonweaveai/orsus-client-test-runtime'
+import type { ClientRemote } from '@moonweaveai/orsus-api-remotes/client'
 import {
   apply as applyConversation, inject as injectConversation,
   type GroupKey,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
 import {
   apply as applyChat, inject as injectChat, type ChatFlowDataInjected, type ChatViewInjected,
-} from '@moonweaveai/cantilune-client-ui-chat/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
-import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+} from '@moonweaveai/orsus-client-ui-chat/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { createChatStore } from '../src/client/stores.ts'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
 import type { LinkOpeningRowInjected } from '../src/client/settings/LinkOpeningRow.tsx'

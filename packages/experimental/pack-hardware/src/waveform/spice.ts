@@ -1,7 +1,7 @@
 /**
  * SPICE raw waveform parser supporting ngspice and Xyce ASCII (`Values:`) and IEEE-754 little-endian
  * binary (`Binary:`) `.raw` files, normalized to picoseconds for transient traces.
- * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/spice
+ * @module @moonweaveai/orsus-experimental-pack-hardware/waveform/spice
  */
 
 import { PackHardwareError } from '../errors.ts'

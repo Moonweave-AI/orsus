@@ -1,14 +1,14 @@
 /**
  * Model and credential refusal while a required admission owner is absent. The owner's own gates are unmounted then,
  * so the resident provider refuses for every resident caller.
- * @module @moonweaveai/cantilune-experimental-resident/src/owner-gate
+ * @module @moonweaveai/orsus-experimental-resident/src/owner-gate
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-agent'
-import type {} from '@moonweaveai/cantilune-credentials'
-import type {} from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-credentials'
+import type {} from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-session'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import { ResidentAdmissionDenied } from './errors.ts'
 import { admitResidentModelCall } from './model-gate.ts'

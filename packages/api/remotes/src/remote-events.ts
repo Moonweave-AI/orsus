@@ -6,16 +6,16 @@
  * type-only.
  */
 
-import type {} from '@moonweaveai/cantilune-api-session-controller/remote-events'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type {} from '@moonweaveai/cantilune-cantilune-account/types'
-import type {} from '@moonweaveai/cantilune-permission-presets/types'
-import type {} from '@moonweaveai/cantilune-plugin-manager/types'
-import type {} from '@moonweaveai/cantilune-plugin-market/types'
-import type {} from '@moonweaveai/cantilune-api-space-controller/types'
-import type {} from '@moonweaveai/cantilune-member-preferences/types'
-import type {} from '@moonweaveai/cantilune-schedule/client'
-import type { TypertForwardableEventEntry } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-api-session-controller/remote-events'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-account/types'
+import type {} from '@moonweaveai/orsus-permission-presets/types'
+import type {} from '@moonweaveai/orsus-plugin-manager/types'
+import type {} from '@moonweaveai/orsus-plugin-market/types'
+import type {} from '@moonweaveai/orsus-api-space-controller/types'
+import type {} from '@moonweaveai/orsus-member-preferences/types'
+import type {} from '@moonweaveai/orsus-schedule/client'
+import type { TypertForwardableEventEntry } from '@moonweaveai/orsus-typert-protocol'
 
 /**
  * Host events this application forwards without renaming. The explicit mode is
@@ -34,8 +34,8 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'api-session/removed', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'api-session/status', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'commands/change', mode: 'emit' },
-  { event: 'cantilune-account/session-expired', mode: 'emit' },
-  { event: 'cantilune-account/model-sign-in-required', mode: 'emit' },
+  { event: 'orsus-account/session-expired', mode: 'emit' },
+  { event: 'orsus-account/model-sign-in-required', mode: 'emit' },
   { event: 'credentials/record-updated', mode: 'emit' },
   { event: 'credentials/reference-updated', mode: 'emit' },
   { event: 'goal/activation-changed', mode: 'emit' },

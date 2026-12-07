@@ -1,21 +1,21 @@
 /**
  * Tool operation orchestration over session-query service capabilities.
  *
- * @module @moonweaveai/cantilune-tool-session-query/operations
+ * @module @moonweaveai/orsus-tool-session-query/operations
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/cantilune-llm'
-import { SessionSeq } from '@moonweaveai/cantilune-session'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { HarnessError } from '@moonweaveai/orsus-llm'
+import { SessionSeq } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   SessionQueryError,
   type SessionEventSearchPage,
   type SessionEventSurface,
   type SessionRecord,
   type SessionSearchCursor,
-} from '@moonweaveai/cantilune-session-query'
-import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+} from '@moonweaveai/orsus-session-query'
+import type { ToolRunContext } from '@moonweaveai/orsus-tools'
 import { toolInput } from './input.ts'
 import { presentation } from './presentation.ts'
 import { serviceBoundary } from './service-boundary.ts'

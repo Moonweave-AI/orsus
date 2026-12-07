@@ -3,7 +3,7 @@ description: "面向用户与维护者的授权 flow 注册表：获取配置无
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-authorization
+# @moonweaveai/orsus-authorization
 
 [English](README.md) | 中文
 
@@ -37,8 +37,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { AuthorizationSession } from '@moonweaveai/cantilune-authorization'
-import { credentialKey } from '@moonweaveai/cantilune-credentials'
+import type { AuthorizationSession } from '@moonweaveai/orsus-authorization'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
 
 declare const ctx: Context
 declare const exchangeCode: (code: string, signal: AbortSignal) => Promise<{ token: string }>

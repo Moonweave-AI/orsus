@@ -1,12 +1,12 @@
 /**
  * Opt-in acceptance against real Docker and rootless Podman Engines. Each target skips cleanly when
- * its socket does not answer or `DSH_ENV_IMAGE` is unset. Set `DSH_ENV_DOCKER_SOCKET` and
- * `DSH_ENV_PODMAN_SOCKET` to override the default socket paths.
+ * its socket does not answer or `ORSUS_ENV_IMAGE` is unset. Set `ORSUS_ENV_DOCKER_SOCKET` and
+ * `ORSUS_ENV_PODMAN_SOCKET` to override the default socket paths.
  */
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { doneSchema, preparedSchema } from '@moonweaveai/cantilune-remote-helper'
-import type { EnvironmentLease, RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
+import { doneSchema, preparedSchema } from '@moonweaveai/orsus-remote-helper'
+import type { EnvironmentLease, RemoteHelperConnection } from '@moonweaveai/orsus-experimental-environment'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
 const targets = await discoverTargets()

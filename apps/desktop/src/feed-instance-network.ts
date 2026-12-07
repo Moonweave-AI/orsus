@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { connect, type TcpNetConnectOpts } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { createPinnedLookup, resolvePublicAddresses } from '@moonweaveai/cantilune-web-fetch-http'
+import { createPinnedLookup, resolvePublicAddresses } from '@moonweaveai/orsus-web-fetch-http'
 import { feedInstanceOrigin } from './feed-instance-origin.ts'
 
 /** One loopback-only proxy with no direct connection fallback. */

@@ -1,13 +1,13 @@
 /**
  * Inline Work Session / Main Agent permission approval bar rendered above the conversation composer so
  * tool-draft and background-thread permission requests stay in the active or Main Agent window instead of Inbox.
- * @module @moonweaveai/cantilune-experimental-client-ui-comms/session/SessionApprovalBar
+ * @module @moonweaveai/orsus-experimental-client-ui-comms/session/SessionApprovalBar
  */
 
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { KindView, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { KindView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { InboxEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { isRuntimePermissionItem } from '../inbox/model.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'

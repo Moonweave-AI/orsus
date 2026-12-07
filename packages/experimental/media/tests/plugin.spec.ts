@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type { AutonomyService } from '@moonweaveai/cantilune-experimental-autonomy'
-import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { AutonomyService } from '@moonweaveai/orsus-experimental-autonomy'
+import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import {
   Config, MEDIA_ACTION_CLASS, MEDIA_TOOL_NAMES, apply, createMediaPlugin, inject, name, type MediaPluginOptions,
 } from '../src/index.ts'
@@ -53,7 +53,7 @@ describe('media plugin', () => {
     const { ctx, registered } = await mount({ provider: 'replay' })
     expect(registered.tools.map(tool => tool.name)).toEqual([...MEDIA_TOOL_NAMES])
     expect(registered.attested.map(entry => entry.effect)).toEqual(['write', 'write', 'write'])
-    expect(registered.attested[0]?.plugin).toBe('@moonweaveai/cantilune-experimental-media')
+    expect(registered.attested[0]?.plugin).toBe('@moonweaveai/orsus-experimental-media')
     ctx.media.registerProvider(createReplayProvider(ReplayConfig({})))
     const result = await ctx.media.generateImage({ prompt: 'p' }, { signal: new AbortController().signal })
     expect(result.jobId).toMatch(/^media-[0-9a-f-]{36}$/u)

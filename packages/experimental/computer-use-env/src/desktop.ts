@@ -1,14 +1,14 @@
 /** The display stack of one environment and the pool that starts it on first use and stops it when idle. @module */
 
-import type { SubprocessHandle } from '@moonweaveai/cantilune-subprocess'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { SubprocessHandle } from '@moonweaveai/orsus-subprocess'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import type {
   EnvironmentId,
   EnvironmentOwner,
   EnvironmentSupervisedBrowser,
-} from '@moonweaveai/cantilune-experimental-environment'
-import type { BrowserWorld, WorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
-import { sleep } from '@moonweaveai/cantilune-experimental-browser-use-env'
+} from '@moonweaveai/orsus-experimental-environment'
+import type { BrowserWorld, WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
+import { sleep } from '@moonweaveai/orsus-experimental-browser-use-env'
 import { runChecked, runCommand, type CommandLimits, type CommandOutput } from './commands.ts'
 import type { ResolvedConfig } from './config.ts'
 import { ComputerEnvironmentError } from './errors.ts'

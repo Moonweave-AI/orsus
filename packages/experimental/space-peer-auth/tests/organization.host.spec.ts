@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
-import Space from '@moonweaveai/cantilune-space'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import Space from '@moonweaveai/orsus-space'
 import { mountLocalOrganizationSpace, resolveLocalOwner } from '../src/index.ts'
 
 const roots: Context[] = []

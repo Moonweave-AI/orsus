@@ -22,7 +22,7 @@ The adapter configuration also assumes one DeepSeek API key and endpoint. A gene
 
 `LlmRuntime` registers and resolves adapters by provider. `registerAdapter(providers, adapter)` checks the entire provider list before mutating the registry, rejects a duplicate with `DUPLICATE_ADAPTER`, and disposes the whole registration as one effect. Model ids are not registration keys; the selected adapter still validates or forwards them. The later [LLM catalog and ACP selection Agent Note](../../archived/architecture/2026-07-15-llm-model-catalog-and-acp-selection.md) added advisory `listProviders()` / `listModels()` discovery without turning model membership into request validation.
 
-Each provider route has exactly one adapter owner in a Cordis context. The native API-key and account plugins register `cantilune-official` and `cantilune-account` through `dsh-llm-cantilune`. `dsh-llm-pi-ai` registers its explicitly configured provider names, including upstream `deepseek` when selected. Reusing an already owned route is a configuration error rather than an ordering rule or fallback.
+Each provider route has exactly one adapter owner in a Cordis context. The native API-key and account plugins register `orsus-official` and `orsus-account` through `dsh-llm-orsus`. `dsh-llm-pi-ai` registers its explicitly configured provider names, including upstream `deepseek` when selected. Reusing an already owned route is a configuration error rather than an ordering rule or fallback.
 
 The native transport forwards the selected model ID unchanged through the Messages API. Its API-key and account plugins own authentication and model discovery; provider catalog membership is not the adapter registration key. The [Messages adapter decision](../feature/2026-09-07-cantilune-messages-adapter.md) owns protocol serialization and endpoint semantics.
 
@@ -34,7 +34,7 @@ The plugin registers configured provider names against one `PiAiAdapter` in one 
 
 The adapter calls pi-ai's `streamSimple()` so each catalog model chooses its registered API implementation, including OpenAI Responses instead of Chat Completions where the descriptor says `openai-responses`. Harness temperature, maximum tokens, signal, session id, and the profile's common stream options flow through directly. Profile headers merge with the mandatory Harness attribution headers, with Harness attribution winning its reserved names. The adapter no longer maintains DeepSeek-specific payload rewrites or a provider-protocol matrix.
 
-pi-ai's common stream options do not expose stop sequences. `dsh-llm-pi-ai` rejects a defined Harness `stop` option with `UNSUPPORTED_OPTION` rather than silently ignoring it or growing a second provider-specific payload implementation. `dsh-llm-cantilune` continues to support `stop` through its native request serializer.
+pi-ai's common stream options do not expose stop sequences. `dsh-llm-pi-ai` rejects a defined Harness `stop` option with `UNSUPPORTED_OPTION` rather than silently ignoring it or growing a second provider-specific payload implementation. `dsh-llm-orsus` continues to support `stop` through its native request serializer.
 
 pi-ai owns protocol-specific system-message placement and the concatenation fallback for models without in-history system support. Harness preserves later system messages in transcript order and reports catalog capabilities to prompt admission and shared tool-history projection. Duplicating pi-ai's fallback or applying Anthropic's placement rules to every protocol would create a second serialization policy that can drift when pi-ai changes. Capability reporting remains a Harness responsibility because the loop needs it before serialization.
 
@@ -54,7 +54,7 @@ Every model-selection path carries provider and model together: declarative agen
 
 Compaction configuration gains `summarizationProvider` beside `summarizationModel`. Both are empty to inherit, or both are non-empty to select an explicit target; a half-configured pair fails load. Inheritance uses the last logged request target when one exists and falls back to the agent's creation options. `compaction/summary` records both fields with the existing model-call envelope.
 
-The JSON-RPC runtime receives provider and model explicitly. Its convenience fallback mounts `dsh-llm-cantilune` only for provider `cantilune` when that provider has no registered owner; other missing providers fail without guessing an adapter.
+The JSON-RPC runtime receives provider and model explicitly. Its convenience fallback mounts `dsh-llm-orsus` only for provider `orsus` when that provider has no registered owner; other missing providers fail without guessing an adapter.
 
 Current seed/load validation rejects request headers and assistant messages that omit required provider/model fields. The frozen v0-to-v1 edge requires the same reconstructable routing identity before migration; it never guesses a missing provider or model, and malformed shapes refuse before publication.
 
@@ -64,9 +64,9 @@ Current seed/load validation rejects request headers and assistant messages that
 
 **Encode provider and model into one string.** Values such as OpenRouter's `openai/gpt-*` already contain provider-like prefixes and slashes. A delimiter convention would leak routing syntax into every model selector and require escaping rules; two explicit fields are unambiguous and independently loggable.
 
-**Add `backend + provider + model`.** A backend key would allow `dsh-llm-cantilune` and pi-ai's DeepSeek implementation to coexist and switch per request. The accepted deployment rule is instead one adapter owner per provider: implementations of the same route are alternatives selected by plugin composition. A third routing dimension would burden every request and configuration for a capability with no current consumer.
+**Add `backend + provider + model`.** A backend key would allow `dsh-llm-orsus` and pi-ai's DeepSeek implementation to coexist and switch per request. The accepted deployment rule is instead one adapter owner per provider: implementations of the same route are alternatives selected by plugin composition. A third routing dimension would burden every request and configuration for a capability with no current consumer.
 
-**Let `dsh-llm-pi-ai` automatically register every pi-ai provider.** This would claim ambient credentials and provider names the deployment never intended to expose, and would conflict with native adapters such as `dsh-llm-cantilune`. Explicit profiles make capability and credential scope reviewable.
+**Let `dsh-llm-pi-ai` automatically register every pi-ai provider.** This would claim ambient credentials and provider names the deployment never intended to expose, and would conflict with native adapters such as `dsh-llm-orsus`. Explicit profiles make capability and credential scope reviewable.
 
 **Mount one pi-ai plugin instance per provider.** Separate instances isolate config but repeat plugin declarations and cannot make profile registration atomic. One adapter already receives provider on every request, so a validated profile map is the smaller lifecycle API.
 

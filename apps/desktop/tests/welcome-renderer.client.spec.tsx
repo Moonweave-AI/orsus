@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Welcome } from '../src/client/WelcomePage.tsx'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { AccountView } from '@moonweaveai/orsus-account/types'
 import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
 
 const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'), 'utf8')
@@ -140,7 +140,7 @@ describe('desktop welcome presentation', () => {
     expect(guidance.getAttribute('data-valid')).toBe('false')
   })
 
-  it.each(['', 'bad key', '密钥', 'CANTILUNE_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
+  it.each(['', 'bad key', '密钥', 'ORSUS_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
     'rejects invalid input before sending it: %s', (value) => {
       const view = mount()
       fireEvent.click(view.button('#api-key'))
@@ -452,7 +452,7 @@ it.each([
   ['timeout', 'en', 'Sign-in timed out'],
 ] as const)('shows the confirmed OAuth %s outcome and keeps a manual close action', (outcome, lang, title) => {
   const template = readFileSync(join(import.meta.dirname, '../renderer/auth-return.html'), 'utf8')
-  const values: Record<string, string> = { outcome, lang, title, body: 'Status from Host', hint: 'Return to the app', close: 'Close window', return: 'Return to Cantilune', nonce: 'issued-test-nonce' }
+  const values: Record<string, string> = { outcome, lang, title, body: 'Status from Host', hint: 'Return to the app', close: 'Close window', return: 'Return to Orsus', nonce: 'issued-test-nonce' }
   const tokens = [...template.matchAll(/{{([a-z]+)}}/g)].map(token => token[1])
   expect([...new Set(tokens)].sort()).toEqual(Object.keys(values).sort())
   const page = new DOMParser().parseFromString(template.replace(/{{([a-z]+)}}/g, (_, key: string) => values[key] ?? ''), 'text/html')
@@ -461,7 +461,7 @@ it.each([
   expect(page.querySelector('h1')?.textContent).toBe(title)
   expect(page.querySelector('main p')?.textContent).toBe(values.body)
   expect(page.querySelector('[onclick], [src], form')).toBeNull()
-  expect(page.querySelector('a')?.getAttribute('href')).toBe('cantilune://open')
+  expect(page.querySelector('a')?.getAttribute('href')).toBe('orsus://open')
   const inline = [...page.querySelectorAll('style, script')]
   expect(inline.map(node => node.getAttribute('nonce'))).toEqual([values.nonce, values.nonce])
   const script = page.querySelector('script')?.textContent ?? ''

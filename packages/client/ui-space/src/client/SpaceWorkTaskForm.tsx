@@ -1,9 +1,9 @@
 /** Task creation sheet over Space's authorized create command. */
 import { appLocale } from './format-locale.ts'
 import { useId, useRef, useState } from 'react'
-import { Button, Input, Sheet, IconAgentPresetOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
-import { teamMembers } from '@moonweaveai/cantilune-space/types'
+import { Button, Input, Sheet, IconAgentPresetOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { teamMembers } from '@moonweaveai/orsus-space/types'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'

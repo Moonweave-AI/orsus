@@ -3,8 +3,8 @@
  * follows the Host section and records its acknowledgement through it.
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 import {
   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_VERSION,
 } from '../onboarding-copy.ts'

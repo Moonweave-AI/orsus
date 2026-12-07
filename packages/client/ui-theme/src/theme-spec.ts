@@ -4,7 +4,7 @@
  * optional overrides) maps to the `--dsw-*` role tokens in OKLCH, and every
  * generated text role holds WCAG AA against every generated surface.
  *
- * @module @moonweaveai/cantilune-client-ui-theme/theme-spec
+ * @module @moonweaveai/orsus-client-ui-theme/theme-spec
  */
 
 /** Current {@link ThemeSpec} version written by this build. */
@@ -424,7 +424,7 @@ export function parseThemeSpec(value: unknown): { ok: true; spec: ThemeSpec } | 
 }
 
 /** Prefix of a shareable theme string. */
-export const THEME_STRING_PREFIX = 'cantilune-theme:'
+export const THEME_STRING_PREFIX = 'orsus-theme:'
 
 function bytesToBase64Url(text: string): string {
   const bytes = new TextEncoder().encode(text)
@@ -442,7 +442,7 @@ function base64UrlToText(value: string): string {
  * Encode a spec as a one-line shareable string carrying the version, the three inputs, saturation, and overrides.
  * @param spec - spec to share.
  * @param name - optional theme name carried with the string.
- * @returns `cantilune-theme:<version>:<base64url JSON>`.
+ * @returns `orsus-theme:<version>:<base64url JSON>`.
  */
 export function encodeThemeString(spec: ThemeSpec, name?: string): string {
   const body = JSON.stringify(name === undefined ? spec : { ...spec, name })
@@ -456,7 +456,7 @@ export function encodeThemeString(spec: ThemeSpec, name?: string): string {
  */
 export function decodeThemeString(text: string): { ok: true; spec: ThemeSpec; name?: string } | { ok: false; error: string } {
   const trimmed = text.trim()
-  if (!trimmed.startsWith(THEME_STRING_PREFIX)) return { ok: false, error: 'missing cantilune-theme prefix' }
+  if (!trimmed.startsWith(THEME_STRING_PREFIX)) return { ok: false, error: 'missing orsus-theme prefix' }
   const [version, payload, ...rest] = trimmed.slice(THEME_STRING_PREFIX.length).split(':')
   if (payload === undefined || rest.length > 0) return { ok: false, error: 'malformed theme string' }
   if (version !== String(THEME_SPEC_VERSION)) return { ok: false, error: `unsupported version ${version}` }
@@ -489,8 +489,8 @@ const preset = (id: string, name: string, colorScheme: 'light' | 'dark', base: H
 
 /** Built-in presets: the stylesheet pair first, then generated themes. */
 export const THEME_PRESETS: readonly ThemePreset[] = Object.freeze([
-  { id: 'light', name: 'Cantilune light', colorScheme: 'light' },
-  { id: 'dark', name: 'Cantilune dark', colorScheme: 'dark' },
+  { id: 'light', name: 'Orsus light', colorScheme: 'light' },
+  { id: 'dark', name: 'Orsus dark', colorScheme: 'dark' },
   preset('paper', 'Paper', 'light', '#fbfaf7', '#4f46e5', 55, 80),
   preset('graphite', 'Graphite', 'dark', '#1e2026', '#8b9cff', 60, 65),
   preset('midnight', 'Midnight', 'dark', '#101424', '#7aa2ff', 60),

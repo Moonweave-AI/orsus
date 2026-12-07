@@ -1,5 +1,5 @@
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -92,7 +92,7 @@ describe('duty feed source', () => {
     expect(cited(deal as TriggerEvent).sources.map(source => source.outlet)).toEqual(['Harbor Ledger', 'Daily Meridian', 'Tech Courier'])
     expect(cited(weather as TriggerEvent).sources).toHaveLength(1)
     expect(deal).toMatchObject({ kind: 'feed', trust: 'untrusted', targets: [resident], origin: { source: 'news' } })
-    expect(deal?.dedupeKey).toContain('cantilune:feed/news')
+    expect(deal?.dedupeKey).toContain('orsus:feed/news')
     expect(t.errors).toEqual([])
     stop()
   })

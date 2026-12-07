@@ -3,13 +3,13 @@
  * timestamps, goal lifecycle clocks, and hook duration while preserving semantic payload values.
  * The prompt-text and tool-schema scrubbers stay composable so one scenario per header class can
  * pin prompt and tool-schema sidecars.
- * @module @moonweaveai/cantilune-session-snapshot/normalize
+ * @module @moonweaveai/orsus-session-snapshot/normalize
  */
 
 import {
   decodeSeqRanges,
-} from '@moonweaveai/cantilune-session'
-import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/cantilune-llm-replay'
+} from '@moonweaveai/orsus-session'
+import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/orsus-llm-replay'
 import { redactSessionSnapshotIds } from './identity.ts'
 import { sessionHeaderVersion } from './session-files.ts'
 

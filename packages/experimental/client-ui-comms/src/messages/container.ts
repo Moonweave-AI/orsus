@@ -1,6 +1,6 @@
 /** Container of the Messages page: sources, actions, and loading read from the workspace store. */
 
-import type { KindView, Source, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { KindView, Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GroupEntity, InboxEntity, MessageEntity, PersonEntity } from '../kinds.ts'
 import type { ActFn } from './types.ts'
 

@@ -4,14 +4,14 @@
  * The Modal and the Toast both portal to `document.body`; the overlay slot
  * only supplies the per-session controller and the composer card the toast
  * centers over.
- * @module @moonweaveai/cantilune-client-ui-message-feedback/client/FeedbackDialog
+ * @module @moonweaveai/orsus-client-ui-message-feedback/client/FeedbackDialog
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Button, IconWarningOutlineRegular, Modal, Toast,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { FeedbackCategory } from '@moonweaveai/cantilune-command-feedback/types'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { FeedbackCategory } from '@moonweaveai/orsus-command-feedback/types'
 import type { FeedbackDialogProps } from './slots.ts'
 import css from './FeedbackDialog.module.css'
 

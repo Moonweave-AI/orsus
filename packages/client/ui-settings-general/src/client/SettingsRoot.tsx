@@ -7,8 +7,8 @@ import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
   IconSettingsOutlineMedium, PageFrame, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { ConnectionIndicatorState } from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { ConnectionIndicatorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
 import type { SettingsKey } from './locales.ts'
 import css from './SettingsRoot.module.css'
@@ -67,7 +67,7 @@ const preferenceGroups = {
   appearance: ['appearance', 'font-size'],
   language: ['language', 'week-start'],
   notifications: ['permission', 'inbox-notifications'],
-  privacy: ['session-log-cantilune'],
+  privacy: ['session-log-orsus'],
 } as const
 type PreferenceGroup = keyof typeof preferenceGroups
 /** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
@@ -138,7 +138,7 @@ function SettingsPanel({
   const group = groups.find(entry => entry.id === active)
   const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
   if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
-  if (hasPrivacy) groupedItems.add('session-log-cantilune')
+  if (hasPrivacy) groupedItems.add('session-log-orsus')
   const generalItemIds = group?.items ?? ((target || hasPrivacy) && active === 'general' ? generalIds.filter(id => !groupedItems.has(id)) : undefined)
   const titleId = useId()
 
@@ -171,8 +171,8 @@ function SettingsPanel({
     <>
       {target === null && (active === 'appearance' || active === 'notifications') && <p className={css.description}>{groupDescriptions[active]}</p>}
       {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
-      {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-cantilune') &&
-        renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-cantilune'] }, { only: 'general' })}
+      {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-orsus') &&
+        renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-orsus'] }, { only: 'general' })}
     </>
   )
   const mobileOptions = (['personal', 'workspace'] as const).flatMap(scope =>

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** Direct User A -> User B account switches refresh sessions and publish a new client identity epoch. */
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AccountDetails, AccountUserId, AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { AccountDetails, AccountUserId, AccountView } from '@moonweaveai/orsus-account/types'
 import { apply } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 it('refreshes sessions and emits ui-settings-account/identity-changed on direct User A to User B switch', async () => {
-  vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test')
+  vi.stubEnv('ORSUS_CLIENT_VERSION', '0.0.0-test')
   const links = { usageUrl: 'https://example.test/usage', topUpUrl: 'https://example.test/top_up' }
   const signedIn: AccountView = { status: 'credential-stored', links, attempt: null }
   const signedOut: AccountView = { status: 'signed-out', links, attempt: null }

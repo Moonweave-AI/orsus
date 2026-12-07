@@ -1,8 +1,8 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 /** Shared fixtures of the People component tests: a model, a scripted controller, and an English translator. */
 import { vi } from 'vitest'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { ActivityRead, OrgController, OrgModel, Outcome } from '../src/client/controller.ts'
 import { en, type PeopleKey, type PeopleT } from '../src/client/locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from '../src/client/types.ts'

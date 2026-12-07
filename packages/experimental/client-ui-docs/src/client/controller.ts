@@ -1,14 +1,14 @@
 /**
  * State and commands of the Docs page: which doc is open, the loaded body, saving, and the actions the components run
  * through the workspace store. Components read {@link DocsModel} and call the commands; nothing here touches React.
- * @module @moonweaveai/cantilune-experimental-client-ui-docs/controller
+ * @module @moonweaveai/orsus-experimental-client-ui-docs/controller
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { EntityBase, EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
-import type { I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { EntityBase, EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { DocsKey } from './locales.ts'
 import { parseBlocks, serializeBlocks, type Block } from './markdown.ts'
 import type { CommentAnchor, CommentEntity, DocEntity, DocRefFile, DocRefTask, DocsDialog, Person } from './types.ts'

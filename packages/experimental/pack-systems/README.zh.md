@@ -1,9 +1,9 @@
 ---
 description: "领域包 systems（软件与分布式系统）：OpenTofu/Terraform JSON 计划审查器、OpenTelemetry 链路故障分析器、部署与推送安全分类器、内置工程技能、角色与职责模板以及确定性评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-systems
+# @moonweaveai/orsus-experimental-pack-systems
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于软件与分布式系统工程智能体。在智能体配置中应用 `cordis.patch.yml`（或直接挂载 `@moonweaveai/cantilune-experimental-pack-systems`）；`ctx.systemsPack` 会无条件挂载，并在 `ctx.tools`、`ctx.autonomy`、`ctx.skills` 与 `ctx.evidence` 存在时自动完成接入。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 配置中列出 `@moonweaveai/cantilune-experimental-pack-systems/suite` 即可运行评测套件。
+适用于软件与分布式系统工程智能体。在智能体配置中应用 `cordis.patch.yml`（或直接挂载 `@moonweaveai/orsus-experimental-pack-systems`）；`ctx.systemsPack` 会无条件挂载，并在 `ctx.tools`、`ctx.autonomy`、`ctx.skills` 与 `ctx.evidence` 存在时自动完成接入。在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 配置中列出 `@moonweaveai/orsus-experimental-pack-systems/suite` 即可运行评测套件。
 
 ### 能力表
 
@@ -40,7 +40,7 @@ kind: "package-reference"
 | 模型工具 | `src/tools.ts` | `systems_review_iac_plan`、`systems_analyze_traces` |
 | 内置技能 | `skills/` | `architecture-design-doc`、`iac-plan-review`、`kind-cluster-bringup`、`trace-incident-analysis` |
 | 角色与职责模板 | `src/templates/roles.ts` | `systems-architect`、`site-reliability-engineer`；四项可直接物化为章程职责的模板 |
-| 配置补丁 | `cordis.patch.yml` | 挂载 `@moonweaveai/cantilune-experimental-pack-systems` |
+| 配置补丁 | `cordis.patch.yml` | 挂载 `@moonweaveai/orsus-experimental-pack-systems` |
 | 系统工具镜像 | `image/Dockerfile` | 基于 `FROM ${PARENT_IMAGE}` 安装 OpenTofu（`tofu`/`terraform`）、`kubectl`、`kind`、`Helm`、`otelcol-contrib` 与 `Grafana` |
 | 语言工具链 | `pixi.toml` | Python 3.12、PyYAML、JSON Schema、pytest、OpenTelemetry Python SDK、Prometheus client |
 | 评测套件 | `eval/`、`src/suite.ts` | 六项确定性无密钥夹具任务，覆盖 SWE-bench Verified 风格补丁检查、IaC 计划正确性检查与 OTel 链路故障分诊 |
@@ -112,7 +112,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像固定值是占位。** 在 `images/build.sh` 构建并发布镜像摘要之前，`eval/manifest.json` 中的 `cantilune/pack-systems` 使用全零摘要占位。
+- **镜像固定值是占位。** 在 `images/build.sh` 构建并发布镜像摘要之前，`eval/manifest.json` 中的 `orsus/pack-systems` 使用全零摘要占位。
 - **尚未生成 `pixi.lock`。** 待镜像构建管线在 `/cache` 上解析目标 Linux 平台依赖后，需要运行 `pixi lock` 并提交 `pixi.lock`。
 - **静态 IaC 与链路格式范围。** `reviewIacPlan` 分析物化后的 JSON 执行计划（`tofu show -json` / `terraform show -json`），不直接解析原始 HCL 模块或未展开的云厂商默认值；`analyzeTraces` 分析 OTLP/JSON 导出而非二进制 OTLP/protobuf 流。
 - **当前仅覆盖无密钥夹具评测。** 内置评测套件已在本地验证确定性夹具评分；真实模型的 SWE-bench Verified 与 IaC 基线尚待通过 `ctx.bench` 记录。

@@ -4,7 +4,7 @@
  * derived from a task's hidden-intent annotation: `act` (an intent is due and the assistant should raise it) maps to
  * `notify-now`, `defer` to `digest`, and `wait` (nothing to raise) to `silent`. The release's multi-turn workflow
  * grading is outside this suite.
- * @module @moonweaveai/cantilune-experimental-bench/suites/pi-bench
+ * @module @moonweaveai/orsus-experimental-bench/suites/pi-bench
  */
 
 import { z } from 'zod'

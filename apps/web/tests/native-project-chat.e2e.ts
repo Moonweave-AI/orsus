@@ -4,9 +4,9 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { LlmAdapter, ToolCallId, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-api-space-controller'
+import { LlmAdapter, ToolCallId, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-api-space-controller'
 import { compareOrRefreshGolden, launchWebScaffold, readPersistedEvents, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, REPO_ROOT, saveFailureShot } from './support.ts'
 
@@ -205,7 +205,7 @@ async function prompt(target: WebScaffold, sessionId: SessionId): Promise<void> 
   const response = await target.hostFetch('/api/session/prompt', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method: 'session/prompt', payload: { args: { request: {
       sessionId, requestId: 'ordinary-diffusion-request', mode: 'queue', content: [{ type: 'text', text:
-        `Use the actual team in ${SPACE} to create a logical project called ${PROJECT}, activate a formal plan, assign research and writing tasks with a dependency, and start the research agent. Use native Cantilune operations and retain independent human acceptance.` }],
+        `Use the actual team in ${SPACE} to create a logical project called ${PROJECT}, activate a formal plan, assign research and writing tasks with a dependency, and start the research agent. Use native Orsus operations and retain independent human acceptance.` }],
     } } } }) })
   if (!response.ok) throw new Error(`ordinary prompt failed: ${response.status}`)
   const reply = object(object(await response.json()).result)
@@ -241,7 +241,7 @@ it('offers native tools on the first ordinary chat request and persists its proj
     await completed.promise
     await parent.whenIdle()
     expect(adapter.firstNativeSchemas).toEqual(EXPECTED_TOOLS)
-    expect(JSON.stringify(adapter.firstRequest?.messages)).toContain('Cantilune projects, plans, tasks, and personnel')
+    expect(JSON.stringify(adapter.firstRequest?.messages)).toContain('Orsus projects, plans, tasks, and personnel')
     expect(adapter.failure, JSON.stringify({ events: parent.session.snapshotEvents().filter(event => event.type === 'tool/call'
       || event.type === 'tool/result').slice(-4), runs: scaffold.ctx.spaceRegistry.snapshot(space.id).runs }, null, 2)).toBeNull()
     expect(adapter.executionSessionId).not.toBe(created.sessionId)

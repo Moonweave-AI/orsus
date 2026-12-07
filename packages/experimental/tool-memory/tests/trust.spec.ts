@@ -1,14 +1,14 @@
 /** Memory laundering: the trust a fact is stored at, recall that marks the turn, and human confirmation. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Session } from '@moonweaveai/cantilune-session'
+import type { Session } from '@moonweaveai/orsus-session'
 import type {
   ActionClass, AutonomyInboxPort, AutonomyService, AutonomyTurnToken, InboxItemId, InputTrust, MemoryConfirmationHandler,
-} from '@moonweaveai/cantilune-experimental-autonomy'
-import type { TaintLevel, TaintService } from '@moonweaveai/cantilune-experimental-taint'
-import { FactId } from '@moonweaveai/cantilune-experimental-memory'
-import { ToolCallId } from '@moonweaveai/cantilune-llm'
-import { SessionId } from '@moonweaveai/cantilune-session'
+} from '@moonweaveai/orsus-experimental-autonomy'
+import type { TaintLevel, TaintService } from '@moonweaveai/orsus-experimental-taint'
+import { FactId } from '@moonweaveai/orsus-experimental-memory'
+import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { createCallSources } from '../src/tools.ts'
 import { alice, call, NOW, setup, teardown, textOf, recallValue, rememberValue } from './harness.ts'
 
@@ -298,7 +298,7 @@ describe('memory_recall marks the turn', () => {
     const fixture = await seeded()
     fixture.ctx.provide('residents', {
       get: () => ({
-        charter: { capabilities: { plugins: ['@moonweaveai/cantilune-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/cantilune-experimental-tool-memory': 'write' } } },
+        charter: { capabilities: { plugins: ['@moonweaveai/orsus-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/orsus-experimental-tool-memory': 'write' } } },
       }),
     } as never)
     const recallSpy = vi.spyOn(fixture.memory, 'compile')

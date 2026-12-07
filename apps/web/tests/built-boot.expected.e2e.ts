@@ -61,18 +61,18 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
 
   // The sidebar renders from the boot graph: every inject layer activated.
   const tree = await screen.findByRole('tree', { name: 'Work sessions' }, { timeout: 10_000 })
-  if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') === 'official') {
+  if (clientBuildValue('ORSUS_CLIENT_BUILD_PROFILE') === 'official') {
     expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull()
-    expect(screen.queryByText('Cantilune')).toBeNull()
+    expect(screen.queryByText('Orsus')).toBeNull()
   } else {
     expect(document.querySelector('svg[viewBox="0 0 23.16 17.04"]')).not.toBeNull()
-    const version = clientBuildValue('DSH_CLIENT_VERSION')
-    if (version === undefined) throw new Error('default client build record must carry DSH_CLIENT_VERSION')
-    const commit = clientBuildValue('DSH_CLIENT_COMMIT_HASH')
+    const version = clientBuildValue('ORSUS_CLIENT_VERSION')
+    if (version === undefined) throw new Error('default client build record must carry ORSUS_CLIENT_VERSION')
+    const commit = clientBuildValue('ORSUS_CLIENT_COMMIT_HASH')
     const buildVersion = version
       + (commit === undefined ? '' : `-${commit}`)
-      + (clientBuildValue('DSH_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
-    screen.getByText('Cantilune')
+      + (clientBuildValue('ORSUS_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
+    screen.getByText('Orsus')
     screen.getByText(buildVersion)
   }
   // The compact layout dropped group session counts; the fixture workspace
@@ -169,17 +169,17 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // Every bundle injected its plugin-owned style tag (the loader's CSS path).
   const styleOwners = [...document.head.querySelectorAll('style[data-plugin]')]
     .map(style => style.getAttribute('data-plugin'))
-  for (const plugin of ['@moonweaveai/cantilune-client-ui-layout', '@moonweaveai/cantilune-client-ui-sidebar', '@moonweaveai/cantilune-client-ui-conversation', '@moonweaveai/cantilune-client-ui-tool']) {
+  for (const plugin of ['@moonweaveai/orsus-client-ui-layout', '@moonweaveai/orsus-client-ui-sidebar', '@moonweaveai/orsus-client-ui-conversation', '@moonweaveai/orsus-client-ui-tool']) {
     expect(styleOwners).toContain(plugin)
   }
 })
 
 it('boots without ui-chat and does not select another conversation view implicitly', async () => {
-  mountAssembledApp({ exclude: ['@moonweaveai/cantilune-client-ui-chat'] })
+  mountAssembledApp({ exclude: ['@moonweaveai/orsus-client-ui-chat'] })
 
   const tree = await screen.findByRole('tree', { name: 'Work sessions' }, { timeout: 10_000 })
-  const boot = Reflect.get(window, '__DSH_BOOT__') as { entries: Array<{ id: string }> } | undefined
-  expect(boot?.entries.some(entry => entry.id === '@moonweaveai/cantilune-client-ui-chat')).toBe(false)
+  const boot = Reflect.get(window, '__ORSUS_BOOT__') as { entries: Array<{ id: string }> } | undefined
+  expect(boot?.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-chat')).toBe(false)
   const sessionTitle = await within(tree).findByText('Fixture 历史会话')
   fireEvent.click(sessionTitle)
   await waitFor(() => {

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-docparse-olmocr: env-gpu plus olmOCR 0.4.27 with its vLLM backend from a hash-pinned lock, the olmOCR-2 FP8
+# orsus/env-docparse-olmocr: env-gpu plus olmOCR 0.4.27 with its vLLM backend from a hash-pinned lock, the olmOCR-2 FP8
 # model fetched at build time at a pinned Hugging Face revision, and the docparse MCP server. It needs an NVIDIA GPU, so it is
 # declared and not built by default (no catalog report).
 ARG PARENT_IMAGE
@@ -19,6 +19,6 @@ RUN set -eu; \
     chmod -R a+rX /opt/docparse
 ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 
-COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs olmocr-adapter.py /opt/cantilune/docparse/
-COPY --chmod=0444 docparse.json /opt/cantilune/docparse/docparse.json
+COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs olmocr-adapter.py /opt/orsus/docparse/
+COPY --chmod=0444 docparse.json /opt/orsus/docparse/docparse.json
 USER agent

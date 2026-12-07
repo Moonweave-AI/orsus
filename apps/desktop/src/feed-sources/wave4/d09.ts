@@ -1,6 +1,6 @@
 /** Browser-session reads for LessWrong, NeoGAF, and selected forum instances. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, FeedPublicVerificationRequiredError, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { blindFeed } from './d09-blind.ts'
 import { fishbowlAccountCommands } from './d09-fishbowl-account.ts'

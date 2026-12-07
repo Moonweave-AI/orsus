@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and publish (defaults to current ref tag, e.g. v0.3.0-beta.1)'
+        description: 'Release tag to build and publish (defaults to current ref tag, e.g. v0.1.0-beta.1)'
         required: false
         default: ''
         type: string
@@ -20,11 +20,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DSH_TELEMETRY_DISABLED: '1'
+  ORSUS_TELEMETRY_DISABLED: '1'
+  NODE_OPTIONS: '--max-old-space-size=8192'
 
 jobs:
   preflight:
-    name: Preflight
+    name: Preflight & Build Core
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -88,6 +89,40 @@ jobs:
           echo "version=$tag_version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux native build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build official core artifacts and workspace tarballs once
+        run: |
+          set -euo pipefail
+          pnpm run build:artifacts --profile official
+          pnpm run release:pack --family orsus --out dist/packed-orsus --concurrency 8
+          pnpm --dir apps/desktop-host pack --pack-destination dist/packed-orsus
+          pnpm run release:pack --family vendor --out dist/packed-vendor --concurrency 8
+          pnpm --dir native/system run build:ts
+          pnpm --dir native/system/packages/entry pack --pack-destination dist/packed-landlock
+          node apps/desktop/scripts/core-build-archive.mjs pack orsus-core-build.tar.gz
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: orsus-core-build
+          path: orsus-core-build.tar.gz
+          retention-days: 1
+          if-no-files-found: error
 
   build:
     name: Build (${{ matrix.id }})
@@ -155,22 +190,35 @@ jobs:
             musl-tools \
             libatk1.0-0t64 \
             libatk-bridge2.0-0t64 \
+            libatspi2.0-0t64 \
             libcups2t64 \
+            libdbus-1-3 \
+            libexpat1 \
+            libglib2.0-0t64 \
             libgtk-3-0t64 \
             libnss3 \
             libasound2t64 \
             libgbm1 \
             libdrm2 \
             libx11-6 \
+            libx11-xcb1 \
+            libxcb1 \
+            libxcb-dri3-0 \
             libxcomposite1 \
             libxdamage1 \
             libxext6 \
             libxfixes3 \
             libxrandr2 \
+            libxshmfence1 \
+            libxss1 \
+            libxtst6 \
             libpango-1.0-0 \
             libcairo2 \
             libxkbcommon0 \
             libsecret-1-0 \
+            libfuse2t64 \
+            squashfs-tools \
+            desktop-file-utils \
             fonts-dejavu-core \
             xz-utils \
             binutils \
@@ -194,6 +242,18 @@ jobs:
             rustup target add aarch64-apple-darwin
           fi
 
+      - name: Cache macOS Rust crates and messages build
+        if: matrix.platform == 'darwin'
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/.desktop-build/messages-cargo
+          key: orsus-macos-rust-${{ matrix.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            orsus-macos-rust-${{ matrix.id }}-
+
       - name: Enable Windows Developer Mode (symlink support)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -205,8 +265,18 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
+          cache: 'pnpm'
 
-      - name: Install workspace dependencies
+      - name: Cache Desktop runtime downloads
+        uses: actions/cache@v6.1.0
+        with:
+          path: apps/desktop/.desktop-build/downloads
+          key: orsus-desktop-downloads-${{ matrix.id }}-${{ hashFiles('apps/desktop/package.json', 'apps/desktop/scripts/prepare-*.ts', 'apps/desktop/scripts/prepare-*.mjs') }}
+          restore-keys: |
+            orsus-desktop-downloads-${{ matrix.id }}-
+
+      - name: Install workspace dependencies (POSIX)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
@@ -220,6 +290,37 @@ jobs:
             sleep 5
           done
 
+      - name: Install workspace dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            if ($attempt -eq 3) { exit $LASTEXITCODE }
+            Start-Sleep -Seconds 5
+          }
+
+      - name: Download prebuilt core artifacts
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: orsus-core-build
+          path: .
+
+      - name: Extract prebuilt core artifacts (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: node apps/desktop/scripts/core-build-archive.mjs unpack orsus-core-build.tar.gz
+
+      - name: Extract prebuilt core artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node apps/desktop/scripts/core-build-archive.mjs unpack orsus-core-build.tar.gz
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Package macOS Desktop
         if: matrix.platform == 'darwin'
         shell: bash
@@ -227,26 +328,26 @@ jobs:
           PACKAGE_SCRIPT: ${{ matrix.script }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          DSH_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ secrets.DSH_DESKTOP_MACOS_SIGNING_IDENTITY }}
-          DSH_DESKTOP_MACOS_TEAM_ID: ${{ secrets.DSH_DESKTOP_MACOS_TEAM_ID }}
+          ORSUS_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ secrets.ORSUS_DESKTOP_MACOS_SIGNING_IDENTITY }}
+          ORSUS_DESKTOP_MACOS_TEAM_ID: ${{ secrets.ORSUS_DESKTOP_MACOS_TEAM_ID }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          DSH_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          ORSUS_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
           set -euo pipefail
-          if [ -n "$CSC_LINK" ] && [ -n "$DSH_DESKTOP_MACOS_SIGNING_IDENTITY" ] && [ -n "$DSH_DESKTOP_MACOS_TEAM_ID" ]; then
+          if [ -f apps/desktop/packaging.macos.env ] && [ -n "$CSC_LINK" ] && [ -n "$ORSUS_DESKTOP_MACOS_SIGNING_IDENTITY" ] && [ -n "$ORSUS_DESKTOP_MACOS_TEAM_ID" ]; then
             if { [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; } \
               || { [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; }; then
-              pnpm run "$PACKAGE_SCRIPT"
+              pnpm run "$PACKAGE_SCRIPT" -- --prebuilt-core --fast-smoke
             else
-              pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization
+              pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization --prebuilt-core --fast-smoke
             fi
           else
-            pnpm run "${PACKAGE_SCRIPT}:unsigned"
+            pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke
           fi
 
       - name: Package Windows Desktop
@@ -254,21 +355,22 @@ jobs:
         shell: pwsh
         env:
           PACKAGE_SCRIPT: ${{ matrix.script }}
-          DSH_DESKTOP_WINDOWS_CER_FILE: ${{ secrets.DSH_DESKTOP_WINDOWS_CER_FILE }}
-          DSH_DESKTOP_WINDOWS_KEY_CONTAINER: ${{ secrets.DSH_DESKTOP_WINDOWS_KEY_CONTAINER }}
-          DSH_DESKTOP_WINDOWS_SIGNTOOL: ${{ secrets.DSH_DESKTOP_WINDOWS_SIGNTOOL }}
-          DSH_DESKTOP_WINDOWS_TOKEN_PIN: ${{ secrets.DSH_DESKTOP_WINDOWS_TOKEN_PIN }}
-          DSH_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          ORSUS_DESKTOP_WINDOWS_CER_FILE: ${{ secrets.ORSUS_DESKTOP_WINDOWS_CER_FILE }}
+          ORSUS_DESKTOP_WINDOWS_KEY_CONTAINER: ${{ secrets.ORSUS_DESKTOP_WINDOWS_KEY_CONTAINER }}
+          ORSUS_DESKTOP_WINDOWS_SIGNTOOL: ${{ secrets.ORSUS_DESKTOP_WINDOWS_SIGNTOOL }}
+          ORSUS_DESKTOP_WINDOWS_TOKEN_PIN: ${{ secrets.ORSUS_DESKTOP_WINDOWS_TOKEN_PIN }}
+          ORSUS_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $hasSigning = -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_CER_FILE) `
-            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_KEY_CONTAINER) `
-            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_SIGNTOOL) `
-            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_TOKEN_PIN)
+          $hasSigning = (Test-Path apps/desktop/packaging.windows.env) `
+            -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_CER_FILE) `
+            -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_KEY_CONTAINER) `
+            -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_SIGNTOOL) `
+            -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_TOKEN_PIN)
           if ($hasSigning) {
-            pnpm run $env:PACKAGE_SCRIPT
+            pnpm run $env:PACKAGE_SCRIPT -- --prebuilt-core --fast-smoke
           } else {
-            pnpm run "$($env:PACKAGE_SCRIPT):unsigned"
+            pnpm run "$($env:PACKAGE_SCRIPT):unsigned" -- --prebuilt-core --fast-smoke
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -279,9 +381,10 @@ jobs:
           PACKAGE_SCRIPT: ${{ matrix.script }}
         run: |
           set -euo pipefail
-          pnpm run "${PACKAGE_SCRIPT}:unsigned"
+          pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke
 
-      - name: Normalize release artifacts
+      - name: Normalize release artifacts (POSIX)
+        if: runner.os != 'Windows'
         shell: bash
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
@@ -289,49 +392,21 @@ jobs:
           OS_LABEL: ${{ matrix.os_label }}
           ARCH: ${{ matrix.arch }}
           PLATFORM: ${{ matrix.platform }}
+        run: node apps/desktop/scripts/stage-release-artifacts.mjs
+
+      - name: Normalize release artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TARGET_DIR: ${{ matrix.target_dir }}
+          OS_LABEL: ${{ matrix.os_label }}
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          set -euo pipefail
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const version = process.env.VERSION;
-            const targetRoot = path.join("apps/desktop/.desktop-build/targets", process.env.TARGET_DIR);
-            const osLabel = process.env.OS_LABEL;
-            const arch = process.env.ARCH;
-            const platform = process.env.PLATFORM;
-            const staging = path.resolve("release-staging");
-            fs.rmSync(staging, { recursive: true, force: true });
-            fs.mkdirSync(staging, { recursive: true });
-            const searchDirs = ["artifacts", "unnotarized-artifacts", "unsigned-artifacts"]
-              .map(dir => path.join(targetRoot, dir))
-              .filter(dir => fs.existsSync(dir));
-            const specs = platform === "darwin"
-              ? [
-                  { ext: "dmg", match: f => f.endsWith(".dmg") },
-                  { ext: "zip", match: f => f.endsWith(".zip") },
-                ]
-              : platform === "win32"
-                ? [
-                    { ext: "exe", match: f => f.endsWith(".exe") },
-                    { ext: "zip", match: f => f.endsWith(".zip") },
-                  ]
-                : [
-                    { ext: "AppImage", match: f => f.endsWith(".AppImage") },
-                    { ext: "deb", match: f => f.endsWith(".deb") },
-                    { ext: "tar.gz", match: f => f.endsWith(".tar.gz") },
-                  ];
-            for (const spec of specs) {
-              let found;
-              for (const dir of searchDirs) {
-                const candidate = fs.readdirSync(dir).find(name => name.startsWith(`cantilune-${version}-`) && spec.match(name));
-                if (candidate) { found = path.join(dir, candidate); break; }
-              }
-              if (!found) throw new Error(`Missing built ${spec.ext} artifact in ${searchDirs.join(", ")}`);
-              const dest = path.join(staging, `cantilune-${version}-${osLabel}-${arch}.${spec.ext}`);
-              fs.copyFileSync(found, dest);
-              console.log(`Staged ${path.basename(found)} -> ${path.basename(dest)}`);
-            }
-          '
+          $ErrorActionPreference = 'Stop'
+          node apps/desktop/scripts/stage-release-artifacts.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v7.0.1
         with:
@@ -360,20 +435,20 @@ jobs:
         run: |
           set -euo pipefail
           expected=(
-            "cantilune-${VERSION}-macos-arm64.dmg"
-            "cantilune-${VERSION}-macos-arm64.zip"
-            "cantilune-${VERSION}-macos-x64.dmg"
-            "cantilune-${VERSION}-macos-x64.zip"
-            "cantilune-${VERSION}-windows-x64.exe"
-            "cantilune-${VERSION}-windows-x64.zip"
-            "cantilune-${VERSION}-windows-arm64.exe"
-            "cantilune-${VERSION}-windows-arm64.zip"
-            "cantilune-${VERSION}-linux-x64.AppImage"
-            "cantilune-${VERSION}-linux-x64.deb"
-            "cantilune-${VERSION}-linux-x64.tar.gz"
-            "cantilune-${VERSION}-linux-arm64.AppImage"
-            "cantilune-${VERSION}-linux-arm64.deb"
-            "cantilune-${VERSION}-linux-arm64.tar.gz"
+            "orsus-${VERSION}-macos-arm64.dmg"
+            "orsus-${VERSION}-macos-arm64.zip"
+            "orsus-${VERSION}-macos-x64.dmg"
+            "orsus-${VERSION}-macos-x64.zip"
+            "orsus-${VERSION}-windows-x64.exe"
+            "orsus-${VERSION}-windows-x64.zip"
+            "orsus-${VERSION}-windows-arm64.exe"
+            "orsus-${VERSION}-windows-arm64.zip"
+            "orsus-${VERSION}-linux-x64.AppImage"
+            "orsus-${VERSION}-linux-x64.deb"
+            "orsus-${VERSION}-linux-x64.tar.gz"
+            "orsus-${VERSION}-linux-arm64.AppImage"
+            "orsus-${VERSION}-linux-arm64.deb"
+            "orsus-${VERSION}-linux-arm64.tar.gz"
           )
           for file in "${expected[@]}"; do
             path="release-assets/${file}"
@@ -387,7 +462,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         run: |
           set -euo pipefail
-          (cd release-assets && sha256sum cantilune-* | sort -k2 > SHA256SUMS.txt)
+          (cd release-assets && sha256sum orsus-* | sort -k2 > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
 
       - name: Generate RELEASE_NOTES.md
@@ -403,18 +478,18 @@ jobs:
             const version = process.env.VERSION;
             const prerelease = process.env.PRERELEASE === "true";
             const lines = [
-              `# Cantilune Desktop ${tag}`,
+              `# Orsus Desktop ${tag}`,
               "",
               "## Downloads",
               "",
               "| Platform | Architecture | Installers & Archives |",
               "| --- | --- | --- |",
-              `| macOS | Apple Silicon (arm64) | \`cantilune-${version}-macos-arm64.dmg\`, \`cantilune-${version}-macos-arm64.zip\` |`,
-              `| macOS | Intel (x64) | \`cantilune-${version}-macos-x64.dmg\`, \`cantilune-${version}-macos-x64.zip\` |`,
-              `| Windows | x64 | \`cantilune-${version}-windows-x64.exe\`, \`cantilune-${version}-windows-x64.zip\` |`,
-              `| Windows | ARM64 | \`cantilune-${version}-windows-arm64.exe\`, \`cantilune-${version}-windows-arm64.zip\` |`,
-              `| Linux | x64 | \`cantilune-${version}-linux-x64.AppImage\`, \`cantilune-${version}-linux-x64.deb\`, \`cantilune-${version}-linux-x64.tar.gz\` |`,
-              `| Linux | ARM64 | \`cantilune-${version}-linux-arm64.AppImage\`, \`cantilune-${version}-linux-arm64.deb\`, \`cantilune-${version}-linux-arm64.tar.gz\` |`,
+              `| macOS | Apple Silicon (arm64) | \`orsus-${version}-macos-arm64.dmg\`, \`orsus-${version}-macos-arm64.zip\` |`,
+              `| macOS | Intel (x64) | \`orsus-${version}-macos-x64.dmg\`, \`orsus-${version}-macos-x64.zip\` |`,
+              `| Windows | x64 | \`orsus-${version}-windows-x64.exe\`, \`orsus-${version}-windows-x64.zip\` |`,
+              `| Windows | ARM64 | \`orsus-${version}-windows-arm64.exe\`, \`orsus-${version}-windows-arm64.zip\` |`,
+              `| Linux | x64 | \`orsus-${version}-linux-x64.AppImage\`, \`orsus-${version}-linux-x64.deb\`, \`orsus-${version}-linux-x64.tar.gz\` |`,
+              `| Linux | ARM64 | \`orsus-${version}-linux-arm64.AppImage\`, \`orsus-${version}-linux-arm64.deb\`, \`orsus-${version}-linux-arm64.tar.gz\` |`,
               "",
               "## Verify Checksums",
               "",
@@ -422,7 +497,7 @@ jobs:
               "",
               "- **macOS:** `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`",
               "- **Linux:** `sha256sum -c SHA256SUMS.txt --ignore-missing`",
-              `- **Windows (PowerShell):** \`Get-FileHash cantilune-${version}-windows-x64.exe -Algorithm SHA256\``,
+              `- **Windows (PowerShell):** \`Get-FileHash orsus-${version}-windows-x64.exe -Algorithm SHA256\``,
             ];
             if (prerelease) {
               lines.push(
@@ -439,7 +514,7 @@ jobs:
         uses: actions/attest-build-provenance@v2
         continue-on-error: true
         with:
-          subject-path: 'release-assets/cantilune-*'
+          subject-path: 'release-assets/orsus-*'
 
       - name: Publish GitHub Release
         env:
@@ -454,8 +529,8 @@ jobs:
             args+=(--prerelease)
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cantilune ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --title "Cantilune ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
           fi

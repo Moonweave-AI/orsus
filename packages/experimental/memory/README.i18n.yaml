@@ -5,45 +5,45 @@
 /:
   en: bb1af9c3160c6c8d
   zh: 8b9bffb599e3ae22
-/moonweaveai-cantilune-experimental-memory:
-  en: 4de3612ecc570f02
-  zh: 17e0e68e64f9312b
-/moonweaveai-cantilune-experimental-memory/summary:
+/moonweaveai-orsus-experimental-memory:
+  en: 557bccc88fb2047c
+  zh: 01622ec335787c78
+/moonweaveai-orsus-experimental-memory/summary:
   en: 5dcbbce5c3ea2141
   zh: 160a2a9d796b61e5
-/moonweaveai-cantilune-experimental-memory/table-of-contents:
+/moonweaveai-orsus-experimental-memory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-cantilune-experimental-memory/use-this-package:
+/moonweaveai-orsus-experimental-memory/use-this-package:
   en: 1172f397dfcaf68d
   zh: f6561bafd8076e4e
-/moonweaveai-cantilune-experimental-memory/use-this-package/facts-and-time:
+/moonweaveai-orsus-experimental-memory/use-this-package/facts-and-time:
   en: 26f60699f3d256e8
   zh: 9ef3d38ec76dec26
-/moonweaveai-cantilune-experimental-memory/use-this-package/trust-levels:
+/moonweaveai-orsus-experimental-memory/use-this-package/trust-levels:
   en: 053aa2c584f29daa
   zh: 8fcedd172472c3ff
-/moonweaveai-cantilune-experimental-memory/use-this-package/actors-and-failures:
+/moonweaveai-orsus-experimental-memory/use-this-package/actors-and-failures:
   en: 35e5b177a888e8c5
   zh: 0fa24162aef459f2
-/moonweaveai-cantilune-experimental-memory/use-this-package/writing-a-provider:
+/moonweaveai-orsus-experimental-memory/use-this-package/writing-a-provider:
   en: 75ce1c14850c3294
   zh: a4792fc22cce63c6
-/moonweaveai-cantilune-experimental-memory/understand-the-implementation:
+/moonweaveai-orsus-experimental-memory/understand-the-implementation:
   en: c22cdb69dfbb3e02
   zh: 12f31ba9723fadea
-/moonweaveai-cantilune-experimental-memory/further-exploration:
+/moonweaveai-orsus-experimental-memory/further-exploration:
   en: dcb3767c9cd696ed
   zh: abc4206800f1fbe7
-/moonweaveai-cantilune-experimental-memory/model-experience:
+/moonweaveai-orsus-experimental-memory/model-experience:
   en: 8cb239713f8aa683
   zh: 0a607222dbaa4f9c
-/moonweaveai-cantilune-experimental-memory/model-experience/kv-cache-effect:
+/moonweaveai-orsus-experimental-memory/model-experience/kv-cache-effect:
   en: b22b4ca431fa76a5
   zh: a76b4fec26ff2648
-/moonweaveai-cantilune-experimental-memory/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-memory/known-limitations-and-deferred-work:
   en: 142e27701ded5519
   zh: d9284a289cc4fe6d
-/moonweaveai-cantilune-experimental-memory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-memory/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

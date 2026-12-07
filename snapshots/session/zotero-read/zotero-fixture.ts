@@ -1,7 +1,7 @@
 /** Scenario services: the Zotero connector over a recorded two-item library and a made-up credential. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Config, createZoteroPlugin, type ZoteroTransport } from '@moonweaveai/cantilune-experimental-scholar/zotero'
+import { Config, createZoteroPlugin, type ZoteroTransport } from '@moonweaveai/orsus-experimental-scholar/zotero'
 import { MemoryCredentials } from '../../../packages/credentials/credentials/tests/memory.ts'
 
 export const name = 'zotero-read-fixture'

@@ -1,20 +1,20 @@
-- region "Welcome to Cantilune":
+- region "Welcome to Orsus":
   - complementary:
-    - strong: Cantilune
+    - strong: Orsus
     - list:
       - listitem: Welcome
       - listitem: Credits
       - listitem: Purpose
       - listitem: Detail
       - listitem: Review
-    - heading "Set up Cantilune in a minute" [level=2]
+    - heading "Set up Orsus in a minute" [level=2]
     - paragraph: Choose how agents work with you. You can change these settings later.
-  - progressbar "Welcome to Cantilune"
+  - progressbar "Welcome to Orsus"
   - text: 1 / 5
-  - heading "Welcome to Cantilune" [level=1]:
+  - heading "Welcome to Orsus" [level=1]:
     - text: Welcome to
-    - emphasis: Cantilune
-  - paragraph: Cantilune works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+    - emphasis: Orsus
+  - paragraph: Orsus works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
   - list:
     - listitem:
       - strong: Delegate, then review

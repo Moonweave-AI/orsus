@@ -1,5 +1,5 @@
-import { TriggerEventId, type DutyLedgerRecord } from '@moonweaveai/cantilune-experimental-duty'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { TriggerEventId, type DutyLedgerRecord } from '@moonweaveai/orsus-experimental-duty'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 import { idleAllowance, idleSpend, isExhausted } from '../src/budget.ts'
 import { HeartbeatError } from '../src/errors.ts'

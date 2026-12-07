@@ -8,8 +8,8 @@
  * select one by name.
  *
  * This package owns the Service Definition role of the capability seam. Service Providers
- * (`@moonweaveai/cantilune-subagent-spawn-in-process`, `-fork`, `-acp`) and the model-facing
- * consumer (`@moonweaveai/cantilune-tool-subagent`) are separate packages.
+ * (`@moonweaveai/orsus-subagent-spawn-in-process`, `-fork`, `-acp`) and the model-facing
+ * consumer (`@moonweaveai/orsus-tool-subagent`) are separate packages.
  *
  * `startActivation` establishes every child under the activation manager, which
  * owns execution, result delivery, and resource release. Local providers seed
@@ -25,22 +25,22 @@
  * serialization and hostile-input validation belong at real process, worker,
  * persistence, and model boundaries.
  *
- * @module @moonweaveai/cantilune-subagent
+ * @module @moonweaveai/orsus-subagent
  */
 import type { Volatile } from '@moonweaveai/cordis'
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/cantilune-working-directory'
-import type {} from '@moonweaveai/cantilune-attachment'
-import { scopeTarget } from '@moonweaveai/cantilune-scope'
-import type { Scoped } from '@moonweaveai/cantilune-scope'
-import { assertObjectJsonSchema } from '@moonweaveai/cantilune-tools'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
-import type { Agent } from '@moonweaveai/cantilune-agent'
-import type { SessionId } from '@moonweaveai/cantilune-session'
-import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
-import { Remote, RemoteError, TypertRemoteService, principalOf, type Principal } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/orsus-working-directory'
+import type {} from '@moonweaveai/orsus-attachment'
+import { scopeTarget } from '@moonweaveai/orsus-scope'
+import type { Scoped } from '@moonweaveai/orsus-scope'
+import { assertObjectJsonSchema } from '@moonweaveai/orsus-tools'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/orsus-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { SessionId } from '@moonweaveai/orsus-session'
+import { canonicalClientTimeZone } from '@moonweaveai/orsus-util-time'
+import { Remote, RemoteError, TypertRemoteService, principalOf, type Principal } from '@moonweaveai/orsus-typert-protocol'
 import {
   rejectPrompt, validateControlRequest,
 } from './control.ts'

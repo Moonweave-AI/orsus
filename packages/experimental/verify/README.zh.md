@@ -3,7 +3,7 @@ description: "验证器注册表，其结果即证据主张：可执行、评分
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-verify
+# @moonweaveai/orsus-experimental-verify
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选用
 
-当一条主张必须带着读者可审计的结论时选用本包：“测试通过”背后的一次测试运行、某条引理背后的 Lean 证明、数字必须来自数据的表格，或日志必须干净的一次构建。加载插件前先挂载 `@moonweaveai/cantilune-experimental-evidence`（及其存储域）。本包不注册模型工具；后续工作包会添加调用 `ctx.verifiers` 的工具。`rubric` 与 `cross-model` 需要配置中的模型路由，且每次调用需要一个父 Agent；其余验证器不需要模型。
+当一条主张必须带着读者可审计的结论时选用本包：“测试通过”背后的一次测试运行、某条引理背后的 Lean 证明、数字必须来自数据的表格，或日志必须干净的一次构建。加载插件前先挂载 `@moonweaveai/orsus-experimental-evidence`（及其存储域）。本包不注册模型工具；后续工作包会添加调用 `ctx.verifiers` 的工具。`rubric` 与 `cross-model` 需要配置中的模型路由，且每次调用需要一个父 Agent；其余验证器不需要模型。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-verify'
+- name: '@moonweaveai/orsus-experimental-verify'
   config:
     processTimeoutMs: 600000
     crossModelProvider: reviewer-provider
@@ -61,15 +61,15 @@ kind: "package-reference"
 | `exemptLiterals` | `[]` | `latex-claim-consistency` 无需宏即接受的字面量，例如年份。 |
 | `allowUnverifiedMacros` | `false` | 主张为 `unverified` 的生成宏是否通过 `latex-claim-consistency`。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-verify)列出所有接受的字段。未知键、只有模型提供者而无模型（或相反）、非正数的限制，以及没有程序的命令，都会在 `ctx.verifiers` 挂载之前于加载时失败。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-verify)列出所有接受的字段。未知键、只有模型提供者而无模型（或相反）、非正数的限制，以及没有程序的命令，都会在 `ctx.verifiers` 挂载之前于加载时失败。
 
 ### 验证一条主张
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-verify'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { EvidenceActorId } from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-verify'
 
 declare const ctx: Context
 

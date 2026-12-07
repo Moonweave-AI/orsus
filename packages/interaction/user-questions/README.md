@@ -3,7 +3,7 @@ description: "Waterfall-based question and answer service for tools, permission 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-user-questions
+# @moonweaveai/orsus-user-questions
 
 English | [中文](README.zh.md)
 

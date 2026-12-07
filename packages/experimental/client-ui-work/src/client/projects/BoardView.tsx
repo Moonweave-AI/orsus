@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { CalendarDays, ShieldAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { canMove, dueTone, statusLabel, useDueText } from './cells.tsx'
 import type { Ops } from './ListView.tsx'
 import { LabelDot, PrioIcon, StatusIcon, Who } from './parts.tsx'

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-docparse-mineru: env-gui plus MinerU 2.7.6 (pipeline backend) on CPU PyTorch from a hash-pinned lock, the
+# orsus/env-docparse-mineru: env-gui plus MinerU 2.7.6 (pipeline backend) on CPU PyTorch from a hash-pinned lock, the
 # PDF-Extract-Kit models fetched at build time at a pinned Hugging Face revision, and the docparse MCP server. MinerU 4.x is a
 # different product (a document service with remote parse tiers) and is not used. The image selects local models, so a parse
 # never reaches the network.
@@ -21,6 +21,6 @@ RUN set -eu; \
     chmod -R a+rX /opt/docparse
 ENV MINERU_MODEL_SOURCE=local MINERU_TOOLS_CONFIG_JSON=/opt/docparse/mineru.json HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 
-COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs mineru-adapter.py /opt/cantilune/docparse/
-COPY --chmod=0444 docparse.json /opt/cantilune/docparse/docparse.json
+COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs mineru-adapter.py /opt/orsus/docparse/
+COPY --chmod=0444 docparse.json /opt/orsus/docparse/docparse.json
 USER agent

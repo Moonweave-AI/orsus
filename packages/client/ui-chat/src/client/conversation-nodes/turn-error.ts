@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnErrorNode,
-} from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { TurnEndReason } from '@moonweaveai/cantilune-session/types'
+} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { TurnEndReason } from '@moonweaveai/orsus-session/types'
 import { chatNode } from './common.ts'
 import { displayFailure } from './event-projection.ts'
 
@@ -39,11 +39,11 @@ function endFailure(reason: TurnEndReason): { readonly message: string; readonly
       return reason.error
     case 'aborted':
       // User and parent cancellations show only the stopped turn summary.
-      return reason.reason.kind === 'hook' && reason.reason.reason === 'cantilune-account/signed-out'
-        ? { message: 'Stopped because you signed out of Cantilune.', code: 'ACCOUNT_SIGNED_OUT' }
+      return reason.reason.kind === 'hook' && reason.reason.reason === 'orsus-account/signed-out'
+        ? { message: 'Stopped because you signed out of Orsus.', code: 'ACCOUNT_SIGNED_OUT' }
         : undefined
     case 'interrupted':
-      return { message: 'The Cantilune process exited before this turn finished.', code: 'INTERRUPTED' }
+      return { message: 'The Orsus process exited before this turn finished.', code: 'INTERRUPTED' }
     default:
       // Completed, blocked, max-tokens, forked, and plugin-merged endings have no failure row.
       return undefined

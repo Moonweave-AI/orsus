@@ -1,8 +1,8 @@
 /** JSON-safe inputs and results of the experimental speech Remote namespace. */
-import type { SpeechProviderId, SpeechSnapshot } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
-import type {} from '@moonweaveai/cantilune-typert-protocol'
+import type { SpeechProviderId, SpeechSnapshot } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import type {} from '@moonweaveai/orsus-typert-protocol'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** Audio encoding or intake limits prevented transcription. */
     'speech/invalid-audio': { readonly reason: string }

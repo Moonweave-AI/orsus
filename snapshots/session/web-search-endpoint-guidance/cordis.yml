@@ -1,11 +1,11 @@
-# Live-recording patch for a deterministic failed Cantilune search request.
+# Live-recording patch for a deterministic failed Orsus search request.
 - insert:
     - id: web-search-error-fixture
       name: './web-search-error-fixture.mjs'
 
 - insert:
-    - id: web-search-cantilune
-      name: '@moonweaveai/cantilune-web-search-cantilune'
+    - id: web-search-orsus
+      name: '@moonweaveai/orsus-web-search-orsus'
       config:
         apiKey: snapshot-key
         # The fixture maps this recorded authority to its OS-assigned listener.
@@ -14,4 +14,4 @@
 # The base bundle pins the SearXNG provider; this scenario searches through the provider above.
 - id: web
   config:
-    searchProvider: cantilune-official
+    searchProvider: orsus-official

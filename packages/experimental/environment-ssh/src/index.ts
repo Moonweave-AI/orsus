@@ -1,11 +1,11 @@
 /**
  * SSH environment provider: binds configured SSH aliases as persistent
  * `isolation: 'remote'` environments of `ctx.environments`.
- * @module @moonweaveai/cantilune-experimental-environment-ssh
+ * @module @moonweaveai/orsus-experimental-environment-ssh
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { hydrateProviderRecords } from '@moonweaveai/cantilune-experimental-environment'
+import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
@@ -22,7 +22,7 @@ export const name = 'environment-ssh'
 /** Services required before the provider registers. */
 export const inject = ['environments']
 
-/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-ssh`. */
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-ssh`. */
 export interface Config {
   /** SSH host aliases bound as environments, keyed by the OpenSSH alias; at least one entry. */
   aliases: Record<string, SshAliasConfig>

@@ -2,15 +2,15 @@
  * Client-safe recursive catalog rows and browser continuation requests,
  * receipts, and failures.
  *
- * @module @moonweaveai/cantilune-subagent/control-types
+ * @module @moonweaveai/orsus-subagent/control-types
  */
 
-import type { PromptContentPart } from '@moonweaveai/cantilune-attachment/types'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { PromptContentPart } from '@moonweaveai/orsus-attachment/types'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 // Type-only: the Workspace registry's archive-admission family map this runtime merges `subagent` into.
-import type {} from '@moonweaveai/cantilune-workspace/types'
+import type {} from '@moonweaveai/orsus-workspace/types'
 
 /**
  * Client-minted identity of one browser prompt, persisted on the exact accepted
@@ -124,14 +124,14 @@ export interface SubagentInterruptReceipt {
  * Failure details the control surface answers with. Prompts and interrupts
  * share these failures with the Client Remote result.
  */
-declare module '@moonweaveai/cantilune-workspace/types' {
+declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {
     /** A subagent session delegated from this session (at any depth) is inside a turn. */
     subagent: true
   }
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** A browser-supplied zone is neither UTC nor a canonical IANA name. */
     'subagent/invalid-time-zone': { readonly value: string }

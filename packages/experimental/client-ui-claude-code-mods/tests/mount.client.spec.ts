@@ -1,17 +1,17 @@
 /** The band's registration: the Remote mount, one watch per session fed into the dock entry, and the press. */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { SurfaceSnapshot } from '@moonweaveai/cantilune-experimental-claude-code-mods/types'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { RemoteError, type TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { SurfaceSnapshot } from '@moonweaveai/orsus-experimental-claude-code-mods/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { RemoteError, type TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import { apply as hostApply } from '../src/index.ts'
 import { Band, type BandInjected } from '../src/client/Band.tsx'
 import { inject, mountModsBand } from '../src/client/mount.ts'
 
-const REMOTE: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-claude-code-mods', descriptors: [] }
+const REMOTE: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-claude-code-mods', descriptors: [] }
 
 /** Narrow the erased registry payload before exercising the band's injected face. */
 function assertBandInjected(value: Record<string, unknown>): asserts value is Record<string, unknown> & BandInjected {

@@ -4,7 +4,7 @@ import {
   IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
   IconLikeOutlineRegular, IconMessagesOutlineRegular, IconPinOutlineRegular, IconRefreshOutlineRegular,
   IconTrashOutlineRegular,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { MessageEntity, PersonEntity } from './entities.ts'

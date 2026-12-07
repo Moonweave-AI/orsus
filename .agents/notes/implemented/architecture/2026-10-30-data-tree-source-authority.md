@@ -10,7 +10,7 @@ Agents and Teams need exact source identities and recoverable mutations across p
 
 ## Decision
 
-Cantilune Data Tree coordinates logical object identities, exact content versions, bounded snapshots, named references, and durable change receipts. The space ledger owns page and Team facts; mounted directories own live file bytes; Sessions own their append-only logs. Adapters expose those sources without requiring a Git repository or replacing their storage.
+Orsus Data Tree coordinates logical object identities, exact content versions, bounded snapshots, named references, and durable change receipts. The space ledger owns page and Team facts; mounted directories own live file bytes; Sessions own their append-only logs. Adapters expose those sources without requiring a Git repository or replacing their storage.
 
 ## Decisions and references
 

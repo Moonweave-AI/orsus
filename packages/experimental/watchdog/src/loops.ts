@@ -3,11 +3,11 @@
  * one causal chain freezes the thread through `ctx.agentBus` and posts a watchdog alert.
  * Content comparison is deterministic cosine over token and character-trigram counts so
  * tests need no live model. This tree has no in-process embedding that would not call a model route.
- * @module @moonweaveai/cantilune-experimental-watchdog
+ * @module @moonweaveai/orsus-experimental-watchdog
  */
 
-import type { EnvelopeId, ThreadId } from '@moonweaveai/cantilune-experimental-agent-bus/types'
-import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { EnvelopeId, ThreadId } from '@moonweaveai/orsus-experimental-agent-bus/types'
+import type { MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { WatchdogConfigError } from './errors.ts'
 import type { WatchdogEvidence, WatchdogNotificationItem } from './types.ts'
 

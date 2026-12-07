@@ -51,8 +51,8 @@ export async function openIssuerLoopback(
     }
     used = true
     void complete(callback).then((ok) => {
-      response.writeHead(ok ? 200 : 400).end('Return to Cantilune to check authorization.')
-    }, () => response.writeHead(502).end('Authorization could not be completed. Return to Cantilune.'))
+      response.writeHead(ok ? 200 : 400).end('Return to Orsus to check authorization.')
+    }, () => response.writeHead(502).end('Authorization could not be completed. Return to Orsus.'))
       .finally(close)
   })
   const close = () => { listener.abort() }

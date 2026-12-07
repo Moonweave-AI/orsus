@@ -1,6 +1,6 @@
 /** Connection readiness and disposal before redeeming a returned Space sign-in. */
-import type { ConnectionGenerationState } from '@moonweaveai/cantilune-client-connection/client'
-import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ConnectionGenerationState } from '@moonweaveai/orsus-client-connection/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { expect, it, vi } from 'vitest'
 import { waitForSpaceSsoConnection } from '../src/client/space-sso.ts'
 

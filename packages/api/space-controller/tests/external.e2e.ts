@@ -3,22 +3,22 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/cantilune-storage'
-import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
-import * as Domain from '@moonweaveai/cantilune-storage-domain'
-import SpaceRegistry from '@moonweaveai/cantilune-space'
-import { WebRuntime } from '@moonweaveai/cantilune-web'
-import * as HttpFetch from '@moonweaveai/cantilune-web-fetch-http'
-import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import Storage from '@moonweaveai/orsus-storage'
+import * as Sqlite from '@moonweaveai/orsus-storage-sqlite'
+import * as Domain from '@moonweaveai/orsus-storage-domain'
+import SpaceRegistry from '@moonweaveai/orsus-space'
+import { WebRuntime } from '@moonweaveai/orsus-web'
+import * as HttpFetch from '@moonweaveai/orsus-web-fetch-http'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { expect, it } from 'vitest'
 import { refreshExternalPage } from '../src/external.ts'
 
 it('stores retrieved content and retains its revision after a blocked refresh', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-external-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-external-'))
   const ctx = new Context()
   // The e2e runner clears ambient proxies. An explicit test route keeps the
   // real provider usable on hosts whose DNS is supplied by a proxy.
-  const proxy = process.env['CANTILUNE_E2E_PROXY']
+  const proxy = process.env['ORSUS_E2E_PROXY']
   let restoreProxy: Awaited<ReturnType<typeof installProxyFromEnvironment>> | undefined
   try {
     restoreProxy = await installProxyFromEnvironment(new Map(proxy === undefined ? [] : [['HTTPS_PROXY', { value: proxy }]]), (message) => { throw new Error(message) })
@@ -27,7 +27,7 @@ it('stores retrieved content and retains its revision after a blocked refresh', 
     await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
     await ctx.plugin(SpaceRegistry)
     await ctx.plugin(WebRuntime, {})
-    await ctx.plugin(HttpFetch, { maxResponseBytes: 100_000, maxBodyChars: 100_000, timeoutMs: 30_000, maxRedirects: 2, userAgent: 'cantilune-workspace-test' })
+    await ctx.plugin(HttpFetch, { maxResponseBytes: 100_000, maxBodyChars: 100_000, timeoutMs: 30_000, maxRedirects: 2, userAgent: 'orsus-workspace-test' })
     const space = await ctx.spaceRegistry.createSpace('External references', null)
     const source = await ctx.spaceRegistry.createPage({
       spaceId: space.id, title: 'Example', kind: 'content', bodyKind: 'external', mediaType: 'text/html',

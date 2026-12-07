@@ -1,11 +1,11 @@
 /** Authenticated, cancellation-aware Client access to the speech capability. */
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
-import type {} from '@moonweaveai/cantilune-experimental-speech-to-text'
-import type { SpeechPreparationOptions, SpeechProviderId, SpeechSelectionPatch, Transcript } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type {} from '@moonweaveai/orsus-experimental-speech-to-text'
+import type { SpeechPreparationOptions, SpeechProviderId, SpeechSelectionPatch, Transcript } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import type { SpeechCatalog, TranscriptionRequest } from './types.ts'
-import { validateWave } from '@moonweaveai/cantilune-experimental-speech-to-text/wave'
+import { validateWave } from '@moonweaveai/orsus-experimental-speech-to-text/wave'
 
 export type * from './types.ts'
 

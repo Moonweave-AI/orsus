@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { AUTONOMY_VECTORS, latestSessionModelSelection, ResidentId } from '@moonweaveai/cantilune-experimental-resident'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { AUTONOMY_VECTORS, latestSessionModelSelection, ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
 import { setup } from './harness.ts'
 
 describe('workspace-comms session model sync', () => {

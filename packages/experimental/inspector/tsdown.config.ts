@@ -15,7 +15,7 @@ const worker: UserConfig = {
   clean: false,
   outputOptions: { inlineDynamicImports: true },
   deps: { neverBundle: specifier => (
-    specifier === 'ws' || specifier === '@moonweaveai/cantilune-app-boot/worker/profile-resolution-bootstrap'
+    specifier === 'ws' || specifier === '@moonweaveai/orsus-app-boot/worker/profile-resolution-bootstrap'
   ) },
 }
 

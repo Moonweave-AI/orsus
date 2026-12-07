@@ -3,10 +3,10 @@
  * differential oracles, plus performance measurement through `perf stat` instruction counts and
  * cgroup `memory.peak` (or `/usr/bin/time` fallback) across repeated runs with stability checks.
  * Wall-clock time alone is never accepted.
- * @module @moonweaveai/cantilune-experimental-evolve/measure
+ * @module @moonweaveai/orsus-experimental-evolve/measure
  */
 
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { EvolveError } from './errors.ts'
 import type { Command, FilePort, ProcessPort } from './ports.ts'
 import type { MeasureSettings } from './settings.ts'

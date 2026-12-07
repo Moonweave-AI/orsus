@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
-import { LlmAdapter } from '@moonweaveai/cantilune-llm'
-import type {} from '@moonweaveai/cantilune-agent-default-model'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/orsus-llm'
+import { LlmAdapter } from '@moonweaveai/orsus-llm'
+import type {} from '@moonweaveai/orsus-agent-default-model'
 import {
   assertFixtureInventory,
   captureStableAria,

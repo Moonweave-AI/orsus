@@ -365,8 +365,8 @@ const bitchuteBody = (selection: 'suggested' | 'popular') => JSON.stringify({ se
 
 /** Fixed public endpoints for this group. */
 export const publicRoutes: readonly FeedRoute[] = [
-  { sourceName: 'Bitchute', flow: 'F1', url: BITCHUTE_SUGGESTED, userAgent: 'CantiluneFeed/1.0', postJson: bitchuteBody('suggested'), parse: parseBitchute },
-  { sourceName: 'Bitchute', flow: 'F4', url: BITCHUTE_VIDEOS, userAgent: 'CantiluneFeed/1.0', postJson: bitchuteBody('popular'), parse: parseBitchute },
+  { sourceName: 'Bitchute', flow: 'F1', url: BITCHUTE_SUGGESTED, userAgent: 'OrsusFeed/1.0', postJson: bitchuteBody('suggested'), parse: parseBitchute },
+  { sourceName: 'Bitchute', flow: 'F4', url: BITCHUTE_VIDEOS, userAgent: 'OrsusFeed/1.0', postJson: bitchuteBody('popular'), parse: parseBitchute },
   { sourceName: 'Rumble', flow: 'F1', url: 'https://rumble.com/rss.php', userAgent: FEED_AGENT },
   { sourceName: 'Rumble', flow: 'F4', url: RUMBLE_TRENDING, userAgent: FEED_AGENT, parse: parseRumbleTrending },
   { sourceName: 'GOG', flow: 'F1', url: gogUrl('desc:trending'), parse: parseGog },

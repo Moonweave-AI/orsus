@@ -1,8 +1,8 @@
 - insert:
     - id: subagent-codex
-      name: '@moonweaveai/cantilune-subagent-codex'
+      name: '@moonweaveai/orsus-subagent-codex'
     - id: tool-subagent-codex
-      name: '@moonweaveai/cantilune-tool-subagent'
+      name: '@moonweaveai/orsus-tool-subagent'
       config:
         provider: codex
         toolName: subagent_codex

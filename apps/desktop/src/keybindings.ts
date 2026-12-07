@@ -1,9 +1,9 @@
 /** Device-local shortcut preferences in Electron userData; writes share one serialized coordinator. */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
-import { ShortcutPersistence } from '@moonweaveai/cantilune-client-shortcuts/protocol'
-import type { ShortcutConfigSnapshot, ShortcutPlatform } from '@moonweaveai/cantilune-client-shortcuts/protocol'
+import { writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
+import { ShortcutPersistence } from '@moonweaveai/orsus-client-shortcuts/protocol'
+import type { ShortcutConfigSnapshot, ShortcutPlatform } from '@moonweaveai/orsus-client-shortcuts/protocol'
 
 /**
  * Open the device configuration with atomic replacement.

@@ -1,16 +1,16 @@
-Usage: cantilune [--profile] <name> [options] [app-args...]
-       cantilune plugin --profile <name> <pnpm-args...>
+Usage: orsus [--profile] <name> [options] [app-args...]
+       orsus plugin --profile <name> <pnpm-args...>
 
-cantilune: boot a Cantilune profile — an ordered stack of plugin-bundle patch
+orsus: boot a Orsus profile — an ordered stack of plugin-bundle patch
 layers under your own overrides.
 
 Arguments:
   args                           arguments for the booted profile's app (see:
-                                 cantilune --profile <name> --help)
+                                 orsus --profile <name> --help)
 
 Options:
   -V, --version                  output the version number
-  --profile <name>               the profile under $CANTILUNE_HOME/profiles to
+  --profile <name>               the profile under $ORSUS_HOME/profiles to
                                  boot
   --from-default-profile <name>  replace a custom profile with a fresh copy of a
                                  shipped profile template
@@ -23,11 +23,11 @@ Options:
                                  or --patch overlays and exit
 
 Examples:
-  cantilune web                                   boot the web profile (same as: cantilune --profile web)
-  cantilune rescue --from-default-profile web
+  orsus web                                   boot the web profile (same as: orsus --profile web)
+  orsus rescue --from-default-profile web
                                                   recreate rescue from the shipped web template, then boot it
-  cantilune headless "run the tests"              answer one task, print the result, and exit
-  cantilune tui --patch ./extra.yml               boot a custom profile with one extra overlay
-  cantilune tui --resume <session>                arguments after the launcher flags reach the app
-  cantilune web --help                            the web app's own flags and help
-  cantilune plugin --profile tui add <package>    install a plugin into the tui profile
+  orsus headless "run the tests"              answer one task, print the result, and exit
+  orsus tui --patch ./extra.yml               boot a custom profile with one extra overlay
+  orsus tui --resume <session>                arguments after the launcher flags reach the app
+  orsus web --help                            the web app's own flags and help
+  orsus plugin --profile tui add <package>    install a plugin into the tui profile

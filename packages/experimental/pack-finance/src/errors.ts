@@ -1,6 +1,6 @@
 /**
- * Typed error codes and error class for `@moonweaveai/cantilune-experimental-pack-finance`.
- * @module @moonweaveai/cantilune-experimental-pack-finance/errors
+ * Typed error codes and error class for `@moonweaveai/orsus-experimental-pack-finance`.
+ * @module @moonweaveai/orsus-experimental-pack-finance/errors
  */
 
 /** Machine-readable failure codes thrown by the finance pack. */

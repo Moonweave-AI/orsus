@@ -1,7 +1,7 @@
 /**
  * Argument splitting shared by the command table: short flags (bundled or
  * separate), long flags, `--`, and the operands that follow.
- * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/shell/programs/options
+ * @module @moonweaveai/orsus-experimental-webworker-runtime/src/shell/programs/options
  */
 
 /** One parsed argv: which flags were given, and what is left to act on. */

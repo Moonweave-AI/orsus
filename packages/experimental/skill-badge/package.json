@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-skill-badge",
-  "description": "Bundled dsh badge skill provider for Cantilune",
-  "version": "0.3.0-beta.1",
+  "name": "@moonweaveai/orsus-skill-badge",
+  "description": "Bundled dsh badge skill provider for Orsus",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/experimental/skill-badge"
   },
   "type": "module",
@@ -31,11 +31,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

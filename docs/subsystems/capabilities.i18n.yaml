@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/capabilities.md
 /capabilities:
-  en: a345b5cea443d114
-  zh: 40021d90f66484ee
+  en: f01b5aa2184a5935
+  zh: f9985aad1d81c376
 /capabilities/entries:
   en: 5cf71db8521c4dbb
   zh: 328e74e27ec56271

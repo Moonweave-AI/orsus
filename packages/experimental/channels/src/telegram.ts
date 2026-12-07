@@ -2,11 +2,11 @@
  * Telegram adapter: a Bot API webhook that checks the secret-token header, maps the sender, and admits private text
  * messages, plus `sendMessage` for approved replies. The bot token and the secret token come only from
  * `ctx.credentials`.
- * @module @moonweaveai/cantilune-experimental-channels/telegram
+ * @module @moonweaveai/orsus-experimental-channels/telegram
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import type { ResolvedTelegramConfig } from './config.ts'
 import { ChannelError } from './errors.ts'

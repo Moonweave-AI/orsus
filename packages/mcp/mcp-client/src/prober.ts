@@ -3,12 +3,12 @@
  * connection test on `ctx.mcpResources` so connector surfaces can probe a draft
  * MCP server configuration even when zero MCP servers are active.
  *
- * @module @moonweaveai/cantilune-mcp-client/prober
+ * @module @moonweaveai/orsus-mcp-client/prober
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-mcp-resources'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/orsus-mcp-resources'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { Config } from './index.ts'
 import { testMcpServer } from './probe.ts'
 

@@ -80,7 +80,7 @@ async function jsonResponse(response) {
 }
 
 function requester(token, fetcher) {
-  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Cantilune-Feeds' }
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'Orsus-Feeds' }
   const signal = AbortSignal.timeout(10_000)
   return async (url, body) => {
     const response = await fetcher(url, {

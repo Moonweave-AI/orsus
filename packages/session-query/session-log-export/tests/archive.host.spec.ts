@@ -6,21 +6,21 @@
  * 404, missing descendant → errored stream).
  */
 
-import { SESSION_FORMAT_VERSION, SessionSeq } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION, SessionSeq } from '@moonweaveai/orsus-session'
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { unzipSync, strFromU8 } from 'fflate'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
-import type { SessionEvent, SessionHeader, SessionId, ToolResultMessage, UserMessage } from '@moonweaveai/cantilune-session'
-import type { SessionLineageNode } from '@moonweaveai/cantilune-session-query'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
-import type { SessionAccess, SessionHandle } from '@moonweaveai/cantilune-session-persistence'
-import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
-import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
+import type { SessionEvent, SessionHeader, SessionId, ToolResultMessage, UserMessage } from '@moonweaveai/orsus-session'
+import type { SessionLineageNode } from '@moonweaveai/orsus-session-query'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
+import type { SessionAccess, SessionHandle } from '@moonweaveai/orsus-session-persistence'
+import { HostConnectionService } from '@moonweaveai/orsus-client-connection'
+import type { BrowserAuth } from '@moonweaveai/orsus-client-connection/src/browser-auth.ts'
 import * as SessionLogExport from '../src/index.ts'
 
-declare module '@moonweaveai/cantilune-llm' {
+declare module '@moonweaveai/orsus-llm' {
   interface ContentBlockMap {
     'plugin:vendor': { type: 'plugin:vendor'; data: { content: readonly unknown[] }; content: readonly unknown[] }
   }

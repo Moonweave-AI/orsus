@@ -4,24 +4,24 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
-import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
-import type {} from '@moonweaveai/cantilune-tools/types'
+import { runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
+import { parseSessionLog } from '@moonweaveai/orsus-llm-replay'
+import type {} from '@moonweaveai/orsus-tools/types'
 import { expectNoRenderContext, officeModelPatches } from './fixtures/real-office.ts'
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))
-const runtime = process.env.DSH_PRIMARY_RUNTIME
+const runtime = process.env.ORSUS_PRIMARY_RUNTIME
 const python = runtime && join(runtime, 'dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
-it.skipIf(!process.env.CANTILUNE_API_KEY || !runtime).each(['native', 'ptc'])('checks a Word content edit without package-wide investigation (%s)', async (mode) => {
+it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(['native', 'ptc'])('checks a Word content edit without package-wide investigation (%s)', async (mode) => {
   await runLoaderSmoke({
     label: 'Word content validation', tempDirPrefix: 'dsh-docx-validation-',
     binScript: join(repo, 'apps/cli/src/bin.ts'), sourceImport: 'tsx/esm', tsconfigPath: join(repo, 'tsconfig.base.json'),
     configPath: 'office.patch.json', processTimeoutMs: 110_000,
     binArgs: ['--profile', 'headless', '--patch', 'office.patch.json',
       'In input.docx, change the title paragraph text to Quarterly results without changing its formatting; save result.docx. Do not render or visually inspect the finished file. Respond briefly in English.'],
-    env: { DSH_PRIMARY_RUNTIME: runtime, DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_DISABLED: '1', DSH_TOOLS_MODE: mode,
-      HTTP_PROXY: process.env.DSH_OFFICE_TEST_PROXY, HTTPS_PROXY: process.env.DSH_OFFICE_TEST_PROXY },
+    env: { ORSUS_PRIMARY_RUNTIME: runtime, ORSUS_PERMISSION_MODE: 'danger-full-access', ORSUS_TELEMETRY_DISABLED: '1', ORSUS_TOOLS_MODE: mode,
+      HTTP_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY, HTTPS_PROXY: process.env.ORSUS_OFFICE_TEST_PROXY },
     async prepare(cwd) {
       await execa(python!, ['-c', `
 from docx import Document
@@ -35,8 +35,8 @@ d.add_paragraph('Q1: 12; Q2: 18')
 d.save('input.docx')
 `], { cwd })
       await writeFile(join(cwd, 'office.patch.json'), JSON.stringify([
-        { insert: [{ id: 'skill-office', name: '@moonweaveai/cantilune-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
-        { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/cantilune-tool-workspace-dependencies', config: { source: runtime! } }] },
+        { insert: [{ id: 'skill-office', name: '@moonweaveai/orsus-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
+        { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/orsus-tool-workspace-dependencies', config: { source: runtime! } }] },
         ...officeModelPatches(),
         { id: 'session-persistence-jsonl', config: { root: join(cwd, '.sessions'), compression: 'none' } },
       ]))

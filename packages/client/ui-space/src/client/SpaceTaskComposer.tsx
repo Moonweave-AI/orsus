@@ -1,7 +1,7 @@
 /** Explicit instructions, input pages, and conversation choice for one task attempt. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
-  IconDeliverDocRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+  IconDeliverDocRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'

@@ -1,11 +1,11 @@
 /**
  * Pure UI presenters of the `campaign` model tool. They run on live calls and on Session-log replay,
  * reading only validated arguments and persisted result metadata.
- * @module @moonweaveai/cantilune-experimental-research-loop/presentation
+ * @module @moonweaveai/orsus-experimental-research-loop/presentation
  */
 
-import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 const TITLE_CHARS = 64
 

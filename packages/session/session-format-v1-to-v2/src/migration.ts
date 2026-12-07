@@ -1,10 +1,10 @@
-import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm'
-import type { AssistantStreamRecord } from '@moonweaveai/cantilune-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/orsus-llm'
+import type { AssistantStreamRecord } from '@moonweaveai/orsus-llm'
 import {
   SessionFormatUnsupportedMigrationError,
   defineSessionFormatMigration,
   sessionFormatCount,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import type {
   SessionFormatEvent,
   SessionFormatEventRun,
@@ -14,13 +14,13 @@ import type {
   SessionFormatMigrationContext,
   SessionFormatMigrationStage,
   SessionFormatMigrationStageInput,
-} from '@moonweaveai/cantilune-session-format'
+} from '@moonweaveai/orsus-session-format'
 import {
   RELEASED_V0_EVENT_DISPOSITIONS,
   assertReleasedEventPayload,
   assertReleasedV1Header,
   isReleasedAssistantChunkRun,
-} from '@moonweaveai/cantilune-session-format-v0-to-v1'
+} from '@moonweaveai/orsus-session-format-v0-to-v1'
 import { assertReleasedV2Header } from './validation.ts'
 
 const CHUNK_EVENT_REQUIRED = ['type', 'seq', 'time', 'data'] as const
@@ -41,7 +41,7 @@ interface AttemptGroup {
 
 /** Adjacent migration that embeds released-v1 top-level Assistant chunks into v2 attempt events. */
 export const sessionFormatV1ToV2 = defineSessionFormatMigration({
-  name: '@moonweaveai/cantilune-session-format-v1-to-v2',
+  name: '@moonweaveai/orsus-session-format-v1-to-v2',
   fromVersion: 1,
   toVersion: 2,
   migrateHeader(header) {

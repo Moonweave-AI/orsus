@@ -3,7 +3,7 @@ description: "Native directory-picker surface: the browser half that drives the 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-directory-picker-native
+# @moonweaveai/orsus-client-ui-directory-picker-native
 
 English | [中文](README.zh.md)
 

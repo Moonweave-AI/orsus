@@ -5,51 +5,51 @@
 /:
   en: 9402e76135b1a640
   zh: 13645ec9b9fe38de
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp:
-  en: a095b360798b343a
-  zh: f1404086e2a80033
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/summary:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp:
+  en: f90575d94f8fe085
+  zh: 40773799811c1471
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/summary:
   en: 44777c18cdaf3b1a
   zh: c9074f5857539122
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/table-of-contents:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/use-this-package:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/use-this-package:
   en: 07f6fe5e50a3ed88
   zh: 0f3e118e03e0b6fe
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/use-this-package/minimal-configuration:
-  en: 5cf613b95450cd2b
-  zh: c5d47caa01fd5ed1
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/use-this-package/activation-and-ownership:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/use-this-package/minimal-configuration:
+  en: be35381c7a70f8f0
+  zh: 177c3573e816f93a
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/use-this-package/activation-and-ownership:
   en: 425155bfbc7c6c3c
   zh: 6b567b3595388b2e
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/understand-the-implementation:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/understand-the-implementation:
   en: 13e164882813f89e
   zh: dd8abaad16d1e76a
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/understand-the-implementation/verify-an-installed-driver:
-  en: a25c4307524e25cf
-  zh: 38ff4f5fd45b0ffb
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/further-exploration:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/understand-the-implementation/verify-an-installed-driver:
+  en: f5178f30e3f625e3
+  zh: 6cdfc6e3f0e4d11e
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/further-exploration:
   en: 5a79315997f340fe
   zh: 789fe8364326ea09
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/model-experience:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots:
   en: 9d221bfceb3efcf9
   zh: 3ee738cd4d24157e
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/what-the-model-sees:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/what-the-model-sees:
   en: 721e7cd3fba61ad4
   zh: da2b6d63450101dc
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/token-effect:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/token-effect:
   en: fd697825fdf78c9b
   zh: 973cf9a0caaaa558
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/kv-cache-effect:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/model-experience/cua-driver-tools-and-screenshots/kv-cache-effect:
   en: 7064d248c94a5c4c
   zh: 18abcf5142c078c7
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/known-limitations-and-deferred-work:
   en: 05cd04a9e26e5f7a
   zh: 93b56f484d315355
-/moonweaveai-cantilune-experimental-computer-use-cua-driver-mcp/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-computer-use-cua-driver-mcp/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

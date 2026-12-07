@@ -3,7 +3,7 @@ description: "Host controller for agent management, the member roster, resident 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-resident-profile-controller
+# @moonweaveai/orsus-experimental-resident-profile-controller
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ Mount it in a Host profile that includes Space registry, resident runtime, memor
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-resident-profile-controller'
+- name: '@moonweaveai/orsus-experimental-resident-profile-controller'
 ```
 
 Call the endpoints through Typert Remote RPC using a client connection bound to an active Space member peer.
@@ -89,7 +89,7 @@ Every field of `agentDefaults` is optional.
 | `maxAgentsPerCreator` | `5` | Most unarchived agents one agent may have created; a creation beyond it is refused |
 | `monthlyDays` | `30` | Monthly ledger limit as a multiple of the daily limit |
 | `breakerDailyFraction` | `0.5` | Breaker window limit as a fraction of the daily limit |
-| `supportPlugins` | `['@moonweaveai/cantilune-skill-filesystem']` | Preset modules every selection mounts without offering them |
+| `supportPlugins` | `['@moonweaveai/orsus-skill-filesystem']` | Preset modules every selection mounts without offering them |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -101,7 +101,7 @@ The Host bundle reads the JavaScript emitted by TypeScript so Node can load the 
 
 Each agent that `createAgent` makes has a persona page that holds its access grants. The controller keeps those pages out of Space snapshot navigation, so the Space tree and overview do not list them; the pages stay stored and readable.
 
-The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMember(invocation.peer)` from `@moonweaveai/cantilune-experimental-space-peer-auth`; on a Host that accepts only loopback authorities that call answers with the Space's single human owner member, and a remote Host requires the explicit Space sign-in. Each method accepts an exact set of request fields; any other field, including `actor` or `principal` equal to the caller, is rejected with `gateway/bad-request` after authentication and before the resident lookup. An unknown resident and a resident whose persona page is in another Space return the same `resident-profile/not-found` error. `listFacts` takes `limit` from 1 to 100 (default 20) and rejects other values; `reason` must be non-empty and at most 500 characters. The controller verifies that the resident's persona page belongs to the caller's Space, that the caller is an active human Space member, and that the member holds the required page action (`'read'` for profile and facts; `'write'` for fact correction).
+The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMember(invocation.peer)` from `@moonweaveai/orsus-experimental-space-peer-auth`; on a Host that accepts only loopback authorities that call answers with the Space's single human owner member, and a remote Host requires the explicit Space sign-in. Each method accepts an exact set of request fields; any other field, including `actor` or `principal` equal to the caller, is rejected with `gateway/bad-request` after authentication and before the resident lookup. An unknown resident and a resident whose persona page is in another Space return the same `resident-profile/not-found` error. `listFacts` takes `limit` from 1 to 100 (default 20) and rejects other values; `reason` must be non-empty and at most 500 characters. The controller verifies that the resident's persona page belongs to the caller's Space, that the caller is an active human Space member, and that the member holds the required page action (`'read'` for profile and facts; `'write'` for fact correction).
 
 `getProfile` reports the resident’s recorded payer account charges for today and the last 30 calendar days. The daily series identifies the Host time zone and uses zero on days with no recorded charge. Spend is absent without an account. Recent task activity covers the same period and lists up to 100 executions whose task and resident thread Session are visible to the caller.
 

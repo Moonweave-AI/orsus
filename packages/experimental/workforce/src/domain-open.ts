@@ -1,10 +1,10 @@
 /**
  * Opens a storage domain and rejects an unsupported layout before any write.
- * @module @moonweaveai/cantilune-experimental-workforce/domain-open
+ * @module @moonweaveai/orsus-experimental-workforce/domain-open
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain, DomainFacility, DomainSpec } from '@moonweaveai/cantilune-storage-domain'
+import type { Domain, DomainFacility, DomainSpec } from '@moonweaveai/orsus-storage-domain'
 
 /**
  * Open a domain and run an empty transaction so an unsupported layout fails at load.

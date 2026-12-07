@@ -4,9 +4,9 @@ import {
   ConfirmDialog, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { DEFAULT_LONG_LIST_THRESHOLD, longAttribute } from '../client/long-list.ts'
 import type { GoalFields, GoalKeyResultEntity } from './entity.ts'
 import {

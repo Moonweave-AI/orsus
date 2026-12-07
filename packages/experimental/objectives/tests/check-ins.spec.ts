@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CheckInId, CheckInNotFound, ObjectiveNotFound, ObjectivesAuthorityDenied, ObjectivesInvalid, ObjectivesLimitExceeded,
 } from '../src/index.ts'
-import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { ada, alice, boot, contexts, ids, keyResult, MINUTE, objective, PERIOD, rawEngine } from './harness.ts'
 
 afterEach(async () => {

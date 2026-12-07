@@ -1,5 +1,5 @@
 /** Carrier-neutral page navigation and observable state. */
-import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { BrowserTarget } from './url.ts'
 
 /** A loading failure, optionally carrying the underlying browser's diagnostic. */

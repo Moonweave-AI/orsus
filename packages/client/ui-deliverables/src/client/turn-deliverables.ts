@@ -5,14 +5,14 @@
  * summary, and deliveries from `present`; never from presentation data or
  * the closing prose.
  */
-import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { isAbsoluteWorkspacePath } from '@moonweaveai/cantilune-util-workspace-path'
-import { isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
-import type { TurnTailOwnerProps } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { ConversationNodeDefinition } from '@moonweaveai/cantilune-client-ui-conversation/client'
-import type { MarkdownFileMentions } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { PresentedFile } from '@moonweaveai/cantilune-tool-present/types'
+import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { isAbsoluteWorkspacePath } from '@moonweaveai/orsus-util-workspace-path'
+import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
+import type { TurnTailOwnerProps } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { ConversationNodeDefinition } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { MarkdownFileMentions } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PresentedFile } from '@moonweaveai/orsus-tool-present/types'
 import { isChangesEvent } from '../changes.ts'
 import { basename, isPresentedData, isPresentedFile } from '../presented.ts'
 
@@ -57,7 +57,7 @@ export interface DeliverablesTurnData {
   readonly images?: readonly GeneratedImage[]
 }
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
     /** Successful mutation paths, recorded changed files, and deliveries accumulated in this Turn. */
     deliverables: DeliverablesTurnData

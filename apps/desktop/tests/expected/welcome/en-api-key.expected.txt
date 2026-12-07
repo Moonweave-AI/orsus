@@ -1,5 +1,5 @@
-Cantilune
-Cantilune
+Orsus
+Orsus
 Connect your provider
 The key is stored in this device’s configured credential store.
 Enter API key [password]

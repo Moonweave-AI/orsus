@@ -13,7 +13,7 @@ function fixture(overrides: Partial<BridgeOptions> = {}) {
   const callTool = vi.fn<BridgeOptions['callTool']>(async () => ({ ok: true, result: { content: [{ type: 'text', text: 'done' }], isError: false } }))
   const resize = vi.fn()
   const bridge = new AppBridge({
-    listener: window, frame: () => frame.contentWindow, hostInfo: { name: 'cantilune', version: '1' },
+    listener: window, frame: () => frame.contentWindow, hostInfo: { name: 'orsus', version: '1' },
     callTool, toolResult: () => [{ type: 'text', text: 'original result' }], resize, ...overrides,
   })
   cleanups.push(() => { bridge.dispose(); frame.remove() })
@@ -32,7 +32,7 @@ describe('handshake', () => {
     await settle()
     const [ping, init] = frame.sent()
     expect(ping).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
-    expect(init).toMatchObject({ id: 'a', result: { protocolVersion: MCP_APPS_PROTOCOL_VERSION, hostInfo: { name: 'cantilune' } } })
+    expect(init).toMatchObject({ id: 'a', result: { protocolVersion: MCP_APPS_PROTOCOL_VERSION, hostInfo: { name: 'orsus' } } })
     expect(new Set(frame.posted.mock.calls.map(call => call[1]))).toEqual(new Set(['*']))
   })
 

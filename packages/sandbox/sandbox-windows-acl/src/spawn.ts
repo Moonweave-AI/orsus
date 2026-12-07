@@ -4,15 +4,15 @@ import {
   spawnInheritedJobProcess,
   spawnPipedProcess,
   waitForProcessExit,
-} from '@moonweaveai/cantilune-win32-process'
+} from '@moonweaveai/orsus-win32-process'
 import type {
   NativePtr,
   SpawnedJobProcess,
   SpawnedPipedProcess,
-} from '@moonweaveai/cantilune-win32-process'
+} from '@moonweaveai/orsus-win32-process'
 import type { Win32Bindings } from './ffi.ts'
 
-export { drainPipe } from '@moonweaveai/cantilune-win32-process'
+export { drainPipe } from '@moonweaveai/orsus-win32-process'
 
 /** Restricted-token child with piped stdio resources. */
 export interface SpawnedNative extends SpawnedPipedProcess {}

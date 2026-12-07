@@ -3,7 +3,7 @@ description: "Show Space saved views through per-kind renderers registered in a 
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-client-ui-space-views
+# @moonweaveai/orsus-experimental-client-ui-space-views
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<
 
 ### Member picker
 
-`MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/cantilune-space/types`.
+`MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/orsus-space/types`.
 
 ### List view
 
@@ -134,7 +134,7 @@ The `form` renderer registers under the key `form` with the `space-form` diction
 | Failure | When a known response has missing fields or actions waiting for approval, the notice reports the outcome and offers to open the saved response. If the earlier outcome is unknown, inspect the database before starting another response. |
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-client-ui-space-views'
+- name: '@moonweaveai/orsus-experimental-client-ui-space-views'
   config:
     maxTitleChars: 200
     maxFieldChars: 8000

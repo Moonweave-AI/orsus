@@ -5,43 +5,43 @@ const CLIENT_FACE_INCLUDE: readonly string[] = []
 
 /** Packages exempted from automatic Client/Host treatment despite declaring `dsh.client`. */
 const CLIENT_FACE_EXCLUDE: readonly string[] = [
-  '@moonweaveai/cantilune-api-session-controller',
-  '@moonweaveai/cantilune-api-workspace-controller',
+  '@moonweaveai/orsus-api-session-controller',
+  '@moonweaveai/orsus-api-workspace-controller',
 ]
 
 /** Host-only packages whose peer relays are deliberately flattened. */
 const HOST_DEPENDENCY_PACKAGES: readonly string[] = [
-  '@moonweaveai/cantilune-llm',
-  '@moonweaveai/cantilune-session',
+  '@moonweaveai/orsus-llm',
+  '@moonweaveai/orsus-session',
 ]
 
 /** Required Cordis services whose Host imports are type-only. */
 const REQUIRED_SERVICE_PEERS = {
-  '@moonweaveai/cantilune-api-terminal-controller': ['@moonweaveai/cantilune-subprocess'],
+  '@moonweaveai/orsus-api-terminal-controller': ['@moonweaveai/orsus-subprocess'],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 
 /** Development-only package relationships not represented by source imports. */
 const CONFIGURATION_ONLY_DEV_DEPENDENCIES = {
-  '@moonweaveai/cantilune-client-locale': ['@moonweaveai/cantilune-api-remotes'],
-  '@moonweaveai/cantilune-client-ui-conversation': [
-    '@moonweaveai/cantilune-api-remotes',
-    '@moonweaveai/cantilune-client-ui-workspace',
+  '@moonweaveai/orsus-client-locale': ['@moonweaveai/orsus-api-remotes'],
+  '@moonweaveai/orsus-client-ui-conversation': [
+    '@moonweaveai/orsus-api-remotes',
+    '@moonweaveai/orsus-client-ui-workspace',
   ],
-  '@moonweaveai/cantilune-client-ui-model-selection': ['@moonweaveai/cantilune-client-ui-input-trigger'],
-  '@moonweaveai/cantilune-client-ui-sidebar': ['@moonweaveai/cantilune-client-ui-workspace'],
-  '@moonweaveai/cantilune-client-ui-subagent': ['@moonweaveai/cantilune-client-ui-input-trigger'],
-  '@moonweaveai/cantilune-client-ui-theme': ['@moonweaveai/cantilune-api-remotes'],
-  '@moonweaveai/cantilune-client-ui-tool': ['@moonweaveai/cantilune-api-remotes'],
+  '@moonweaveai/orsus-client-ui-model-selection': ['@moonweaveai/orsus-client-ui-input-trigger'],
+  '@moonweaveai/orsus-client-ui-sidebar': ['@moonweaveai/orsus-client-ui-workspace'],
+  '@moonweaveai/orsus-client-ui-subagent': ['@moonweaveai/orsus-client-ui-input-trigger'],
+  '@moonweaveai/orsus-client-ui-theme': ['@moonweaveai/orsus-api-remotes'],
+  '@moonweaveai/orsus-client-ui-tool': ['@moonweaveai/orsus-api-remotes'],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 
 /** Workspace packages whose complete runtime surface is safe across duplicate installations. */
 const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
-  '@moonweaveai/cantilune-brand',
-  '@moonweaveai/cantilune-lazy-require',
-  '@moonweaveai/cantilune-typert-protocol',
-  '@moonweaveai/cantilune-util-code-language',
-  '@moonweaveai/cantilune-util-crypto',
-  '@moonweaveai/cantilune-util-values',
+  '@moonweaveai/orsus-brand',
+  '@moonweaveai/orsus-lazy-require',
+  '@moonweaveai/orsus-typert-protocol',
+  '@moonweaveai/orsus-util-code-language',
+  '@moonweaveai/orsus-util-crypto',
+  '@moonweaveai/orsus-util-values',
 ]
 
 /**
@@ -51,11 +51,11 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
  * prominent heading in the pull request description.
  */
 const SAFE_HOST_DEPENDENCY_EXPORTS = {
-  '@moonweaveai/cantilune-credentials': ['credentialKey'],
-  '@moonweaveai/cantilune-deque': ['Deque'],
-  '@moonweaveai/cantilune-llm': ['callConfigEquals'],
-  '@moonweaveai/cantilune-session-format': ['sessionFormatLogFilename'],
-  '@moonweaveai/cantilune-timeout': ['MAX_TIMER_DELAY_MS'],
+  '@moonweaveai/orsus-credentials': ['credentialKey'],
+  '@moonweaveai/orsus-deque': ['Deque'],
+  '@moonweaveai/orsus-llm': ['callConfigEquals'],
+  '@moonweaveai/orsus-session-format': ['sessionFormatLogFilename'],
+  '@moonweaveai/orsus-timeout': ['MAX_TIMER_DELAY_MS'],
   '@moonweaveai/schemastery': ['default'],
 } as const satisfies HostDependencyExports
 
@@ -66,46 +66,46 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
  */
 const PEER_REQUIRED_HOST_EXPORTS = {
   // `instanceof` checks need automations' own class instance.
-  '@moonweaveai/cantilune-experimental-automations': [
+  '@moonweaveai/orsus-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
-  '@moonweaveai/cantilune-experimental-human-inbox': ['InboxItemId'],
-  '@moonweaveai/cantilune-experimental-human-inbox/types': [
+  '@moonweaveai/orsus-experimental-human-inbox': ['InboxItemId'],
+  '@moonweaveai/orsus-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
   ],
-  '@moonweaveai/cantilune-experimental-memory': ['FactId'],
-  '@moonweaveai/cantilune-experimental-objectives': [
+  '@moonweaveai/orsus-experimental-memory': ['FactId'],
+  '@moonweaveai/orsus-experimental-objectives': [
     'CheckInId', 'KeyResultBound', 'KeyResultId', 'LinkedProjectId', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE',
     'MAX_UNIT_CHARS', 'ObjectiveId', 'ObjectivesAuthorityDenied', 'ObjectivesInvalid', 'ObjectivesLimitExceeded',
   ],
-  '@moonweaveai/cantilune-experimental-resident': ['ResidentId'],
-  '@moonweaveai/cantilune-experimental-resident/types': ['ResidentId'],
-  '@moonweaveai/cantilune-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
+  '@moonweaveai/orsus-experimental-resident': ['ResidentId'],
+  '@moonweaveai/orsus-experimental-resident/types': ['ResidentId'],
+  '@moonweaveai/orsus-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
   // `instanceof` checks need the translator's own class instance.
-  '@moonweaveai/cantilune-experimental-translator': ['TranslationError'],
-  '@moonweaveai/cantilune-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
-  '@moonweaveai/cantilune-host-webserver': ['isLoopbackHost'],
-  '@moonweaveai/cantilune-llm/brand': ['ToolCallId'],
+  '@moonweaveai/orsus-experimental-translator': ['TranslationError'],
+  '@moonweaveai/orsus-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
+  '@moonweaveai/orsus-host-webserver': ['isLoopbackHost'],
+  '@moonweaveai/orsus-llm/brand': ['ToolCallId'],
   // The tunnel speaks the relay protocol of the installed mcp-client peer.
-  '@moonweaveai/cantilune-mcp-client': ['RelayTunnel'],
+  '@moonweaveai/orsus-mcp-client': ['RelayTunnel'],
   // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
-  '@moonweaveai/cantilune-remote-helper': [
+  '@moonweaveai/orsus-remote-helper': [
     'RemoteOperationError', 'entriesSchema', 'infoSchema', 'targetSchema', 'writeResultSchema',
   ],
-  '@moonweaveai/cantilune-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
-  '@moonweaveai/cantilune-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
-  '@moonweaveai/cantilune-session-persistence': ['SessionPersistenceNotFoundError'],
-  '@moonweaveai/cantilune-session-query': ['SessionQueryError'],
+  '@moonweaveai/orsus-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
+  '@moonweaveai/orsus-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
+  '@moonweaveai/orsus-session-persistence': ['SessionPersistenceNotFoundError'],
+  '@moonweaveai/orsus-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
-  '@moonweaveai/cantilune-space': [
+  '@moonweaveai/orsus-space': [
     'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'accountOwnerPrincipalId', 'pageMutationRevision',
     'resolvePeerLogin', 'spacePublicDocuments',
   ],
-  '@moonweaveai/cantilune-space/references': ['contentReferenceLink'],
-  '@moonweaveai/cantilune-storage-domain': ['defineDomain', 'domainTable'],
+  '@moonweaveai/orsus-space/references': ['contentReferenceLink'],
+  '@moonweaveai/orsus-storage-domain': ['defineDomain', 'domainTable'],
   // The view runs its relays on the installed remote-helper subprocess runtime, which owns the helper's process table.
-  '@moonweaveai/cantilune-subprocess-remote-helper': ['default'],
-  '@moonweaveai/cantilune-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
+  '@moonweaveai/orsus-subprocess-remote-helper': ['default'],
+  '@moonweaveai/orsus-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */

@@ -1,9 +1,9 @@
 ---
 description: "领域包 design：Penpot MCP 接线、media/render/look 原子能力、W3C DTCG 设计令牌与 WCAG/APCA 对比度工具、SVG 资源检查、Agent Skills、角色与职责模板以及设计评分表评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-design
+# @moonweaveai/orsus-experimental-pack-design
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于创作视觉品牌图集、W3C DTCG 设计令牌体系、无障碍配色方案、经 `render` 与 `look` 视觉审查的 HTML 原型、SVG 图标集或排版幻灯片与文档的智能体。把 `cordis.patch.yml` 加入智能体配置即可接入 `@moonweaveai/cantilune-experimental-pack-design`、`@moonweaveai/cantilune-experimental-media`、`@moonweaveai/cantilune-experimental-render` 与可自托管的 Penpot MCP 客户端；Figma MCP 默认保持 `disabled: true`，直到所有者确认 Dev 席位（D10）。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-design/suite` 即可度量本包。
+适用于创作视觉品牌图集、W3C DTCG 设计令牌体系、无障碍配色方案、经 `render` 与 `look` 视觉审查的 HTML 原型、SVG 图标集或排版幻灯片与文档的智能体。把 `cordis.patch.yml` 加入智能体配置即可接入 `@moonweaveai/orsus-experimental-pack-design`、`@moonweaveai/orsus-experimental-media`、`@moonweaveai/orsus-experimental-render` 与可自托管的 Penpot MCP 客户端；Figma MCP 默认保持 `disabled: true`，直到所有者确认 Dev 席位（D10）。在 `@moonweaveai/orsus-experimental-bench` 的 `suites` 中列出 `@moonweaveai/orsus-experimental-pack-design/suite` 即可度量本包。
 
 ### 能力表
 
@@ -106,7 +106,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **镜像固定值是占位。** `eval/manifest.json` 引用 `cantilune/pack-design`，其摘要为全零，直到容器镜像构建并记录摘要。
+- **镜像固定值是占位。** `eval/manifest.json` 引用 `orsus/pack-design`，其摘要为全零，直到容器镜像构建并记录摘要。
 - **没有 `pixi.lock`。** 发布环境镜像前需针对 conda-forge 运行 `pixi lock`。
 - **Figma MCP 默认禁用。** 启用 Figma 需要所有者显式确认 Dev 席位（D10）并配置凭据；Penpot 为默认可自托管 MCP 目标。
 - **对比度计算支持 sRGB 输入。** 非 sRGB 的 DTCG 色彩空间（`oklch`、`display-p3`）可通过结构校验，但进行 WCAG 2.1 / APCA 对比度评估时需提供 sRGB 或 `hex` 回退值。

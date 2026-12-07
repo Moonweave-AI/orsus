@@ -100,7 +100,7 @@ describe('google edge cases', () => {
       },
     })
     await g.world.connectors.handlePush('g1', push(mailPush(g.signer)))
-    expect(g.world.duties.types()).toContain('ai.moonweave.cantilune.connector.mail.resync')
+    expect(g.world.duties.types()).toContain('ai.moonweave.orsus.connector.mail.resync')
     expect(g.world.connectors.host.cursors.get('g1', 'mail')?.resyncs).toBe(1)
   })
 
@@ -128,7 +128,7 @@ describe('google edge cases', () => {
       ? { status: 410, body: {} }
       : { body: { items: [{ summary: 'no id' }, { id: 'e-1', start: { date: '2026-12-05' }, summary: 'All day' }, { id: 'e-2' }], nextSyncToken: 'sync-5' } })
     await g.world.connectors.handlePush('g1', push(channelPush({})))
-    expect(g.world.duties.types()).toEqual(['ai.moonweave.cantilune.connector.calendar.changed'])
+    expect(g.world.duties.types()).toEqual(['ai.moonweave.orsus.connector.calendar.changed'])
     g.routes['GET /calendar/v3/calendars/primary/events/ev-1'] = () => ({ body: { id: 'ev-1', attendees: [{ email: 'owner@example.com', self: true, responseStatus: 'accepted' }, { email: '' }] } })
     expect(await g.account.readEvent('ev-1', signal)).toMatchObject({ response: 'accepted', attendees: ['owner@example.com'] })
     g.routes['GET /calendar/v3/calendars/primary/events/ev-1'] = () => ({ body: { id: 'ev-1', attendees: [{ email: 'owner@example.com', self: true }] } })

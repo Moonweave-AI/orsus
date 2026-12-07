@@ -1,28 +1,28 @@
 /**
  * `environment-binding` preset row: leases an environment for each Agent, logs the facts the model
  * sees as `environment/bound` and `environment/changed`, and serves the `/environment` command.
- * @module @moonweaveai/cantilune-experimental-environment/binding
+ * @module @moonweaveai/orsus-experimental-environment/binding
  */
 
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
-import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type {} from '@moonweaveai/cantilune-system-prompt'
-import type {} from '@moonweaveai/cantilune-commands'
-import type {} from '@moonweaveai/cantilune-session-projection'
-import type { PresetOverlay } from '@moonweaveai/cantilune-agent-preset-registry'
-import type { FileSystem } from '@moonweaveai/cantilune-fs'
-import type { RemoteHelperPtcLaunch } from '@moonweaveai/cantilune-remote-helper'
-import type {} from '@moonweaveai/cantilune-terminal'
-import type {} from '@moonweaveai/cantilune-ptc-runtime'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-working-directory'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import type { CommandDefinitionId } from '@moonweaveai/cantilune-commands'
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import type { Session } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-commands'
+import type {} from '@moonweaveai/orsus-session-projection'
+import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import type { RemoteHelperPtcLaunch } from '@moonweaveai/orsus-remote-helper'
+import type {} from '@moonweaveai/orsus-terminal'
+import type {} from '@moonweaveai/orsus-ptc-runtime'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-working-directory'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { CommandDefinitionId } from '@moonweaveai/orsus-commands'
 import z from '@moonweaveai/schemastery'
-import { environmentSectionSchema } from '@moonweaveai/cantilune-experimental-resident'
+import { environmentSectionSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
   ENVIRONMENT_BINDING_MODES,
   isEnvironmentBindingMode,
@@ -175,16 +175,16 @@ export function environmentOverlay(connection: string, world: EnvironmentOverlay
   return {
     isolate: [...ISOLATED_SERVICES, ...world.terminals ? ['terminals'] : [], ...world.ptcLaunch === undefined ? [] : ['ptcRuntime']],
     rows: [
-      provider('sandbox-policy', '@moonweaveai/cantilune-experimental-environment/sandbox-world', { workspacePath }),
-      provider('fs', '@moonweaveai/cantilune-fs-remote-helper', { connection }),
-      provider('subprocess', '@moonweaveai/cantilune-subprocess-remote-helper', { connection }),
-      provider('sandbox', '@moonweaveai/cantilune-sandbox-remote-helper', { connection }),
-      provider('working-directory', '@moonweaveai/cantilune-experimental-environment/directory-world', { workspacePath }),
-      provider('shell', '@moonweaveai/cantilune-bash-sandbox'),
+      provider('sandbox-policy', '@moonweaveai/orsus-experimental-environment/sandbox-world', { workspacePath }),
+      provider('fs', '@moonweaveai/orsus-fs-remote-helper', { connection }),
+      provider('subprocess', '@moonweaveai/orsus-subprocess-remote-helper', { connection }),
+      provider('sandbox', '@moonweaveai/orsus-sandbox-remote-helper', { connection }),
+      provider('working-directory', '@moonweaveai/orsus-experimental-environment/directory-world', { workspacePath }),
+      provider('shell', '@moonweaveai/orsus-bash-sandbox'),
       ...world.terminals
-        ? [provider('terminals', '@moonweaveai/cantilune-terminal'), provider('terminal-bash', '@moonweaveai/cantilune-terminal-bash')]
+        ? [provider('terminals', '@moonweaveai/orsus-terminal'), provider('terminal-bash', '@moonweaveai/orsus-terminal-bash')]
         : [],
-      ...world.ptcLaunch === undefined ? [] : [provider('ptc-runtime', '@moonweaveai/cantilune-ptc-runtime-node', { launch: world.ptcLaunch })],
+      ...world.ptcLaunch === undefined ? [] : [provider('ptc-runtime', '@moonweaveai/orsus-ptc-runtime-node', { launch: world.ptcLaunch })],
     ],
   }
 }
@@ -304,7 +304,7 @@ export class EnvironmentBindings extends Service {
     ctx.effect(function* () { yield close }, 'environment-binding.close')
     ctx.inject(['commands'], (child) => {
       child.commands.register({
-        definitionId: brandString<CommandDefinitionId>('@moonweaveai/cantilune-experimental-environment'),
+        definitionId: brandString<CommandDefinitionId>('@moonweaveai/orsus-experimental-environment'),
         name: 'environment',
         description: 'Show, bind, or release the environment of this Session',
         input: { hint: '[show|bind <own|project|host|ephemeral>|release]' },

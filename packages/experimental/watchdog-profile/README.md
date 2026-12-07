@@ -3,7 +3,7 @@ description: "Profile layer that runs the watchdog monitor as an independent dsh
 kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-watchdog-profile
+# @moonweaveai/orsus-experimental-watchdog-profile
 
 English | [中文](README.zh.md)
 
@@ -30,8 +30,8 @@ English | [中文](README.zh.md)
 Only `dsh` launches the monitor; the package has no bin. Export the dedicated watchdog credential the Host uses, add the package to a `sdk-minimal` profile, and start it with stdin held open:
 
 ```sh
-export DSH_WATCHDOG_TOKEN="$(cat /path/to/token)"
-dsh plugin --profile sdk-minimal add @moonweaveai/cantilune-experimental-watchdog-profile
+export ORSUS_WATCHDOG_TOKEN="$(cat /path/to/token)"
+dsh plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
 sleep infinity | dsh --profile sdk-minimal
 ```
 
@@ -47,7 +47,7 @@ The row's defaults are the [monitor settings](../watchdog/README.md#use-this-pac
 <details>
 <summary>Implementation internals</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Its row loads `@moonweaveai/cantilune-experimental-watchdog/monitor`, which declares no injected service, so the plugin mounts in the minimal tree. [`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) keeps the [application launch](../../../docs/architecture.md) rule: this package adds no bin, executable source, or root script. The process-level test starts `dsh --profile sdk-minimal` with this patch against a keyless Host with real Connection and Gateway. It checks cancellation of a looping turn, the outage line on standard error, and the exit code after stdin closes.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Its row loads `@moonweaveai/orsus-experimental-watchdog/monitor`, which declares no injected service, so the plugin mounts in the minimal tree. [`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) keeps the [application launch](../../../docs/architecture.md) rule: this package adds no bin, executable source, or root script. The process-level test starts `dsh --profile sdk-minimal` with this patch against a keyless Host with real Connection and Gateway. It checks cancellation of a looping turn, the outage line on standard error, and the exit code after stdin closes.
 
 </details>
 

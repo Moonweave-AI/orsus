@@ -2,8 +2,8 @@
  * @module dsh-space/task-evidence-read
  */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
-import { dataReference, type DataReference } from '@moonweaveai/cantilune-data-tree'
+import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import { dataReference, type DataReference } from '@moonweaveai/orsus-data-tree'
 
 /** Identity of one successful producer tool read. */
 export type TaskEvidenceReadId = Branded<'TaskEvidenceReadId'>

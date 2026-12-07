@@ -3,8 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFi
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appleNewsChannelId, AppleNewsCachedChannelAccount, AppleNewsCacheError, createAppleNewsCacheSystem,
   decodeAppleNewsCacheBlobs, parseAppleNewsCachedItems, type AppleNewsCacheSystem, type AppleNewsChannelId } from '../src/apple-news-cache-provider.ts'
@@ -156,7 +156,7 @@ it('returns authoritative disconnected after a late committed connect reply race
 })
 
 async function fixtureDatabase() {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'cantilune-news-cache-fixture-'))); temporary.push(base)
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'orsus-news-cache-fixture-'))); temporary.push(base)
   const home = join(base, 'home')
   const directory = join(home, 'Library', 'Containers', 'com.apple.news', 'Data', 'Library', 'Caches', 'fixture-production')
   await mkdir(directory, { recursive: true, mode: 0o700 })

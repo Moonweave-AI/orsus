@@ -1,6 +1,6 @@
 /** Full documentation and release notes from four public package registries. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
-import type { FeedItemBody, ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
+import type { FeedItemBody, ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import type { FeedSourceOptions, LocalFeedReader } from '../../feed-descriptor.ts'
 
 const npmRegistry = 'https://registry.npmjs.org'

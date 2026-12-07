@@ -2,19 +2,19 @@
  * Names, labels, and the Engine create-container document of one environment. The document encodes
  * the isolation defaults: unprivileged, no host network, capabilities dropped, `no-new-privileges`,
  * the Engine's default seccomp and AppArmor profiles, and a read-only root with explicit writable mounts.
- * @module @moonweaveai/cantilune-experimental-environment-docker/containers
+ * @module @moonweaveai/orsus-experimental-environment-docker/containers
  */
 
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
-import type { EnvironmentId, EnvironmentSpec, EnvironmentVolumeSpec } from '@moonweaveai/cantilune-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
+import type { EnvironmentId, EnvironmentSpec, EnvironmentVolumeSpec } from '@moonweaveai/orsus-experimental-environment'
 import type { DockerSpec, EgressAttachment, EgressRelay } from './types.ts'
 
 const MIB = 1024 * 1024
 
 /** Label carrying the owning name prefix, used to list and sweep this provider's objects. */
-export const PREFIX_LABEL = 'cantilune.prefix'
+export const PREFIX_LABEL = 'orsus.prefix'
 /** Label carrying the environment id. */
-export const ENVIRONMENT_LABEL = 'cantilune.environment'
+export const ENVIRONMENT_LABEL = 'orsus.environment'
 
 /** Engine object names of one environment. */
 export interface EnvironmentNames {

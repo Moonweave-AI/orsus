@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/orsus-feed-collector/types'
 import { FeedAuthRequiredError, feedPageActorKey, type FeedCommand } from '../../src/feed-descriptor.ts'
 import { d02DiscuzFeeds } from '../../src/feed-sources/wave4/d02-discuz.ts'
 import { feedPageFixture } from '../feed-page-fixture.ts'

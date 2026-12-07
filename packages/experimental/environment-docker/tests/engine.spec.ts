@@ -132,7 +132,7 @@ describe('images, networks, and volumes', () => {
   })
 
   it('creates an internal bridge network without egress and removes it idempotently', async () => {
-    await client.createInternalNetwork('net-a', { 'cantilune.prefix': 'p' })
+    await client.createInternalNetwork('net-a', { 'orsus.prefix': 'p' })
     expect(engine.networks.get('net-a')?.body).toMatchObject({ Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false })
     await client.removeNetwork('net-a')
     await expect(client.removeNetwork('net-a')).resolves.toBeUndefined()
@@ -141,10 +141,10 @@ describe('images, networks, and volumes', () => {
   })
 
   it('creates, lists by label, and removes volumes', async () => {
-    await client.createVolume('vol-a', { 'cantilune.environment': 'env_1' })
-    await client.createVolume('vol-b', { 'cantilune.environment': 'env_2' })
-    expect(await client.listVolumesByLabel('cantilune.environment=env_1')).toEqual(['vol-a'])
-    expect(await client.listVolumesByLabel('cantilune.environment=env_9')).toEqual([])
+    await client.createVolume('vol-a', { 'orsus.environment': 'env_1' })
+    await client.createVolume('vol-b', { 'orsus.environment': 'env_2' })
+    expect(await client.listVolumesByLabel('orsus.environment=env_1')).toEqual(['vol-a'])
+    expect(await client.listVolumesByLabel('orsus.environment=env_9')).toEqual([])
     await client.removeVolume('vol-a')
     await expect(client.removeVolume('vol-a')).resolves.toBeUndefined()
   })
@@ -202,11 +202,11 @@ describe('containers', () => {
   })
 
   it('lists the objects of one name prefix, sorted', async () => {
-    await client.createContainer('b', { Labels: { 'cantilune.prefix': 'p' } }, '')
-    await client.createContainer('a', { Labels: { 'cantilune.prefix': 'p' } }, '')
-    await client.createContainer('z', { Labels: { 'cantilune.prefix': 'other' } }, '')
-    await client.createInternalNetwork('net', { 'cantilune.prefix': 'p' })
-    await client.createVolume('vol', { 'cantilune.prefix': 'p' })
+    await client.createContainer('b', { Labels: { 'orsus.prefix': 'p' } }, '')
+    await client.createContainer('a', { Labels: { 'orsus.prefix': 'p' } }, '')
+    await client.createContainer('z', { Labels: { 'orsus.prefix': 'other' } }, '')
+    await client.createInternalNetwork('net', { 'orsus.prefix': 'p' })
+    await client.createVolume('vol', { 'orsus.prefix': 'p' })
     expect(await client.listOwned('p')).toEqual({ containers: ['a', 'b'], networks: ['net'], volumes: ['vol'] })
     expect(await client.listOwned('none')).toEqual({ containers: [], networks: [], volumes: [] })
   })
@@ -291,8 +291,8 @@ describe('interactive exec session', () => {
   }
 
   it('carries stdin and stdout over the upgraded connection and ends it on terminate', async () => {
-    const session = await client.openExecSession('c', ['/opt/cantilune/helper'], { env: ['NODE_OPTIONS=--disable-sigusr1'] }, new AbortController().signal)
-    expect([...engine.execs.values()].at(-1)).toMatchObject({ cmd: ['/opt/cantilune/helper'], body: { AttachStdin: true, Env: ['NODE_OPTIONS=--disable-sigusr1'] } })
+    const session = await client.openExecSession('c', ['/opt/orsus/helper'], { env: ['NODE_OPTIONS=--disable-sigusr1'] }, new AbortController().signal)
+    expect([...engine.execs.values()].at(-1)).toMatchObject({ cmd: ['/opt/orsus/helper'], body: { AttachStdin: true, Env: ['NODE_OPTIONS=--disable-sigusr1'] } })
     expect(engine.requests.at(-1)?.body).toEqual({ Detach: false, Tty: false })
     session.output.write('ping')
     expect(await read(session.input, 4)).toBe('ping')

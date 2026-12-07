@@ -1,4 +1,4 @@
-use cantilune_message_store::{read_frame, rpc, write_frame, Error, Message, Store};
+use orsus_message_store::{read_frame, rpc, write_frame, Error, Message, Store};
 use serde_json::{json, Value};
 use std::{collections::HashSet, io::Cursor};
 
@@ -120,7 +120,7 @@ fn version_one_consumers_migrate_and_cannot_read_after_scope_reduction() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        cantilune_message_store::SCHEMA_VERSION
+        orsus_message_store::SCHEMA_VERSION
     );
 }
 

@@ -17,13 +17,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import HttpServer from '@moonweaveai/cantilune-host-webserver'
-import type { DirectoryPicker } from '@moonweaveai/cantilune-host-directory-picker'
-import BrowseDirectoryPicker from '@moonweaveai/cantilune-host-directory-picker-browse'
-import NativeDirectoryPicker from '@moonweaveai/cantilune-host-directory-picker-native'
+import HttpServer from '@moonweaveai/orsus-host-webserver'
+import type { DirectoryPicker } from '@moonweaveai/orsus-host-directory-picker'
+import BrowseDirectoryPicker from '@moonweaveai/orsus-host-directory-picker-browse'
+import NativeDirectoryPicker from '@moonweaveai/orsus-host-directory-picker-native'
 import {
-  createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot,
-} from '@moonweaveai/cantilune-launch-environment'
+  createLaunchEnvironmentSnapshot, ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot,
+} from '@moonweaveai/orsus-launch-environment'
 import { probeNonLoopbackIpv4 } from '../../../../scripts/test-non-loopback-address.ts'
 import * as DirectoryPickerAuto from '../src/index.ts'
 
@@ -50,11 +50,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-const AUTO = '@moonweaveai/cantilune-host-directory-picker-auto'
-const NATIVE = '@moonweaveai/cantilune-host-directory-picker-native'
-const BROWSE = '@moonweaveai/cantilune-host-directory-picker-browse'
-const NATIVE_SURFACE = '@moonweaveai/cantilune-client-ui-directory-picker-native'
-const BROWSE_SURFACE = '@moonweaveai/cantilune-client-ui-directory-picker-browse'
+const AUTO = '@moonweaveai/orsus-host-directory-picker-auto'
+const NATIVE = '@moonweaveai/orsus-host-directory-picker-native'
+const BROWSE = '@moonweaveai/orsus-host-directory-picker-browse'
+const NATIVE_SURFACE = '@moonweaveai/orsus-client-ui-directory-picker-native'
+const BROWSE_SURFACE = '@moonweaveai/orsus-client-ui-directory-picker-browse'
 
 /**
  * This machine's first non-internal IPv4 address that really accepts a listen.
@@ -112,7 +112,7 @@ async function loadComposition(
   root = await mkdtemp(join(tmpdir(), 'dsh-directory-picker-auto-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/cantilune-host-webserver'",
+    "- name: '@moonweaveai/orsus-host-webserver'",
     '  config:',
     `    host: '${bindHost}'`,
     '    port: 0',
@@ -122,12 +122,12 @@ async function loadComposition(
 
   context = new Context()
   context.provide('connection', { allowsRemoteAuthorities: options.remoteAuthorities === true } as never)
-  if (options.launchEnvironment !== undefined) context.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.launchEnvironment)
+  if (options.launchEnvironment !== undefined) context.provide(ORSUS_LAUNCH_ENVIRONMENT_KEY, options.launchEnvironment)
   context.baseUrl = pathToFileURL(root).href + '/'
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/cantilune-host-webserver', HttpServer],
+    ['@moonweaveai/orsus-host-webserver', HttpServer],
     [AUTO, DirectoryPickerAuto],
     [NATIVE, NativeDirectoryPicker],
     [BROWSE, BrowseDirectoryPicker],

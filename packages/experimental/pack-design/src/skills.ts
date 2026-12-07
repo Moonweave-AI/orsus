@@ -1,10 +1,10 @@
 /**
  * Loading of the design pack's bundled Agent Skills (`skills/<name>/SKILL.md`) into `ctx.skills` registrations.
- * @module @moonweaveai/cantilune-experimental-pack-design/skills
+ * @module @moonweaveai/orsus-experimental-pack-design/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackDesignError } from './errors.ts'
 
 /** Canonical names of the five bundled Agent Skills shipped by the design pack. */

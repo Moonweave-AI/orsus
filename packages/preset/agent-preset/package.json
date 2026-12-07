@@ -1,13 +1,13 @@
 {
-  "name": "@moonweaveai/cantilune-agent-preset",
+  "name": "@moonweaveai/orsus-agent-preset",
   "description": "Declare an Agent capability composition in Cordis YAML",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
     "directory": "packages/preset/agent-preset"
   },
   "type": "module",
@@ -32,7 +32,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*"
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
@@ -41,10 +41,10 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
-    "@moonweaveai/cantilune-compaction-tool-result-pruner": "workspace:*",
-    "@moonweaveai/cantilune-skill": "workspace:*",
-    "@moonweaveai/cantilune-skill-filesystem": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-compaction-tool-result-pruner": "workspace:*",
+    "@moonweaveai/orsus-skill": "workspace:*",
+    "@moonweaveai/orsus-skill-filesystem": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@types/js-yaml": "^4.0.9",
     "js-yaml": "^4.3.2"

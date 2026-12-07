@@ -1,8 +1,8 @@
 /** Native project execution and independent review use the existing resource and picker surfaces. */
 import { useRef, useState } from 'react'
-import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
-import { Button, StateDot, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import { Button, StateDot, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'

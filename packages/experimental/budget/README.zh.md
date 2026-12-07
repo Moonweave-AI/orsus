@@ -3,7 +3,7 @@ description: "常驻智能体、圈子与项目的模型花费账本，以及按
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-budget
+# @moonweaveai/orsus-experimental-budget
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-budget'
+- name: '@moonweaveai/orsus-experimental-budget'
   config:
     breakerWindowMinutes: 15
 ```
@@ -111,7 +111,7 @@ Token 数量来自 token meter 的 `tokenUsage` 投影。记账不增加请求 t
 <a id="known-limitations-and-deferred-work"></a>
 
 - **限额不是硬上限。** 花费在 `turn/end` 入账：长轮次不会被自身花费中止，并发轮次在结束前不计入。
-- **只计提供方报告的费用。** 本仓库的 LLM 提供方中只有 `llm-cantilune` 设置 `costUsd`，经其他提供方的花费记为零。只记录轮次中 `assistant/message` 与 `assistant/attempt` 的费用，因此压缩、标题和评审调用虽受准入门控，但看来并未入账。
+- **只计提供方报告的费用。** 本仓库的 LLM 提供方中只有 `llm-orsus` 设置 `costUsd`，经其他提供方的花费记为零。只记录轮次中 `assistant/message` 与 `assistant/attempt` 的费用，因此压缩、标题和评审调用虽受准入门控，但看来并未入账。
 - **准入要求插件已加载。** `budget` 条目在启动时是必需的。卸载或重载之后，只有设置了 `requireBudgetAdmission: true` 的常驻行会在本插件缺席时拒绝常驻智能体。
 - **圈子和项目账户**不参与准入门控。没有界面调用 `ctx.budget.reset`。
 - **圈子和项目付款方**只有在 `registerAttribution` 之后才会入账。这个分支没有组织服务，也没有轮次任务上下文可供注册归属。

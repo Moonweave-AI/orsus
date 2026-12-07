@@ -4,9 +4,9 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { brandString } from '@moonweaveai/cantilune-brand'
-import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
-import type { FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import { brandString } from '@moonweaveai/orsus-brand'
+import { feedCatalog } from '@moonweaveai/orsus-feed-collector/catalog'
+import type { FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { expect, it } from 'vitest'
 import { DesktopHostProcess } from '../src/host-process.ts'
 
@@ -22,7 +22,7 @@ it('carries selected instances and private account scopes through the built Host
   const root = await mkdtemp(join(tmpdir(), 'dsh-built-feed-host-'))
   let host: DesktopHostProcess | undefined
   try {
-    const directory = join(root, 'node_modules', '@moonweaveai', 'cantilune-desktop-host')
+    const directory = join(root, 'node_modules', '@moonweaveai', 'orsus-desktop-host')
     await mkdir(join(directory, 'lib'), { recursive: true })
     await writeFile(join(directory, 'package.json'), '{"type":"module"}\n')
     // The fixture loads the emitted Host plugin and sends readiness only after all real IPC replies settle.

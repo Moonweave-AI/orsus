@@ -1,8 +1,8 @@
 /** Runtime JIT capability provisioner: admits core Space/research + domain-pack tools on turn start and releases on turn end. */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { createJitProvisioner } from '../src/jit-provisioner.ts'
 
 describe('createJitProvisioner', () => {
@@ -20,10 +20,10 @@ describe('createJitProvisioner', () => {
       ['other_tool', unrelatedDef],
     ])
     const attestations = new Map<object, { plugin: string; effect: 'read' | 'write' | 'varies'; intrinsic: boolean }>([
-      [workspaceActDef, { plugin: '@moonweaveai/cantilune-experimental-workspace-domain', effect: 'write', intrinsic: false }],
-      [feedSearchDef, { plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read', intrinsic: false }],
-      [packScienceDef, { plugin: '@moonweaveai/cantilune-experimental-pack-science', effect: 'read', intrinsic: false }],
-      [unrelatedDef, { plugin: '@moonweaveai/cantilune-unrelated', effect: 'write', intrinsic: false }],
+      [workspaceActDef, { plugin: '@moonweaveai/orsus-experimental-workspace-domain', effect: 'write', intrinsic: false }],
+      [feedSearchDef, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read', intrinsic: false }],
+      [packScienceDef, { plugin: '@moonweaveai/orsus-experimental-pack-science', effect: 'read', intrinsic: false }],
+      [unrelatedDef, { plugin: '@moonweaveai/orsus-unrelated', effect: 'write', intrinsic: false }],
     ])
 
     const disposedPlugins: string[] = []
@@ -51,18 +51,18 @@ describe('createJitProvisioner', () => {
     const count = provisioner.admitForTurn(sessionId, residentId, 'create space doc and run science calc')
     expect(count).toBe(3)
     expect(admissions.map(a => a.plugin).sort()).toEqual([
-      '@moonweaveai/cantilune-experimental-pack-science',
-      '@moonweaveai/cantilune-experimental-workspace-domain',
-      '@moonweaveai/cantilune-feed-collector',
+      '@moonweaveai/orsus-experimental-pack-science',
+      '@moonweaveai/orsus-experimental-workspace-domain',
+      '@moonweaveai/orsus-feed-collector',
     ])
     expect(admissions.every(a => a.open())).toBe(true)
 
     provisioner.releaseTurn(sessionId)
     expect(admissions.every(a => !a.open())).toBe(true)
     expect(disposedPlugins.sort()).toEqual([
-      '@moonweaveai/cantilune-experimental-pack-science',
-      '@moonweaveai/cantilune-experimental-workspace-domain',
-      '@moonweaveai/cantilune-feed-collector',
+      '@moonweaveai/orsus-experimental-pack-science',
+      '@moonweaveai/orsus-experimental-workspace-domain',
+      '@moonweaveai/orsus-feed-collector',
     ])
 
     provisioner.dispose()

@@ -1,8 +1,8 @@
 /** Topology & Crew Affect-UI views: Agent Crew, Agent Fleet, Agent Graph, Agent Org Chart, and Agent Tree. */
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import type { SwarmAgentNode, SwarmViewModel } from '../swarm-data.ts'
 import { formatCubicBezier, formatHumanDuration, type SwarmViewProps } from './LiveFlowViews.tsx'

@@ -1,10 +1,10 @@
 /**
  * Readiness check of the WeCom WeChat credentials: reports which referenced credentials are missing or malformed
  * without ever returning, logging, or throwing a credential value.
- * @module @moonweaveai/cantilune-experimental-channels/wecom-readiness
+ * @module @moonweaveai/orsus-experimental-channels/wecom-readiness
  */
 
-import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRef } from '@moonweaveai/orsus-credentials'
 import type { ResolvedWecomWechatConfig } from './config-platforms.ts'
 import type { CredentialSource } from './platform-http.ts'
 import { wecomAesKey } from './signatures.ts'

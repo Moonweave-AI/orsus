@@ -1,11 +1,11 @@
 /**
  * The `notify` model tool: a resident's single way to send a proactive message through the intervention policy.
- * @module @moonweaveai/cantilune-experimental-intervention/tool
+ * @module @moonweaveai/orsus-experimental-intervention/tool
  */
 
-import type { ResidentCharterService } from '@moonweaveai/cantilune-experimental-resident'
-import type { PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
+import type { PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { InterventionError } from './errors.ts'
 import type { InterventionService, NotifyResult } from './types.ts'
 

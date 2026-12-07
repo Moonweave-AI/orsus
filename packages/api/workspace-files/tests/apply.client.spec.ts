@@ -3,8 +3,8 @@
  * fiber's lifetime, reading through `ctx.remote` in the Session each address names.
  */
 import { Context } from '@moonweaveai/cordis'
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import { sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import { sessionFileAddress } from '@moonweaveai/orsus-util-workspace-path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 import { FakeRemote } from './fake-remote.client.ts'

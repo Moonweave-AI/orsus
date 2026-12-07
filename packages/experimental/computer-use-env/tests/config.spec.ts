@@ -47,8 +47,8 @@ describe('planStack', () => {
     expect(plan.second.map(process => process.argv[0])).toEqual(['startxfce4', 'x11vnc'])
     expect(plan.second[1]?.argv).toEqual(expect.arrayContaining(['-localhost', '5911']))
     expect(desktopEnv(config)).toMatchObject({
-      DISPLAY: ':99', XDG_RUNTIME_DIR: '/tmp/cantilune-desktop', HOME: '/tmp/cantilune-desktop/home', XDG_CONFIG_HOME: '/tmp/cantilune-desktop/home/.config',
-      XDG_CACHE_HOME: '/tmp/cantilune-desktop/home/.cache', XDG_DATA_HOME: '/tmp/cantilune-desktop/home/.local/share',
+      DISPLAY: ':99', XDG_RUNTIME_DIR: '/tmp/orsus-desktop', HOME: '/tmp/orsus-desktop/home', XDG_CONFIG_HOME: '/tmp/orsus-desktop/home/.config',
+      XDG_CACHE_HOME: '/tmp/orsus-desktop/home/.cache', XDG_DATA_HOME: '/tmp/orsus-desktop/home/.local/share',
     })
   })
 

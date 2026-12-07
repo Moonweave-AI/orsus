@@ -2,9 +2,9 @@
 /** Cleanup errors remain reachable after the terminal tab has disappeared. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
-import { allowAllAccess, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
-import type { TerminalCloseFailure } from '@moonweaveai/cantilune-api-terminal-controller/client'
-import type { WebTerminalId } from '@moonweaveai/cantilune-api-terminal-controller/types'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import type { TerminalCloseFailure } from '@moonweaveai/orsus-api-terminal-controller/client'
+import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
 import { TerminalCleanup } from '../src/client/TerminalCleanup.tsx'
 import { en } from '../src/client/locales.ts'
 

@@ -1,4 +1,4 @@
 - id: sandbox
-  name: '@moonweaveai/cantilune-sandbox-local'
+  name: '@moonweaveai/orsus-sandbox-local'
 - id: skills
-  name: '@moonweaveai/cantilune-skill'
+  name: '@moonweaveai/orsus-skill'

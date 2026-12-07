@@ -6,13 +6,13 @@
       name: './page-injection-fixture-server.mjs'
 
 - id: web
-  name: '@moonweaveai/cantilune-web'
+  name: '@moonweaveai/orsus-web'
 
 - id: web-fetch-http
-  name: '@moonweaveai/cantilune-web-fetch-http'
+  name: '@moonweaveai/orsus-web-fetch-http'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/cantilune-tool-web'
+  name: '@moonweaveai/orsus-tool-web'
   config:
     search: false

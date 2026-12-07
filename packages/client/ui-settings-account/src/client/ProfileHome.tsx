@@ -1,6 +1,6 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Avatar, Button, Modal, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { Avatar, Button, Modal, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -10,11 +10,11 @@ import css from './ProfileHome.module.css'
 
 const LEVELS = [
   'var(--dsw-alias-bg-skeleton)',
-  'var(--dsw-static-cantilune-200)',
-  'var(--dsw-static-cantilune-300)',
-  'var(--dsw-static-cantilune-400)',
-  'var(--dsw-static-cantilune-500)',
-  'var(--dsw-static-cantilune-600)',
+  'var(--dsw-static-orsus-200)',
+  'var(--dsw-static-orsus-300)',
+  'var(--dsw-static-orsus-400)',
+  'var(--dsw-static-orsus-500)',
+  'var(--dsw-static-orsus-600)',
 ]
 const WEEKS = 53
 const FRAME = 240
@@ -121,7 +121,7 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   contact: string | null
   avatar: AccountAvatarSnapshot | undefined
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
-  /** Local Cantilune name and picture. Undefined leaves that field unchanged. */
+  /** Local Orsus name and picture. Undefined leaves that field unchanged. */
   updateProfile?: (change: { name?: string | null; avatar?: string | null }) => Promise<void>
   /** Optional Space member identity card rendered above usage stats. */
   spaceMember?: SpaceMemberProfile

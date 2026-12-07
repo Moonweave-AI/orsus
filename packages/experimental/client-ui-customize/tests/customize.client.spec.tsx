@@ -3,13 +3,13 @@
 /** The Customize hub: unified Installed/Marketplace views, category pills, curated MCP templates, direct full detail pages, and Automations. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { CustomizeController, CustomizeModel, Outcome } from '../src/client/controller.ts'
 import { AutomationsPage } from '../src/client/Automations.tsx'
 import { Customize } from '../src/client/Customize.tsx'
 import { PluginPage } from '../src/client/PluginPage.tsx'
 import { en } from '../src/client/locales.ts'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeNavTarget, MarketClient, PluginEntity, SkillEntity } from '../src/client/types.ts'
 
 afterEach(cleanup)
@@ -33,7 +33,7 @@ const model = (patch: Partial<CustomizeModel> = {}): CustomizeModel => ({
     plugin({ id: 'mcp:figma', kind: 'connector', name: 'Figma', installed: false, on: false }),
     plugin({ id: 'mcp:off', kind: 'connector', name: 'Sentry', on: false }),
   ],
-  skills: [skill(), skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', from: '@moonweaveai/cantilune-experimental-git-profile', draft: true, agents: [] }), skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false })],
+  skills: [skill(), skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', from: '@moonweaveai/orsus-experimental-git-profile', draft: true, agents: [] }), skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false })],
   automations: [
     { kind: 'schedule', id: 'sc-1', title: 'Morning brief', owner: 'a1', cadence: 'Daily 09:00', project: 'proj-1', on: true, overlap: 'skip', notify: true, history: [] },
   ],
@@ -225,7 +225,7 @@ describe('Skills shelf & full SkillDetailPage', () => {
     const commands = mount(model({
       skills: [
         skill({ by: 'a1', agents: ['ghost-agent'] }),
-        skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', from: '@moonweaveai/cantilune-experimental-git-profile', draft: true, agents: [] }),
+        skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', from: '@moonweaveai/orsus-experimental-git-profile', draft: true, agents: [] }),
         skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false, agents: [] }),
       ],
     }))
@@ -243,10 +243,10 @@ describe('Skills shelf & full SkillDetailPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
     await waitFor(() => { expect(commands.deleteSkill).toHaveBeenCalledWith('s1') })
 
-    // Plugin-scoped skill is read-only and humanizes `@moonweaveai/cantilune-*` source.
+    // Plugin-scoped skill is read-only and humanizes `@moonweaveai/orsus-*` source.
     fireEvent.click(screen.getByRole('button', { name: 'pr-review' }))
     expect(screen.getByRole('button', { name: en.edit })).toHaveProperty('disabled', true)
-    expect(document.body.textContent).not.toContain('@moonweaveai/cantilune-')
+    expect(document.body.textContent).not.toContain('@moonweaveai/orsus-')
     expect(screen.getByText('Git')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
 
@@ -517,16 +517,16 @@ describe('Automations page', () => {
 })
 
 describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link navigation', () => {
-  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/cantilune-*), and Settings config slots on PluginPage', () => {
+  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), and Settings config slots on PluginPage', () => {
     const renderSlot = vi.fn((slotName: string, owner: unknown, opts?: { readonly entryKey?: string }) => (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>{JSON.stringify(owner)}</div>
     ))
     const messagesBundle = plugin({
-      id: '@moonweaveai/cantilune-experimental-messages-profile',
+      id: '@moonweaveai/orsus-experimental-messages-profile',
       name: 'Messages',
       desc: 'WeChat & QQ messages',
       group: 'bundle',
-      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/cantilune-experimental-messages', entryId: 'e-msg', enabled: true, fiberPhase: 'active' }],
+      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages', entryId: 'e-msg', enabled: true, fiberPhase: 'active' }],
       tools: [
         { name: 'read_messages', desc: 'Read synced chat history', perm: 'read' },
         'legacy_tool',
@@ -543,11 +543,11 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
         onInstall={vi.fn()}
         onRemove={vi.fn()}
         renderSlot={renderSlot as never}
-        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/cantilune-experimental-messages-profile#messages'], activationKeys: [] }}
+        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/orsus-experimental-messages-profile#messages'], activationKeys: [] }}
       />,
     )
-    // Zero raw @moonweaveai/cantilune-* identifiers in visible UI.
-    expect(document.body.textContent).not.toContain('@moonweaveai/cantilune-')
+    // Zero raw @moonweaveai/orsus-* identifiers in visible UI.
+    expect(document.body.textContent).not.toContain('@moonweaveai/orsus-')
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText('Read synced chat history')).toBeTruthy()
     expect(screen.getByText('legacy_tool')).toBeTruthy()
@@ -558,7 +558,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     // Settings sub-tab renders OneBot endpoint & mounted row config slots.
     fireEvent.click(screen.getByRole('tab', { name: en.settings }))
     expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
-    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/cantilune-experimental-messages-profile#messages')
+    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/orsus-experimental-messages-profile#messages')
     expect(slotNode.closest('[data-plugin-config]')).not.toBeNull()
   })
 
@@ -571,7 +571,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const renderSlot = vi.fn((slotName: string, _owner: unknown, opts?: { readonly entryKey?: string }) => (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>Rendered Feed Center</div>
     ))
-    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/cantilune-experimental-messages-profile' }
+    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/orsus-experimental-messages-profile' }
     const commands = {
       reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
       testConnector: vi.fn(async () => ({ ok: true, value: { ok: true, tools: [] } })),
@@ -582,8 +582,8 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const richModel = model({
       plugins: [
         plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'messaging' }),
-        plugin({ id: '@moonweaveai/cantilune-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'messaging', on: false }),
-        plugin({ id: '@moonweaveai/cantilune-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
+        plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'messaging', on: false }),
+        plugin({ id: '@moonweaveai/orsus-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
       ],
     })
     render(

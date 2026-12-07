@@ -1,9 +1,9 @@
 ---
 description: "Domain pack hardware: waveform VCD, SPICE raw, and FST inspection with MCP stdio server, KiCad ERC/DRC and Gerber/BOM validators, evidence-linked datasheet extraction and C register header generation, virtual-vs-flash safety classification, skills, role/duty templates, and evaluation suite."
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-hardware
+# @moonweaveai/orsus-experimental-pack-hardware
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack hardware (circuits, EDA, embedded). Mounts `ctx.hardwarePack` with a
 
 ### When to choose it
 
-Choose this pack for agents that simulate RTL or analog circuits, inspect waveforms, review KiCad schematics and PCB layouts, extract component datasheet registers, or build and test embedded firmware. Add `@moonweaveai/cantilune-experimental-pack-hardware/cordis.patch.yml` to the agent profile; `autonomy`, `skills`, and `evidence` integrate automatically when mounted. List `@moonweaveai/cantilune-experimental-pack-hardware/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to run the pack evaluation.
+Choose this pack for agents that simulate RTL or analog circuits, inspect waveforms, review KiCad schematics and PCB layouts, extract component datasheet registers, or build and test embedded firmware. Add `@moonweaveai/orsus-experimental-pack-hardware/cordis.patch.yml` to the agent profile; `autonomy`, `skills`, and `evidence` integrate automatically when mounted. List `@moonweaveai/orsus-experimental-pack-hardware/suite` in the `suites` of `@moonweaveai/orsus-experimental-bench` to run the pack evaluation.
 
 ### Capability table
 
@@ -41,7 +41,7 @@ Choose this pack for agents that simulate RTL or analog circuits, inspect wavefo
 | Role and duty templates | `src/templates.ts` | `hardware-verification-engineer` charter (`merge-deploy: 0`), `hardware-regression-patrol` and `hardware-pcb-release-check` duties |
 | Bundled Agent Skills | `skills/` | `waveform-triage`, `kicad-review`, `datasheet-extract`, `embedded-sim-and-flash` |
 | Environment image and toolchain | `image/Dockerfile`, `pixi.toml` | Zephyr SDK, PlatformIO, Renode, QEMU, Yosys, Verilator, Icarus Verilog, KiCad CLI, ngspice, Xyce; Python EDA tools via `pixi` |
-| Profile overlay | `cordis.patch.yml` | Inserts `@moonweaveai/cantilune-experimental-pack-hardware` |
+| Profile overlay | `cordis.patch.yml` | Inserts `@moonweaveai/orsus-experimental-pack-hardware` |
 | Evaluation suite | `eval/`, `src/suite.ts` | 5 deterministic keyless tasks: VerilogEval RTL, EmbedGym firmware, KiCad ERC/DRC, seeded waveform setup violation, and datasheet C register header |
 
 ### Configuration
@@ -108,7 +108,7 @@ Skill listings register once on plugin mount and loaded skill bodies append to t
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Binary FST decoding needs an adapter port.** Built-in parsing covers IEEE 1364 VCD and SPICE ASCII/binary `.raw`; FST files require registering an `FstAdapterPort` or converting with `fst2vcd`.
-- **Placeholder image digest.** `eval/manifest.json` references `cantilune/pack-hardware` with an all-zero digest until the container image is built and published.
+- **Placeholder image digest.** `eval/manifest.json` references `orsus/pack-hardware` with an all-zero digest until the container image is built and published.
 - **No committed `pixi.lock`.** Run `pixi lock` in a Linux environment with `pixi` installed before building the production image.
 - **Keyless evaluation only.** Model-in-the-loop `bench` scores against live containers have not been recorded yet.
 

@@ -1,13 +1,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import type CredentialProvider from '@moonweaveai/cantilune-credentials'
-import { createCloudEventParser, TriggerEventId, type AdmissionDecision, type DutyService, type TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
-import { Session, SessionId } from '@moonweaveai/cantilune-session'
-import type ApprovalService from '@moonweaveai/cantilune-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type CredentialProvider from '@moonweaveai/orsus-credentials'
+import { createCloudEventParser, TriggerEventId, type AdmissionDecision, type DutyService, type TriggerEvent } from '@moonweaveai/orsus-experimental-duty'
+import { Session, SessionId } from '@moonweaveai/orsus-session'
+import type ApprovalService from '@moonweaveai/orsus-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
 import {
   ChannelServiceImpl,
   openChannelIdentityDomain,

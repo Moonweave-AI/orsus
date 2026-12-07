@@ -1,9 +1,9 @@
 /**
  * Typed failures of the capability catalog and their localized reports.
- * @module @moonweaveai/cantilune-experimental-capability-catalog/errors
+ * @module @moonweaveai/orsus-experimental-capability-catalog/errors
  */
 
-import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { HarnessError } from '@moonweaveai/orsus-llm'
 import type { LocalizedMessage, SourceFailure } from './types.ts'
 
 /**

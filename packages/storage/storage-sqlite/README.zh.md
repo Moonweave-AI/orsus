@@ -3,7 +3,7 @@ description: "SQLite 存储后端：面向在单个数据库文件中选择、�
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-storage-sqlite
+# @moonweaveai/orsus-storage-sqlite
 
 [English](README.md) | 中文
 
@@ -36,11 +36,11 @@ kind: "package-reference"
 两个字段：数据库路径与 journal mode。`:memory:` 打开一个进程内数据库，其内容随进程消失。
 
 ```yaml
-- name: '@moonweaveai/cantilune-storage'
-- name: '@moonweaveai/cantilune-storage-sqlite'
+- name: '@moonweaveai/orsus-storage'
+- name: '@moonweaveai/orsus-storage-sqlite'
   config:
     path: /var/lib/dsh/data.db
-- name: '@moonweaveai/cantilune-storage-domain'
+- name: '@moonweaveai/orsus-storage-domain'
   config:
     backend: sqlite
 ```
@@ -50,7 +50,7 @@ kind: "package-reference"
 | `path` | 必填 | SQLite 数据库文件路径，或 `:memory:` |
 | `journalMode` | `wal` | Journal mode：`wal`、`delete`、`truncate` 或 `persist` |
 
-`wal` 适合本地磁盘；回滚日志模式（`delete`／`truncate`／`persist`）适合 WAL 共享内存文件不可用的文件系统，例如网络挂载。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-storage-sqlite)是每个受支持字段及其 JSDoc 的穷尽式真源。
+`wal` 适合本地磁盘；回滚日志模式（`delete`／`truncate`／`persist`）适合 WAL 共享内存文件不可用的文件系统，例如网络挂载。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-storage-sqlite)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 可观察行为
 

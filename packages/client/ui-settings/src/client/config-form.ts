@@ -6,10 +6,10 @@ import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   SettingsNamespaceView, SettingsPathOpView,
-} from '@moonweaveai/cantilune-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import type { JsonValue } from '@moonweaveai/cantilune-util-values'
-// Type-only, and deliberately NOT `@moonweaveai/cantilune-api-remotes/client`: this
+} from '@moonweaveai/orsus-api-remotes/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+// Type-only, and deliberately NOT `@moonweaveai/orsus-api-remotes/client`: this
 // package is reachable from the Host build graph through its feature-package
 // callers, and api-remotes' Client face imports a Host-tsdown-generated
 // `/remote` artifact, which would deadlock the Host tsc phase. The gateway's
@@ -18,13 +18,13 @@ import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 // `$on` and its key face without dragging a build artifact in. The runtime
 // `remote` injection belongs to the providing plugin's apply, which registers
 // the mirror's invalidation subscriptions.
-import type {} from '@moonweaveai/cantilune-api-remotes/client'
-import type {} from '@moonweaveai/cantilune-api-remotes/types'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type {} from '@moonweaveai/orsus-api-remotes/types'
 // The forwarded event's own declaration: `$on`'s key face is
 // `Extract<keyof Events, keyof Selection>`, so the allowlist alone resolves to
 // never — the owning package's client-safe, type-only subpath supplies the
 // cordis `Events` entry (and with it the branded `SettingsNamespace`).
-import type {} from '@moonweaveai/cantilune-settings/types'
+import type {} from '@moonweaveai/orsus-settings/types'
 import type { SettingsSchemaService } from './schema.ts'
 import type { ConfigForm, ConfigFormSnapshot } from './config-form-types.ts'
 import { SettingsDescribeMirror, type SettingsDescribeFace } from './settings-mirror.ts'

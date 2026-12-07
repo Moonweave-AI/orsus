@@ -1,10 +1,10 @@
 /** Incremental raw Session rows with lossless Assistant stream children. */
 
-import type { SessionEventSource, SessionEventWindow, SessionEventLikeEntry } from '@moonweaveai/cantilune-api-session-controller/client'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
-import { expandAssistantStream, type AssistantStreamRecord, type TimedStreamChunk } from '@moonweaveai/cantilune-llm/assistant-stream'
-import type { StreamChunk } from '@moonweaveai/cantilune-llm'
-import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionEventSource, SessionEventWindow, SessionEventLikeEntry } from '@moonweaveai/orsus-api-session-controller/client'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { expandAssistantStream, type AssistantStreamRecord, type TimedStreamChunk } from '@moonweaveai/orsus-llm/assistant-stream'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { InspectorRecord, InspectorRow } from '../table-model.ts'
 import { AssistantLogStream } from './stream.ts'
 import { SessionLogGroups } from './groups.ts'

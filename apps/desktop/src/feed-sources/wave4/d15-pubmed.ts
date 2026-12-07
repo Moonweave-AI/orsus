@@ -1,5 +1,5 @@
 /** License-scoped article text and abstracts from NCBI's BioC API. */
-import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import type { FeedSourceOptions, LocalFeedReader } from '../../feed-descriptor.ts'
 
 const ncbi = 'https://www.ncbi.nlm.nih.gov'

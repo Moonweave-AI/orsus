@@ -3,7 +3,7 @@ description: "劳动力：基于已存生命周期记录的常驻成员准入与
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workforce
+# @moonweaveai/orsus-experimental-workforce
 
 [English](README.md) | 中文
 
@@ -32,14 +32,14 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workforce'
+- name: '@moonweaveai/orsus-experimental-workforce'
 ```
 
 插件需要 `storageDomain` 和 `residents`。设置项是默认关闭的 `probation` 和默认为空的 `credentials.residentOpenNames`。带有其他键的 `config` 块仍可加载；插件记录一条列出这些键的警告并忽略它们。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment'
-- name: '@moonweaveai/cantilune-experimental-workforce'
+- name: '@moonweaveai/orsus-experimental-environment'
+- name: '@moonweaveai/orsus-experimental-workforce'
   config:
     probation:
       enabled: true

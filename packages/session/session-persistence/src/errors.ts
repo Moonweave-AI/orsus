@@ -3,11 +3,11 @@
  * including the format refusals shared by every backend: a stored log this
  * build cannot faithfully interpret is refused, never misread, and the
  * refusal points at the raw artifact when the backend keeps one per session.
- * @module @moonweaveai/cantilune-session-persistence/errors
+ * @module @moonweaveai/orsus-session-persistence/errors
  */
 
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
-import type { SessionId } from '@moonweaveai/cantilune-session'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session'
 
 /** The requested Session identity has no durable log visible to this caller. */
 export class SessionPersistenceNotFoundError extends Error {

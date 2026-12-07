@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { buildNativeExecutable, isSourcePackage, nativeExecutablePath, nativeHostArchitecture, prepareNativeExecutable } from '../src/native-build.ts'
 
 async function fixture(diagnostics = true) {
@@ -46,11 +46,11 @@ async function fixture(diagnostics = true) {
 it('recognizes only the repository-owned package location as a source build', async () => {
   const f = await fixture()
   expect(await isSourcePackage(f.spec.packageRoot)).toBe(false)
-  for (const value of [null, 2, {}, { name: 'another-project' }, { name: '@moonweaveai/cantilune-root' }]) {
+  for (const value of [null, 2, {}, { name: 'another-project' }, { name: '@moonweaveai/orsus-root' }]) {
     await writeFile(join(f.root, 'package.json'), JSON.stringify(value))
-    expect(await isSourcePackage(f.spec.packageRoot)).toBe(typeof value === 'object' && value !== null && 'name' in value && value.name === '@moonweaveai/cantilune-root')
+    expect(await isSourcePackage(f.spec.packageRoot)).toBe(typeof value === 'object' && value !== null && 'name' in value && value.name === '@moonweaveai/orsus-root')
   }
-  expect(await isSourcePackage(join(f.root, 'node_modules/@moonweaveai/cantilune-cua'))).toBe(false)
+  expect(await isSourcePackage(join(f.root, 'node_modules/@moonweaveai/orsus-cua'))).toBe(false)
   await writeFile(join(f.root, 'package.json'), '{')
   await expect(isSourcePackage(f.spec.packageRoot)).rejects.toThrow()
 })
@@ -77,7 +77,7 @@ it('publishes exact bytes and leaves an unchanged executable inode intact', asyn
 
 it('checks source builds on activation and maps Intel architecture to the compiler target', async () => {
   const f = await fixture()
-  await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/cantilune-root"}')
+  await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
   const path = await prepareNativeExecutable({ ...f.spec, architecture: 'x64' })
   expect(f.spawn.mock.calls[0]![0].argv).toContain('x86_64')
   expect(path).toContain(join('native', '.build', 'prepared', 'x64'))

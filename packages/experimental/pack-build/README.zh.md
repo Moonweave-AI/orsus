@@ -1,9 +1,9 @@
 ---
 description: "建造领域包（施工、CAD、BIM）：STEP/IFC-SPF 解析与无损编辑器、可配置的建筑合规检查器、带 evolve 钩子的代码 CAD 尺寸检查器、专业签章安全闸门、内置技能与无密钥评测套件。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
-# @moonweaveai/cantilune-experimental-pack-build
+# @moonweaveai/orsus-experimental-pack-build
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于从事参数化代码 CAD（CadQuery、build123d、OpenSCAD、无头 FreeCAD）、BIM/IFC 建模（IfcOpenShell）、CAD 视图渲染审查（`render` 与 `look`）、参数搜索（`evolve`）或初步有限元分析（CalculiX、gmsh、轻量 FEniCS）的智能体。把 `cordis.patch.yml` 加入智能体配置，即可挂载 `@moonweaveai/cantilune-experimental-evidence`、`@moonweaveai/cantilune-experimental-render`、`@moonweaveai/cantilune-experimental-evolve` 与 `@moonweaveai/cantilune-experimental-pack-build`。可选服务（`skills`、`residents`、`autonomy`）在挂载时自动接入。把 `@moonweaveai/cantilune-experimental-pack-build/suite` 列入 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 即可运行评测集。
+适用于从事参数化代码 CAD（CadQuery、build123d、OpenSCAD、无头 FreeCAD）、BIM/IFC 建模（IfcOpenShell）、CAD 视图渲染审查（`render` 与 `look`）、参数搜索（`evolve`）或初步有限元分析（CalculiX、gmsh、轻量 FEniCS）的智能体。把 `cordis.patch.yml` 加入智能体配置，即可挂载 `@moonweaveai/orsus-experimental-evidence`、`@moonweaveai/orsus-experimental-render`、`@moonweaveai/orsus-experimental-evolve` 与 `@moonweaveai/orsus-experimental-pack-build`。可选服务（`skills`、`residents`、`autonomy`）在挂载时自动接入。把 `@moonweaveai/orsus-experimental-pack-build/suite` 列入 `@moonweaveai/orsus-experimental-bench` 的 `suites` 即可运行评测集。
 
 ### 能力表
 
@@ -82,7 +82,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-挂载 `@moonweaveai/cantilune-experimental-pack-build` 会注册 `build_ifc_query`（对 IFC-SPF 文本执行 `query`、`validate`、`edit`）、`build_check_compliance`（带可选毫米阈值覆盖的参考性建筑合规筛查）和 `build_check_dimensions`（代码 CAD 几何与公差校验）。任何企图对真实工程或建筑设计盖章或认证的工具调用都会被 `tools/pre-execute` 安全闸门拦截并返回明确拒绝说明。
+挂载 `@moonweaveai/orsus-experimental-pack-build` 会注册 `build_ifc_query`（对 IFC-SPF 文本执行 `query`、`validate`、`edit`）、`build_check_compliance`（带可选毫米阈值覆盖的参考性建筑合规筛查）和 `build_check_dimensions`（代码 CAD 几何与公差校验）。任何企图对真实工程或建筑设计盖章或认证的工具调用都会被 `tools/pre-execute` 安全闸门拦截并返回明确拒绝说明。
 
 #### Token 影响
 
@@ -111,7 +111,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **专业签章与认证不在支持范围内。** `pack-build` 无条件拒绝 `stamp-design` 与 `professional-seal` 请求；自动合规检查与有限元分析仅作参考性筛查，真实设计必须由持证注册工程师（PE）或注册建筑师（RA）签章确认。
-- **镜像固定值是占位。** `eval/manifest.json` 引用 `cantilune/pack-build` 且摘要为全零，直到 `images/build.sh` 构建并发布该容器层。
+- **镜像固定值是占位。** `eval/manifest.json` 引用 `orsus/pack-build` 且摘要为全零，直到 `images/build.sh` 构建并发布该容器层。
 - **没有 `pixi.lock`。** 在镜像构建流水线中针对 `pixi.toml` 运行 `pixi lock`，以基于 `/cache` 锁定 Python CAD/BIM/FEA 依赖。
 - **聚焦 IFC-SPF 文本格式。** `build_ifc_query` 处理 ISO 10303-21 `.ifc` 文本文件；二进制 `.ifcZIP` 或 `.ifcXML` 需先在建造环境中通过 IfcOpenShell 解压或转换。
 

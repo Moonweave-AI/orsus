@@ -1,15 +1,15 @@
 /** Credential admission and revocation through the real Connection resolver without a socket. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/orsus-util-time'
 import { installWatchdogCredential, readWatchdogToken } from '../src/credential.ts'
 import { mountWatchdogTransportHost, WATCHDOG_FIXTURE_TOKEN } from './transport-host.ts'
 import { START } from './harness.ts'
 
 it('reads only valid dedicated credentials', () => {
-  expect(readWatchdogToken({ DSH_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN }, 'DSH_WATCHDOG_TOKEN')).toBe(WATCHDOG_FIXTURE_TOKEN)
-  expect(() => readWatchdogToken({}, 'DSH_WATCHDOG_TOKEN')).toThrow()
-  expect(() => readWatchdogToken({ DSH_WATCHDOG_TOKEN: 'invalid' }, 'DSH_WATCHDOG_TOKEN')).toThrow()
+  expect(readWatchdogToken({ ORSUS_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN }, 'ORSUS_WATCHDOG_TOKEN')).toBe(WATCHDOG_FIXTURE_TOKEN)
+  expect(() => readWatchdogToken({}, 'ORSUS_WATCHDOG_TOKEN')).toThrow()
+  expect(() => readWatchdogToken({ ORSUS_WATCHDOG_TOKEN: 'invalid' }, 'ORSUS_WATCHDOG_TOKEN')).toThrow()
   expect(() => readWatchdogToken({}, 'API_KEY')).toThrow()
 })
 

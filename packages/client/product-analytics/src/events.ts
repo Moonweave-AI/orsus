@@ -1,6 +1,6 @@
 /** Desktop analytics fields selected by product event owners. */
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { MessageId } from '@moonweaveai/orsus-llm/brand'
 
 /** Event names and their selected product attributes. */
 export interface ProductEventMap {

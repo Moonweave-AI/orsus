@@ -3,7 +3,7 @@ description: "Workspace domain core: entity kind and action registries, authorit
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-domain
+# @moonweaveai/orsus-experimental-workspace-domain
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ Product areas register entity kinds and actions here. The package runs every act
 Mount the package with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.residents`, and `ctx.humanInbox`. `ctx.autonomyCaps` is optional. The organization profile mounts it.
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-domain'
+- name: '@moonweaveai/orsus-experimental-workspace-domain'
   config:
     approvalTtlMinutes: 1440
     activityPageSize: 50

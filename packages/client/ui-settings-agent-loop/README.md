@@ -3,7 +3,7 @@ description: "The agent loop's settings page on the dsh web client's Plugins pag
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-settings-agent-loop
+# @moonweaveai/orsus-client-ui-settings-agent-loop
 
 English | [中文](README.zh.md)
 

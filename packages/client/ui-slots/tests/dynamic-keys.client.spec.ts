@@ -1,9 +1,9 @@
 // Dynamic-key escape hatches and untouched-key behavior of the terminal core.
 import { describe, expect, it } from 'vitest'
-import type { SlotComponent } from '@moonweaveai/cantilune-client-ui-slots'
-import { SlotCore } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SlotComponent } from '@moonweaveai/orsus-client-ui-slots'
+import { SlotCore } from '@moonweaveai/orsus-client-ui-slots'
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     'dynamic.a': { kind: 'single'; scope: 'root' }
     'dynamic.b': { kind: 'single'; scope: 'root' }

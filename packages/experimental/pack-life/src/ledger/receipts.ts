@@ -1,7 +1,7 @@
 /**
  * Receipt and invoice text parser for email bodies and extracted document text. It reads labeled lines in English and
  * Chinese and produces one entry; merchant, date, and total are required.
- * @module @moonweaveai/cantilune-experimental-pack-life/ledger/receipts
+ * @module @moonweaveai/orsus-experimental-pack-life/ledger/receipts
  */
 
 import { parseAmountMinor, parseDate } from '../money.ts'

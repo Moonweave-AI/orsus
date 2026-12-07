@@ -1,9 +1,9 @@
 /**
  * Types for the read-only point-in-time market-data service, adapters, and evidence descriptors.
- * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/types
+ * @module @moonweaveai/orsus-experimental-pack-finance/market-data/types
  */
 
-import type { ContentHash } from '@moonweaveai/cantilune-experimental-evidence'
+import type { ContentHash } from '@moonweaveai/orsus-experimental-evidence'
 import type { FinanceAdapterId, GatewayOnlyAdapterId } from '../config.ts'
 
 /** HTTP request issued by {@link FinanceHttpClient}. */

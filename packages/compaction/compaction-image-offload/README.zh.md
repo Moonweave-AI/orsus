@@ -3,7 +3,7 @@ description: "面向组合 compaction 的部署的图片省略执行器说明：
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-compaction-image-offload
+# @moonweaveai/orsus-compaction-image-offload
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 ### 最小可用组合
 
 ```yaml
-- name: '@moonweaveai/cantilune-compaction-image-offload'
+- name: '@moonweaveai/orsus-compaction-image-offload'
 ```
 
 ### 你可以观察到什么
@@ -66,7 +66,7 @@ kind: "package-reference"
 - [compaction seam](../compaction/README.zh.md)，相邻的摘要和文本剪枝操作。
 - [compaction-tool-result-pruner](../compaction-tool-result-pruner/README.zh.md)，保留图片选择并修剪工具输出的兄弟执行器。
 - [dsh-llm](../../llm/llm/README.zh.md)——`ImageBlock.offloaded`、`IMAGE_OFFLOAD_REQUIRED` 与占位投影。
-- [llm-cantilune 适配器](../../llm/llm-cantilune/README.zh.md)与 [llm-pi-ai 适配器](../../llm/llm-pi-ai/README.zh.md)——上报省略数量的路由预算。
+- [llm-orsus 适配器](../../llm/llm-orsus/README.zh.md)与 [llm-pi-ai 适配器](../../llm/llm-pi-ai/README.zh.md)——上报省略数量的路由预算。
 
 -----
 

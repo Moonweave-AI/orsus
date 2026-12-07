@@ -1,16 +1,49 @@
 {
-  "name": "@moonweaveai/cantilune-data-files",
+  "name": "@moonweaveai/orsus-data-files",
   "description": "Versioned mounted project files with live authorization, retained checkpoints, and durable mutation reconciliation.",
-  "version": "0.3.0-beta.1",
+  "version": "0.1.0-beta.1",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
-  "exports": { ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" }, "./src/*": "./src/*", "./package.json": "./package.json" },
-  "files": ["lib/index.js", "lib/types/**/*.d.ts"],
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
   "license": "MIT",
-  "peerDependencies": { "@moonweaveai/cordis": "workspace:~", "@moonweaveai/cantilune-data-tree": "workspace:*", "@moonweaveai/cantilune-space": "workspace:*", "@moonweaveai/cantilune-workspace": "workspace:*", "@moonweaveai/cantilune-storage-domain": "workspace:*" },
-  "dependencies": { "zod": "4.4.3", "@moonweaveai/schemastery": "workspace:~" },
-  "devDependencies": { "@moonweaveai/cordis": "workspace:~", "@moonweaveai/cantilune-data-tree": "workspace:*", "@moonweaveai/cantilune-space": "workspace:*", "@moonweaveai/cantilune-workspace": "workspace:*", "@moonweaveai/cantilune-storage-domain": "workspace:*", "@moonweaveai/cantilune-storage": "workspace:*", "@moonweaveai/cantilune-storage-json": "workspace:*" },
-  "publishConfig": { "access": "public" },
-  "repository": { "type": "git", "url": "git+https://github.com/Moonweave-AI/cantilune.git", "directory": "packages/workspace/data-files" }
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-data-tree": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "4.4.3",
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-data-tree": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-json": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/workspace/data-files"
+  }
 }

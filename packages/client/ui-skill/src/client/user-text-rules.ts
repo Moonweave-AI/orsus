@@ -1,7 +1,7 @@
 /** Original-text skill candidates restricted to caller-confirmed names. */
-import type { UserTextRule } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { UserTextRule } from '@moonweaveai/orsus-client-ui-conversation/client'
 
-declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
+declare module '@moonweaveai/orsus-client-ui-conversation/client' {
   interface UserTextDataMap {
     /** A skill name confirmed for this message, without the leading slash. */
     skill: { readonly name: string }

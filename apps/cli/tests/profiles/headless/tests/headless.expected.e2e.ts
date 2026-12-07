@@ -11,12 +11,12 @@ import {
   normalizeStdout,
   scrubModelRequestBulk,
   type NormalizeContext,
-} from '@moonweaveai/cantilune-session-snapshot'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+} from '@moonweaveai/orsus-session-snapshot'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/orsus-loader-smoke'
 import {
   decompressZstdFrame,
   scanZstdFrames,
-} from '@moonweaveai/cantilune-session-persistence-jsonl/src/zstd.ts'
+} from '@moonweaveai/orsus-session-persistence-jsonl/src/zstd.ts'
 import { describe, expect, it } from 'vitest'
 
 const goldensDir = fileURLToPath(new URL('./expected/', import.meta.url))
@@ -40,14 +40,14 @@ const binScript = fileURLToPath(new URL('../../../../../../packages/test-support
 const dshBinScript = fileURLToPath(new URL('../../../../src/bin.ts', import.meta.url))
 const tsconfigPath = fileURLToPath(new URL('../../../../../../tsconfig.json', import.meta.url))
 const reasoningConfigPath = fileURLToPath(new URL('./fixtures/cli.patch.yml', import.meta.url))
-const cantiluneDefaultsConfigPath = fileURLToPath(new URL('./fixtures/cantilune-defaults.patch.yml', import.meta.url))
+const orsusDefaultsConfigPath = fileURLToPath(new URL('./fixtures/orsus-defaults.patch.yml', import.meta.url))
 const piAiDefaultsConfigPath = fileURLToPath(new URL('./fixtures/pi-ai-defaults.patch.yml', import.meta.url))
 const piAiConversationUpdatesConfigPath = fileURLToPath(new URL('./fixtures/pi-ai-conversation-updates.patch.yml', import.meta.url))
 const headlessOverlayPath = fileURLToPath(new URL('./fixtures/headless-profile.patch.yml', import.meta.url))
 const headlessSessionExpected = join(goldensDir, 'headless-profile', 'session.expected.jsonl')
 const headlessReasoningExpected = join(goldensDir, 'headless-profile', 'reasoning.stderr.expected.txt')
 const headlessFailureExpected = join(goldensDir, 'headless-profile', 'stderr.expected.txt')
-const refreshing = process.env.DSH_SNAPSHOT === 'refresh'
+const refreshing = process.env.ORSUS_SNAPSHOT === 'refresh'
 /** The shipped base bundle's title output cap, which marks a title request's `max_tokens`. */
 const TITLE_MAX_TOKENS = 4096
 
@@ -68,7 +68,7 @@ interface PersistedLog {
   readonly header: JsonObject
 }
 
-interface CantiluneDefaultsServer {
+interface OrsusDefaultsServer {
   readonly url: string
   readonly requests: JsonObject[]
   readonly paths: string[]
@@ -93,10 +93,10 @@ async function expectHeadlessStream(normalized: string, expectedPath: string): P
   expect(parseJsonl(normalized)).toEqual(parseJsonl(expected))
 }
 
-/** Serve one deterministic Cantilune-compatible response while retaining its request body. */
-async function cantiluneDefaultsServer(
+/** Serve one deterministic Orsus-compatible response while retaining its request body. */
+async function orsusDefaultsServer(
   options: { waitForTitleRequest?: boolean; piAiCompatibility?: true } = {},
-): Promise<CantiluneDefaultsServer> {
+): Promise<OrsusDefaultsServer> {
   const requests: JsonObject[] = []
   const paths: string[] = []
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -118,7 +118,7 @@ async function cantiluneDefaultsServer(
         }
         if (options.piAiCompatibility !== true) {
           response.end([
-            { type: 'message_start', message: { id: 'defaults-response', model: 'cantilune-v4-flash', usage: { input_tokens: 3, output_tokens: 0 } } },
+            { type: 'message_start', message: { id: 'defaults-response', model: 'orsus-v4-flash', usage: { input_tokens: 3, output_tokens: 0 } } },
             { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
             { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'DEFAULTS_OK' } },
             { type: 'content_block_stop', index: 0 },
@@ -140,7 +140,7 @@ async function cantiluneDefaultsServer(
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('Cantilune defaults snapshot server has no port')
+  if (address === null || typeof address === 'string') throw new Error('Orsus defaults snapshot server has no port')
   return {
     url: `http://127.0.0.1:${address.port}`,
     requests,
@@ -150,7 +150,7 @@ async function cantiluneDefaultsServer(
 }
 
 /** Script Chat Completions responses in request order: `read`, then `snapshot_ping`, then text. */
-async function piAiConversationServer(): Promise<CantiluneDefaultsServer> {
+async function piAiConversationServer(): Promise<OrsusDefaultsServer> {
   const requests: JsonObject[] = []
   const agentReplies = [
     { tool_calls: [{ index: 0, id: 'call_read', type: 'function', function: { name: 'read', arguments: '{"file_path":"task.txt"}' } }] },
@@ -311,8 +311,8 @@ describe('headless stream-json snapshots', () => {
       binArgs: ['headless', '--patch', headlessOverlayPath, task],
       tsconfigPath,
       env: {
-        DSH_PERMISSION_MODE: 'danger-full-access',
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       inspect: async (cwd) => {
@@ -349,8 +349,8 @@ describe('headless stream-json snapshots', () => {
       ],
       tsconfigPath,
       env: {
-        DSH_PERMISSION_MODE: 'danger-full-access',
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
     })
@@ -380,7 +380,7 @@ describe('headless stream-json snapshots', () => {
       tsconfigPath,
       expectedExitCode: 1,
       env: {
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
     })
@@ -397,8 +397,8 @@ describe('headless stream-json snapshots', () => {
     const firstTask = 'Record the first wake of the resume proof.'
     const secondTask = 'Continue from the first wake of the resume proof.'
     const env = {
-      DSH_PERMISSION_MODE: 'danger-full-access',
-      DSH_TELEMETRY_DISABLED: '1',
+      ORSUS_PERMISSION_MODE: 'danger-full-access',
+      ORSUS_TELEMETRY_DISABLED: '1',
       NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
     }
     const cwd = await mkdtemp(join(tmpdir(), 'headless-session-resume-'))
@@ -457,8 +457,8 @@ describe('headless stream-json snapshots', () => {
       tsconfigPath,
       expectedExitCode: 1,
       env: {
-        DSH_CLI_MOCK_FAILURE: '1',
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_CLI_MOCK_FAILURE: '1',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
     })
@@ -481,8 +481,8 @@ describe('headless stream-json snapshots', () => {
       ],
       tsconfigPath,
       env: {
-        DSH_PERMISSION_MODE: 'danger-full-access',
-        DSH_TELEMETRY_DISABLED: '1',
+        ORSUS_PERMISSION_MODE: 'danger-full-access',
+        ORSUS_TELEMETRY_DISABLED: '1',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
     })
@@ -504,7 +504,7 @@ describe('headless stream-json snapshots', () => {
       binArgs: [retryConfigPath, prompt],
       tsconfigPath,
       env: {
-        DSH_SNAPSHOT: 'replay',
+        ORSUS_SNAPSHOT: 'replay',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       prepare: (cwd) => { runCwd = cwd },
@@ -515,7 +515,7 @@ describe('headless stream-json snapshots', () => {
         const retries = records.filter(record => record.type === 'llm/retry')
         expect(retries).toHaveLength(1)
         expect(retries[0]?.data).toMatchObject({
-          provider: 'cantilune-official',
+          provider: 'orsus-official',
           mode: 'normal',
           policyKey: '["normal",1,["RATE_LIMIT"],1,1,0]',
           retry: 1,
@@ -545,8 +545,8 @@ describe('headless stream-json snapshots', () => {
       tsconfigPath,
       env: {
         // First-run posture: no key in the environment, none under ./.dsh.
-        CANTILUNE_API_KEY: '',
-        CANTILUNE_BASE_URL: '',
+        ORSUS_API_KEY: '',
+        ORSUS_BASE_URL: '',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       prepare: (cwd) => { runCwd = cwd },
@@ -564,9 +564,9 @@ describe('headless stream-json snapshots', () => {
     // environment, and stops there: configuration carries the reference, so
     // there is no literal-key escape hatch left to offer.
     expect(normalized).toContain(
-      'store CANTILUNE_API_KEY through the credentials service (the web Models page writes it),',
+      'store ORSUS_API_KEY through the credentials service (the web Models page writes it),',
     )
-    expect(normalized).toContain('or export CANTILUNE_API_KEY in the launching environment')
+    expect(normalized).toContain('or export ORSUS_API_KEY in the launching environment')
     expect(normalized).not.toContain('as a last resort')
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 
@@ -585,8 +585,8 @@ describe('headless stream-json snapshots', () => {
         // A key that exists but no HTTP header can carry — the paste the
         // credential guard exists for: without it, `fetch` refuses to build
         // the header and the turn ends on a retried ByteString TypeError.
-        CANTILUNE_API_KEY: 'sk-\u{1F600}pasted-from-a-chat-window',
-        CANTILUNE_BASE_URL: '',
+        ORSUS_API_KEY: 'sk-\u{1F600}pasted-from-a-chat-window',
+        ORSUS_BASE_URL: '',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       prepare: (cwd) => { runCwd = cwd },
@@ -599,7 +599,7 @@ describe('headless stream-json snapshots', () => {
     // The durable failure names the reference to correct and the writer that
     // usually owns it, and stays true in a composition that mounts no Models
     // page at all.
-    expect(normalized).toContain('the API key resolved from CANTILUNE_API_KEY contains characters')
+    expect(normalized).toContain('the API key resolved from ORSUS_API_KEY contains characters')
     expect(normalized).toContain('the web Models page writes it')
     // Neither the key nor its transport-level symptom (the ByteString error)
     // may reach the user: the code point of one character is still the key.
@@ -648,25 +648,25 @@ describe('headless stream-json snapshots', () => {
     `)
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 
-  it('keeps provider comments alive and sends Cantilune defaults through the one-shot app', async () => {
-    const server = await cantiluneDefaultsServer()
+  it('keeps provider comments alive and sends Orsus defaults through the one-shot app', async () => {
+    const server = await orsusDefaultsServer()
     try {
       const result = await runLoaderSmoke({
-        label: 'Cantilune adapter defaults headless stream-json snapshot',
-        tempDirPrefix: 'headless-snapshot-cantilune-defaults-',
+        label: 'Orsus adapter defaults headless stream-json snapshot',
+        tempDirPrefix: 'headless-snapshot-orsus-defaults-',
         binScript,
         libBinScript: binScript,
-        configPath: cantiluneDefaultsConfigPath,
+        configPath: orsusDefaultsConfigPath,
         binArgs: [
-          cantiluneDefaultsConfigPath,
+          orsusDefaultsConfigPath,
           'return the deterministic response',
         ],
         tsconfigPath,
         env: {
           // Configuration carries only the reference; the key rides the
           // launching environment, which is the whole credential plane here.
-          CANTILUNE_API_KEY: 'snapshot-key',
-          DSH_SNAPSHOT_BASE_URL: server.url,
+          ORSUS_API_KEY: 'snapshot-key',
+          ORSUS_SNAPSHOT_BASE_URL: server.url,
           NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
         },
       })
@@ -691,8 +691,8 @@ describe('headless stream-json snapshots', () => {
       expect(header?.config).toMatchInlineSnapshot(`
         {
           "maxTokens": 256000,
-          "model": "cantilune-v4-flash",
-          "provider": "cantilune-official",
+          "model": "orsus-v4-flash",
+          "provider": "orsus-official",
           "reasoningEffort": "low",
         }
       `)
@@ -706,7 +706,7 @@ describe('headless stream-json snapshots', () => {
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 
   it('keeps the compatibility stream open until the title request arrives', async () => {
-    const server = await cantiluneDefaultsServer({ waitForTitleRequest: true, piAiCompatibility: true })
+    const server = await orsusDefaultsServer({ waitForTitleRequest: true, piAiCompatibility: true })
     try {
       const response = await fetch(server.url, {
         method: 'POST',
@@ -745,11 +745,11 @@ describe('headless stream-json snapshots', () => {
     }
   })
 
-  it('sends pi-ai Cantilune compatibility through the one-shot app', async () => {
-    const server = await cantiluneDefaultsServer({ waitForTitleRequest: true, piAiCompatibility: true })
+  it('sends pi-ai Orsus compatibility through the one-shot app', async () => {
+    const server = await orsusDefaultsServer({ waitForTitleRequest: true, piAiCompatibility: true })
     try {
       const result = await runLoaderSmoke({
-        label: 'pi-ai Cantilune compatibility headless stream-json snapshot',
+        label: 'pi-ai Orsus compatibility headless stream-json snapshot',
         tempDirPrefix: 'headless-snapshot-pi-ai-defaults-',
         binScript,
         libBinScript: binScript,
@@ -760,8 +760,8 @@ describe('headless stream-json snapshots', () => {
         ],
         tsconfigPath,
         env: {
-          CANTILUNE_API_KEY: 'snapshot-key',
-          DSH_SNAPSHOT_BASE_URL: server.url,
+          ORSUS_API_KEY: 'snapshot-key',
+          ORSUS_SNAPSHOT_BASE_URL: server.url,
           NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
         },
       })
@@ -785,7 +785,7 @@ describe('headless stream-json snapshots', () => {
         {
           "maxTokens": 1024,
           "model": "deepseek-flash",
-          "provider": "cantilune",
+          "provider": "orsus",
           "reasoningEffort": "low",
         }
       `)
@@ -815,7 +815,7 @@ describe('headless stream-json snapshots', () => {
         prepare: cwd => writeFile(join(cwd, 'task.txt'), 'Call snapshot_ping once.\n'),
         env: {
           MOONSHOT_API_KEY: 'snapshot-key',
-          DSH_SNAPSHOT_BASE_URL: server.url,
+          ORSUS_SNAPSHOT_BASE_URL: server.url,
           NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
         },
       })
@@ -920,7 +920,7 @@ describe('headless stream-json snapshots', () => {
       tsconfigPath,
       processTimeoutMs: 60_000,
       env: {
-        DSH_SNAPSHOT: 'team',
+        ORSUS_SNAPSHOT: 'team',
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       inspect: async (cwd) => {
@@ -1091,9 +1091,9 @@ describe('headless stream-json snapshots', () => {
       binArgs: [goalConfigPath, prompt],
       tsconfigPath,
       env: {
-        DSH_SNAPSHOT: 'replay',
-        DSH_SNAPSHOT_FILE: join(goalScenarioDir, 'session.jsonl'),
-        DSH_SNAPSHOT_OVERRIDE: join(goalScenarioDir, 'replay.override.json'),
+        ORSUS_SNAPSHOT: 'replay',
+        ORSUS_SNAPSHOT_FILE: join(goalScenarioDir, 'session.jsonl'),
+        ORSUS_SNAPSHOT_OVERRIDE: join(goalScenarioDir, 'replay.override.json'),
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       prepare: (cwd) => { runCwd = cwd },
@@ -1153,9 +1153,9 @@ describe('headless stream-json snapshots', () => {
       env: {
         // The override fully supplies the parent script; the child fixture
         // remains separate so replay binds it to the fresh child Session.
-        DSH_SNAPSHOT_FILE: parentReplay,
-        DSH_SNAPSHOT_OVERRIDE: parentOverride,
-        DSH_SNAPSHOT_CHILD_FILES: childReplay,
+        ORSUS_SNAPSHOT_FILE: parentReplay,
+        ORSUS_SNAPSHOT_OVERRIDE: parentOverride,
+        ORSUS_SNAPSHOT_CHILD_FILES: childReplay,
         NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
       },
       prepare: (cwd) => { runCwd = cwd },

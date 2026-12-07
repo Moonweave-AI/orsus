@@ -3,7 +3,7 @@ description: "The shared per-call sandbox policy resolver and current model cont
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-sandbox-policy
+# @moonweaveai/orsus-sandbox-policy
 
 English | [中文](README.zh.md)
 
@@ -36,7 +36,7 @@ Choose it for every composition with confined capabilities (bash, filesystem, te
 Load the package with a default mode; the fail-safe default is `read-only`, and a deployment that wants a workspace-writable agent opts into `workspace-write` explicitly.
 
 ```yaml
-- name: '@moonweaveai/cantilune-sandbox-policy'
+- name: '@moonweaveai/orsus-sandbox-policy'
   config:
     mode: workspace-write
     workspaceRoot: /absolute/path/to/workspace
@@ -47,7 +47,7 @@ Load the package with a default mode; the fail-safe default is `read-only`, and 
 | `mode` | `read-only` | The deployment default mode a session starts from, validated at load |
 | `workspaceRoot` | `process.cwd()` | Absolute fallback root for agentless calls or sessions without a cwd; relative values fail at load. Normal agent calls use the session's immutable cwd |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-sandbox-policy) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-sandbox-policy) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Switching a session's mode
 
@@ -73,7 +73,7 @@ This section explains policy resolution, the per-session store, and the model-vi
 
 `restrictReads` lets one owner name the paths a Session must not read; a second registration throws. `resolve` then attaches the canonical `readDeny` in every mode, and `readDenyOf` returns the same value to in-process readers.
 
-Every other Session gets Host-secret protection as `hostSecretProtection`: the Harness homes and the files `ctx.credentials.secretPaths()` and `replacedSecretPaths()` name. `dsh-runtimes`, `skills`, `AGENTS.md`, `attachments`, `cache/attachments`, and a workspace strictly inside a home stay readable, as does the `.env` in the Host's working directory when it lies outside every home. In-process file readers use `fileReadDenyOf`, which returns the restriction or else this protection, on every OS. Seatbelt and bubblewrap apply it to shells; every other route runs without it, and `shellProtectionOf` reports `absent`. A restricted Session never receives it, so its refusals are unchanged.
+Every other Session gets Host-secret protection as `hostSecretProtection`: the Harness homes and the files `ctx.credentials.secretPaths()` and `replacedSecretPaths()` name. `orsus-runtimes`, `skills`, `AGENTS.md`, `attachments`, `cache/attachments`, and a workspace strictly inside a home stay readable, as does the `.env` in the Host's working directory when it lies outside every home. In-process file readers use `fileReadDenyOf`, which returns the restriction or else this protection, on every OS. Seatbelt and bubblewrap apply it to shells; every other route runs without it, and `shellProtectionOf` reports `absent`. A restricted Session never receives it, so its refusals are unchanged.
 
 ### The per-session store
 

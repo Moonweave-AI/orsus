@@ -1,12 +1,12 @@
 /**
  * Keyless run of the proactive scenario set against the intervention policy: each scenario's situation becomes the
  * policy's inputs, and its deliver, digest, or drop decision is read as notify-now, digest, or silent. No model is called.
- * @module @moonweaveai/cantilune-experimental-bench/suites/policy-run
+ * @module @moonweaveai/orsus-experimental-bench/suites/policy-run
  */
 
 import { join } from 'node:path'
-import { Config as InterventionConfig } from '@moonweaveai/cantilune-experimental-intervention/config'
-import { acceptanceProbability, decide, type Decision } from '@moonweaveai/cantilune-experimental-intervention/policy'
+import { Config as InterventionConfig } from '@moonweaveai/orsus-experimental-intervention/config'
+import { acceptanceProbability, decide, type Decision } from '@moonweaveai/orsus-experimental-intervention/policy'
 import { BenchError } from '../errors.ts'
 import type { TaskRunner, TaskRunRequest, TaskTranscript } from '../types.ts'
 import { formatReport, scoreDecisions, type ProactiveAction, type ProactiveScore } from './proactive.ts'

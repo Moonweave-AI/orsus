@@ -16,29 +16,29 @@ describe('generated tsconfig package aliases', () => {
   it('maps each package to its own source directory', () => {
     const aliases = collectPackageAliases()
     expect(aliases.length).toBeGreaterThan(100)
-    const session = aliases.find(alias => alias.specifier === '@moonweaveai/cantilune-session')
+    const session = aliases.find(alias => alias.specifier === '@moonweaveai/orsus-session')
     expect(session).toEqual({
-      specifier: '@moonweaveai/cantilune-session',
+      specifier: '@moonweaveai/orsus-session',
       source: './packages/core/session/src',
     })
     // Sorted, so a package added anywhere lands in a stable spot in the diff.
     expect([...aliases].sort((a, b) => a.specifier.localeCompare(b.specifier))).toEqual(aliases)
     // Only packages named after their directory: the rest carry hand-written
     // aliases, because the removed wildcards could never have resolved them.
-    expect(aliases.some(alias => alias.specifier === '@moonweaveai/cantilune-typert-protocol')).toBe(false)
+    expect(aliases.some(alias => alias.specifier === '@moonweaveai/orsus-typert-protocol')).toBe(false)
   })
 
   it('yields to a hand-written alias and closes without a trailing comma', () => {
     const aliases = [
-      { specifier: '@moonweaveai/cantilune-a', source: './packages/g/a/src' },
-      { specifier: '@moonweaveai/cantilune-b', source: './packages/g/b/src' },
-      { specifier: '@moonweaveai/cantilune-c', source: './packages/g/c/src' },
+      { specifier: '@moonweaveai/orsus-a', source: './packages/g/a/src' },
+      { specifier: '@moonweaveai/orsus-b', source: './packages/g/b/src' },
+      { specifier: '@moonweaveai/orsus-c', source: './packages/g/c/src' },
     ]
-    const body = renderAliases(aliases, new Set(['@moonweaveai/cantilune-a']))
+    const body = renderAliases(aliases, new Set(['@moonweaveai/orsus-a']))
 
     expect(body).toBe([
-      '      "@moonweaveai/cantilune-b": ["./packages/g/b/src"]',
-      '      "@moonweaveai/cantilune-c": ["./packages/g/c/src"]',
+      '      "@moonweaveai/orsus-b": ["./packages/g/b/src"]',
+      '      "@moonweaveai/orsus-c": ["./packages/g/c/src"]',
     ].join(',\n'))
     expect(body.endsWith(',')).toBe(false)
   })
@@ -70,11 +70,11 @@ describe('generated tsconfig package aliases', () => {
     // directory is skipped by the generator, so without this check it would
     // resolve through the workspace symlink to built lib/types instead.
     expect(uncoveredPackages(
-      ['@moonweaveai/cantilune-a', '@moonweaveai/cantilune-b'],
-      new Set(['@moonweaveai/cantilune-a']),
-    )).toEqual(['@moonweaveai/cantilune-b'])
+      ['@moonweaveai/orsus-a', '@moonweaveai/orsus-b'],
+      new Set(['@moonweaveai/orsus-a']),
+    )).toEqual(['@moonweaveai/orsus-b'])
 
-    expect(uncoveredPackages(['@moonweaveai/cantilune-a'], new Set(['@moonweaveai/cantilune-a']))).toEqual([])
+    expect(uncoveredPackages(['@moonweaveai/orsus-a'], new Set(['@moonweaveai/orsus-a']))).toEqual([])
   })
 
   it('covers every workspace package in the committed config', () => {
@@ -82,7 +82,7 @@ describe('generated tsconfig package aliases', () => {
     // Includes the packages the generator skips because their name does not
     // match their directory: those carry hand-written aliases.
     const names = collectPackageNames()
-    expect(names).toContain('@moonweaveai/cantilune-typert-protocol')
+    expect(names).toContain('@moonweaveai/orsus-typert-protocol')
     expect(uncoveredPackages(names, mappedSpecifiers(config))).toEqual([])
   })
 
@@ -91,6 +91,6 @@ describe('generated tsconfig package aliases', () => {
     // A wildcard lists one candidate per group, so resolving a package late in
     // the list costs a filesystem probe — and under tsx a decorated module
     // error — for every group before it.
-    expect(config).not.toContain('"@moonweaveai/cantilune-*":')
+    expect(config).not.toContain('"@moonweaveai/orsus-*":')
   })
 })

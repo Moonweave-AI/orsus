@@ -1,7 +1,7 @@
 /**
  * Project-file reads and creation for mounted pages.
  * The host that serves the directory is the writer. Callers pass a relative path.
- * @module @moonweaveai/cantilune-api-space-controller/src/mount
+ * @module @moonweaveai/orsus-api-space-controller/src/mount
  */
 
 import { createHash, randomBytes } from 'node:crypto'
@@ -9,7 +9,7 @@ import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'no
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
 import type { SpaceProjectDirectoryValue } from './types.ts'
-import { namesRepositoryMetadata } from '@moonweaveai/cantilune-workspace'
+import { namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 
 /** A project file the page renderer can show. */
 export type ProjectBody =
@@ -359,7 +359,7 @@ async function removeOwned(path: string, identity: string): Promise<boolean> {
 export async function createProjectText(target: ProjectCreateTarget, bytes: Buffer, hooks: ProjectCreateHooks): Promise<string> {
   const directory = dirname(target.absolute)
   // The staged name does not extend the target name, which may already be at the filesystem limit.
-  const staged = join(directory, `.cantilune-create-${randomBytes(12).toString('hex')}.tmp`)
+  const staged = join(directory, `.orsus-create-${randomBytes(12).toString('hex')}.tmp`)
   let chain: string
   let file: Awaited<ReturnType<typeof open>>
   try {

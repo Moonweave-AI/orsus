@@ -5,66 +5,66 @@
 /:
   en: 4c8ee53b53ac943f
   zh: a57ab1334a62f5cd
-/moonweaveai-cantilune-experimental-bench:
-  en: a4c69bb33a128b16
-  zh: 610f9218d72f1b71
-/moonweaveai-cantilune-experimental-bench/summary:
+/moonweaveai-orsus-experimental-bench:
+  en: c2c67478563a1e04
+  zh: a93c6c1dec77482d
+/moonweaveai-orsus-experimental-bench/summary:
   en: aa3a739af7aaf13c
   zh: 188457236982dd7e
-/moonweaveai-cantilune-experimental-bench/table-of-contents:
+/moonweaveai-orsus-experimental-bench/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-cantilune-experimental-bench/use-this-package:
+/moonweaveai-orsus-experimental-bench/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-bench/use-this-package/when-to-choose-it:
-  en: 464cedbb34075592
-  zh: 76fa8b05bcba083b
-/moonweaveai-cantilune-experimental-bench/use-this-package/minimal-configuration:
-  en: e013a7b61120b22f
-  zh: 985fd4b7c719ec48
-/moonweaveai-cantilune-experimental-bench/use-this-package/declaring-a-suite:
+/moonweaveai-orsus-experimental-bench/use-this-package/when-to-choose-it:
+  en: b8afbaf83cc42270
+  zh: f0959aa0ef302002
+/moonweaveai-orsus-experimental-bench/use-this-package/minimal-configuration:
+  en: d107e2badf3dfbb5
+  zh: 145f86bd3f5c17a5
+/moonweaveai-orsus-experimental-bench/use-this-package/declaring-a-suite:
   en: 7372d194126c2eeb
   zh: dd9e73630d99c6cc
-/moonweaveai-cantilune-experimental-bench/use-this-package/running-gating-and-exporting:
+/moonweaveai-orsus-experimental-bench/use-this-package/running-gating-and-exporting:
   en: 88a14a823dcd75c4
   zh: 029fa020d1176a7d
-/moonweaveai-cantilune-experimental-bench/use-this-package/grading-traces:
+/moonweaveai-orsus-experimental-bench/use-this-package/grading-traces:
   en: 340c903fc223d3f6
   zh: cac9917e93f0e3ad
-/moonweaveai-cantilune-experimental-bench/use-this-package/evaluating-a-domain-pack:
+/moonweaveai-orsus-experimental-bench/use-this-package/evaluating-a-domain-pack:
   en: afb9601f61bdb5bf
   zh: 558eb60fe409fb36
-/moonweaveai-cantilune-experimental-bench/use-this-package/proactive-evaluation:
-  en: f9561516aa3dca67
-  zh: c8002987e2ee188d
-/moonweaveai-cantilune-experimental-bench/use-this-package/external-benchmark-suites:
-  en: 597b7c9d9dab2fc7
-  zh: 7d97af1a3e2c316a
-/moonweaveai-cantilune-experimental-bench/understand-the-implementation:
+/moonweaveai-orsus-experimental-bench/use-this-package/proactive-evaluation:
+  en: fc08d6355587c51e
+  zh: 9868d1f3772d1aaa
+/moonweaveai-orsus-experimental-bench/use-this-package/external-benchmark-suites:
+  en: 949c8b5b9fb3a5aa
+  zh: dd0dcf7012e95761
+/moonweaveai-orsus-experimental-bench/understand-the-implementation:
   en: e6cbfdef24a7f042
   zh: f2c809865b14aa4e
-/moonweaveai-cantilune-experimental-bench/further-exploration:
+/moonweaveai-orsus-experimental-bench/further-exploration:
   en: 9e6fd6d51d9a6831
   zh: 9bdb307c66ff79c1
-/moonweaveai-cantilune-experimental-bench/model-experience:
+/moonweaveai-orsus-experimental-bench/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-bench/model-experience/bench-runner:
+/moonweaveai-orsus-experimental-bench/model-experience/bench-runner:
   en: 61df9dfc34ea8929
   zh: 16268bfcb8892d57
-/moonweaveai-cantilune-experimental-bench/model-experience/bench-runner/what-the-model-sees:
+/moonweaveai-orsus-experimental-bench/model-experience/bench-runner/what-the-model-sees:
   en: db3ca0a4ed6053b8
   zh: 1211c05e138921b1
-/moonweaveai-cantilune-experimental-bench/model-experience/bench-runner/token-effect:
+/moonweaveai-orsus-experimental-bench/model-experience/bench-runner/token-effect:
   en: c9af69bc982c1306
   zh: e0ac15e845cddb7b
-/moonweaveai-cantilune-experimental-bench/model-experience/bench-runner/kv-cache-effect:
+/moonweaveai-orsus-experimental-bench/model-experience/bench-runner/kv-cache-effect:
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
-/moonweaveai-cantilune-experimental-bench/known-limitations-and-deferred-work:
+/moonweaveai-orsus-experimental-bench/known-limitations-and-deferred-work:
   en: 39edf93a6537394d
   zh: 0cefabb97540a6af
-/moonweaveai-cantilune-experimental-bench/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-bench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

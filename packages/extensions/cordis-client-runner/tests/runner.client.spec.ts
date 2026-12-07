@@ -16,9 +16,9 @@ import type { Loader } from '@moonweaveai/cordis-plugin-loader'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, SessionId,
-} from '@moonweaveai/cantilune-api-remotes/client'
-import type { ClientModuleSystem } from '@moonweaveai/cantilune-client-modules/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+} from '@moonweaveai/orsus-api-remotes/client'
+import type { ClientModuleSystem } from '@moonweaveai/orsus-client-modules/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import { DYNAMIC_CLIENT_REDIRECTS } from '../src/client/evaluator.ts'
 import { DynamicCordisPackageRunner } from '../src/client/runtime.ts'
 import type { DynamicCordisClientHalf, DynamicCordisRenderFailure } from '../src/client/runtime.ts'

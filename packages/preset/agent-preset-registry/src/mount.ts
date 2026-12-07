@@ -1,9 +1,9 @@
 /** Runtime plugin trees shared by Agents selecting one preset revision. */
 import { Context, type Fiber } from '@moonweaveai/cordis'
 import { EntryTree, type EntryOptions } from '@moonweaveai/cordis-plugin-loader'
-import { prepareProfileEntries } from '@moonweaveai/cantilune-app-boot'
+import { prepareProfileEntries } from '@moonweaveai/orsus-app-boot'
 import type { PresetDefinition } from './definition.ts'
-import { scopeOf, type ScopeKey } from '@moonweaveai/cantilune-scope'
+import { scopeOf, type ScopeKey } from '@moonweaveai/orsus-scope'
 
 /** In-memory Loader tree; only the profile configuration editor persists definitions. */
 class PresetTree extends EntryTree {

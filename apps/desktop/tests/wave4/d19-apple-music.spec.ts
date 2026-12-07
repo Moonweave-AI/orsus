@@ -15,7 +15,7 @@ function fixture(actor: string | null, pageHref = pageUrl) {
     detail: vi.fn(async (id: string) => actor && id === item.id ? [item] : null),
   }
   vi.stubGlobal('location', new URL(pageHref))
-  vi.stubGlobal('window', { cantiluneAppleMusicDevice: device })
+  vi.stubGlobal('window', { orsusAppleMusicDevice: device })
   function evaluate<T>(code: string): Promise<T>
   function evaluate<Args extends unknown[], T>(callback: (...args: Args) => T | Promise<T>, ...args: Args): Promise<Awaited<T>>
   async function evaluate<Args extends unknown[], T>(callback: string | ((...args: Args) => T | Promise<T>),

@@ -3,7 +3,7 @@ description: "工作区领域核心：实体类型与动作注册表、权限、
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-workspace-domain
+# @moonweaveai/orsus-experimental-workspace-domain
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 挂载本包需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.residents` 和 `ctx.humanInbox`；`ctx.autonomyCaps` 可选。组织 profile 会挂载它。
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-workspace-domain'
+- name: '@moonweaveai/orsus-experimental-workspace-domain'
   config:
     approvalTtlMinutes: 1440
     activityPageSize: 50

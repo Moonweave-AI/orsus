@@ -2,8 +2,8 @@
 /** Comprehensive branch and interaction tests for the Messages page components and helpers. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
-import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/messages/entities.ts'
 import { en } from '../src/messages/locales.ts'
 import { createDirectory, dmPeer, leadOf, reactionsOf, repliesOf } from '../src/messages/model.ts'

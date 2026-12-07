@@ -4,12 +4,12 @@
  * guards from that state, and the provider performs the atomic freshness/no-clobber check. Without
  * this plugin, tools retain the bare provider's unconditional mutation behavior. See the package
  * README for composition rules.
- * @module @moonweaveai/cantilune-fs-observation-policy
+ * @module @moonweaveai/orsus-fs-observation-policy
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { FsError } from '@moonweaveai/cantilune-fs'
-import type { FsObservation, FsTarget, FsVersion, FsWriteIntent } from '@moonweaveai/cantilune-fs'
+import { FsError } from '@moonweaveai/orsus-fs'
+import type { FsObservation, FsTarget, FsVersion, FsWriteIntent } from '@moonweaveai/orsus-fs'
 import type { FsObservationActor } from './types.ts'
 
 export type { FsObservationActor } from './types.ts'

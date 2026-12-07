@@ -4,15 +4,15 @@ import { KNOWN_CONFIG_KEYS, PackScienceError, resolveScienceConfig, SCIENCE_CONN
 describe('pack-science configuration', () => {
   it('resolves defaults with polite User-Agent, base URLs, rate limits, and /cache root', () => {
     const spec = resolveScienceConfig()
-    expect(spec.contact).toBe('science-pack@cantilune.invalid')
-    expect(spec.userAgent).toContain('mailto:science-pack@cantilune.invalid')
+    expect(spec.contact).toBe('science-pack@orsus.invalid')
+    expect(spec.userAgent).toContain('mailto:science-pack@orsus.invalid')
     expect(spec.enabledConnectors).toEqual(SCIENCE_CONNECTORS)
     expect(spec.minIntervalMs['ncbi-entrez']).toBe(340)
     expect(spec.cacheRoot).toBe('/cache')
     expect(spec.docparseServers).toEqual({
-      mineru: 'cantilune/env-docparse-mineru',
-      docling: 'cantilune/env-docparse-docling',
-      grobid: 'cantilune/env-docparse-grobid',
+      mineru: 'orsus/env-docparse-mineru',
+      docling: 'orsus/env-docparse-docling',
+      grobid: 'orsus/env-docparse-grobid',
     })
     expect(spec.baseUrls.ncbiEntrez).not.toMatch(/\/$/)
   })
@@ -38,9 +38,9 @@ describe('pack-science configuration', () => {
   it('keeps KNOWN_CONFIG_KEYS aligned with schema keys and rejects unknown keys', () => {
     expect(KNOWN_CONFIG_KEYS).toContain('docparseServers')
     expect(KNOWN_CONFIG_KEYS).toContain('cacheRoot')
-    expect(() => resolveScienceConfig({ unexpectedFlag: true } as never)).toThrowError(PackScienceError)
-    expect(() => resolveScienceConfig({ baseUrls: { bogus: 'https://example.org' } as never })).toThrowError(PackScienceError)
-    expect(() => resolveScienceConfig({ docparseServers: { bogus: 'img' } as never })).toThrowError(PackScienceError)
+    expect(() => resolveScienceConfig({ unexpectedFlag: true } as never)).toThrow(PackScienceError)
+    expect(() => resolveScienceConfig({ baseUrls: { bogus: 'https://example.org' } as never })).toThrow(PackScienceError)
+    expect(() => resolveScienceConfig({ docparseServers: { bogus: 'img' } as never })).toThrow(PackScienceError)
   })
 
   it('fails loudly on invalid emails, URLs, bounds, connectors, and unsafe cache paths', () => {
@@ -59,7 +59,7 @@ describe('pack-science configuration', () => {
       { galaxyApiKey: 'secret\r\ninjected' },
     ]
     for (const bad of badConfigs) {
-      expect(() => resolveScienceConfig(bad)).toThrowError(PackScienceError)
+      expect(() => resolveScienceConfig(bad)).toThrow(PackScienceError)
     }
   })
 })

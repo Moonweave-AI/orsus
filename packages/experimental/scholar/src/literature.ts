@@ -2,20 +2,20 @@
  * Literature funnel (`ctx.literature`): per-resident watches over arXiv, OpenReview, Semantic Scholar, Hugging Face daily
  * papers, and feed-collector subscriptions; relevance scoring; notification or digest; full-text extraction that prefers the
  * arXiv source archive; one Space database row per paper; located claims in the evidence ledger.
- * @module @moonweaveai/cantilune-experimental-scholar/literature
+ * @module @moonweaveai/orsus-experimental-scholar/literature
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-experimental-evidence'
-import type {} from '@moonweaveai/cantilune-experimental-heartbeat'
-import type {} from '@moonweaveai/cantilune-experimental-intervention'
-import type {} from '@moonweaveai/cantilune-experimental-resident'
-import type {} from '@moonweaveai/cantilune-experimental-user-model'
-import type {} from '@moonweaveai/cantilune-experimental-workspace-domain'
-import type {} from '@moonweaveai/cantilune-storage-domain'
-import type {} from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-web'
-import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/orsus-experimental-evidence'
+import type {} from '@moonweaveai/orsus-experimental-heartbeat'
+import type {} from '@moonweaveai/orsus-experimental-intervention'
+import type {} from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-experimental-user-model'
+import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
+import type {} from '@moonweaveai/orsus-storage-domain'
+import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-web'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from './index.ts'
 import { literatureCheckAgenda, literatureLearnAgenda } from './literature/agenda.ts'
 import { createHeuristicAnalyzer } from './literature/analyze.ts'
@@ -31,8 +31,8 @@ import { rowKey } from './literature/ids.ts'
 import { openLiteratureDomain } from './literature/schema.ts'
 import { LiteratureServiceImpl } from './literature/service.ts'
 import type { LiteratureService, PaperAnalyzer, PdfExtractor, ClaimOriginSource } from './literature/types.ts'
-import type { FeedReader } from '@moonweaveai/cantilune-experimental-duty'
-import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { FeedReader } from '@moonweaveai/orsus-experimental-duty'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 
 export { Config, EXTRACTION_ROUTES, WATCH_KINDS, normalizeWatchSpec, resolveLiteratureSpec, resolveWatchSpec, type ConfigInput, type LiteratureSpec, type WatchConfig } from './literature/config.ts'
 export { createHeuristicAnalyzer, type AnalyzerLimits } from './literature/analyze.ts'

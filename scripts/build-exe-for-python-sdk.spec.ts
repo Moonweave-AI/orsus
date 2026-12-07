@@ -49,13 +49,13 @@ describe('Python runtime executable builder CLI', () => {
     const entrypoint = join(setup, 'pnpm.cjs')
     const commands = join(setup, 'commands.jsonl')
     writeFileSync(entrypoint, [
-      "require('node:fs').appendFileSync(process.env.DSH_PYTHON_BUILD_COMMANDS, JSON.stringify(process.argv.slice(2)) + '\\n')",
+      "require('node:fs').appendFileSync(process.env.ORSUS_PYTHON_BUILD_COMMANDS, JSON.stringify(process.argv.slice(2)) + '\\n')",
       'process.exit(31)',
       '',
     ].join('\n'))
 
     const result = run(
-      { npm_execpath: entrypoint, DSH_PYTHON_BUILD_COMMANDS: commands },
+      { npm_execpath: entrypoint, ORSUS_PYTHON_BUILD_COMMANDS: commands },
       '--skip-build',
       '--build-artifacts',
       '--targets=node24-macos-arm64',
@@ -75,14 +75,14 @@ describe('Python runtime executable builder CLI', () => {
     const entrypoint = join(setup, 'pnpm.cjs')
     const commands = join(setup, 'commands.jsonl')
     writeFileSync(entrypoint, [
-      "require('node:fs').appendFileSync(process.env.DSH_PYTHON_BUILD_COMMANDS, JSON.stringify(process.argv.slice(2)) + '\\n')",
+      "require('node:fs').appendFileSync(process.env.ORSUS_PYTHON_BUILD_COMMANDS, JSON.stringify(process.argv.slice(2)) + '\\n')",
       "if (process.argv.slice(2).join(' ') === 'run verify-runtime-closure') process.exit(31)",
       'process.exit(32)',
       '',
     ].join('\n'))
 
     const result = run(
-      { npm_execpath: entrypoint, DSH_PYTHON_BUILD_COMMANDS: commands },
+      { npm_execpath: entrypoint, ORSUS_PYTHON_BUILD_COMMANDS: commands },
       '--build-artifacts',
       '--targets=node24-macos-arm64',
     )
@@ -112,12 +112,12 @@ describe('Python runtime executable builder CLI', () => {
     expect(cliConfig).not.toContain('runtime-bootstrap')
     expect(cliConfig).toContain("clean: ['lib/*.js']")
     expect(cliTsconfig).not.toContain('packages/subprocess/subprocess-local')
-    expect(cliManifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subprocess-local')
-    expect(cliManifest.devDependencies).toHaveProperty('@moonweaveai/cantilune-subprocess-local')
-    expect(runtimeManifest.dependencies).toHaveProperty('@moonweaveai/cantilune-subprocess-local')
-    expect(bootstrap).toContain("import('@moonweaveai/cantilune/lib/bin.js')")
+    expect(cliManifest.dependencies).not.toHaveProperty('@moonweaveai/orsus-subprocess-local')
+    expect(cliManifest.devDependencies).toHaveProperty('@moonweaveai/orsus-subprocess-local')
+    expect(runtimeManifest.dependencies).toHaveProperty('@moonweaveai/orsus-subprocess-local')
+    expect(bootstrap).toContain("import('@moonweaveai/orsus/lib/bin.js')")
     expect(bootstrap).toContain('await runCli()')
-    expect(bootstrap).toContain("import('@moonweaveai/cantilune-subprocess-local/runner')")
+    expect(bootstrap).toContain("import('@moonweaveai/orsus-subprocess-local/runner')")
     expect(bootstrap).toContain('await runSelectedSubprocessRunner(selection)')
   })
 

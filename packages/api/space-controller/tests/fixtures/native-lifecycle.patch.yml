@@ -2,7 +2,7 @@
   config:
     provider: native-lifecycle-fixed
     model: fixture
-- id: session-log-cantilune
+- id: session-log-orsus
   config:
     enabled: false
 - id: session-title-llm
@@ -11,9 +11,9 @@
   config:
     maxProducerContinuations: 1
     autoReview: !!js >-
-      process.env.CANTILUNE_NATIVE_LIFECYCLE_CASE !== 'changed-input' && process.env.CANTILUNE_NATIVE_LIFECYCLE_CASE !== 'fresh-start'
+      process.env.ORSUS_NATIVE_LIFECYCLE_CASE !== 'changed-input' && process.env.ORSUS_NATIVE_LIFECYCLE_CASE !== 'fresh-start'
     projectMaxAttemptsPerTask: !!js >-
-      process.env.CANTILUNE_NATIVE_LIFECYCLE_CASE === 'blocked-review' ? 1 : process.env.CANTILUNE_NATIVE_LIFECYCLE_CASE === 'fresh-start' ? 2 : 3
+      process.env.ORSUS_NATIVE_LIFECYCLE_CASE === 'blocked-review' ? 1 : process.env.ORSUS_NATIVE_LIFECYCLE_CASE === 'fresh-start' ? 2 : 3
 - insert:
     - id: native-lifecycle-test
       name: './native-lifecycle.ts'

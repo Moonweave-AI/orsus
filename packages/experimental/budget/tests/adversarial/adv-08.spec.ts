@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import { SessionId } from '@moonweaveai/cantilune-session'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { BudgetAccountId } from '../../src/index.ts'
 import { appendUsageTurn, mountBudget, stop } from '../harness.ts'
 

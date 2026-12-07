@@ -1,7 +1,7 @@
 /** The plugin kind: bundle and connector rows, the install and removal actions, and connector authorization. */
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type FakeBundle, type FakeServer, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -63,27 +63,27 @@ describe('plugin kind', () => {
 
   it('restores feature *-profile bundles (WeChat/QQ messages, agent-team, inspector) while excluding internal layers and *-app', async () => {
     const { domain, human, owner } = await fixture([
-      { name: '@moonweaveai/cantilune-experimental-messages-profile', official: true, availability: 'installation', enabled: false, rows: [{ rowId: 'messages', moduleName: '@moonweaveai/cantilune-experimental-messages' }], meta: { title: { en: 'Messages', zh: '消息来源' }, description: { en: 'WeChat & QQ', zh: '微信与 QQ' }, icon: 'data:image/svg+xml;base64,abc' } },
-      { name: '@moonweaveai/cantilune-experimental-agent-team-profile', official: true, availability: 'installation', enabled: false },
-      { name: '@moonweaveai/cantilune-experimental-inspector-profile', official: true, availability: 'installation', enabled: false },
-      { name: '@moonweaveai/cantilune-experimental-org-system-profile', availability: 'installation', enabled: true },
-      { name: '@moonweaveai/cantilune-web-app', availability: 'installation', enabled: true },
+      { name: '@moonweaveai/orsus-experimental-messages-profile', official: true, availability: 'installation', enabled: false, rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages' }], meta: { title: { en: 'Messages', zh: '消息来源' }, description: { en: 'WeChat & QQ', zh: '微信与 QQ' }, icon: 'data:image/svg+xml;base64,abc' } },
+      { name: '@moonweaveai/orsus-experimental-agent-team-profile', official: true, availability: 'installation', enabled: false },
+      { name: '@moonweaveai/orsus-experimental-inspector-profile', official: true, availability: 'installation', enabled: false },
+      { name: '@moonweaveai/orsus-experimental-org-system-profile', availability: 'installation', enabled: true },
+      { name: '@moonweaveai/orsus-web-app', availability: 'installation', enabled: true },
       { name: 'custom-desktop-app', availability: 'installation', enabled: true },
     ])
     const items = domain.query('plugin', {}, human(owner)).items
     const byId = Object.fromEntries(items.map(item => [item.id, item]))
-    expect(byId['@moonweaveai/cantilune-experimental-messages-profile']).toMatchObject({
+    expect(byId['@moonweaveai/orsus-experimental-messages-profile']).toMatchObject({
       group: 'bundle',
       name: 'Messages',
       titleLocalized: { en: 'Messages', zh: '消息来源' },
       descLocalized: { en: 'WeChat & QQ', zh: '微信与 QQ' },
       icon: 'data:image/svg+xml;base64,abc',
-      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/cantilune-experimental-messages' }],
+      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages' }],
     })
-    expect(byId['@moonweaveai/cantilune-experimental-agent-team-profile']).toMatchObject({ name: 'Agent Team' })
-    expect(byId['@moonweaveai/cantilune-experimental-inspector-profile']).toMatchObject({ name: 'Inspector' })
-    expect(byId['@moonweaveai/cantilune-experimental-org-system-profile']).toBeUndefined()
-    expect(byId['@moonweaveai/cantilune-web-app']).toBeUndefined()
+    expect(byId['@moonweaveai/orsus-experimental-agent-team-profile']).toMatchObject({ name: 'Agent Team' })
+    expect(byId['@moonweaveai/orsus-experimental-inspector-profile']).toMatchObject({ name: 'Inspector' })
+    expect(byId['@moonweaveai/orsus-experimental-org-system-profile']).toBeUndefined()
+    expect(byId['@moonweaveai/orsus-web-app']).toBeUndefined()
     expect(byId['custom-desktop-app']).toBeUndefined()
   })
 
@@ -91,35 +91,35 @@ describe('plugin kind', () => {
     const host = await setup({
       bundles: [
         {
-          name: '@moonweaveai/cantilune-experimental-messages-profile',
+          name: '@moonweaveai/orsus-experimental-messages-profile',
           official: true,
           availability: 'installation',
           enabled: true,
           rows: [
-            { rowId: 'e-web', moduleName: '@moonweaveai/cantilune-web' },
-            { rowId: 'e-core', moduleName: '@moonweaveai/cantilune-tools' },
+            { rowId: 'e-web', moduleName: '@moonweaveai/orsus-web' },
+            { rowId: 'e-core', moduleName: '@moonweaveai/orsus-tools' },
           ],
         },
       ],
       runtimePlugins: [
-        { entryId: 'e-web' as never, moduleName: '@moonweaveai/cantilune-web', enabled: true, fiberPhase: 'active', patchId: 'web', meta: { title: { en: 'Web tools', zh: '网页工具' } } },
-        { entryId: 'e-core' as never, moduleName: '@moonweaveai/cantilune-tools', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
-        { entryId: 'e-orphan' as never, moduleName: '@moonweaveai/cantilune-working-directory', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
+        { entryId: 'e-web' as never, moduleName: '@moonweaveai/orsus-web', enabled: true, fiberPhase: 'active', patchId: 'web', meta: { title: { en: 'Web tools', zh: '网页工具' } } },
+        { entryId: 'e-core' as never, moduleName: '@moonweaveai/orsus-tools', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
+        { entryId: 'e-orphan' as never, moduleName: '@moonweaveai/orsus-working-directory', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
       ],
     })
     hosts.push(host)
     const { domain, human, owner, act, manager } = host
     const admin = human(owner)
     // Raw internal Cordis plumbing never appears as top-level plugin items.
-    expect(domain.get('plugin', EntityId('@moonweaveai/cantilune-working-directory'), admin)).toBeUndefined()
-    expect(domain.get('plugin', EntityId('@moonweaveai/cantilune-web'), admin)).toBeUndefined()
+    expect(domain.get('plugin', EntityId('@moonweaveai/orsus-working-directory'), admin)).toBeUndefined()
+    expect(domain.get('plugin', EntityId('@moonweaveai/orsus-web'), admin)).toBeUndefined()
     // Bundle carries semantic category and joined per-row inventory health/enabled flags.
-    expect(domain.get('plugin', EntityId('@moonweaveai/cantilune-experimental-messages-profile'), admin)).toMatchObject({
+    expect(domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-messages-profile'), admin)).toMatchObject({
       group: 'bundle',
       category: 'messaging',
       rows: [
-        { rowId: 'e-web', moduleName: '@moonweaveai/cantilune-web', entryId: 'e-web', enabled: true, fiberPhase: 'active' },
-        { rowId: 'e-core', moduleName: '@moonweaveai/cantilune-tools', entryId: 'e-core', enabled: true, fiberPhase: 'active', readOnly: true },
+        { rowId: 'e-web', moduleName: '@moonweaveai/orsus-web', entryId: 'e-web', enabled: true, fiberPhase: 'active' },
+        { rowId: 'e-core', moduleName: '@moonweaveai/orsus-tools', entryId: 'e-core', enabled: true, fiberPhase: 'active', readOnly: true },
       ],
     })
     expect(await act('setPluginEnabled', { id: 'e-web', on: false }, admin)).toMatchObject({ ok: true })
@@ -152,7 +152,7 @@ describe('plugin kind', () => {
     expect(stdioAdded).toMatchObject({ ok: true, value: 'mcp:fs_local' })
     expect(addEntry).toHaveBeenCalledWith({
       id: 'mcp-fs_local',
-      name: '@moonweaveai/cantilune-mcp-client',
+      name: '@moonweaveai/orsus-mcp-client',
       config: { transport: 'stdio', serverName: 'fs_local', command: 'npx', args: ['-y', '@mcp/fs', '/tmp'], failOnStartupError: false },
     })
 
@@ -160,7 +160,7 @@ describe('plugin kind', () => {
     expect(httpAdded).toMatchObject({ ok: true, value: 'mcp:linear' })
     expect(addEntry).toHaveBeenLastCalledWith({
       id: 'mcp-linear',
-      name: '@moonweaveai/cantilune-mcp-client',
+      name: '@moonweaveai/orsus-mcp-client',
       config: expect.objectContaining({
         transport: 'streamable-http',
         serverName: 'linear',

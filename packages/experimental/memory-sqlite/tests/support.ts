@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Context, type Fiber } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/cantilune-session'
-import { ResidentId, type MemoryWrite } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { ResidentId, type MemoryWrite } from '@moonweaveai/orsus-experimental-memory'
 import { afterEach } from 'vitest'
-import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import SqliteMemory, { type Config, type MemorySqliteOptions } from '../src/index.ts'
 
 /** A clock whose time moves only when a test says so; timers fire in order during {@link FakeClock.advance}. */

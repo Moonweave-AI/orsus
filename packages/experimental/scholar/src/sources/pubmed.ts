@@ -1,6 +1,6 @@
 /**
  * PubMed adapter: NCBI E-utilities `esearch` plus `esummary` for search, `esummary` for lookup by PMID.
- * @module @moonweaveai/cantilune-experimental-scholar/sources/pubmed
+ * @module @moonweaveai/orsus-experimental-scholar/sources/pubmed
  */
 
 import { z } from 'zod'
@@ -8,7 +8,7 @@ import type { ScholarPaper } from '../types.ts'
 import { buildUrl, invalidIdentifier, names, noRecord, normalizeDate, normalizeDoi, optionalText, parseJson, textOf, type SourceAdapter } from './common.ts'
 
 const BASE = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils'
-const TOOL = 'cantilune-scholar'
+const TOOL = 'orsus-scholar'
 
 const searchSchema = z.object({ esearchresult: z.object({ idlist: z.array(z.string()).default([]) }) })
 

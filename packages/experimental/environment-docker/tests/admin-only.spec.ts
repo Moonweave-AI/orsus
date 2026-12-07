@@ -5,7 +5,7 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteHelperTransportError, type ExecSession, type HelperChannel, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
+import { RemoteHelperTransportError, type ExecSession, type HelperChannel, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
 import { EngineError, bridgeAddress, withEngineStreams } from '../src/index.ts'
 import { STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
 
@@ -24,7 +24,7 @@ vi.mock('node:net', async (importOriginal) => {
 })
 
 const CAPABILITY = '0'.repeat(64)
-const ROOT = '/run/cantilune-helper/h-1'
+const ROOT = '/run/orsus-helper/h-1'
 const PATH = `${ROOT}/abc/stdout`
 
 interface FakeExec {
@@ -70,7 +70,7 @@ function transportWith(
   const inner: HelperChannel = {
     input: new PassThrough(),
     output: new PassThrough(),
-    socketRoot: '/run/cantilune-helper',
+    socketRoot: '/run/orsus-helper',
     openStream: () => Promise.reject(new Error('the inner carrier must not be dialed')),
     onClose: () => () => { closed.push('listener') },
     close: async () => { closed.push('channel') },
@@ -79,7 +79,7 @@ function transportWith(
     { kind: 'exec-stdio', open: async () => inner, close: async () => { closed.push('transport') } },
     {
       openExec: async (command) => { commands.push([...command]); return exec() },
-      helperPath: '/opt/cantilune/helper',
+      helperPath: '/opt/orsus/helper',
       bridgeRuntime: extra.bridgeRuntime ?? '',
       lingerMs: 250,
       stop: extra.stop ?? (async () => true),
@@ -102,9 +102,9 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     const transport = transportWith(commands, async () => fake.session)
     const channel = await transport.open()
     expect(transport.kind).toBe('exec-stdio')
-    expect(channel.socketRoot).toBe('/run/cantilune-helper')
+    expect(channel.socketRoot).toBe('/run/orsus-helper')
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
-    expect(commands).toEqual([['/opt/cantilune/helper', 'stream-bridge', PATH, '250']])
+    expect(commands).toEqual([['/opt/orsus/helper', 'stream-bridge', PATH, '250']])
     const received: Buffer[] = []
     socket.on('data', (chunk: Buffer) => { received.push(chunk) })
     socket.write(Buffer.from([0, 10, 255, 97]))
@@ -213,7 +213,7 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
     socket.destroy()
     await expect.poll(() => stopped.length).toBe(1)
-    expect(stopped[0]).toEqual([fake.session, ['/opt/cantilune/helper', 'stream-bridge', PATH, '250']])
+    expect(stopped[0]).toEqual([fake.session, ['/opt/orsus/helper', 'stream-bridge', PATH, '250']])
     await channel.close()
   })
 

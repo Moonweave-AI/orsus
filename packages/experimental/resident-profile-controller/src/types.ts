@@ -1,17 +1,17 @@
 /**
  * Wire types and error mappings for resident profile controller RPCs.
- * @module @moonweaveai/cantilune-experimental-resident-profile-controller/types
+ * @module @moonweaveai/orsus-experimental-resident-profile-controller/types
  */
 
-import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
-import type { Branded, BrandedNumber } from '@moonweaveai/cantilune-brand'
-import type { Trust } from '@moonweaveai/cantilune-experimental-memory'
+import type { LocalizedText } from '@moonweaveai/orsus-package-manifest'
+import type { Branded, BrandedNumber } from '@moonweaveai/orsus-brand'
+import type { Trust } from '@moonweaveai/orsus-experimental-memory'
 import type {
   Charter,
   ResidentState,
   ResidentThreadRecord,
   TriggerSpec,
-} from '@moonweaveai/cantilune-experimental-resident/types'
+} from '@moonweaveai/orsus-experimental-resident/types'
 
 /**
  * Wire form of a domain value: branded strings and numbers become plain primitives and literal unions stay.
@@ -432,7 +432,7 @@ export interface AgentRoster {
   readonly canManage: boolean
 }
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a valid Space-authenticated Peer. */
     'resident-profile/unauthenticated': {

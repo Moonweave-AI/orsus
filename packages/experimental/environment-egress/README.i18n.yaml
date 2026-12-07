@@ -5,51 +5,51 @@
 /:
   en: 7f08e2656e7b01f8
   zh: 970dcb39034c32cf
-/moonweaveai-cantilune-experimental-environment-egress:
-  en: 11d5d26c475fac2d
-  zh: a0ef4e6fce3d01d6
-/moonweaveai-cantilune-experimental-environment-egress/summary:
+/moonweaveai-orsus-experimental-environment-egress:
+  en: c1bfe15bc60b944c
+  zh: 09ebe02ad9216525
+/moonweaveai-orsus-experimental-environment-egress/summary:
   en: c8e5d9821a9b9064
   zh: db223dadc9bf1c26
-/moonweaveai-cantilune-experimental-environment-egress/table-of-contents:
+/moonweaveai-orsus-experimental-environment-egress/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-cantilune-experimental-environment-egress/use-this-package:
+/moonweaveai-orsus-experimental-environment-egress/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-cantilune-experimental-environment-egress/use-this-package/when-to-choose-it:
-  en: ea07bc7438d94ad7
-  zh: f9a90384abd291fe
-/moonweaveai-cantilune-experimental-environment-egress/use-this-package/minimal-configuration:
-  en: c0764bf812704d00
-  zh: 46ff1b3355d72001
-/moonweaveai-cantilune-experimental-environment-egress/use-this-package/attaching-an-environment-and-applying-live-policy-updates:
-  en: 5c49a6182c4c66f9
-  zh: 5228877339c48494
-/moonweaveai-cantilune-experimental-environment-egress/understand-the-implementation:
-  en: 2b55f9cbdb2db00c
-  zh: 20bd6d84db80e625
-/moonweaveai-cantilune-experimental-environment-egress/further-exploration:
+/moonweaveai-orsus-experimental-environment-egress/use-this-package/when-to-choose-it:
+  en: 27a39cd492be3e04
+  zh: 73287c75bb8e6df6
+/moonweaveai-orsus-experimental-environment-egress/use-this-package/minimal-configuration:
+  en: 8a9e309569a214d2
+  zh: 3046b3881ddcf3c3
+/moonweaveai-orsus-experimental-environment-egress/use-this-package/attaching-an-environment-and-applying-live-policy-updates:
+  en: 041dd8eaac8c3ef3
+  zh: e18191deb6169530
+/moonweaveai-orsus-experimental-environment-egress/understand-the-implementation:
+  en: 5862cc4182035ca4
+  zh: 4f5ff1daf7a7880d
+/moonweaveai-orsus-experimental-environment-egress/further-exploration:
   en: 82bcd843136099f7
   zh: 32ad77b8cc563d01
-/moonweaveai-cantilune-experimental-environment-egress/model-experience:
+/moonweaveai-orsus-experimental-environment-egress/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-cantilune-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway:
+/moonweaveai-orsus-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway:
   en: 76da0179deb19718
   zh: 2e5405cf082a26b9
-/moonweaveai-cantilune-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/what-the-model-sees:
+/moonweaveai-orsus-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/what-the-model-sees:
   en: 2cf792fa1d335dab
   zh: 1fa414aa4fcd6a5a
-/moonweaveai-cantilune-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/token-effect:
+/moonweaveai-orsus-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/token-effect:
   en: 34524c35de8a257a
   zh: a162f048a1b7f4fc
-/moonweaveai-cantilune-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/kv-cache-effect:
+/moonweaveai-orsus-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/kv-cache-effect:
   en: bfb02cf20e04c1a0
   zh: b1b217809e708776
-/moonweaveai-cantilune-experimental-environment-egress/known-limitations-and-deferred-work:
-  en: 80b7f7755f6980c5
-  zh: 19c92cf08596c195
-/moonweaveai-cantilune-experimental-environment-egress/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-orsus-experimental-environment-egress/known-limitations-and-deferred-work:
+  en: f0d3f67e623bdc77
+  zh: 11e0bd42908256f7
+/moonweaveai-orsus-experimental-environment-egress/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

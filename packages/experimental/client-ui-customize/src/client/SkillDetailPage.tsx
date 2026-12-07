@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import {
   IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, lab,
-} from '@moonweaveai/cantilune-client-ui-primitives'
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeModel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import type { CustomizeT } from './locales.ts'

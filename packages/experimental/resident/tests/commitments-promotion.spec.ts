@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ExtractionId } from '@moonweaveai/cantilune-experimental-memory'
-import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import { ExtractionId } from '@moonweaveai/orsus-experimental-memory'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
 import { commitmentDomainSpec } from '../src/commitments-schema.ts'
 import { CommitmentLedger } from '../src/commitments.ts'
 import { CommitmentPromotions, type CommitmentAuthority } from '../src/commitments-promotion.ts'

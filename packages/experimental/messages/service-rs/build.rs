@@ -4,7 +4,7 @@ fn main() {
         cc::Build::new()
             .file("native/hevc.m")
             .flag("-fobjc-arc")
-            .compile("cantilune_hevc");
+            .compile("orsus_hevc");
         for framework in [
             "Foundation",
             "VideoToolbox",

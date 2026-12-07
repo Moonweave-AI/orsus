@@ -1,8 +1,8 @@
 /** Office conversion reads and settlements bound to the renderer's declared store. */
-import type { BoundActions } from '@moonweaveai/cantilune-client-store'
-import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import type { RemoteFailure } from '@moonweaveai/cantilune-api-remotes/client'
+import type { BoundActions } from '@moonweaveai/orsus-client-store'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
 import type { SessionFile } from '../rpc.ts'
 import type { ReadOfficeDocument } from './cache.ts'
 import type { OfficeStore } from './store.ts'

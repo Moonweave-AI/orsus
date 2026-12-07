@@ -5,18 +5,18 @@ import { mkdir, mkdtemp, open, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { execa } from 'execa'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import {
   DEFAULT_PROFILE_BUNDLES, bundlePatchPaths, initProfile, PROFILE_TEMPLATES, readProfileManifest,
   resolveBundleDir, resolveProfileDir, loadOverlayPatches, composeEntries, readProfileVersionExemptions,
   evaluatePluginCompatibility, pluginCompatibilityWarning, type ProfileManifest,
-} from '@moonweaveai/cantilune-app-boot'
-import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
+} from '@moonweaveai/orsus-app-boot'
+import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 import { parseInstallSpec } from './install-spec.ts'
 import { awaitTreeGone, leadsOwnGroup, treeAlive, type RunTree } from './run-tree.ts'
 import { incompatiblePlugin } from './failure.ts'
 import type { IncompatiblePlugin, PackageResult, Registry } from './types.ts'
-export { setProfileVersionExemption, readProfileVersionExemptions } from '@moonweaveai/cantilune-app-boot'
+export { setProfileVersionExemption, readProfileVersionExemptions } from '@moonweaveai/orsus-app-boot'
 
 /** Profile and invocation locations supplied by the launcher. */
 export interface PackageOperationContext {
@@ -72,9 +72,9 @@ export function anchorPathSpec(argument: string, cwd: string): string {
  * @returns Resolved metadata, or undefined for packages without bundle metadata.
  */
 export function bundleManifest(name: string, dir: string, anchor: string): ProfileManifest | undefined {
-  const packageDir = resolveBundleDir('cantilune', name, anchor, dir)
-  const manifest = readProfileManifest('cantilune', packageDir)
-  return (manifest.cantilune ?? manifest.dsh)?.bundle?.patch === undefined ? undefined : manifest
+  const packageDir = resolveBundleDir('orsus', name, anchor, dir)
+  const manifest = readProfileManifest('orsus', packageDir)
+  return (manifest.orsus ?? manifest.dsh)?.bundle?.patch === undefined ? undefined : manifest
 }
 
 /** Atomically save a profile manifest while retaining unrelated fields.
@@ -87,10 +87,10 @@ export async function saveManifest(dir: string, manifest: ProfileManifest): Prom
 
 /** Reconcile package removals and newly installed bundles without re-enabling retained dependencies. */
 async function reconcile(before: ProfileManifest, dir: string, anchor: string, options: PackageOperationOptions): Promise<void> {
-  const after = readProfileManifest('cantilune', dir)
+  const after = readProfileManifest('orsus', dir)
   const dependencies = Object.keys(after.dependencies ?? {})
   const beforeDeps = new Set(Object.keys(before.dependencies ?? {}))
-  const previous = (after.cantilune ?? after.dsh)?.profile?.bundles ?? []
+  const previous = (after.orsus ?? after.dsh)?.profile?.bundles ?? []
   const bundles = previous.filter((name) => {
     if (!beforeDeps.has(name) && !dependencies.includes(name)) return true
     return dependencies.includes(name) && bundleManifest(name, dir, anchor) !== undefined
@@ -98,20 +98,20 @@ async function reconcile(before: ProfileManifest, dir: string, anchor: string, o
   for (const name of dependencies) {
     if (beforeDeps.has(name)) continue
     const metadata = bundleManifest(name, dir, anchor)
-    const bundle = (metadata?.cantilune ?? metadata?.dsh)?.bundle
+    const bundle = (metadata?.orsus ?? metadata?.dsh)?.bundle
     if (bundle === undefined) {
-      options.onOutput?.(`cantilune: warning: ${name} declares no cantilune.bundle — installed as a plain dependency, not a profile layer\n`, 'stderr')
+      options.onOutput?.(`orsus: warning: ${name} declares no orsus.bundle — installed as a plain dependency, not a profile layer\n`, 'stderr')
       continue
     }
-    for (const file of bundlePatchPaths(resolveBundleDir('cantilune', name, anchor, dir), bundle)) loadOverlayPatches('cantilune', file)
+    for (const file of bundlePatchPaths(resolveBundleDir('orsus', name, anchor, dir), bundle)) loadOverlayPatches('orsus', file)
     if (!bundles.includes(name)) {
       bundles.push(name)
     }
   }
   if (JSON.stringify(previous) === JSON.stringify(bundles)) return
-  const current = after.cantilune ?? after.dsh
+  const current = after.orsus ?? after.dsh
   delete after.dsh
-  after.cantilune = { ...current, profile: { ...current?.profile, bundles } }
+  after.orsus = { ...current, profile: { ...current?.profile, bundles } }
   await saveManifest(dir, after)
 }
 
@@ -250,9 +250,9 @@ function directDependencies(manifest: ProfileManifest): Record<string, string> {
 
 /** Inspect only plugin rows contributed by the changed bundle, not its dependency closure. */
 function bundleComponentManifests(manifest: ProfileManifest, dir: string, anchor: string): ProfileManifest[] {
-  const bundle = (manifest.cantilune ?? manifest.dsh)?.bundle
+  const bundle = (manifest.orsus ?? manifest.dsh)?.bundle
   if (bundle === undefined) return []
-  const patches = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('cantilune', file))
+  const patches = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('orsus', file))
   const names = new Set<string>()
   const visit = (rows: EntryOptions[]) => {
     for (const row of rows) {
@@ -265,12 +265,12 @@ function bundleComponentManifests(manifest: ProfileManifest, dir: string, anchor
   visit(composeEntries([patches.filter(patch => patch.insert !== undefined)]))
   return [...names].flatMap((name) => {
     let packageDir: string
-    try { packageDir = resolveBundleDir('cantilune', name, anchor, dir) } catch (error) {
+    try { packageDir = resolveBundleDir('orsus', name, anchor, dir) } catch (error) {
       // Resolution errors for uninstalled or dynamic rows remain subject to the startup loader's checks.
       void error
       return []
     }
-    return [readProfileManifest('cantilune', packageDir)]
+    return [readProfileManifest('orsus', packageDir)]
   })
 }
 
@@ -303,7 +303,7 @@ export async function runProfilePnpm(
     const bytes = Buffer.from(active)
     return { exitCode: 1, output: bytes.subarray(Math.max(0, bytes.length - options.outputBytes)).toString('utf8'), truncated: bytes.length > options.outputBytes, logPath }
   }
-  const before = readProfileManifest('cantilune', dir)
+  const before = readProfileManifest('orsus', dir)
   const savedFiles = ['package.json', 'pnpm-lock.yaml'].map(name => ({ path: join(dir, name), text: optionalFile(join(dir, name)) }))
   const beforeDependencies = directDependencies(before)
   const installedBefore = new Map(Object.keys(beforeDependencies).map(name => [name, optionalFile(join(dir, 'node_modules', name, 'package.json'))]))
@@ -467,7 +467,7 @@ export async function runProfilePnpm(
     }
     // A terminated run's exit status says nothing about what it wrote, so it never reconciles the selection.
     if (exitCode === 0 && !control.stalled) {
-      const after = readProfileManifest('cantilune', dir)
+      const after = readProfileManifest('orsus', dir)
       const warnings: string[] = []
       for (const [name, spec] of Object.entries(directDependencies(after))) {
         const packageDir = join(dir, 'node_modules', name)
@@ -478,7 +478,7 @@ export async function runProfilePnpm(
         const found: string[] = []
         const issues: IncompatiblePlugin[] = []
         try {
-          const manifest = readProfileManifest('cantilune', packageDir)
+          const manifest = readProfileManifest('orsus', packageDir)
           for (const candidate of [manifest, ...bundleComponentManifests(manifest, packageDir, context.installAnchor)]) {
             const issue = evaluatePluginCompatibility(candidate, readProfileVersionExemptions(dir))
             if (issue !== undefined && !issue.exempted) {
@@ -628,7 +628,7 @@ export function registryArguments(registry: Registry): string[] {
  */
 export async function viewProfilePackage(dir: string, spec: string, options: PackageViewOptions): Promise<PackageViewResult> {
   const result = await execa(options.command ?? 'pnpm', [
-    ...options.args ?? [], 'view', spec, 'name', 'version', 'description', 'cantilune', 'dsh', '--json',
+    ...options.args ?? [], 'view', spec, 'name', 'version', 'description', 'orsus', 'dsh', '--json',
     ...registryArguments(options.registry ?? null), '--config.fetch-retries=0',
   ], {
     cwd: dir, env: { ...scrubbedParentEnv(), ...options.env }, extendEnv: false, reject: false, stdin: 'ignore',

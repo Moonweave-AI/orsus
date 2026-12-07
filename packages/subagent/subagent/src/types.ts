@@ -6,14 +6,14 @@
  * manager host in `./manager.ts` — so this module stays the published
  * surface rather than a bag of everything type-shaped.
  *
- * @module @moonweaveai/cantilune-subagent/types
+ * @module @moonweaveai/orsus-subagent/types
  */
 
-import type { Agent, AgentOptions } from '@moonweaveai/cantilune-agent'
-import type { Branded } from '@moonweaveai/cantilune-brand'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
-import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
-import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { Agent, AgentOptions } from '@moonweaveai/orsus-agent'
+import type { Branded } from '@moonweaveai/orsus-brand'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/orsus-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
+import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 
 /** Identifies one accepted subagent run across its lifecycle event pair. */
 export type SubagentRunId = Branded<'SubagentRunId'>

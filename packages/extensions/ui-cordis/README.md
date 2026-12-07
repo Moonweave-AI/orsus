@@ -3,7 +3,7 @@ description: "Historical Cordis cards and controls for process-local runner defi
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-client-ui-cordis
+# @moonweaveai/orsus-client-ui-cordis
 
 English | [中文](README.zh.md)
 

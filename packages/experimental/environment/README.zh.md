@@ -3,7 +3,7 @@ description: "持久、隔离的智能体环境、内置 host 提供方、引用
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-experimental-environment
+# @moonweaveai/orsus-experimental-environment
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/cantilune-experimental-environment'
+- name: '@moonweaveai/orsus-experimental-environment'
   config:
     providers:
       - apple-container
@@ -94,7 +94,7 @@ kind: "package-reference"
 
 ### 绑定智能体
 
-`environment-binding` 行（`@moonweaveai/cantilune-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有，并在该 Session 的智能体被释放、重新绑定或销毁时连同其卷一并销毁。对隔离绑定，该行把租约的辅助连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，并在该智能体的预设组合上叠加 `fs-remote-helper`、`subprocess-remote-helper`、`sandbox-remote-helper` 与 `bash-sandbox` shell，它们仅为该智能体隔离，其工具经此连接访问环境。叠加还会隔离一个 `sandboxPolicy`，其 `workspaceRoot` 是环境工作区（模式与 Session 覆盖仍来自宿主策略，宿主读取拒绝被丢弃），以及一个让每个 Session 从环境工作区开始的 `workingDirectory`；两者都使用 `/workspace` 这类环境路径语义，目录变更仅在存活的 Session 内有效。宿主挂载了 `terminals` 或 `ptcRuntime` 时，叠加会在同一组隔离提供方之上挂载 `terminal` 与 `terminal-bash`，或经辅助程序启动的 `ptc-runtime-node`，使用其包默认值。释放、重新绑定与智能体释放先移除叠加，再移除连接，最后释放租约。重新绑定到相同分区时保留临时环境，只有绑定真正结束才销毁它。旧绑定已丢弃后获取失败，会记录原因为 `failed` 的 `environment/changed`。同一智能体的绑定变更逐个执行。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。 `maintain(agent, step)` 把一个步骤排入队列，在下一个轮次边界旧租约释放之后、新租约获取之前运行；`maintenance(agent)` 报告排队的标签和最近的结果；抛出异常的步骤会被记录，但不会阻止重新绑定。`dsh-experimental-tool-environment` 用它执行恢复、GPU 变更和镜像变更。
+`environment-binding` 行（`@moonweaveai/orsus-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有，并在该 Session 的智能体被释放、重新绑定或销毁时连同其卷一并销毁。对隔离绑定，该行把租约的辅助连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，并在该智能体的预设组合上叠加 `fs-remote-helper`、`subprocess-remote-helper`、`sandbox-remote-helper` 与 `bash-sandbox` shell，它们仅为该智能体隔离，其工具经此连接访问环境。叠加还会隔离一个 `sandboxPolicy`，其 `workspaceRoot` 是环境工作区（模式与 Session 覆盖仍来自宿主策略，宿主读取拒绝被丢弃），以及一个让每个 Session 从环境工作区开始的 `workingDirectory`；两者都使用 `/workspace` 这类环境路径语义，目录变更仅在存活的 Session 内有效。宿主挂载了 `terminals` 或 `ptcRuntime` 时，叠加会在同一组隔离提供方之上挂载 `terminal` 与 `terminal-bash`，或经辅助程序启动的 `ptc-runtime-node`，使用其包默认值。释放、重新绑定与智能体释放先移除叠加，再移除连接，最后释放租约。重新绑定到相同分区时保留临时环境，只有绑定真正结束才销毁它。旧绑定已丢弃后获取失败，会记录原因为 `failed` 的 `environment/changed`。同一智能体的绑定变更逐个执行。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。 `maintain(agent, step)` 把一个步骤排入队列，在下一个轮次边界旧租约释放之后、新租约获取之前运行；`maintenance(agent)` 报告排队的标签和最近的结果；抛出异常的步骤会被记录，但不会阻止重新绑定。`dsh-experimental-tool-environment` 用它执行恢复、GPU 变更和镜像变更。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -119,11 +119,11 @@ kind: "package-reference"
 
 **生命周期事件。** 每次变更都会触发 Cordis 事件 `environment/lifecycle`（`suspended`、`hold-released`、`resumed`、`destroyed`、`snapshot-created`、`restored`、`restore-refused`、`gui-started`、`gui-stopped`）。该服务没有 Session，因此由绑定插件将其投射为 Session 事件。监听器抛错会被记录，不会使操作失败。
 
-**连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/cantilune-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
+**连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/orsus-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 
 **所有者卷。** `scope: 'owner'` 的卷由同一所有者的全部环境共享。`provision()` 与 `updateRecord()` 会在其名称后追加一次 `.o-<所有者类型>-<所有者 id 的 SHA-256 前 16 位十六进制>`，因此存储的名称已唯一对应该所有者，两个所有者不会共享同一卷。销毁一个环境时，提供方保留所有者卷；`keepVolumes` 对它不起作用。
 
-**校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune`、`/run/cantilune-helper`、`/run/cantilune-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
+**校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/orsus`、`/run/orsus-helper`、`/run/orsus-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
 
 **工作区变更。** `listWorkspace()` 通过 `FileSystem` 按广度优先列出工作区文件，受条目数、深度和忽略目录名限制。无法读取目录或达到限制时，列表标记为不完整。`diffWorkspace()` 仅在基线完整时确认创建，在最终列表完整时确认删除。两个列表都包含的文件会按新鲜度和大小比较。`EnvironmentBindings.filesystemOf(agent)` 返回该 Agent 的文件工具使用的文件系统。
 

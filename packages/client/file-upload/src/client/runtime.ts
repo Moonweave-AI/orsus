@@ -1,10 +1,10 @@
 /** Background browser upload implementation for Blob and byte-stream bodies. */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import { bytesToBase64 } from '@moonweaveai/cantilune-util-crypto'
-import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { bytesToBase64 } from '@moonweaveai/orsus-util-crypto'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
 import type {
   ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue,
@@ -152,7 +152,7 @@ export function fileUploadWorker(
 }
 
 interface ClientFileUploadGlobal {
-  __DSH_FILE_UPLOAD__?: ClientFileUploadHooks
+  __ORSUS_FILE_UPLOAD__?: ClientFileUploadHooks
 }
 
 interface FileUploadTransport {
@@ -166,7 +166,7 @@ export class FileUploadRuntime extends Service implements FileUploadService {
   /** @param ctx - providing Client context. */
   constructor(ctx: Context) {
     super(ctx, 'fileUpload')
-    const hook = (globalThis as ClientFileUploadGlobal).__DSH_FILE_UPLOAD__
+    const hook = (globalThis as ClientFileUploadGlobal).__ORSUS_FILE_UPLOAD__
     this.transport = hook === undefined ? workerTransport() : customTransport(hook.fetch)
   }
 

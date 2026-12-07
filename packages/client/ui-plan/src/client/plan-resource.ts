@@ -1,12 +1,12 @@
 /** Read immutable plan arguments from a Session snapshot and earlier history pages. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionFollowFrame } from '@moonweaveai/cantilune-api-session-controller/types'
-import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionFollowFrame } from '@moonweaveai/orsus-api-session-controller/types'
+import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import { parsePlanAddress, submittedPlan, type SubmittedPlan } from './plan.ts'
 
-declare module '@moonweaveai/cantilune-typert-protocol' {
+declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The resource URL does not identify a plan invocation. */
     'plan/invalid-address': Record<string, never>
@@ -19,7 +19,7 @@ declare module '@moonweaveai/cantilune-typert-protocol' {
   }
 }
 
-declare module '@moonweaveai/cantilune-client-ui-slots' {
+declare module '@moonweaveai/orsus-client-ui-slots' {
   interface ResourceProtocolMap {
     /** Immutable Markdown from a logged exit_plan_mode invocation. */
     plan: SubmittedPlan

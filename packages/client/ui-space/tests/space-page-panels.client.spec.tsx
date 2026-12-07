@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'

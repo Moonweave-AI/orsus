@@ -5,20 +5,20 @@
  */
 import { Context, Service } from '@moonweaveai/cordis'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
-import { EntityRegistryService } from '@moonweaveai/cantilune-client-ui-entity-surface/client'
-import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
-import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
-import { UiConversation } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/assembly.ts'
+import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { EntityRegistryService } from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import { UiConversation } from '@moonweaveai/orsus-client-ui-conversation/src/client/conversation/assembly.ts'
 import { FileReference, FolderReference, type FileReferenceInjected } from '../src/client/FileReference.tsx'
-import type { SessionId } from '@moonweaveai/cantilune-session/types'
-import { RemoteError, TestSessions } from '@moonweaveai/cantilune-client-test-runtime'
-import type { SessionFixture } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { RemoteError, TestSessions } from '@moonweaveai/orsus-client-test-runtime'
+import type { SessionFixture } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   CandidateRequest, ClientSessionContext, InputTriggerCandidate, InputTriggerSource,
-} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
-import type { FileReferenceCandidate } from '@moonweaveai/cantilune-file-reference/types'
-import type { SessionReferenceMentionCandidate } from '@moonweaveai/cantilune-session-reference/types'
+} from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { FileReferenceCandidate } from '@moonweaveai/orsus-file-reference/types'
+import type { SessionReferenceMentionCandidate } from '@moonweaveai/orsus-session-reference/types'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -745,14 +745,14 @@ describe('entity adapters', () => {
 
     // Fallback file and folder adapters resolve path basename + parent and open files in sidebarRight
     const openResource = vi.spyOn(ctx.sidebarRight, 'openResource')
-    expect(registry.readSnapshot({ kind: 'file', id: 'docs/spec.md' })).toMatchObject({
-      status: 'ready', kind: 'file', title: 'spec.md', subtitle: 'docs',
+    expect(registry.readSnapshot({ kind: 'file', id: 'notes/spec.md' })).toMatchObject({
+      status: 'ready', kind: 'file', title: 'spec.md', subtitle: 'notes',
     })
     expect(registry.readSnapshot({ kind: 'folder', id: 'src/client/' })).toMatchObject({
       status: 'ready', kind: 'folder', title: 'client', subtitle: 'src',
     })
-    registry.getAdapter('file')?.open?.({ kind: 'file', id: 'docs/spec.md' }, 'peek')
-    expect(openResource).toHaveBeenCalledWith('dsh-resource://file/session/target/docs/spec.md')
+    registry.getAdapter('file')?.open?.({ kind: 'file', id: 'notes/spec.md' }, 'peek')
+    expect(openResource).toHaveBeenCalledWith('dsh-resource://file/session/target/notes/spec.md')
   })
 
   it('does not overwrite an already-registered domain file adapter', async () => {

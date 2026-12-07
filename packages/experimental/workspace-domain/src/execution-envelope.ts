@@ -2,15 +2,15 @@
  * Unified execution envelope resolver (`ctx.executionEnvelope`): single source of truth for Space identity,
  * calling actor (human or Resident, inherited across subagent delegation chains), Space root directory,
  * originating entity reference, and effective autonomy authority.
- * @module @moonweaveai/cantilune-experimental-workspace-domain/execution-envelope
+ * @module @moonweaveai/orsus-experimental-workspace-domain/execution-envelope
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
-import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
-import type { Session } from '@moonweaveai/cantilune-session'
-import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
-import type {} from '@moonweaveai/cantilune-space'
+import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { Session } from '@moonweaveai/orsus-session'
+import type { ToolRunContext } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-space'
 import type { WorkspaceActor } from './types.ts'
 
 /** Originating entity reference that launched the current turn or delegated session. */

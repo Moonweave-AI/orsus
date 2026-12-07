@@ -3,7 +3,7 @@ description: "The model-facing skill catalog and loader tool for users and maint
 kind: "package-reference"
 ---
 
-# @moonweaveai/cantilune-tool-skill
+# @moonweaveai/orsus-tool-skill
 
 English | [中文](README.zh.md)
 
@@ -38,9 +38,9 @@ Use it when agents should discover and load skills during a session. Skip it whe
 Load the plugin together with the skill registry and at least one provider. The only configuration caps the normalized description length rendered in the catalog.
 
 ```yaml
-- name: '@moonweaveai/cantilune-skill'
-- name: '@moonweaveai/cantilune-skill-filesystem'
-- name: '@moonweaveai/cantilune-tool-skill'
+- name: '@moonweaveai/orsus-skill'
+- name: '@moonweaveai/orsus-skill-filesystem'
+- name: '@moonweaveai/orsus-tool-skill'
 ```
 
 | Field | Default | Meaning |
@@ -48,7 +48,7 @@ Load the plugin together with the skill registry and at least one provider. The 
 | `catalogDescriptionMaxLength` | `500` | Maximum normalized description length rendered in the session catalog; minimum 3 |
 | `scripts` | disabled | Optional `skill_script` tool: `enabled` (default `false`), `timeoutMs` (`60000`), `graceMs` (`2000`), `maxOutputBytes` (`65536`), and `interpreters` merged over `.sh`, `.py`, `.js`, `.mjs` |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-tool-skill) is the exhaustive source for every accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-tool-skill) is the exhaustive source for every accepted field.
 
 ### What the model gets
 
@@ -103,7 +103,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 - [Skill subsystem reference](../../../docs/subsystems/skills.md) — the registry and provider vocabulary behind the catalog.
 - [skill package](../skill/README.md) — the registry and the shared `renderSkillContent` rendering.
-- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-tool-skill) — the exact `skill` schema the model receives.
+- [Generated tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-skill) — the exact `skill` schema the model receives.
 - [User-explicit skill invocation Agent Note](../../../.agents/notes/archived/feature/2026-08-08-user-explicit-skill-invocation.md) — the `/name` gesture design.
 
 -----
@@ -115,7 +115,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-If model-invocable skills exist and this exact `skill` tool is visible, the agent receives the catalog template below as a durable user-role message before the first request, with one data-dependent entry per sorted skill. Later membership, description, or visibility changes append a complete replacement using the same `<available_skills>` envelope; deleting every skill appends an empty envelope with an explicit instruction not to use older names. The template's closing sentence is the rule against double-loading: the user-explicit gesture boundary (the pre-step listener below) injects the same `renderSkillContent` output (shared from `@moonweaveai/cantilune-skill`) inline, and the catalog tells the model to follow that block instead of re-loading the skill through the tool; the replacement-catalog template carries the same anti-double-loading rule in both arms, including the emptied catalog.
+If model-invocable skills exist and this exact `skill` tool is visible, the agent receives the catalog template below as a durable user-role message before the first request, with one data-dependent entry per sorted skill. Later membership, description, or visibility changes append a complete replacement using the same `<available_skills>` envelope; deleting every skill appends an empty envelope with an explicit instruction not to use older names. The template's closing sentence is the rule against double-loading: the user-explicit gesture boundary (the pre-step listener below) injects the same `renderSkillContent` output (shared from `@moonweaveai/orsus-skill`) inline, and the catalog tells the model to follow that block instead of re-loading the skill through the tool; the replacement-catalog template carries the same anti-double-loading rule in both arms, including the emptied catalog.
 
 ##### Skill catalog template
 
@@ -144,7 +144,7 @@ The initial durable catalog is appended after the existing reusable prefix. Dyna
 
 #### What the model sees
 
-The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#moonweaveaidsh-tool-skill).
+The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#moonweaveaiorsus-tool-skill).
 
 #### Token effect
 

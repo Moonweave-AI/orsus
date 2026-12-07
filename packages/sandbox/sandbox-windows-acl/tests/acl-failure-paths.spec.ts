@@ -9,7 +9,7 @@
  */
 
 import { tmpdir } from 'node:os'
-import { Win32Error } from '@moonweaveai/cantilune-win32-process'
+import { Win32Error } from '@moonweaveai/orsus-win32-process'
 import { describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import koffi from 'koffi'

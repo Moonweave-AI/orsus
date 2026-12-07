@@ -5,12 +5,12 @@
  * output, and errors use the settled result. A supported terminal
  * call gets its expanded body from `terminalCardModel` instead.
  */
-import type { ToolArgs, ToolCallBlock, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
-import type { LocaleKeysOf } from '@moonweaveai/cantilune-client-ui-slots'
-import { abbreviateHomePath, isAbsoluteWorkspacePath, relativizeToCwd } from '@moonweaveai/cantilune-util-workspace-path'
+import type { ToolArgs, ToolCallBlock, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { LocaleKeysOf } from '@moonweaveai/orsus-client-ui-slots'
+import { abbreviateHomePath, isAbsoluteWorkspacePath, relativizeToCwd } from '@moonweaveai/orsus-util-workspace-path'
 import { recordedAbsolutePath } from './recorded-path.ts'
 
-export type { ToolCallBlock } from '@moonweaveai/cantilune-client-ui-chat/client'
+export type { ToolCallBlock } from '@moonweaveai/orsus-client-ui-chat/client'
 
 /** Tool-call row variants selected by the generic atomic renderer. */
 export type ToolRowVariant = 'search' | 'read' | 'bash' | 'write' | 'edit' | 'code' | 'others'

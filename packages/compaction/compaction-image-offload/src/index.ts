@@ -5,13 +5,13 @@
  * and retries through the agent or compaction summary error waterfall. Every route
  * sends placeholder text for those occurrences in subsequent requests.
  *
- * @module @moonweaveai/cantilune-compaction-image-offload
+ * @module @moonweaveai/orsus-compaction-image-offload
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/cantilune-compaction'
-import type { RequestErrorAction } from '@moonweaveai/cantilune-agent'
-import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmError } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/orsus-compaction'
+import type { RequestErrorAction } from '@moonweaveai/orsus-agent'
+import { IMAGE_OFFLOAD_REQUIRED_CODE, LlmError } from '@moonweaveai/orsus-llm'
 import { offloadOldestImages } from './image-offload.ts'
 import { imageOffloadProjection } from './projection.ts'
 

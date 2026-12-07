@@ -1,6 +1,6 @@
-/** Computer-use provider identities. @module @moonweaveai/cantilune-computer-use/brand */
+/** Computer-use provider identities. @module @moonweaveai/orsus-computer-use/brand */
 
-import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Branded } from '@moonweaveai/orsus-brand'
 
 /** Provider-owned name identifying a computer-use registration. */
 export type ComputerUseProviderName = Branded<'ComputerUseProviderName'>

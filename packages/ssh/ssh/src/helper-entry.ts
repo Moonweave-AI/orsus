@@ -2,7 +2,7 @@
 /* v8 ignore file -- launched through plain Node in SSH acceptance; helper behavior is exercised through its explicit streams. */
 import { fileURLToPath } from 'node:url'
 import { isSea } from 'node:sea'
-import { parseBridgeArguments, runStreamBridge } from '@moonweaveai/cantilune-remote-helper'
+import { parseBridgeArguments, runStreamBridge } from '@moonweaveai/orsus-remote-helper'
 import { runSshHelper } from './helper.ts'
 
 /**
