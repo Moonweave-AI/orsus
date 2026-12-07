@@ -341,7 +341,7 @@ jobs:
           compgen -G "$PWD/dist/packed-landlock/moonweaveai-node-addon-system-*.tgz" >/dev/null
           node apps/desktop/scripts/core-build-archive.mjs pack orsus-core-build.tar.gz
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: steps.plan.outputs.reuse_core != 'true'
         with:
           name: orsus-core-build
@@ -696,7 +696,7 @@ jobs:
           path: apps/desktop/.desktop-build/downloads
           key: orsus-desktop-downloads-${{ matrix.id }}-${{ hashFiles('apps/desktop/package.json', 'apps/desktop/scripts/prepare-*.ts', 'apps/desktop/scripts/prepare-*.mjs', 'scripts/primary-runtime/lock.json') }}
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-${{ matrix.id }}
           path: release-staging/*
