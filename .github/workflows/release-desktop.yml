@@ -54,7 +54,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.ref.outputs.tag }}
           persist-credentials: false
@@ -140,7 +140,7 @@ jobs:
             os_label: linux
             arch: arm64
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.tag }}
           persist-credentials: false
