@@ -38,10 +38,10 @@ describe('desktop package-set selection', () => {
       ['@moonweaveai/unused', packed('@moonweaveai/unused')],
     ])
     expect(selectDesktopPackageClosure(available).map(entry => entry.manifest.name)).toEqual([
+      '@moonweaveai/cordis',
       '@moonweaveai/orsus',
       '@moonweaveai/orsus-base',
       '@moonweaveai/orsus-desktop-host',
-      '@moonweaveai/cordis',
       '@moonweaveai/platform-package',
     ])
   })

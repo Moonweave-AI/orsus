@@ -1,7 +1,7 @@
 /** Typed watchdog calls over the SDK's standalone Host unary transport. */
 
 import type { ZodType } from 'zod'
-import { createHostUnaryClient } from '@moonweaveai/orsus-sdk-client'
+import { createHostUnaryClient } from '@moonweaveai/orsus-client-connection'
 import { WatchdogTransportError } from './errors.ts'
 import { responseSchemas } from './wire.ts'
 import type { WatchdogControlApi, WatchdogHostClient, WatchdogMethod } from './types.ts'

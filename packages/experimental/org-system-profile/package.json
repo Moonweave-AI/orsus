@@ -41,6 +41,7 @@
     "@moonweaveai/orsus-agent-instructions": "workspace:*",
     "@moonweaveai/orsus-agent-preset": "workspace:*",
     "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-browser": "workspace:*",
     "@moonweaveai/orsus-compaction-basic": "workspace:*",
     "@moonweaveai/orsus-compaction-tool-result-pruner": "workspace:*",

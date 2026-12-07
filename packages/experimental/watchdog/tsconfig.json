@@ -63,9 +63,6 @@
       "path": "../../client/connection/tsconfig.host.json"
     },
     {
-      "path": "../../sdk/client"
-    },
-    {
       "path": "../../session-query/session-query"
     },
     {

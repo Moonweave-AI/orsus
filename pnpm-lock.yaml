@@ -12893,6 +12893,9 @@ importers:
       '@moonweaveai/orsus-browser-use':
         specifier: workspace:*
         version: link:../../browser-use/browser-use
+      '@moonweaveai/orsus-client-connection':
+        specifier: workspace:*
+        version: link:../../client/connection
       '@moonweaveai/orsus-client-ui-sidebar-browser':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-browser
@@ -15540,9 +15543,6 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
-      '@moonweaveai/orsus-sdk-client':
-        specifier: workspace:*
-        version: link:../../sdk/client
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time

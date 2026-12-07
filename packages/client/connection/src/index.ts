@@ -15,6 +15,11 @@ import { HostConnectionService } from './rpc-host.ts'
 import { ConnectionRecoveryConfigSchema, resolveConnectionConfig, type ConnectionRecoveryConfig } from './recovery-config.ts'
 
 export { createWebConnectionRpc } from './client/rpc.ts'
+export {
+  createHostUnaryClient,
+  type HostUnaryClient,
+  type HostUnaryClientOptions,
+} from './host-unary.ts'
 export { isLoopbackHostname } from './loopback-hostname.ts'
 
 export type {

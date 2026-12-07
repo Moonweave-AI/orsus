@@ -36,7 +36,6 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-brand": "workspace:*",
-    "@moonweaveai/orsus-sdk-client": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
