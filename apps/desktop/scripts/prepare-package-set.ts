@@ -149,6 +149,23 @@ export function prepareDesktopPackageSet(inputs: readonly string[], output: stri
   writeFileSync(join(output, DESKTOP_PACKAGE_SET_FILE), `${JSON.stringify(packageSet, undefined, 2)}\n`, { mode: 0o600 })
 }
 
+/**
+ * Parse CLI flags for desktop package-set preparation, ignoring a forwarded pnpm `--` separator.
+ * @param argv - Raw CLI arguments after the script path.
+ * @returns Parsed `--from` input directories and optional `--out` destination.
+ */
+export function parsePreparePackageSetArgs(argv: readonly string[]): {
+  readonly from: readonly string[] | undefined
+  readonly out: string | undefined
+} {
+  const { values } = parseArgs({
+    args: argv.filter(arg => arg !== '--'),
+    options: { from: { type: 'string', multiple: true }, out: { type: 'string' } },
+    allowPositionals: false,
+  })
+  return { from: values.from, out: values.out }
+}
+
 function main(): void {
   const buildPaths = resolveDesktopTargetBuildPaths()
   const defaultInputs = [
@@ -156,10 +173,7 @@ function main(): void {
     buildPaths.packedVendor,
     buildPaths.packedLandlock,
   ]
-  const { values } = parseArgs({
-    options: { from: { type: 'string', multiple: true }, out: { type: 'string' } },
-    allowPositionals: false,
-  })
+  const values = parsePreparePackageSetArgs(process.argv.slice(2))
   const inputs = (values.from ?? defaultInputs).map(path => resolve(REPOSITORY_ROOT, path))
   const output = values.out === undefined ? buildPaths.packageSet : resolve(REPOSITORY_ROOT, values.out)
   prepareDesktopPackageSet(inputs, output)

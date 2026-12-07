@@ -39,7 +39,7 @@
         },
         {
           "url": "https://files.pythonhosted.org/packages/86/4f/caf9952948fb00d23795f09b893d11f1cacb384e666854d87249530f7cbe/pandas-3.0.1-cp312-cp312-win_arm64.whl",
-          "sha256": "0f463ebfd8de7f326d38037c7363c6dacb857c5881ab961fb387804d6daf2f7"
+          "sha256": "0f463ebfd8de7f326d38037c7363c6dacb857c5881ab8961fb387804d6daf2f7"
         },
         {
           "url": "https://files.pythonhosted.org/packages/de/47/4845a0a6c0dbf1db8456bd9fc791f13c5ced7ced20606d08a0aacfd25b49/pillow-12.3.0-cp312-cp312-win_arm64.whl",

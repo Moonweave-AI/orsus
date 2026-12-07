@@ -30,6 +30,20 @@ it.each(Object.entries(lock.targets))('records every locked wheel distribution a
   expect(Object.fromEntries(distributions)).toEqual(Object.fromEntries(declared))
 })
 
+it('records 64-hex SHA-256 digests for every locked interpreter archive and wheel', () => {
+  const sha256Pattern = /^[a-f0-9]{64}$/u
+  for (const [target, artifact] of Object.entries(lock.targets)) {
+    expect(artifact.nodeSha256, `${target}.nodeSha256`).toMatch(sha256Pattern)
+    expect(artifact.pythonSha256, `${target}.pythonSha256`).toMatch(sha256Pattern)
+    for (const wheel of artifact.wheels) {
+      expect(wheel.sha256, `${target}:${basename(new URL(wheel.url).pathname)}`).toMatch(sha256Pattern)
+    }
+  }
+  for (const wheel of lock.wheels) {
+    expect(wheel.sha256, `shared:${basename(new URL(wheel.url).pathname)}`).toMatch(sha256Pattern)
+  }
+})
+
 it('keeps a target payload identity independent of other target archives', () => {
   const changed = structuredClone(lock)
   changed.targets['win-x64'].wheels[0]!.sha256 = 'a'.repeat(64)

@@ -77,7 +77,9 @@ describe('release-desktop workflow', () => {
     expect(verifyStep?.run).toContain('prerelease=true')
 
     const coreBuildStep = preflight!.steps.find(step => step.run?.includes('build:artifacts --profile official'))
-    expect(coreBuildStep?.run).toContain('release:pack --family orsus')
+    expect(coreBuildStep?.run).toContain('release:pack --family orsus --out "$PWD/dist/packed-orsus"')
+    expect(coreBuildStep?.run).toContain('pnpm --dir apps/desktop-host pack --pack-destination "$PWD/dist/packed-orsus"')
+    expect(coreBuildStep?.run).toContain('pnpm --dir native/system/packages/entry pack --pack-destination "$PWD/dist/packed-landlock"')
     expect(coreBuildStep?.run).toContain('core-build-archive.mjs pack')
     const uploadStep = preflight!.steps.find(step => step.uses === 'actions/upload-artifact@v7.0.1')
     expect(uploadStep?.with?.name).toBe('orsus-core-build')

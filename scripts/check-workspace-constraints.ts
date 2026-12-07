@@ -208,6 +208,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // clientBundle records these package-local dependencies in its loader imports;
   // client.*.js is the preset's validated chunk namespace.
   '@moonweaveai/orsus-client-ui-space': ['lib/client.*.js'],
+  '@moonweaveai/orsus-experimental-client-ui-environment-view': ['lib/client.*.js'],
   '@moonweaveai/orsus-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
   '@moonweaveai/orsus-client-ui-theme': ['lib/styles'],
   // The physical-key protocol is a public entry usable without the browser service.
@@ -219,8 +220,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/orsus-experimental-pack-science': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/orsus-experimental-pack-systems': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/orsus-experimental-pack-hardware': ['lib/suite.js', 'lib/mcp-server.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/orsus-experimental-pack-design': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
-  '@moonweaveai/orsus-experimental-pack-build': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-design': ['lib/suite.js', 'lib/rubric-*.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
+  '@moonweaveai/orsus-experimental-pack-build': ['lib/suite.js', 'lib/query-*.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/orsus-experimental-pack-algorithms': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/orsus-experimental-pack-life': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   // Existing QQ preparation consumes its sibling probe and the hosted WeChat reader is distributed as source.

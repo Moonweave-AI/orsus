@@ -16,6 +16,7 @@ import { verifyMessageRuntime } from './message-runtime-payload.ts'
 
 const paths = resolveDesktopTargetBuildPaths()
 const { values } = parseArgs({
+  args: process.argv.slice(2).filter(arg => arg !== '--'),
   options: {
     unsigned: { type: 'boolean', default: false },
     'skip-notarization': { type: 'boolean', default: false },

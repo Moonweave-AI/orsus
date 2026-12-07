@@ -63,19 +63,22 @@ async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): P
       failures.push({ tool: 'vswhere', detail: 'Visual Studio C++ build tools are not installed, so the installer helper cannot compile' })
       return failures
     }
-    const candidates = [
+    const vcvarsCandidates = [
       join(installation, 'VC/Auxiliary/Build/vcvarsarm64_x86.bat'),
       join(installation, 'VC/Auxiliary/Build/vcvars32.bat'),
-      join(installation, 'VC/Tools/Llvm/ARM64/bin/clang-cl.exe'),
-      join(installation, 'VC/Tools/Llvm/x64/bin/clang-cl.exe'),
-      join(installation, 'VC/Tools/Llvm/bin/clang-cl.exe'),
+      join(installation, 'VC/Auxiliary/Build/vcvarsall.bat'),
     ]
-    if (!candidates.some(candidate => existsSync(candidate))) {
-      try {
-        await run('clang-cl.exe', ['--version'], { env: environment, windowsHide: true, timeout: 15_000 })
-      } catch {
-        failures.push({ tool: 'vswhere', detail: 'Visual Studio x86 C++ build tools (vcvarsarm64_x86, vcvars32, or clang-cl) are not installed, so the installer helper cannot compile' })
-      }
+    const msvcRoot = join(installation, 'VC/Tools/MSVC')
+    let hasX86Crt = false
+    if (existsSync(msvcRoot)) {
+      const versions = await readdir(msvcRoot)
+      hasX86Crt = versions.some(version => existsSync(join(msvcRoot, version, 'lib/x86/libcmt.lib')))
+    }
+    if (!vcvarsCandidates.some(candidate => existsSync(candidate)) || !hasX86Crt) {
+      failures.push({
+        tool: 'vswhere',
+        detail: 'Visual Studio x86 C++ build tools (Microsoft.VisualStudio.Component.VC.Tools.x86.x64 and lib/x86/libcmt.lib) are not installed, so the installer helper cannot compile',
+      })
     }
   }
   catch (error) {

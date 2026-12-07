@@ -1,7 +1,7 @@
 /** Build one release target with matching Electron and dsh architecture. */
 
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
 import {
@@ -540,6 +540,9 @@ export async function packageTarget(
         throw new Error(`desktop package: --prebuilt-core requires ${required}`)
       }
     }
+    if (!readdirSync(prebuiltOrsus).some(name => name.startsWith('moonweaveai-orsus-desktop-host-') && name.endsWith('.tgz'))) {
+      throw new Error(`desktop package: --prebuilt-core requires packed @moonweaveai/orsus-desktop-host in ${prebuiltOrsus}`)
+    }
   } else {
     await execute(['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
     await execute(['run', 'release:pack', '--family', 'orsus', '--out', buildPaths.packedOrsus, ...packArguments], buildEnv, REPOSITORY_ROOT)
@@ -577,7 +580,7 @@ export async function packageTarget(
     'run',
     'prepare:packages',
     ...(invocation.prebuiltCore
-      ? ['--', '--from', prebuiltOrsus, '--from', prebuiltVendor, '--from', buildPaths.packedLandlock]
+      ? ['--from', prebuiltOrsus, '--from', prebuiltVendor, '--from', buildPaths.packedLandlock]
       : []),
   ], targetEnv)
   const deferPrePackSmoke = signPrimaryRuntime || invocation.fastSmoke

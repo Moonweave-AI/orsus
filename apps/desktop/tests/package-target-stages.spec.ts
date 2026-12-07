@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { packageTarget, parseDesktopPackageInvocation } from '../scripts/package-target.ts'
+import { parsePreparePackageSetArgs } from '../scripts/prepare-package-set.ts'
 import { withMacOSNotarizationProxy } from '../scripts/macos-notarization-proxy.ts'
 import { packageMacOSArtifacts } from '../scripts/package-macos.ts'
 import { withWindowsSigningStage } from '../scripts/windows-signing-stage.mjs'
@@ -20,13 +21,25 @@ vi.mock('../scripts/windows-signature-cache-directory.mjs', () => ({
   resolveWindowsSignatureCacheDirectory: vi.fn(() => 'C:\\fixture-cache'),
 }))
 
-// Keep the real orchestration and manifest reads; this suite owns no release directories or subprocesses.
-vi.mock('node:fs', async importOriginal => ({
-  ...await importOriginal<typeof import('node:fs')>(),
-  rmSync: vi.fn(), mkdirSync: vi.fn(), writeFileSync: vi.fn(), renameSync: vi.fn(),
-}))
+const fsMocks = vi.hoisted(() => ({ prebuiltCore: false }))
 
-afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks() })
+// Keep the real orchestration and manifest reads; this suite owns no release directories or subprocesses.
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...original,
+    cpSync: vi.fn(),
+    existsSync: (...args: Parameters<typeof original.existsSync>) => (
+      fsMocks.prebuiltCore ? true : original.existsSync(...args)
+    ),
+    readdirSync: (...args: Parameters<typeof original.readdirSync>) => (
+      fsMocks.prebuiltCore ? ['moonweaveai-orsus-desktop-host-0.1.0-beta.1.tgz'] : original.readdirSync(...args)
+    ),
+    rmSync: vi.fn(), mkdirSync: vi.fn(), writeFileSync: vi.fn(), renameSync: vi.fn(),
+  }
+})
+
+afterEach(() => { fsMocks.prebuiltCore = false; vi.unstubAllEnvs(); vi.clearAllMocks() })
 
 const environment = { ORSUS_DESKTOP_APP_ID: 'com.example.test', ORSUS_DESKTOP_AUTO_UPDATE_ENV: 'test',
   DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com', DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
@@ -227,4 +240,29 @@ it('defers pre-pack smoke and forwards --fast-smoke to packaged runtime verifica
   await packageTarget(parseDesktopPackageInvocation(['win-x64', '--unsigned', '--fast-smoke'], 'win32', 'x64'), environment, run)
   expect(stages).toContain('run prepare:orsus --defer-runtime-smoke')
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned --fast-smoke')
+})
+
+it('forwards prebuilt package directories to prepare:packages without a literal -- separator', async () => {
+  const { run } = supervisor()
+  fsMocks.prebuiltCore = true
+  await packageTarget(
+    parseDesktopPackageInvocation(['mac-arm64', '--unsigned', '--prebuilt-core', '--fast-smoke'], 'darwin', 'arm64'),
+    environment,
+    run,
+  )
+  const preparePackagesCall = run.run.mock.calls.find(call => call[0].startsWith('run prepare:packages'))
+  expect(preparePackagesCall).toBeDefined()
+  expect(preparePackagesCall![2]).not.toContain('--')
+  expect(preparePackagesCall![2].filter(arg => arg === '--from')).toHaveLength(3)
+})
+
+it('accepts prepare-package-set --from flags with or without a forwarded -- separator', () => {
+  expect(parsePreparePackageSetArgs(['--from', 'a', '--from', 'b', '--out', 'c'])).toEqual({
+    from: ['a', 'b'],
+    out: 'c',
+  })
+  expect(parsePreparePackageSetArgs(['--', '--from', 'a', '--from', 'b', '--out', 'c'])).toEqual({
+    from: ['a', 'b'],
+    out: 'c',
+  })
 })

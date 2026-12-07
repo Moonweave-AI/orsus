@@ -29,6 +29,7 @@
   "files": [
     "lib/index.js",
     "lib/suite.js",
+    "lib/rubric-*.js",
     "cordis.patch.yml",
     "locale/*.json",
     "eval",

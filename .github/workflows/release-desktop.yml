@@ -107,14 +107,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build official core artifacts and workspace tarballs once
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           pnpm run build:artifacts --profile official
-          pnpm run release:pack --family orsus --out dist/packed-orsus --concurrency 8
-          pnpm --dir apps/desktop-host pack --pack-destination dist/packed-orsus
-          pnpm run release:pack --family vendor --out dist/packed-vendor --concurrency 8
+          pnpm run release:pack --family orsus --out "$PWD/dist/packed-orsus" --concurrency 8
+          pnpm --dir apps/desktop-host pack --pack-destination "$PWD/dist/packed-orsus"
+          pnpm run release:pack --family vendor --out "$PWD/dist/packed-vendor" --concurrency 8
           pnpm --dir native/system run build:ts
-          pnpm --dir native/system/packages/entry pack --pack-destination dist/packed-landlock
+          pnpm --dir native/system/packages/entry pack --pack-destination "$PWD/dist/packed-landlock"
+          test -f "$PWD/dist/packed-orsus/moonweaveai-orsus-desktop-host-${VERSION}.tgz"
+          compgen -G "$PWD/dist/packed-landlock/moonweaveai-node-addon-system-*.tgz" >/dev/null
           node apps/desktop/scripts/core-build-archive.mjs pack orsus-core-build.tar.gz
 
       - uses: actions/upload-artifact@v7.0.1
@@ -259,6 +263,47 @@ jobs:
         shell: pwsh
         run: |
           reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+
+      - name: Ensure Windows x86 C++ build tools and precompile NSIS helper
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET_DIR: ${{ matrix.target_dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere)) {
+            throw 'Visual Studio Installer vswhere.exe is missing.'
+          }
+          $vsPath = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vsPath) {
+            throw 'Visual Studio installation is missing.'
+          }
+          $x86Lib = Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC\*\lib\x86\libcmt.lib') -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $x86Lib) {
+            $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+            if (-not (Test-Path -LiteralPath $setup)) {
+              throw 'Visual Studio setup.exe is missing; cannot install x86 C++ build tools.'
+            }
+            Write-Host 'Installing Microsoft.VisualStudio.Component.VC.Tools.x86.x64 for 32-bit NSIS helper...'
+            $proc = Start-Process -FilePath $setup -ArgumentList @(
+              'modify',
+              '--installPath', $vsPath,
+              '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              '--quiet',
+              '--norestart',
+              '--nocache'
+            ) -Wait -PassThru
+            if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
+              throw "Visual Studio x86 C++ tools installation failed with exit code $($proc.ExitCode)."
+            }
+          }
+          $outDir = Join-Path 'apps\desktop\.desktop-build\targets' $env:TARGET_DIR 'installer-ui'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/prepare-windows-installer.ps1 -OutputDirectory $outDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath (Join-Path $outDir 'window-frame.dll'))) {
+            throw 'Expected compiled window-frame.dll in installer-ui output.'
+          }
 
       - uses: pnpm/action-setup@v5.0.0
 
