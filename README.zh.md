@@ -43,10 +43,10 @@
 
 | 操作系统 | 芯片架构 | 安装包与归档 |
 | --- | --- | --- |
-| **macOS** | Apple Silicon (`arm64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-arm64-mac.zip) |
-| **macOS** | Intel (`x64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-x64-mac.zip) |
-| **Windows** | `x64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-win-x64-unsigned.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-win-x64-unsigned.zip) |
-| **Windows** | `arm64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-win-arm64-unsigned.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-win-arm64-unsigned.zip) |
+| **macOS** | Apple Silicon (`arm64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-macos-arm64.zip) |
+| **macOS** | Intel (`x64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-macos-x64.zip) |
+| **Windows** | `x64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-windows-x64.zip) |
+| **Windows** | `arm64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-windows-arm64.zip) |
 | **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-x64.tar.gz) |
 | **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.1.0-beta.1/orsus-0.1.0-beta.1-linux-arm64.tar.gz) |
 
