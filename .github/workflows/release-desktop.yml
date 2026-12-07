@@ -183,7 +183,6 @@ jobs:
                     r.id !== currentRunId
                     && r.name === "Release Desktop"
                     && r.status === "completed"
-                    && r.conclusion !== "success"
                     && r.head_branch === releaseTag
                   ) || null;
                 }
@@ -838,16 +837,19 @@ jobs:
           PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
         run: |
           set -euo pipefail
-          args=()
+          args=(--draft=false)
           if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
+          else
+            args+=(--prerelease=false)
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --tag "$TAG" --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
           fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq 'if .draft or (.assets | length) < 15 then error("Release still draft or missing assets") else "Published \(.html_url) with \(.assets | length) assets" end'
 
       - name: Delete superseded partial release runs
         env:

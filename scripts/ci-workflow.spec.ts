@@ -8,6 +8,7 @@ interface WorkflowStep {
   uses?: string
   run?: string
   shell?: string
+  env?: Record<string, string>
   with?: Record<string, unknown>
 }
 
@@ -42,7 +43,9 @@ describe('CI workflow', () => {
       'cancel-in-progress': true,
     })
     expect(ci.env.ORSUS_TELEMETRY_DISABLED).toBe('1')
-    expect(ci.env.NODE_OPTIONS).toContain('--max-old-space-size=8192')
+    expect(ci.env.NODE_OPTIONS).toBeUndefined()
+    const typecheckStep = ci.jobs.static!.steps.find(step => step.run === 'pnpm run typecheck')
+    expect(typecheckStep?.env?.NODE_OPTIONS).toContain('--max-old-space-size=8192')
   })
 
   it('uses only standard GitHub-hosted runners and requires no repository secrets', () => {

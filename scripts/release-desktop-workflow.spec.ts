@@ -178,6 +178,7 @@ describe('release-desktop workflow', () => {
     expect(attestStep?.['continue-on-error']).toBe(true)
     const publishStep = release!.steps.find(step => step.name === 'Publish GitHub Release')
     expect(publishStep?.run).toContain('--prerelease')
+    expect(publishStep?.run).toContain('--draft=false')
     expect(publishStep?.run).toContain('gh release')
     expect(publishStep?.run).toContain('--repo "$GITHUB_REPOSITORY"')
   })
