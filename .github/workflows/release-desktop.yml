@@ -549,14 +549,14 @@ jobs:
 
       - name: Download prebuilt core artifacts (current run)
         if: needs.preflight.outputs.reuse_core != 'true'
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: orsus-core-build
           path: .
 
       - name: Download prebuilt core artifacts (reused run)
         if: needs.preflight.outputs.reuse_core == 'true'
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: orsus-core-build
           path: .
@@ -715,7 +715,7 @@ jobs:
     steps:
       - name: Download reused platform artifacts
         if: needs.preflight.outputs.reuse_run_id != ''
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: desktop-*
           merge-multiple: true
@@ -725,7 +725,7 @@ jobs:
 
       - name: Download newly built platform artifacts
         if: needs.preflight.outputs.has_builds == 'true'
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: desktop-*
           merge-multiple: true
